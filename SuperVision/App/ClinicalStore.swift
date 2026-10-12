@@ -68,7 +68,6 @@ import simd
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private let automaticallyTicks: Bool
     #if DEBUG
-    var validationVisible = false
     let simulation = PatientSimulationSource()
     private(set) var automaticSimulation = false
     var showDummyPatient = true

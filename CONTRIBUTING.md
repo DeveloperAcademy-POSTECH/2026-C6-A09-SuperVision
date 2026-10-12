@@ -28,7 +28,6 @@
 | `SuperVision/Spatial` | 실제 소스와 더미가 공유하는 공간 렌더러 |
 | `SuperVision/Resources` | 에셋·폰트·라이선스 |
 | `DebugTools/PatientSimulation` | Debug 전용 더미·벤치·설정 패널 |
-| `DebugTools/VideoValidation` | Debug 전용 영상 모델 검증 |
 | `Tests/Logic` | 기기 없이 실행하는 상태·관절 검사 |
 | `Tests/UITests` | 시뮬레이터 UI 검사 |
 | `Scripts` | 팀 공용 실행·검증 도구 |

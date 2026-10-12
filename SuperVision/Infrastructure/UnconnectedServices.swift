@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// TAPEngine is an offline point-tracking experiment, not a live clinical measurement pipeline.
+/// Placeholder until the app receives a live patient recognition and pose source.
 @MainActor final class UnconnectedAnalysisSource: AnalysisSource {
     var onSignal: ((AnalysisSignal) -> Void)?
     var unavailableReason: String? {

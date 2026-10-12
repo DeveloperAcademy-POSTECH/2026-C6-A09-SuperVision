@@ -43,7 +43,6 @@ Xcode의 **Product → Test**로 UI 검사를 실행합니다. 검사 범위와 
 - `DebugTools/PatientSimulation/`: Debug 전용 더미·벤치·설정 패널.
 - `Tests/Logic/`, `Tests/UITests/`: 순수 상태/관절 검사와 시뮬레이터 UI 검사.
 - `Scripts/`: 검증 도구. 루트 실행 파일은 진입점으로 유지합니다.
-- `DebugTools/VideoValidation/`: 기존 녹화 영상 모델 검증 도구. Debug에만 포함되고 모델 파일은 별도로 준비합니다.
 - `Docs/`: 구조·검증·이전 기록.
 - `.github/`: 팀의 기존 이슈·PR 템플릿을 유지합니다.
 

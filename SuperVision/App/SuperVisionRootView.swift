@@ -84,15 +84,7 @@ struct SuperVisionRootView: View {
                 HStack(spacing: 20) {
                     Button("디버그 모드", systemImage: "slider.horizontal.3") { store.debugVisible.toggle() }
                         .accessibilityLabel("디버그 창 열기·닫기").accessibilityIdentifier("debugPanelToggle")
-                    Button("영상 검증", systemImage: "waveform.path.ecg") { store.validationVisible = true }
-                        .accessibilityLabel("기존 녹화 영상 검증")
                 }.font(AppStyle.medium(18)).buttonStyle(.bordered).controlSize(.large).padding(12).glassBackgroundEffect()
-            }
-            .sheet(isPresented: $store.validationVisible) {
-                VStack {
-                    HStack { Text("기존 녹화 영상 모델 검증"); Spacer(); Button("닫기") { store.validationVisible = false } }.padding()
-                    ContentView()
-                }.frame(width: 900, height: 800)
             }
             #endif
             .alert("확인해주세요", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {

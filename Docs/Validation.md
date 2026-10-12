@@ -42,6 +42,10 @@ visionOS UI 자동화는 RealityKit의 실제 핀치 좌표 입력을 충분히 
 5. 창 이동·닫기·복구, 더미 핀치 이동·범위 제한·톱니바퀴 추종.
 6. 벤치 팔 지지·기립 시 손 떼기·착석 시 재접촉.
 
-기존 UI 실행에는 SwiftUI SceneStorage 경고가 남아 있고, 영상 검증 도구에는 Swift 6 전환 시 수정할 동시성 캡처 경고가 있습니다. 현재 Swift 5 모드 빌드와 위 관련 검사는 통과했습니다.
+기존 UI 실행에는 SwiftUI SceneStorage 경고가 남아 있습니다. 현재 빌드와 위 관련 검사는 통과했습니다.
 
 `.build`, `.build-release`, `test-results`, xcresult·개인 캡처는 공유하지 않습니다. PR에는 재현 방법과 실제 검증 요약을 기록합니다.
+
+## 앱 이전 범위 정리 후 검증 (2026-10-12)
+
+앱과 무관한 영상 추적 실험 도구를 제거한 후 순수 로직 검사 전체, Debug·Release 시뮬레이터 빌드, `testDummySettingsAreDiscoverableAndDismissible` UI 검사가 통과했습니다. 시뮬레이터 더미·설정 진입 및 닫기 흐름을 유지합니다.

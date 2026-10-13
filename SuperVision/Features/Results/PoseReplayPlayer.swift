@@ -34,12 +34,12 @@ struct PoseReplayPlayer: View {
     var body: some View {
         VStack(spacing:12) {
             HStack {
-                Text("관절 기록 · 3D 재생").font(AppStyle.semibold(18))
+                Text(L("관절 기록 · 3D 재생")).font(AppStyle.semibold(18))
                 Spacer()
-                Text(wholeSession ? "전체":"\(selectedRep)회 동작")
+                Text(wholeSession ? L("전체"):L("\(selectedRep)회 동작"))
                     .font(AppStyle.caption).accessibilityIdentifier("replayScope")
                 if !wholeSession {
-                    Button("전체 보기") { wholeSession=true; playing=false; position=0 }
+                    Button(L("전체 보기")) { wholeSession=true; playing=false; position=0 }
                         .accessibilityIdentifier("replayWholeSession")
                 }
             }
@@ -49,38 +49,38 @@ struct PoseReplayPlayer: View {
                     RecordedPoseView(frame:recording.normalized(frame),joints:true,bones:true,bodyShape:false,
                         framing:framing,yaw:$yaw,pitch:$pitch,zoom:$zoom)
                 } else {
-                    Text("저장된 관절 기록이 없습니다").font(AppStyle.label).foregroundStyle(.white)
+                    Text(L("저장된 관절 기록이 없습니다")).font(AppStyle.label).foregroundStyle(.white)
                 }
             }.frame(height:300).clipped()
                 .accessibilityElement(children:.ignore)
-                .accessibilityLabel("기록된 환자 관절 3D 모델")
+                .accessibilityLabel(L("기록된 환자 관절 3D 모델"))
                 .accessibilityIdentifier("recordedPoseViewport")
-                .accessibilityValue(String(format:"회전 %.0f° · 기울기 %.0f° · 확대 %.2f×",yaw*180 / .pi,pitch*180 / .pi,zoom))
+                .accessibilityValue(String(format:L("회전 %.0f° · 기울기 %.0f° · 확대 %.2f×"),yaw*180 / .pi,pitch*180 / .pi,zoom))
             HStack(spacing:16) {
                 Button { if position >= range.upperBound { position=range.lowerBound }; playing.toggle() } label: {
-                    Label(playing ? "일시정지":"재생",systemImage:playing ? "pause.fill":"play.fill")
+                    Label(playing ? L("일시정지"):L("재생"),systemImage:playing ? "pause.fill":"play.fill")
                 }.disabled(!available).accessibilityIdentifier("playReplay")
                 if available {
-                    Button("처음",systemImage:"backward.end.fill") { playing=false; position=range.lowerBound }
+                    Button(L("처음"),systemImage:"backward.end.fill") { playing=false; position=range.lowerBound }
                         .accessibilityIdentifier("restartReplay")
                     Spacer()
-                    Menu("시점",systemImage:"view.3d") {
-                        Button("정면") { yaw=0; pitch=0 }.accessibilityIdentifier("replayViewFront")
-                        Button("측면") { yaw = .pi/2; pitch=0 }.accessibilityIdentifier("replayViewSide")
-                        Button("후면") { yaw = .pi; pitch=0 }.accessibilityIdentifier("replayViewBack")
+                    Menu(L("시점"),systemImage:"view.3d") {
+                        Button(L("정면")) { yaw=0; pitch=0 }.accessibilityIdentifier("replayViewFront")
+                        Button(L("측면")) { yaw = .pi/2; pitch=0 }.accessibilityIdentifier("replayViewSide")
+                        Button(L("후면")) { yaw = .pi; pitch=0 }.accessibilityIdentifier("replayViewBack")
                         Divider()
-                        Button("시점 초기화") { yaw=0; pitch=0; zoom=1 }.accessibilityIdentifier("resetReplayView")
+                        Button(L("시점 초기화")) { yaw=0; pitch=0; zoom=1 }.accessibilityIdentifier("resetReplayView")
                     }.accessibilityIdentifier("replayViewMenu")
                 }
             }
             if available {
                 Slider(value:Binding(get:{ position },set:{ position=min(range.upperBound,max(range.lowerBound,$0)) }),in:range,onEditingChanged:{ if $0 { playing=false } })
-                    .accessibilityLabel("관절 기록 탐색").accessibilityIdentifier("replaySeek")
+                    .accessibilityLabel(L("관절 기록 탐색")).accessibilityIdentifier("replaySeek")
                 HStack {
-                    Text("\(position.secondsText) / \(duration.secondsText) · \(playing ? "재생 중":"정지")")
+                    Text("\(position.secondsText) / \(duration.secondsText) · \(playing ? L("재생 중"):L("정지"))")
                         .monospacedDigit().accessibilityIdentifier("replayTransportStatus")
                     Spacer()
-                    Text("잡아서 회전 · 두 손으로 확대").foregroundStyle(.secondary)
+                    Text(L("잡아서 회전 · 두 손으로 확대")).foregroundStyle(.secondary)
                 }.font(AppStyle.caption)
             }
         }
@@ -141,7 +141,7 @@ private struct RecordedPoseView: View {
             if zoomOrigin == nil { zoomOrigin=zoom }
             zoom=min(1.6,max(0.65,(zoomOrigin ?? 1)*value.magnification))
         }.onEnded { _ in zoomOrigin=nil })
-        .accessibilityLabel("저장된 환자 관절 3D 모델")
+        .accessibilityLabel(L("저장된 환자 관절 3D 모델"))
     }
     private func update(bounds: BoundingBox) {
         var centered = frame

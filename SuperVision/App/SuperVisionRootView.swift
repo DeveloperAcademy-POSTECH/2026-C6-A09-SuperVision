@@ -82,14 +82,14 @@ struct SuperVisionRootView: View {
             }
             .ornament(visibility: .visible, attachmentAnchor: .scene(.bottom), contentAlignment: .top) {
                 HStack(spacing: 20) {
-                    Button("디버그 모드", systemImage: "slider.horizontal.3") { store.debugVisible.toggle() }
-                        .accessibilityLabel("디버그 창 열기·닫기").accessibilityIdentifier("debugPanelToggle")
+                    Button(L("디버그 모드"), systemImage: "slider.horizontal.3") { store.debugVisible.toggle() }
+                        .accessibilityLabel(L("디버그 창 열기·닫기")).accessibilityIdentifier("debugPanelToggle")
                 }.font(AppStyle.medium(18)).buttonStyle(.bordered).controlSize(.large).padding(12).glassBackgroundEffect()
             }
             #endif
-            .alert("확인해주세요", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
-                Button("확인") { store.errorMessage = nil }
-            } message: { Text(store.errorMessage ?? "") }
+            .alert(L("확인해주세요"), isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
+                Button(L("확인")) { store.errorMessage = nil }
+            } message: { Text(T(store.errorMessage ?? "")) }
     }
     private func syncAuxiliaryWindows() {
         #if DEBUG
@@ -166,7 +166,7 @@ struct ClinicalMainPanel: View {
     @ViewBuilder var body: some View {
         switch store.screen {
         case .home:
-            Button("슈퍼비전") { store.openPatients() }.primaryAction().accessibilityIdentifier("launchSuperVision")
+            Button(L("슈퍼비전")) { store.openPatients() }.primaryAction().accessibilityIdentifier("launchSuperVision")
         case .patients: PatientListView(store: store, onAdd: { store.openAddPatient() }).whitePanel()
         case .addPatient: AddPatientView(store: store).whitePanel()
         case .patient: PatientDetailView(store: store).whitePanel()

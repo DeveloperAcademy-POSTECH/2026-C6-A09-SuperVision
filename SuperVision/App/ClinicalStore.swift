@@ -13,6 +13,7 @@ import simd
     private(set) var screen: AppScreen = .patients
     private(set) var phase: MeasurementPhase = .idle
     private(set) var dummyEnabled = false
+    let replay = PoseReplaySession()
     private let records: ClinicalRecords
     private let measurement = MeasurementRun()
     private let tracking = PatientTrackingSession()
@@ -268,13 +269,13 @@ import simd
             poseRecording: measurement.recording)
         do {
             try records.saveSession(session)
-            selectedSession = session; phase = .finished; screen = .result
+            selectedSession = session; replay.configure(session: session); phase = .finished; screen = .result
             log("측정 기록 저장 · \(dummyEnabled ? "더미 전용 저장소" : "실제 저장소")"); return true
         } catch { errorMessage = error.localizedDescription; return false }
     }
     func openSession(_ session: MeasurementSession) {
         guard session.patientID == selectedPatient?.id, sessions.contains(where: { $0.id == session.id }) else { return }
-        resetMeasurement(); selectedSession = session; screen = .result; log("이전 측정 기록 열기")
+        resetMeasurement(); selectedSession = session; replay.configure(session: session); screen = .result; log("이전 측정 기록 열기")
     }
     func resetMeasurement() {
         errorMessage = nil
@@ -283,7 +284,7 @@ import simd
         #if DEBUG
         simulation.resetPose()
         #endif
-        measurement.reset(); tracking.reset(); phase = .idle
+        measurement.reset(); tracking.reset(); replay.clear(); phase = .idle
     }
     /// All analysis paths feed this reducer; stale callbacks are rejected by connectSource's token.
     private func receive(_ signal: AnalysisSignal) {

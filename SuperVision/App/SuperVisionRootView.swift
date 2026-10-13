@@ -48,6 +48,9 @@ struct SuperVisionRootView: View {
                 if store.debugVisible { openWindow(id: "debug", value: "debug") }
                 #endif
             }
+            .onChange(of: store.screen) { _, screen in
+                if screen != .result { dismissWindow(id: "life-size-replay") }
+            }
             .onChange(of: store.phase) { _, _ in syncAuxiliaryWindows() }
             .onChange(of: store.feedback) { _, _ in syncAuxiliaryWindows() }
             .task(id:store.wantsLivePatientSpace) {

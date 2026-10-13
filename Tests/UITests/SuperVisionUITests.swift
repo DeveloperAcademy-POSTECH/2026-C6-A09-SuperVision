@@ -40,6 +40,34 @@ final class SuperVisionUITests: XCTestCase {
         }
         XCTFail("No screen transition after activating \(button.identifier)")
     }
+    @MainActor func testLifeSizeReplaySharesTransport() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["SV_UI_TESTS"] = "1"
+        app.launchEnvironment["SV_SIMULATION_TEST"] = "1"
+        app.launchArguments = ["--demo-replay"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openLifeSizeReplay"].waitForExistence(timeout: 10))
+        if app.buttons["openLifeSizeReplay"].label.contains("닫기") {
+            app.buttons["openLifeSizeReplay"].tap()
+            XCTAssertTrue(app.buttons["lifeSizeReplayPlay"].waitForNonExistence(timeout: 5))
+        }
+        app.buttons["openLifeSizeReplay"].tap()
+        XCTAssertTrue(app.buttons["lifeSizeReplayPlay"].waitForExistence(timeout: 15))
+        let pause = app.buttons.matching(identifier: "playReplay").matching(NSPredicate(format: "label CONTAINS %@", "일시정지")).firstMatch
+        activate(app.buttons["playReplay"], until: pause)
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "재생 중"), evaluatedWith: app.staticTexts["replayTransportStatus"])
+        waitForExpectations(timeout: 5)
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "2."), evaluatedWith: app.staticTexts["lifeSizeReplayTime"])
+        waitForExpectations(timeout: 5)
+        app.buttons["restartReplay"].tap()
+        XCTAssertTrue(app.staticTexts["lifeSizeReplayTime"].label.hasPrefix("0.0s"))
+        app.buttons["openLifeSizeReplay"].tap()
+        XCTAssertTrue(app.buttons["lifeSizeReplayPlay"].waitForNonExistence(timeout: 5))
+        app.buttons["openLifeSizeReplay"].tap()
+        XCTAssertTrue(app.buttons["lifeSizeReplayPlay"].waitForExistence(timeout: 10))
+        capture("life-size-recorded-pose")
+        app.buttons["openLifeSizeReplay"].tap()
+    }
     @MainActor func testAutomaticPatientSimulation() throws {
         let app = launch(automatic: true,measurement:true)
         XCTAssertTrue(app.buttons["dummySettingsToggle"].waitForExistence(timeout: 15))

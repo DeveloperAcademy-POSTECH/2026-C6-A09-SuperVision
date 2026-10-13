@@ -10,42 +10,33 @@ import RealityKit
 import QuartzCore
 
 struct PoseReplayPlayer: View {
-    var recording: PoseRecording?
-    var reps: [RepMetrics]
+    @Bindable var replay: PoseReplaySession
     var selectedRep: Int
-    private let framing: (center: SIMD3<Float>, radius: Float)
-    init(recording: PoseRecording?, reps: [RepMetrics], selectedRep: Int) {
-        self.recording=recording; self.reps=reps; self.selectedRep=selectedRep
-        framing=recording?.replayFraming() ?? ([0,0.85,0],1)
-    }
-    @State private var playing = false
-    @State private var position = 0.0
-    @State private var wholeSession = true
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    private var recording: PoseRecording? { replay.recording }
+    private var framing: (center: SIMD3<Float>, radius: Float) { replay.framing }
     @State private var yaw: Double = 0
     @State private var pitch: Double = 0
     @State private var zoom: Double = 1
-    private var duration: Double { recording?.duration ?? 0 }
-    private var range: ClosedRange<Double> {
-        guard !wholeSession, let index = reps.firstIndex(where: { $0.number == selectedRep }) else { return 0...max(0.01,duration) }
-        let start = min(duration,reps.prefix(index).reduce(0) { $0+$1.duration })
-        return start...max(start+0.01,min(duration,start+reps[index].duration))
-    }
-    private var available: Bool { recording?.frames.isEmpty == false }
+    private var duration: Double { replay.duration }
+    private var range: ClosedRange<Double> { replay.range }
+    private var available: Bool { replay.available }
     var body: some View {
         VStack(spacing:12) {
             HStack {
                 Text("관절 기록 · 3D 재생").font(AppStyle.semibold(18))
                 Spacer()
-                Text(wholeSession ? "전체":"\(selectedRep)회 동작")
+                Text(replay.wholeSession ? "전체":"\(selectedRep)회 동작")
                     .font(AppStyle.caption).accessibilityIdentifier("replayScope")
-                if !wholeSession {
-                    Button("전체 보기") { wholeSession=true; playing=false; position=0 }
+                if !replay.wholeSession {
+                    Button("전체 보기") { replay.showWholeSession() }
                         .accessibilityIdentifier("replayWholeSession")
                 }
             }
             ZStack {
                 RoundedRectangle(cornerRadius:14).fill(Color(white:0.13))
-                if let recording, let frame = recording.sample(at:position) {
+                if let recording, let frame = recording.sample(at:replay.position) {
                     RecordedPoseView(frame:recording.normalized(frame),joints:true,bones:true,bodyShape:false,
                         framing:framing,yaw:$yaw,pitch:$pitch,zoom:$zoom)
                 } else {
@@ -56,12 +47,18 @@ struct PoseReplayPlayer: View {
                 .accessibilityLabel("기록된 환자 관절 3D 모델")
                 .accessibilityIdentifier("recordedPoseViewport")
                 .accessibilityValue(String(format:"회전 %.0f° · 기울기 %.0f° · 확대 %.2f×",yaw*180 / .pi,pitch*180 / .pi,zoom))
+            if available {
+                Button(replay.lifeSizeOpen ? "실제 크기 닫기" : "실제 크기로 보기", systemImage: "arrow.up.left.and.arrow.down.right") {
+                    if replay.lifeSizeOpen { dismissWindow(id: "life-size-replay") }
+                    else { openWindow(id: "life-size-replay", value: "replay") }
+                }.accessibilityIdentifier("openLifeSizeReplay")
+            }
             HStack(spacing:16) {
-                Button { if position >= range.upperBound { position=range.lowerBound }; playing.toggle() } label: {
-                    Label(playing ? "일시정지":"재생",systemImage:playing ? "pause.fill":"play.fill")
+                Button { replay.toggle() } label: {
+                    Label(replay.playing ? "일시정지":"재생",systemImage:replay.playing ? "pause.fill":"play.fill")
                 }.disabled(!available).accessibilityIdentifier("playReplay")
                 if available {
-                    Button("처음",systemImage:"backward.end.fill") { playing=false; position=range.lowerBound }
+                    Button("처음",systemImage:"backward.end.fill") { replay.restart() }
                         .accessibilityIdentifier("restartReplay")
                     Spacer()
                     Menu("시점",systemImage:"view.3d") {
@@ -74,29 +71,18 @@ struct PoseReplayPlayer: View {
                 }
             }
             if available {
-                Slider(value:Binding(get:{ position },set:{ position=min(range.upperBound,max(range.lowerBound,$0)) }),in:range,onEditingChanged:{ if $0 { playing=false } })
+                Slider(value:Binding(get:{ replay.position },set:{ replay.seek($0) }),in:range,onEditingChanged:{ if $0 { replay.pause() } })
                     .accessibilityLabel("관절 기록 탐색").accessibilityIdentifier("replaySeek")
                 HStack {
-                    Text("\(position.secondsText) / \(duration.secondsText) · \(playing ? "재생 중":"정지")")
+                    Text("\(replay.position.secondsText) / \(duration.secondsText) · \(replay.playing ? "재생 중":"정지")")
                         .monospacedDigit().accessibilityIdentifier("replayTransportStatus")
                     Spacer()
                     Text("잡아서 회전 · 두 손으로 확대").foregroundStyle(.secondary)
                 }.font(AppStyle.caption)
             }
         }
-        .onChange(of:selectedRep) { _,_ in wholeSession=false; playing=false; position=range.lowerBound }
-        .onDisappear { playing=false }
-        .task(id:playing) {
-            guard playing, available else { return }
-            var last = CACurrentMediaTime()
-            while !Task.isCancelled {
-                try? await Task.sleep(for:.milliseconds(33))
-                guard !Task.isCancelled else { return }
-                let now = CACurrentMediaTime(), next = position+(now-last); last=now
-                if next >= range.upperBound { position=range.upperBound; playing=false; return }
-                position=next
-            }
-        }
+        .onChange(of:selectedRep) { _, number in replay.selectRep(number) }
+
     }
 }
 

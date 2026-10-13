@@ -16,9 +16,22 @@ import CoreText
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
         }
-        let initialStore = ClinicalStore(demoDirectory:
-            ProcessInfo.processInfo.environment["SV_UI_TESTS"] == "1"
-                ? FileManager.default.temporaryDirectory.appendingPathComponent("UI-Tests-\(UUID())") : nil)
+        var directory = ProcessInfo.processInfo.environment["SV_UI_TESTS"] == "1"
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("UI-Tests-\(UUID())") : nil
+        #if DEBUG
+        var previewSession: UUID?
+        if ProcessInfo.processInfo.arguments.contains("--demo-replay") {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("Replay-Preview-\(UUID())")
+            previewSession = try? DemoFixtures.installReplayPreview(directory: directory!)
+        }
+        #endif
+        let initialStore = ClinicalStore(demoDirectory: directory)
+        #if DEBUG
+        if let id = previewSession, let session = initialStore.sessions.first(where: { $0.id == id }),
+           let patient = initialStore.patients.first(where: { $0.id == session.patientID }) {
+            initialStore.selectPatient(patient); initialStore.openSession(session)
+        }
+        #endif
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--demo-patient"), initialStore.dummyEnabled,
            let patient = initialStore.filteredPatients.first {
@@ -57,6 +70,16 @@ import CoreText
                 if let main = context.windows.first(where: { $0.id == "main" }) { return WindowPlacement(.above(main)) }
                 return WindowPlacement()
             }
+        WindowGroup("실제 크기 관절 재생", id: "life-size-replay", for: String.self) { _ in
+            LifeSizeReplayView(replay: store.replay)
+        } defaultValue: { "replay" }
+        .windowStyle(.volumetric)
+        .defaultSize(width: 2, height: 2.4, depth: 2, in: .meters)
+        .defaultWorldScaling(.automatic)
+        .defaultWindowPlacement { _, context in
+            if let main = context.windows.first(where: { $0.id == "main" }) { return WindowPlacement(.leading(main)) }
+            return WindowPlacement()
+        }
         ImmersiveSpace(id: "patient-tracking") { LivePatientTrackingView(store:store) }
             .immersionStyle(selection:.constant(.mixed),in:.mixed)
         #if DEBUG

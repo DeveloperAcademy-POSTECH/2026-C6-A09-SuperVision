@@ -11,6 +11,7 @@ import Foundation
     @MainActor static func main() throws {
         try LanguageChecks.run()
         ReplaySessionChecks.run()
+        ReplayPlacementChecks.run()
         try ComponentBoundaryChecks.run()
         let animation = PatientSimulationSource()
         var emittedCounts: [Int] = []

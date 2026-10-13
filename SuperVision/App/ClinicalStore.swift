@@ -14,6 +14,11 @@ import simd
     private(set) var phase: MeasurementPhase = .idle
     private(set) var dummyEnabled = false
     let replay = PoseReplaySession()
+    @ObservationIgnored var spatialTransitioning = false
+    @ObservationIgnored var spatialCamera: simd_float4x4?
+    @ObservationIgnored var replayFloors: [ReplayFloorPatch] = []
+    @ObservationIgnored var replayObstacles: [ReplayBounds] = []
+    @ObservationIgnored var simulatedPatientBounds: ReplayBounds?
     private let records: ClinicalRecords
     private let measurement = MeasurementRun()
     private let tracking = PatientTrackingSession()
@@ -56,6 +61,24 @@ import simd
     var trackingRecognized: Bool { screen == .measurement && [.detected,.ready,.running,.stopped,.recording].contains(phase) }
     var poseTrackingReady: Bool { tracking.isReady(at: now()) }
     var wantsLivePatientSpace: Bool { !dummyEnabled && hasPoseSource && mainWindowVisible && screen == .measurement }
+    var desiredSpatialSpace: String? {
+        #if DEBUG
+        if wantsPatientSpace { return "dummy-patient" }
+        #endif
+        return wantsLivePatientSpace || (replay.lifeSizeOpen && mainWindowVisible) ? "patient-tracking" : nil
+    }
+    var replayPatientBounds: ReplayBounds? {
+        #if DEBUG
+        if wantsPatientSpace { return simulatedPatientBounds }
+        if dummyEnabled { return nil }
+        #endif
+        return latestPose.flatMap { frame in ReplayBounds(points:frame.joints.map { $0.position.simd },margin:0.15) }
+    }
+    func replayVisibilityChanged() {
+        if !dummyEnabled, hasPoseSource, screen == .result, let patient = selectedPatient {
+            if replay.lifeSizeOpen { source.start(patient:patient) } else { source.stop() }
+        }
+    }
     var poseStatus: String { poseTrackingReady ? "관절 추적 중 · \(latestPose?.joints.count ?? 0)점" : "관절 추적 대기·끊김" }
     @ObservationIgnored var mainWindowOwner: UUID?
 

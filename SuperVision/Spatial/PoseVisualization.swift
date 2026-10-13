@@ -128,19 +128,21 @@ struct LivePatientTrackingView: View {
     var body: some View {
         RealityView { content in content.add(skeleton.root); content.add(guide.root) }
             .task {
-                let session = ARKitSession(), provider = WorldTrackingProvider()
-                do { try await session.run([provider]) } catch { store.viewpointLost(); return }
-                defer { session.stop() }
+                let session = SpatialTrackingRuntime(), provider = session.world
+                do { try await session.start() } catch { store.viewpointLost(); return }
+                defer { session.stop(); store.spatialCamera = nil; store.replayFloors = []; store.replayObstacles = [] }
                 var last = CACurrentMediaTime()
                 while !Task.isCancelled {
                     let time = CACurrentMediaTime(), delta = time-last; last = time
+                    await session.update(store:store)
                     if let device = provider.queryDeviceAnchor(atTimestamp:time), device.isTracked {
+                        store.spatialCamera = device.originFromAnchorTransform
                         store.updateViewpoint(device.originFromAnchorTransform,delta:delta)
                         guide.update(camera:device.originFromAnchorTransform,frame:store.poseTrackingReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
                         skeleton.update(store.patientOverlayVisible && store.poseTrackingReady ? store.latestPose : nil)
                     } else {
                         guide.root.isEnabled = false; skeleton.root.isEnabled = false
-                        store.viewpointLost()
+                        store.spatialCamera = nil; store.viewpointLost()
                     }
                     try? await Task.sleep(for:.milliseconds(20))
                 }

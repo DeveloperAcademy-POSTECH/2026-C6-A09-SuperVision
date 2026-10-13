@@ -74,20 +74,10 @@ import CoreText
                 if let main = context.windows.first(where: { $0.id == "main" }) { return WindowPlacement(.above(main)) }
                 return WindowPlacement()
             }
-        WindowGroup(L("실제 크기 관절 재생"), id: "life-size-replay", for: String.self) { _ in
-            LifeSizeReplayView(replay: store.replay).appLanguage()
-        } defaultValue: { "replay" }
-        .windowStyle(.volumetric)
-        .defaultSize(width: 2, height: 2.4, depth: 2, in: .meters)
-        .defaultWorldScaling(.automatic)
-        .defaultWindowPlacement { _, context in
-            if let main = context.windows.first(where: { $0.id == "main" }) { return WindowPlacement(.leading(main)) }
-            return WindowPlacement()
-        }
-        ImmersiveSpace(id: "patient-tracking") { LivePatientTrackingView(store:store).appLanguage() }
+        ImmersiveSpace(id: "patient-tracking") { ZStack { LivePatientTrackingView(store:store); LifeSizeReplayView(store:store) }.appLanguage() }
             .immersionStyle(selection:.constant(.mixed),in:.mixed)
         #if DEBUG
-        ImmersiveSpace(id: "dummy-patient") { PatientSpaceView(store: store).appLanguage() }
+        ImmersiveSpace(id: "dummy-patient") { ZStack { PatientSpaceView(store:store); LifeSizeReplayView(store:store) }.appLanguage() }
             .immersionStyle(selection: .constant(.mixed), in: .mixed)
         WindowGroup(L("Super Vision · 디버그"), id: "debug", for: String.self) { _ in
             DebugPanel(store: store).appLanguage().frame(width: 340, height: 820)

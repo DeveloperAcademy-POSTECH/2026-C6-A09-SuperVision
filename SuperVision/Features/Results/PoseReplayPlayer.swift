@@ -12,8 +12,6 @@ import QuartzCore
 struct PoseReplayPlayer: View {
     @Bindable var replay: PoseReplaySession
     var selectedRep: Int
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
     private var recording: PoseRecording? { replay.recording }
     private var framing: (center: SIMD3<Float>, radius: Float) { replay.framing }
     @State private var yaw: Double = 0
@@ -49,9 +47,12 @@ struct PoseReplayPlayer: View {
                 .accessibilityValue(String(format:L("회전 %.0f° · 기울기 %.0f° · 확대 %.2f×"),yaw*180 / .pi,pitch*180 / .pi,zoom))
             if available {
                 Button(replay.lifeSizeOpen ? L("실제 크기 닫기") : L("실제 크기로 보기"), systemImage: "arrow.up.left.and.arrow.down.right") {
-                    if replay.lifeSizeOpen { dismissWindow(id: "life-size-replay") }
-                    else { openWindow(id: "life-size-replay", value: "replay") }
+                    if replay.lifeSizeOpen { replay.closeLifeSize() }
+                    else { replay.lifeSizeOpen = true }
                 }.accessibilityIdentifier("openLifeSizeReplay")
+                if replay.lifeSizeOpen {
+                    Text(T(replay.placementStatus)).font(AppStyle.caption).accessibilityIdentifier("lifeSizePlacementStatus")
+                }
             }
             HStack(spacing:16) {
                 Button { replay.toggle() } label: {

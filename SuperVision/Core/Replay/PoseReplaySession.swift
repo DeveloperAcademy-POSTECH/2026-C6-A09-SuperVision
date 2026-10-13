@@ -10,7 +10,12 @@ import Observation
 
 /// One transport shared by the embedded and spatial players. Renderers never own a clock.
 @MainActor @Observable final class PoseReplaySession {
-    var lifeSizeOpen = false
+    var lifeSizeOpen = false {
+        didSet { if lifeSizeOpen && !oldValue { placementRevision += 1; placementStatus = "바닥 확인 중" } }
+    }
+    private(set) var placementRevision = 0
+    var placementStatus = "바닥 확인 중"
+    private(set) var takeBounds = ReplayBounds(low:[-0.4,0,-0.4],high:[0.4,1.8,0.4])
     private(set) var sessionID: UUID?
     private(set) var framing: (center: SIMD3<Float>, radius: Float) = ([0,0.85,0],1)
     private(set) var recording: PoseRecording?
@@ -38,11 +43,15 @@ import Observation
         clear()
         sessionID = session.id; recording = session.poseRecording; reps = session.reps
         framing = recording?.replayFraming() ?? ([0,0.85,0],1)
+        if let recording, let bounds = ReplayBounds(points:recording.frames.filter(\.usable).flatMap { recording.normalized($0).joints.map { $0.position.simd } },margin:0.022) {
+            takeBounds = bounds
+        }
         selectedRep = session.reps.last?.number ?? 1
     }
     func clear() {
-        pause(); sessionID = nil; recording = nil; reps = []; position = 0; wholeSession = true; selectedRep = 1
+        closeLifeSize(); sessionID = nil; recording = nil; reps = []; position = 0; wholeSession = true; selectedRep = 1
     }
+    func closeLifeSize() { lifeSizeOpen = false; pause() }
     func pause() { playing = false; task?.cancel(); task = nil }
     func restart() { pause(); position = range.lowerBound }
     func showWholeSession() { pause(); wholeSession = true; position = 0 }

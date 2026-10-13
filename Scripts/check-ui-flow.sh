@@ -8,6 +8,7 @@ sources=(
   SuperVision/Core/Data/*.swift
   SuperVision/Core/PoseTracking/*.swift
   SuperVision/Core/Measurement/*.swift
+  SuperVision/Core/Replay/*.swift
   SuperVision/Core/Localization/*.swift
   SuperVision/Infrastructure/*.swift
   SuperVision/Infrastructure/PoseTracking/ProbPose/BodyJoint.swift

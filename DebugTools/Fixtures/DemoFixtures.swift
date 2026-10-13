@@ -7,8 +7,29 @@
 
 #if DEBUG
 import Foundation
+import simd
 
 enum DemoFixtures {
+    /// Explicit preview/test fixture; never replaces ordinary history or runs in Release.
+    @MainActor static func installReplayPreview(directory: URL) throws -> UUID {
+        let repository = DemoClinicalRepository(directory: directory)
+        var snapshot = try repository.load()
+        let patient = snapshot.patients[0]
+        var assessment = PoseAssessment()
+        var frames: [PoseFrame] = []
+        for index in 0...1100 {
+            let time = Double(index) * 0.02
+            let frame = DummyPoseKinematics.sample(progress: (time / 4).truncatingRemainder(dividingBy: 1), posture: DummyPosture())
+                .frame(timestamp: time, subjectID: patient.id, world: matrix_identity_float4x4, lost: false)
+            assessment.consume(frame); frames.append(frame)
+            if assessment.complete { break }
+        }
+        let session = MeasurementSession(patientID: patient.id, date: Date(), elapsed: frames.last!.timestamp,
+            reps: assessment.reps, conditions: SessionConditions(), isDummy: true, poseRecording: PoseRecording(frames: frames))
+        snapshot.sessions.insert(session, at: 0)
+        try repository.save(snapshot)
+        return session.id
+    }
     static func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day)) ?? .distantPast
     }

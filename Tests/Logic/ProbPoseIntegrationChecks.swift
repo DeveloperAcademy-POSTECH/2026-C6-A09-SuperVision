@@ -89,6 +89,14 @@ import simd
         precondition(reloaded.sessions[0].trackingEngine != nil && reloaded.sessions[0].poseRecording != nil)
         precondition(reloaded.sessions[0].poseRecording!.frames.allSatisfy { $0.subjectID == patient.id && $0.usable })
         precondition(reloaded.sessions[0].poseRecording!.sample(at: 1) != nil)
+        store.mainWindowVisible = true
+        store.replay.lifeSizeOpen = true; store.replayVisibilityChanged()
+        precondition(source.replayMode && store.desiredSpatialSpace == "patient-tracking")
+        emit(false, 0)
+        precondition(store.latestPose?.timestamp == 0,
+                     "Fresh patient tracking for floor replay must not be rejected against the finished assessment clock")
+        store.replay.closeLifeSize(); store.replayVisibilityChanged()
+        precondition(!source.replayMode)
         var bad = reloaded; bad.sessions[0].isDummy = true
         do { try repository.save(bad); preconditionFailure("Synthetic records entered real storage") }
         catch LocalClinicalError.invalidSnapshot {}
@@ -132,10 +140,12 @@ import simd
     var onSignal: ((AnalysisSignal) -> Void)?
     var onPoseFrame: ((PoseFrame) -> Void)?
     let requiresPostureCalibration = true
+    var replayMode = false
     var unavailableReason: String? { nil }
     func start(patient: Patient) {}
     func handle(_ command: AnalysisCommand) {}
     func stop() {}
     func setSpaceActive(_ active: Bool) {}
     func currentViewpoint() -> simd_float4x4? { matrix_identity_float4x4 }
+    func setReplayTracking(_ active: Bool) { replayMode = active }
 }

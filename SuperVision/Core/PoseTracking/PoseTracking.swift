@@ -64,4 +64,11 @@ extension PoseTrackingSource {
 @MainActor protocol SpatialPoseTrackingSource: PoseTrackingSource {
     func setSpaceActive(_ active: Bool)
     func currentViewpoint() -> simd_float4x4?
+    func setReplayTracking(_ active: Bool)
+    func replayEnvironment() -> ReplayEnvironment?
+}
+
+extension SpatialPoseTrackingSource {
+    func setReplayTracking(_ active: Bool) {}
+    func replayEnvironment() -> ReplayEnvironment? { nil }
 }

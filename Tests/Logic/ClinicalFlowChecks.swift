@@ -13,6 +13,9 @@ import Foundation
 
         try ProbPoseIntegrationChecks.run()
         PoseRuntimeChecks.run()
+
+        ReplaySessionChecks.run()
+        ReplayPlacementChecks.run()
         try ComponentBoundaryChecks.run()
         let animation = PatientSimulationSource()
         var emittedCounts: [Int] = []

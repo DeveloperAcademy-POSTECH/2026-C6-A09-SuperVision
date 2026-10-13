@@ -23,6 +23,8 @@ import VisionEntitlementServices
     private var task: Task<Void, Never>?
     private var session: ARKitSession?
     private var world: WorldTrackingProvider?
+    private var planes: PlaneDetectionProvider?
+    private var replayMode = false
     private var generation = UUID()
     private var clock = PoseCaptureClock()
     private var pixelBufferPool: CVPixelBufferPool?
@@ -62,10 +64,32 @@ import VisionEntitlementServices
         guard let anchor = world?.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()), anchor.isTracked else { return nil }
         return anchor.originFromAnchorTransform
     }
+    func setReplayTracking(_ active: Bool) { replayMode = active }
+    func replayEnvironment() -> ReplayEnvironment? {
+        guard replayMode else { return nil }
+        var floors: [ReplayFloorPatch] = [], obstacles: [ReplayBounds] = []
+        for anchor in planes?.allAnchors ?? [] {
+            let extent = anchor.geometry.extent
+            let transform = anchor.originFromAnchorTransform * extent.anchorFromExtentTransform
+            if anchor.surfaceClassification == .floor {
+                floors.append(ReplayFloorPatch(transform: transform, width: extent.width, depth: extent.height))
+            } else {
+                let points: [SIMD3<Float>] = [-extent.width/2,extent.width/2].flatMap { x in
+                    [-extent.height/2,extent.height/2].map { z in
+                        let p = transform * SIMD4<Float>(x,0,z,1); return SIMD3(p.x,p.y,p.z)
+                    }
+                }
+                if var bounds = ReplayBounds(points: points), bounds.high.y > 0.1 {
+                    bounds.low.y = min(0,bounds.low.y); obstacles.append(bounds)
+                }
+            }
+        }
+        return ReplayEnvironment(floors: floors, obstacles: obstacles)
+    }
     func stop() { patientID = nil; cancelRuntime() }
     private func cancelRuntime() {
         generation = UUID(); task?.cancel(); task = nil
-        session?.stop(); session = nil; world = nil
+        session?.stop(); session = nil; world = nil; planes = nil
     }
     private func startIfNeeded() {
         guard active, let patientID, task == nil else { return }
@@ -81,13 +105,19 @@ import VisionEntitlementServices
             if generation == token { self.world = nil; self.session = nil; task = nil }
         }
         do {
-            let required = Array(Set(CameraFrameProvider.requiredAuthorizations + WorldTrackingProvider.requiredAuthorizations))
+            var providers: [any DataProvider] = [camera, world]
+            var required = CameraFrameProvider.requiredAuthorizations + WorldTrackingProvider.requiredAuthorizations
+            if replayMode && PlaneDetectionProvider.isSupported {
+                let planes = PlaneDetectionProvider(alignments: [.horizontal]); self.planes = planes
+                providers.append(planes); required += PlaneDetectionProvider.requiredAuthorizations
+            }
+            required = Array(Set(required))
             let statuses = await session.requestAuthorization(for: required)
             guard statuses.values.allSatisfy({ $0 == .allowed }) else {
                 fail("카메라 또는 공간 추적 권한이 거부되었습니다. 설정에서 권한을 허용해주세요.", token: token); return
             }
             guard generation == token, !Task.isCancelled else { return }
-            try await session.run([camera, world])
+            try await session.run(providers)
             guard let format = CameraVideoFormat.supportedVideoFormats(for: .main, cameraPositions: [.left, .right])
                 .first(where: { $0.cameraRectification == .stereoCorrected }),
                   let updates = camera.cameraFrameUpdates(for: format) else {

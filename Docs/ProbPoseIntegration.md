@@ -8,6 +8,8 @@
 
 카메라와 world tracking은 같은 ARKitSession에서 실행한다. 촬영 시점의 기기 자세가 없거나 현재 출력이 capture보다 0.5초 이상 늦으면 유효 측정으로 전달하지 않는다. 원본의 arrival-time 자세 fallback은 제거했다. 원본 StereoCalibration의 intrinsics/extrinsics 해석 휴리스틱은 유지되어 있어 실기기 정합 확인이 필요하다.
 
+실제 크기 바닥 재생을 열면 실제 소스는 같은 세션에 수평 plane detection을 포함하고 현재 환자 위치와 바닥·장애물을 공급한다. 카메라 세션과 별도의 world 세션을 중복 시작하지 않는다. 카메라 소스가 없는 환경의 재생에는 기존 SpatialTrackingRuntime을 사용한다. 새 재생 추적은 검사 시계와 이전 관절 신선도 이력을 초기화하며 저장된 검사 기록은 바꾸지 않는다.
+
 설정은 팀원 프로젝트의 기본값을 고정했다: 원본 전체 프레임 OFF, adaptive ROI ON, legacy sampler, Negative only, Depth Guard ON. 전체 프레임 실험·SpatialJoint 비교·RGB/Depth 프리뷰·CSV·HELD 표시·영상 녹화는 제품에 추가하지 않았다. 현재 검증된 원시 관절만 측정에 사용하며 표시용 평활화 값으로 지표를 계산하지 않는다. ProbPose는 단일 ROI 모델이며 환자 신원 확인 기능이 아니다.
 
 ## 실기기 준비

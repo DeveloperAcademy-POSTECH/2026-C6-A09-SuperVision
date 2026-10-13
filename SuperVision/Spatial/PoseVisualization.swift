@@ -128,18 +128,30 @@ struct LivePatientTrackingView: View {
     var body: some View {
         RealityView { content in content.add(skeleton.root); content.add(guide.root) }
             .task {
+                let fallback = store.hasSpatialPoseSource ? nil : SpatialTrackingRuntime()
+                if let fallback {
+                    do { try await fallback.start() } catch { store.viewpointLost(); return }
+                }
                 store.setLiveSpaceActive(true)
-                defer { store.setLiveSpaceActive(false) }
+                defer {
+                    fallback?.stop(); store.setLiveSpaceActive(false)
+                    store.spatialCamera = nil; store.replayFloors = []; store.replayObstacles = []
+                }
                 var last = CACurrentMediaTime()
                 while !Task.isCancelled {
                     let time = CACurrentMediaTime(), delta = time-last; last = time
-                    if let viewpoint = store.liveViewpoint() {
+                    if let fallback { await fallback.update(store: store) }
+                    else { store.updateLiveReplayEnvironment() }
+                    let fallbackAnchor = fallback?.world.queryDeviceAnchor(atTimestamp: time)
+                    let viewpoint = store.liveViewpoint() ?? (fallbackAnchor?.isTracked == true ? fallbackAnchor?.originFromAnchorTransform : nil)
+                    if let viewpoint {
+                        store.spatialCamera = viewpoint
                         store.updateViewpoint(viewpoint,delta:delta)
                         guide.update(camera:viewpoint,frame:store.poseTrackingReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
                         skeleton.update(store.patientOverlayVisible && store.poseTrackingReady ? store.latestPose : nil)
                     } else {
                         guide.root.isEnabled = false; skeleton.root.isEnabled = false
-                        store.viewpointLost()
+                        store.spatialCamera = nil; store.viewpointLost()
                     }
                     try? await Task.sleep(for:.milliseconds(20))
                 }

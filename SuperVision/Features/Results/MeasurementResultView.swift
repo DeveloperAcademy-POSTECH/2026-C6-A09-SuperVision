@@ -114,7 +114,7 @@ struct MeasurementResultView: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(AppStyle.field, in: RoundedRectangle(cornerRadius: 12))
     }
     private var replay: some View {
-        PoseReplayPlayer(recording:session.poseRecording,reps:session.reps,selectedRep:selectedRep).id(session.id)
+        PoseReplayPlayer(replay:store.replay,selectedRep:selectedRep).id(session.id)
     }
     private var resultCharts: some View {
         VStack(alignment: .leading, spacing: 20) {

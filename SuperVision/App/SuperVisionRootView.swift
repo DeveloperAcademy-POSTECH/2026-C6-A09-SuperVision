@@ -18,7 +18,8 @@ struct SuperVisionRootView: View {
     @State private var windowInstance = UUID()
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
-    @State private var liveSpaceOpen = false
+    @State private var openedSpatialSpace: String?
+    @State private var changingSpatialSpace = false
 
     var body: some View {
         screen
@@ -42,40 +43,25 @@ struct SuperVisionRootView: View {
             .onDisappear {
                 guard store.mainWindowOwner == windowInstance else { return }
                 store.mainWindowOwner = nil
-                store.mainWindowClosed(); dismissWindow(id: "feedback")
+                store.mainWindowClosed(); store.replay.closeLifeSize(); dismissWindow(id: "feedback")
                 #if DEBUG
                 // Keep the independent debug window available as a recovery surface.
                 if store.debugVisible { openWindow(id: "debug", value: "debug") }
                 #endif
             }
+            .onChange(of: store.screen) { _, screen in
+                if screen != .result { store.replay.closeLifeSize() }
+            }
             .onChange(of: store.phase) { _, _ in syncAuxiliaryWindows() }
             .onChange(of: store.feedback) { _, _ in syncAuxiliaryWindows() }
-            .task(id:store.wantsLivePatientSpace) {
-                if store.wantsLivePatientSpace && !liveSpaceOpen {
-                    if case .opened = await openImmersiveSpace(id:"patient-tracking") { liveSpaceOpen = true }
-                } else if !store.wantsLivePatientSpace && liveSpaceOpen {
-                    await dismissImmersiveSpace(); liveSpaceOpen = false
-                }
+            .onChange(of:store.replay.lifeSizeOpen) { _, _ in store.replayVisibilityChanged() }
+            .onChange(of:store.desiredSpatialSpace, initial:true) { _, _ in
+                Task { await syncSpatialSpace() }
             }
             #if DEBUG
-            .onChange(of: store.patientSpaceOpen) { _, _ in syncAuxiliaryWindows() }
-            #endif
-            #if DEBUG
-            .task(id: store.wantsPatientSpace) {
-                if store.wantsPatientSpace {
-                    guard !store.patientSpaceOpen, !store.patientSpaceOpening else { return }
-                    store.patientSpaceOpening = true
-                    defer { store.patientSpaceOpening = false }
-                    let result = await openImmersiveSpace(id: "dummy-patient")
-                    switch result {
-                    case .opened:
-                        if !store.wantsPatientSpace { await dismissImmersiveSpace() }
-                    case .userCancelled, .error:
-                        store.patientSpaceSuppressed = true
-                        store.simulation.trackingStatus = "공간 열기 취소·실패 · 디버그에서 다시 열기"
-                    @unknown default: store.patientSpaceSuppressed = true
-                    }
-                } else if store.patientSpaceOpen { await dismissImmersiveSpace() }
+            .onChange(of: store.patientSpaceOpen) { _, open in
+                if !open && openedSpatialSpace == "dummy-patient" { openedSpatialSpace = nil }
+                syncAuxiliaryWindows()
             }
             .onChange(of: store.debugVisible) { _, visible in
                 if visible { openWindow(id: "debug", value: "debug") } else { dismissWindow(id: "debug") }
@@ -90,6 +76,43 @@ struct SuperVisionRootView: View {
             .alert(L("확인해주세요"), isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
                 Button(L("확인")) { store.errorMessage = nil }
             } message: { Text(T(store.errorMessage ?? "")) }
+    }
+    @MainActor private func syncSpatialSpace() async {
+        guard !changingSpatialSpace else { return }
+        changingSpatialSpace = true
+        defer { changingSpatialSpace = false }
+        while openedSpatialSpace != store.desiredSpatialSpace {
+            if openedSpatialSpace != nil {
+                store.spatialTransitioning = true
+                await dismissImmersiveSpace()
+                openedSpatialSpace = nil
+                store.spatialTransitioning = false
+            }
+            guard let wanted = store.desiredSpatialSpace else { return }
+            #if DEBUG
+            if wanted == "dummy-patient", store.patientSpaceOpen {
+                openedSpatialSpace = wanted; return
+            }
+            store.patientSpaceOpening = wanted == "dummy-patient"
+            #endif
+            let result = await openImmersiveSpace(id:wanted)
+            #if DEBUG
+            store.patientSpaceOpening = false
+            #endif
+            switch result {
+            case .opened: openedSpatialSpace = wanted
+            case .userCancelled, .error:
+                store.replay.closeLifeSize()
+                #if DEBUG
+                if !store.patientSpaceOpen {
+                    store.patientSpaceSuppressed = true
+                    store.simulation.trackingStatus = "공간 열기 취소·실패 · 디버그에서 다시 열기"
+                } else { openedSpatialSpace = "dummy-patient" }
+                #endif
+                return
+            @unknown default: store.replay.closeLifeSize(); return
+            }
+        }
     }
     private func syncAuxiliaryWindows() {
         #if DEBUG

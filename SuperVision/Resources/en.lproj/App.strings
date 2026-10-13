@@ -284,3 +284,11 @@
 "횟수" = "Count";
 "후면" = "Back";
 "실제 크기 닫기" = "Close life size";
+"바닥 확인 중" = "Finding the floor";
+"바닥 감지 미지원 · 실제 크기 재생 대기" = "Floor sensing unavailable · life-size replay waiting";
+"바닥 감지 권한이 필요합니다" = "Allow world sensing to find the floor";
+"바닥 감지를 시작할 수 없습니다" = "Unable to start floor sensing";
+"비어 있는 바닥을 바라보고 다시 열어주세요" = "Look toward clear floor space and reopen";
+"환자 시야 보호 · 재생 표시 숨김" = "Patient view protected · replay hidden";
+"바닥 배치 완료 · 실제 크기 1:1" = "Placed on floor · life size 1:1";
+"잡아서 이동 · 두 손으로 회전" = "Drag to move · use two hands to rotate";

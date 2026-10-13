@@ -13,6 +13,12 @@ import simd
     private(set) var screen: AppScreen = .patients
     private(set) var phase: MeasurementPhase = .idle
     private(set) var dummyEnabled = false
+    let replay = PoseReplaySession()
+    @ObservationIgnored var spatialTransitioning = false
+    @ObservationIgnored var spatialCamera: simd_float4x4?
+    @ObservationIgnored var replayFloors: [ReplayFloorPatch] = []
+    @ObservationIgnored var replayObstacles: [ReplayBounds] = []
+    @ObservationIgnored var simulatedPatientBounds: ReplayBounds?
     private let records: ClinicalRecords
     private let measurement = MeasurementRun()
     private let tracking = PatientTrackingSession()
@@ -55,6 +61,24 @@ import simd
     var trackingRecognized: Bool { screen == .measurement && [.detected,.ready,.running,.stopped,.recording].contains(phase) }
     var poseTrackingReady: Bool { tracking.isReady(at: now()) }
     var wantsLivePatientSpace: Bool { !dummyEnabled && hasPoseSource && mainWindowVisible && screen == .measurement }
+    var desiredSpatialSpace: String? {
+        #if DEBUG
+        if wantsPatientSpace { return "dummy-patient" }
+        #endif
+        return wantsLivePatientSpace || (replay.lifeSizeOpen && mainWindowVisible) ? "patient-tracking" : nil
+    }
+    var replayPatientBounds: ReplayBounds? {
+        #if DEBUG
+        if wantsPatientSpace { return simulatedPatientBounds }
+        if dummyEnabled { return nil }
+        #endif
+        return latestPose.flatMap { frame in ReplayBounds(points:frame.joints.map { $0.position.simd },margin:0.15) }
+    }
+    func replayVisibilityChanged() {
+        if !dummyEnabled, hasPoseSource, screen == .result, let patient = selectedPatient {
+            if replay.lifeSizeOpen { source.start(patient:patient) } else { source.stop() }
+        }
+    }
     var poseStatus: String { poseTrackingReady ? "관절 추적 중 · \(latestPose?.joints.count ?? 0)점" : "관절 추적 대기·끊김" }
     @ObservationIgnored var mainWindowOwner: UUID?
 
@@ -268,13 +292,13 @@ import simd
             poseRecording: measurement.recording)
         do {
             try records.saveSession(session)
-            selectedSession = session; phase = .finished; screen = .result
+            selectedSession = session; replay.configure(session: session); phase = .finished; screen = .result
             log("측정 기록 저장 · \(dummyEnabled ? "더미 전용 저장소" : "실제 저장소")"); return true
         } catch { errorMessage = error.localizedDescription; return false }
     }
     func openSession(_ session: MeasurementSession) {
         guard session.patientID == selectedPatient?.id, sessions.contains(where: { $0.id == session.id }) else { return }
-        resetMeasurement(); selectedSession = session; screen = .result; log("이전 측정 기록 열기")
+        resetMeasurement(); selectedSession = session; replay.configure(session: session); screen = .result; log("이전 측정 기록 열기")
     }
     func resetMeasurement() {
         errorMessage = nil
@@ -283,7 +307,7 @@ import simd
         #if DEBUG
         simulation.resetPose()
         #endif
-        measurement.reset(); tracking.reset(); phase = .idle
+        measurement.reset(); tracking.reset(); replay.clear(); phase = .idle
     }
     /// All analysis paths feed this reducer; stale callbacks are rejected by connectSource's token.
     private func receive(_ signal: AnalysisSignal) {

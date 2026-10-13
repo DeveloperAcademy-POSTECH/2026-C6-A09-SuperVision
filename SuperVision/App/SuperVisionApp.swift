@@ -16,13 +16,26 @@ import CoreText
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
         }
+        var directory = ProcessInfo.processInfo.environment["SV_UI_TESTS"] == "1"
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("UI-Tests-\(UUID())") : nil
+        #if DEBUG
+        var previewSession: UUID?
+        if ProcessInfo.processInfo.arguments.contains("--demo-replay") {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("Replay-Preview-\(UUID())")
+            previewSession = try? DemoFixtures.installReplayPreview(directory: directory!)
+        }
+        #endif
         if ProcessInfo.processInfo.environment["SV_UI_TESTS"] == "1",
            ProcessInfo.processInfo.environment["SV_PRESERVE_LANGUAGE"] != "1" {
             AppLanguageSettings.shared.select(.korean)
         }
-        let initialStore = ClinicalStore(demoDirectory:
-            ProcessInfo.processInfo.environment["SV_UI_TESTS"] == "1"
-                ? FileManager.default.temporaryDirectory.appendingPathComponent("UI-Tests-\(UUID())") : nil)
+        let initialStore = ClinicalStore(demoDirectory: directory)
+        #if DEBUG
+        if let id = previewSession, let session = initialStore.sessions.first(where: { $0.id == id }),
+           let patient = initialStore.patients.first(where: { $0.id == session.patientID }) {
+            initialStore.selectPatient(patient); initialStore.openSession(session)
+        }
+        #endif
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--demo-patient"), initialStore.dummyEnabled,
            let patient = initialStore.filteredPatients.first {
@@ -61,10 +74,10 @@ import CoreText
                 if let main = context.windows.first(where: { $0.id == "main" }) { return WindowPlacement(.above(main)) }
                 return WindowPlacement()
             }
-        ImmersiveSpace(id: "patient-tracking") { LivePatientTrackingView(store:store).appLanguage() }
+        ImmersiveSpace(id: "patient-tracking") { ZStack { LivePatientTrackingView(store:store); LifeSizeReplayView(store:store) }.appLanguage() }
             .immersionStyle(selection:.constant(.mixed),in:.mixed)
         #if DEBUG
-        ImmersiveSpace(id: "dummy-patient") { PatientSpaceView(store: store).appLanguage() }
+        ImmersiveSpace(id: "dummy-patient") { ZStack { PatientSpaceView(store:store); LifeSizeReplayView(store:store) }.appLanguage() }
             .immersionStyle(selection: .constant(.mixed), in: .mixed)
         WindowGroup(L("Super Vision · 디버그"), id: "debug", for: String.self) { _ in
             DebugPanel(store: store).appLanguage().frame(width: 340, height: 820)

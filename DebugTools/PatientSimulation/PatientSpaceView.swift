@@ -152,7 +152,7 @@ struct DummyPatientControls: View {
 @MainActor final class DummyPatientScene {
     let root = Entity()
     private let person = Entity()
-    private var session: ARKitSession?
+    private var session: SpatialTrackingRuntime?
     var panels: [String: Entity] = [:]
     let headGuide = PatientGuideRenderer()
     let skeleton = PoseSkeletonRenderer(overlay:true)
@@ -370,16 +370,17 @@ struct DummyPatientControls: View {
         store.patientSpaceOpen = true
         revision = -1
         root.isEnabled = false
-        let provider = WorldTrackingProvider()
-        let tracking = ARKitSession(); session = tracking
+        let tracking = SpatialTrackingRuntime(); session = tracking
+        let provider = tracking.world
         if WorldTrackingProvider.isSupported {
-            do { try await tracking.run([provider]); store.simulation.trackingStatus = "기기 방향 추적 준비 중" }
+            do { try await tracking.start(); store.simulation.trackingStatus = "기기 방향 추적 준비 중" }
             catch { store.simulation.trackingStatus = "추적 불가 · 더미 선택 또는 수동 인식 사용" }
         } else { store.simulation.trackingStatus = "기기 추적 미지원 · 더미 선택으로 인식" }
         var last = CACurrentMediaTime()
         var initialTrackingTime = 0.0
         while !Task.isCancelled {
             let time = CACurrentMediaTime(); let delta = time - last; last = time
+            await tracking.update(store:store)
             store.simulation.preview(delta: delta)
             apply(progress: store.simulation.progress, posture: store.simulation.posture)
             if provider.state == .running, let device = provider.queryDeviceAnchor(atTimestamp: time), device.isTracked {
@@ -392,6 +393,7 @@ struct DummyPatientControls: View {
                 }
                 root.isEnabled = true
                 let m = device.originFromAnchorTransform
+                store.spatialCamera = m
                 let head = SIMD3<Float>(m.columns.3.x, m.columns.3.y, m.columns.3.z)
                 lastHead = head
                 let forward = -SIMD3<Float>(m.columns.2.x, m.columns.2.y, m.columns.2.z)
@@ -408,6 +410,8 @@ struct DummyPatientControls: View {
                 root.position = basePosition + placementRight * Float(store.simulation.offsetX) + simd_cross(placementRight, SIMD3<Float>(0, 1, 0)) * Float(store.simulation.offsetZ)
                 root.orientation = simd_quatf(angle: baseYaw + Float(store.simulation.yawDegrees) * .pi / 180, axis: [0, 1, 0])
                 store.simulation.worldTransform = root.transformMatrix(relativeTo:nil)
+                let bounds = person.visualBounds(relativeTo:nil)
+                store.simulatedPatientBounds = ReplayBounds(low:bounds.min-SIMD3(repeating:0.12),high:bounds.max+SIMD3(repeating:0.12))
                 if !store.simulation.running { store.simulation.publishPose() }
                 store.updateViewpoint(m,delta:delta)
                 headGuide.update(camera:m,frame:store.poseTrackingReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
@@ -420,11 +424,13 @@ struct DummyPatientControls: View {
                 if store.simulation.trackingStatus != status { store.simulation.trackingStatus = status }
             } else {
                 headGuide.root.isEnabled = false; skeleton.root.isEnabled = false
+                store.spatialCamera = nil
                 store.viewpointLost()
             }
             try? await Task.sleep(for: .milliseconds(20))
         }
-        tracking.stop()
+        tracking.stop(); store.spatialCamera = nil; store.simulatedPatientBounds = nil
+        store.replayFloors = []; store.replayObstacles = []
     }
 }
 #endif

@@ -31,21 +31,21 @@ struct LifeSizeReplayView: View {
             } attachments: {
                 Attachment(id: "transport") {
                     VStack(spacing: 12) {
-                        Text("관절 기록 · 실제 크기 1:1").font(.headline)
-                        Text(replay.wholeSession ? "전체" : "\(replay.selectedRep)회 동작").accessibilityIdentifier("lifeSizeReplayScope")
+                        Text(L("관절 기록 · 실제 크기 1:1")).font(.headline)
+                        Text(replay.wholeSession ? L("전체") : L("\(replay.selectedRep)회 동작")).accessibilityIdentifier("lifeSizeReplayScope")
                         HStack(spacing: 16) {
                             Button { replay.toggle() } label: {
-                                Label(replay.playing ? "일시정지" : "재생", systemImage: replay.playing ? "pause.fill" : "play.fill")
+                                Label(replay.playing ? L("일시정지") : L("재생"), systemImage: replay.playing ? "pause.fill" : "play.fill")
                             }.disabled(!replay.available).accessibilityIdentifier("lifeSizeReplayPlay")
-                            Button("처음", systemImage: "backward.end.fill") { replay.restart() }
+                            Button(L("처음"), systemImage: "backward.end.fill") { replay.restart() }
                                 .disabled(!replay.available).accessibilityIdentifier("lifeSizeReplayRestart")
-                            Button("닫기", systemImage: "xmark") { dismissWindow(id: "life-size-replay") }
+                            Button(L("닫기"), systemImage: "xmark") { dismissWindow(id: "life-size-replay") }
                                 .accessibilityIdentifier("closeLifeSizeReplay")
                         }
                         Text("\(replay.position.secondsText) / \(replay.duration.secondsText)")
                             .monospacedDigit().accessibilityIdentifier("lifeSizeReplayTime")
-                        Text("잡아서 회전 · 시스템 핸들로 이동").font(.caption)
-                        if !replay.available { Text("저장된 관절 기록이 없습니다") }
+                        Text(L("잡아서 회전 · 시스템 핸들로 이동")).font(.caption)
+                        if !replay.available { Text(L("저장된 관절 기록이 없습니다")) }
                     }.padding(20).glassBackgroundEffect().buttonStyle(.bordered).controlSize(.large)
                 }
             }

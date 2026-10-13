@@ -58,3 +58,12 @@ ClinicalRecords·MeasurementRun·PatientTrackingSession은 독립 관찰 상태�
 2. 학습 코드·데이터셋은 앱에 필요한 추론 자산과 구분합니다. 모델 자산의 Git LFS/다운로드 방식은 크기와 팀 배포 정책을 확인한 뒤 결정합니다.
 3. 월드 미터 좌표로 변환한 PoseFrame을 main actor 콜백으로 전달합니다. 시간은 일시정지를 제외한 검사 시계에 맞춥니다. 추적 소스의 시간 변환 방법은 어댑터에서 명시해야 합니다.
 4. App 구성 지점에 소스를 주입하고 `Tests/Logic`에서 좌표·추적 손실·시간 계약을, UI 테스트에서 측정 흐름을 확인합니다.
+
+## 앱 내부 언어
+
+`Core/Localization/AppLanguage`가 한국어 기본값과 명시적 선택을 저장합니다. MainActor에서만 변경하며 검사 상태·저장소를 초기화하지 않습니다. `Resources/ko.lproj/App.strings`, `en.lproj/App.strings`가 공통 리소스입니다.
+
+- 새 UI 문구는 `L("한국어 원문")`으로 표시하고 양쪽 문자열 테이블에 추가합니다. 보간 값은 번역하지 않으므로 이름·사용자 입력을 유지합니다.
+- `T`는 기존 앱 생성 상태/옵션의 표시를 번역합니다. 환자 이름·임상 메모·사용자 코멘트에는 적용하지 않습니다.
+- Codable enum rawValue와 accessibilityIdentifier는 언어 전환 시 변경하지 않습니다. 한국어 값으로 저장한 기존 기록도 그대로 읽습니다.
+- 앱의 locale을 각 창·공간 뷰에 전달하지만 OS 메뉴·권한 UI의 언어를 강제하지 않습니다.

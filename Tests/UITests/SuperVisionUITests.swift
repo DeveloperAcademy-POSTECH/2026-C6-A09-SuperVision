@@ -40,6 +40,49 @@ final class SuperVisionUITests: XCTestCase {
         }
         XCTFail("No screen transition after activating \(button.identifier)")
     }
+    @MainActor func testLanguageSwitchPreservesMeasurement() throws {
+        let app = launch()
+        prepare(app)
+        app.buttons["debugAddRepetition"].tap()
+        app.buttons["English"].tap()
+        XCTAssertEqual(app.staticTexts["repetitionCount"].label, "Rep1")
+        XCTAssertEqual(app.buttons["startTimer"].label, "Start assessment")
+        XCTAssertTrue(app.staticTexts["Repetitions · target 5"].exists)
+        app.buttons["startTimer"].tap()
+        XCTAssertTrue(app.buttons["stopTimer"].isEnabled)
+        app.buttons["한국어"].tap()
+        XCTAssertTrue(app.buttons["stopTimer"].isEnabled, "Changing language cannot pause or reset an assessment")
+        XCTAssertEqual(app.staticTexts["repetitionCount"].label, "Rep1")
+        app.buttons["stopTimer"].tap()
+    }
+    @MainActor func testEnglishReplayAndLanguagePersistence() throws {
+        let app = launch(automatic: true, measurement: true)
+        app.buttons["debugRecognized"].tap()
+        activate(app.buttons["prepareMeasurement"], until: app.buttons["startTimer"])
+        app.buttons["startTimer"].tap()
+        XCTAssertTrue(app.buttons["saveMeasurement"].waitForExistence(timeout: 30))
+        app.buttons["saveMeasurement"].tap()
+        XCTAssertTrue(app.buttons["remeasure"].waitForExistence(timeout: 10))
+        app.buttons["English"].tap()
+        XCTAssertEqual(app.staticTexts["replayScope"].label, "All reps")
+        XCTAssertEqual(app.buttons["remeasure"].label, "Measure again")
+        app.buttons["debugPanelToggle"].tap()
+        XCTAssertTrue(app.buttons["English"].waitForNonExistence(timeout: 5))
+        activate(app.buttons["replayViewMenu"], until: app.buttons["replayViewSide"])
+        XCTAssertEqual(app.buttons["replayViewSide"].label, "Side")
+        app.buttons["replayViewSide"].tap()
+        capture("english-result-replay")
+        app.terminate()
+        app.launchArguments = []
+        app.launchEnvironment["SV_PRESERVE_LANGUAGE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.textFields["patientSearch"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Patients"].exists)
+        if !app.buttons["한국어"].exists { app.buttons["debugPanelToggle"].tap() }
+        XCTAssertTrue(app.buttons["한국어"].waitForExistence(timeout: 5))
+        app.buttons["한국어"].tap()
+        XCTAssertTrue(app.staticTexts["환자 명단"].exists)
+    }
     @MainActor func testLifeSizeReplayWindowLifecycle() throws {
         let app = XCUIApplication()
         app.launchEnvironment["SV_UI_TESTS"] = "1"

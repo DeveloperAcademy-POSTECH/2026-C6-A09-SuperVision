@@ -25,6 +25,10 @@ import CoreText
             previewSession = try? DemoFixtures.installReplayPreview(directory: directory!)
         }
         #endif
+        if ProcessInfo.processInfo.environment["SV_UI_TESTS"] == "1",
+           ProcessInfo.processInfo.environment["SV_PRESERVE_LANGUAGE"] != "1" {
+            AppLanguageSettings.shared.select(.korean)
+        }
         let initialStore = ClinicalStore(demoDirectory: directory)
         #if DEBUG
         if let id = previewSession, let session = initialStore.sessions.first(where: { $0.id == id }),
@@ -43,7 +47,7 @@ import CoreText
     }
     var body: some Scene {
         WindowGroup("Super Vision", id: "main", for: String.self) { windowKey in
-            SuperVisionRootView(store: store)
+            SuperVisionRootView(store: store).appLanguage()
                 .onAppear {
                     // The launch-created scene must have the same key as explicit recovery.
                     if windowKey.wrappedValue != "main" { windowKey.wrappedValue = "main" }
@@ -56,7 +60,7 @@ import CoreText
             if let debug = context.windows.first(where: { $0.id == "debug" }) { return WindowPlacement(.leading(debug)) }
             return WindowPlacement()
         }
-        WindowGroup("측정 기록", id: "record", for: String.self) { _ in SessionRecordView(store: store) } defaultValue: { "record" }
+        WindowGroup(L("측정 기록"), id: "record", for: String.self) { _ in SessionRecordView(store: store).appLanguage() } defaultValue: { "record" }
             .windowStyle(.plain).windowResizability(.contentSize)
             .defaultWindowPlacement { _, context in
                 if let main = context.windows.first(where: { $0.id == "main" }) {
@@ -64,14 +68,14 @@ import CoreText
                 }
                 return WindowPlacement()
             }
-        WindowGroup("측정 피드백", id: "feedback", for: String.self) { _ in MeasurementFeedbackView(store: store) } defaultValue: { "feedback" }
+        WindowGroup(L("측정 피드백"), id: "feedback", for: String.self) { _ in MeasurementFeedbackView(store: store).appLanguage() } defaultValue: { "feedback" }
             .windowStyle(.plain).windowResizability(.contentSize)
             .defaultWindowPlacement { _, context in
                 if let main = context.windows.first(where: { $0.id == "main" }) { return WindowPlacement(.above(main)) }
                 return WindowPlacement()
             }
-        WindowGroup("실제 크기 관절 재생", id: "life-size-replay", for: String.self) { _ in
-            LifeSizeReplayView(replay: store.replay)
+        WindowGroup(L("실제 크기 관절 재생"), id: "life-size-replay", for: String.self) { _ in
+            LifeSizeReplayView(replay: store.replay).appLanguage()
         } defaultValue: { "replay" }
         .windowStyle(.volumetric)
         .defaultSize(width: 2, height: 2.4, depth: 2, in: .meters)
@@ -80,13 +84,13 @@ import CoreText
             if let main = context.windows.first(where: { $0.id == "main" }) { return WindowPlacement(.leading(main)) }
             return WindowPlacement()
         }
-        ImmersiveSpace(id: "patient-tracking") { LivePatientTrackingView(store:store) }
+        ImmersiveSpace(id: "patient-tracking") { LivePatientTrackingView(store:store).appLanguage() }
             .immersionStyle(selection:.constant(.mixed),in:.mixed)
         #if DEBUG
-        ImmersiveSpace(id: "dummy-patient") { PatientSpaceView(store: store) }
+        ImmersiveSpace(id: "dummy-patient") { PatientSpaceView(store: store).appLanguage() }
             .immersionStyle(selection: .constant(.mixed), in: .mixed)
-        WindowGroup("Super Vision · 디버그", id: "debug", for: String.self) { _ in
-            DebugPanel(store: store).frame(width: 340, height: 820)
+        WindowGroup(L("Super Vision · 디버그"), id: "debug", for: String.self) { _ in
+            DebugPanel(store: store).appLanguage().frame(width: 340, height: 820)
                 .patientWindowProtection(id: "debug", store: store)
                 .onDisappear { store.debugVisible = false }
 

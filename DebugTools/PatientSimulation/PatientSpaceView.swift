@@ -34,7 +34,7 @@ struct PatientSpaceView: View {
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.large)
                 .padding(6).glassBackgroundEffect(in: .circle)
-                .accessibilityLabel("3D 더미 설정 열기·닫기").accessibilityIdentifier("dummySettingsToggle")
+                .accessibilityLabel(L("3D 더미 설정 열기·닫기")).accessibilityIdentifier("dummySettingsToggle")
             }
             Attachment(id: "settings") {
                 if store.simulation.settingsExpanded { DummyPatientControls(store: store) }
@@ -61,74 +61,74 @@ struct DummyPatientControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
-                Text("3D 더미 설정").font(AppStyle.semibold(24))
+                Text(L("3D 더미 설정")).font(AppStyle.semibold(24))
                 Spacer()
                 Button {
                     store.simulation.settingsExpanded = false
                 } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
                     .buttonBorderShape(.circle).frame(minWidth: 60, minHeight: 60)
-                    .accessibilityLabel("더미 설정 닫기").accessibilityIdentifier("closeDummySettings")
+                    .accessibilityLabel(L("더미 설정 닫기")).accessibilityIdentifier("closeDummySettings")
             }
-            Text("더미를 핀치해서 이동하세요. 설정 변경 시 검사는 일시정지됩니다.")
+            Text(L("더미를 핀치해서 이동하세요. 설정 변경 시 검사는 일시정지됩니다."))
                 .font(AppStyle.regular(18)).foregroundStyle(AppStyle.muted)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(store.simulation.placementStatus).font(AppStyle.caption)
+                    Text(T(store.simulation.placementStatus)).font(AppStyle.caption)
                         .accessibilityIdentifier("dummyPlacementStatus")
-                    Text("자세·행동").font(AppStyle.semibold(20))
+                    Text(L("자세·행동")).font(AppStyle.semibold(20))
                     HStack(spacing: 20) {
-                        Button("앉기") { store.configureDummy { $0.setPose(standing: false) } }.accessibilityIdentifier("dummySit")
-                        Button("서기") { store.configureDummy { $0.setPose(standing: true) } }.accessibilityIdentifier("dummyStand")
+                        Button(L("앉기")) { store.configureDummy { $0.setPose(standing: false) } }.accessibilityIdentifier("dummySit")
+                        Button(L("서기")) { store.configureDummy { $0.setPose(standing: true) } }.accessibilityIdentifier("dummyStand")
                     }
-                    LabeledContent("회전", value: "\(Int(store.simulation.yawDegrees))°")
+                    LabeledContent(L("회전"), value: "\(Int(store.simulation.yawDegrees))°")
                     Slider(value: Binding(get: { store.simulation.yawDegrees }, set: { value in store.configureDummy { $0.yawDegrees = value } }), in: -90...90, step: 15)
-                        .accessibilityLabel("더미 회전").accessibilityIdentifier("dummyRotation")
-                    Toggle("동작 미리보기", isOn: Binding(get: { store.simulation.previewRepeating }, set: { value in store.configureDummy { $0.previewRepeating = value } }))
+                        .accessibilityLabel(L("더미 회전")).accessibilityIdentifier("dummyRotation")
+                    Toggle(L("동작 미리보기"), isOn: Binding(get: { store.simulation.previewRepeating }, set: { value in store.configureDummy { $0.previewRepeating = value } }))
                         .accessibilityIdentifier("dummyPreview")
-                    Text("미리보기만 반복합니다. 검사는 다섯 번째 기립에서 완료됩니다.")
+                    Text(L("미리보기만 반복합니다. 검사는 다섯 번째 기립에서 완료됩니다."))
                         .font(AppStyle.regular(18)).foregroundStyle(AppStyle.muted)
-                    LabeledContent("동작 속도", value: String(format: "%.2f배", store.simulation.speed))
+                    LabeledContent(L("동작 속도"), value: String(format: L("%.2f배"), store.simulation.speed))
                     Slider(value: Binding(get: { store.simulation.speed }, set: { value in store.configureDummy { $0.speed = value } }), in: 0.25...2, step: 0.25)
-                        .accessibilityLabel("동작 속도").accessibilityIdentifier("dummySpeed")
-                    Toggle("인식 끊김 테스트", isOn: Binding(get: { store.simulation.trackingInterrupted }, set: { store.setDummyTrackingInterrupted($0) }))
+                        .accessibilityLabel(L("동작 속도")).accessibilityIdentifier("dummySpeed")
+                    Toggle(L("인식 끊김 테스트"), isOn: Binding(get: { store.simulation.trackingInterrupted }, set: { store.setDummyTrackingInterrupted($0) }))
                         .accessibilityIdentifier("dummyTrackingInterrupted")
-                    Text(store.simulation.trackingInterrupted ? "인식 끊김 · 측정 재개 불가" : store.simulation.poseLabel)
+                    Text(store.simulation.trackingInterrupted ? L("인식 끊김 · 측정 재개 불가") : T(store.simulation.poseLabel))
                         .font(AppStyle.regular(18)).accessibilityIdentifier("dummyPoseStatus")
-                    Button("인식 완료 테스트") { store.simulation.recognize() }
+                    Button(L("인식 완료 테스트")) { store.simulation.recognize() }
                         .disabled(!store.canChangeRecognition || store.simulation.trackingInterrupted)
                         .accessibilityIdentifier("recognizeDummyPatient")
                     Divider()
-                    Text("환자 자세 옵션").font(AppStyle.semibold(20))
-                    Text(store.simulation.postureValidationStatus).font(AppStyle.caption)
+                    Text(L("환자 자세 옵션")).font(AppStyle.semibold(20))
+                    Text(T(store.simulation.postureValidationStatus)).font(AppStyle.caption)
                         .accessibilityIdentifier("dummyPostureStatus")
-                    Text("좌우는 환자 기준입니다. 선택한 손으로 벤치를 짚습니다. 일어서면 손을 떼고, 앉을 때 다시 짚습니다.")
+                    Text(L("좌우는 환자 기준입니다. 선택한 손으로 벤치를 짚습니다. 일어서면 손을 떼고, 앉을 때 다시 짚습니다."))
                         .font(AppStyle.caption).foregroundStyle(AppStyle.muted)
                     OptionPicker(title: "팔 지지", selection: Binding(get: { store.simulation.posture.armSupport }, set: { value in
                         store.configureDummy { $0.posture.armSupport = value }
                     }))
-                    postureSlider("골반 좌우 기울기", keyPath: \.pelvisTiltDegrees, range: -12...12, step: 1, unit: "°", id: "dummyPelvisTilt")
-                    postureSlider("골반 회전", keyPath: \.pelvisRotationDegrees, range: -20...20, step: 1, unit: "°", id: "dummyPelvisRotation")
-                    postureSlider("좌우 체중 이동", keyPath: \.weightShift, range: -0.08...0.08, step: 0.01, unit: "cm", id: "dummyWeightShift", multiplier: 100)
-                    postureSlider("몸통 좌우 기울기", keyPath: \.trunkLeanDegrees, range: -15...15, step: 1, unit: "°", id: "dummyTrunkLean")
-                    Text("양수는 환자의 왼쪽 방향입니다.").font(AppStyle.caption).foregroundStyle(AppStyle.muted)
-                    Button("자세 옵션 초기화") { store.configureDummy { $0.posture = DummyPosture() } }
+                    postureSlider(L("골반 좌우 기울기"), keyPath: \.pelvisTiltDegrees, range: -12...12, step: 1, unit: "°", id: "dummyPelvisTilt")
+                    postureSlider(L("골반 회전"), keyPath: \.pelvisRotationDegrees, range: -20...20, step: 1, unit: "°", id: "dummyPelvisRotation")
+                    postureSlider(L("좌우 체중 이동"), keyPath: \.weightShift, range: -0.08...0.08, step: 0.01, unit: "cm", id: "dummyWeightShift", multiplier: 100)
+                    postureSlider(L("몸통 좌우 기울기"), keyPath: \.trunkLeanDegrees, range: -15...15, step: 1, unit: "°", id: "dummyTrunkLean")
+                    Text(L("양수는 환자의 왼쪽 방향입니다.")).font(AppStyle.caption).foregroundStyle(AppStyle.muted)
+                    Button(L("자세 옵션 초기화")) { store.configureDummy { $0.posture = DummyPosture() } }
                         .accessibilityIdentifier("resetDummyPosture")
                     Divider()
-                    Text(store.simulation.windowProtectionStatus).font(AppStyle.caption)
+                    Text(T(store.simulation.windowProtectionStatus)).font(AppStyle.caption)
                         .accessibilityIdentifier("patientClearZoneStatus")
-                    Text("측정 창 불투명도 \(Int(store.simulation.measurementPanelOpacity * 100))%")
+                    Text(L("측정 창 불투명도 \(Int(store.simulation.measurementPanelOpacity * 100))%"))
                         .font(AppStyle.caption).accessibilityIdentifier("measurementPanelOpacity")
 
                 }.padding(.vertical, 8)
             }.frame(height: 450).accessibilityIdentifier("dummySettingsScroll")
             HStack {
-                Button("디버그 모드", systemImage: "slider.horizontal.3") {
+                Button(L("디버그 모드"), systemImage: "slider.horizontal.3") {
                     store.debugVisible.toggle()
                     if store.debugVisible { openWindow(id: "debug", value: "debug") } else { dismissWindow(id: "debug") }
                 }
                     .accessibilityIdentifier("spatialDebugToggle")
                 if !store.mainWindowVisible {
-                    Button("환자 명단 열기") { store.openPatients(); openWindow(id: "main", value: "main") }
+                    Button(L("환자 명단 열기")) { store.openPatients(); openWindow(id: "main", value: "main") }
                         .accessibilityIdentifier("spatialRestoreMain")
                 }
             }
@@ -206,8 +206,8 @@ struct DummyPatientControls: View {
         person.components.set(HoverEffectComponent())
         var accessibility = AccessibilityComponent()
         accessibility.isAccessibilityElement = true
-        accessibility.label = "3D 더미 환자 몸체"
-        accessibility.value = "핀치해서 바닥 위로 이동"
+        accessibility.label = LocalizedStringResource(stringLiteral: L("3D 더미 환자 몸체"))
+        accessibility.value = LocalizedStringResource(stringLiteral: L("핀치해서 바닥 위로 이동"))
         person.findEntity(named: "torso")?.components.set(accessibility)
         apply(progress: 0)
     }
@@ -260,6 +260,12 @@ struct DummyPatientControls: View {
         if store.simulation.postureValidationStatus != status { store.simulation.postureValidationStatus = status }
     }
     func attach(_ attachments: RealityViewAttachments, content: RealityViewContent) {
+        if let torso = person.findEntity(named: "torso"), var accessibility = torso.components[AccessibilityComponent.self] {
+            accessibility.label = LocalizedStringResource(stringLiteral: L("3D 더미 환자 몸체"))
+            accessibility.value = LocalizedStringResource(stringLiteral: L("핀치해서 바닥 위로 이동"))
+            torso.components.set(accessibility)
+        }
+
         for id in ["gear", "settings"] {
             if let entity = attachments.entity(for: id) {
                 panels[id] = entity

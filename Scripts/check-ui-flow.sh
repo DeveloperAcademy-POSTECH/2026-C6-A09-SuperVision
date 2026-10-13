@@ -8,6 +8,7 @@ sources=(
   SuperVision/Core/Data/*.swift
   SuperVision/Core/PoseTracking/*.swift
   SuperVision/Core/Measurement/*.swift
+  SuperVision/Core/Localization/*.swift
   SuperVision/Infrastructure/*.swift
   DebugTools/Fixtures/*.swift
   DebugTools/PatientSimulation/DummyPoseKinematics.swift
@@ -16,4 +17,4 @@ sources=(
   Tests/Logic/*.swift
 )
 xcrun swiftc -D DEBUG -parse-as-library "${sources[@]}" -o .build/checks/clinical-flow
-.build/checks/clinical-flow
+SV_LOCALIZATION_RESOURCES="$PWD/SuperVision/Resources" .build/checks/clinical-flow

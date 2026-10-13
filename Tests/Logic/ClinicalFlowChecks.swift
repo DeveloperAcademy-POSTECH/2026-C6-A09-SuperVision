@@ -9,6 +9,7 @@ import Foundation
 
 @main struct ClinicalFlowChecks {
     @MainActor static func main() throws {
+        try LanguageChecks.run()
         try ComponentBoundaryChecks.run()
         let animation = PatientSimulationSource()
         var emittedCounts: [Int] = []

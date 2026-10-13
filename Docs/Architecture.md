@@ -1,0 +1,60 @@
+# 앱 구조와 연결 계약
+
+## 관절 데이터 경로
+
+`PoseTrackingSource → ClinicalStore → PoseAssessment / PoseRecording → 공간 오버레이 / 결과 플레이어`
+
+더미는 실제 모델과 동일한 PoseFrame을 전달합니다. 모델은 환자 ID, 검사 시계의 초, Y-up 월드 미터 좌표, 환자 기준 좌우, 신뢰도, 추적 상태, 몸 정면 방향을 제공해야 합니다. 카메라 좌표를 월드로 바꾸는 책임은 모델 어댑터에 있습니다. 일시정지 시간은 검사 시계에서 제외합니다. 공통 reducer는 오래된 환자/측정 콜백과 역순 시간을 거부합니다.
+
+- `Core/PoseTracking/PoseTracking.swift`: 관절 데이터와 모델 입력 계약.
+- `Core/PoseTracking/PatientTrackingSession.swift`: 환자/시간 검증, 최근 관절과 신선도, 인식 dwell 및 시야 상태.
+- `Core/PoseTracking/PatientGuide.swift`: 가이드 범위·환자 프레임·경고 히스테리시스.
+- `Core/PoseTracking/PoseRecording.swift`: 저장 프레임 보간·정규화·고정 재생 범위.
+- `Core/Measurement/PoseAssessment.swift`: 관절 기반 5회 판정·지표 계산.
+- `Core/Measurement/MeasurementRun.swift`: 한 검사의 횟수·시간·지표·프레임 누적, 재생용 기록 생성.
+- `Core/Data/ClinicalRecords.swift`: 환자 검증·조회·저장, 저장 성공 후에만 상태 반영, 모드 변경 시 이전 데이터 제거.
+- `Core/Data/ClinicalData.swift`: `AnalysisSource`/`ClinicalRepository` 계약. 실제 서비스 기본 구현은 `Infrastructure/UnconnectedServices.swift`에 있으며 미연결을 명시합니다.
+- `App/ClinicalStore.swift`: 구성 객체를 연결하고 화면·검사 단계·타이머·소스 콜백 수명을 조정합니다. 기존 UI 읽기/명령 API는 유지하므로 추적·저장 내부 변경이 모든 화면 수정으로 번지지 않습니다.
+- `DesignSystem/ClinicalComponents.swift`: 공통 흰 판·서체·버튼·입력 구성.
+- `DummyPoseKinematics.swift`, `PatientSimulation.swift`: Debug 더미의 몸체와 관절 데이터를 같은 계산으로 생성합니다. 주기로 횟수를 직접 만들지 않습니다.
+- `PoseVisualization.swift`: 더미와 실제 소스가 공유하는 관절·프레임 렌더러.
+- `PoseReplayPlayer.swift`: 저장 프레임의 재생/탐색, 회차 범위, 시점 메뉴, 직접 회전/확대. 기록 전체의 고정 중심을 사용해 재생 중 화면이 출렁이지 않게 합니다.
+
+## 가이드 생명주기
+
+- `detecting / failed`: 머리 방향 중앙의 검색 가이드.
+- `detected / ready / running / stopped` 중 미완료 검사: 환자의 월드 좌표와 몸 크기를 감싸는 프레임 + 관절점·연결선.
+- `recording / finished`, 5회 완료, 결과 및 다른 화면: 추적 표시 숨김. 공간의 Debug 더미는 별도로 유지합니다.
+
+머리 방향이 바뀌어도 환자 프레임의 월드 좌표는 바뀌지 않습니다. 시야 중심과의 거리로 경고 색/안내를 갱신하고, 0.18초 dwell 및 진입/복원 임계값 차이로 경계 깜빡임을 줄입니다. 추적 손실에는 관절을 숨기고 마지막 환자 프레임을 빨갛게 표시합니다. 기기 추적 자체가 없으면 올바른 배치를 알 수 없어 오버레이를 숨깁니다.
+
+## 창과 Debug 공간
+
+명단·상세·등록·측정·기록·결과·디버그는 일반 visionOS 창입니다. 흰 판 디자인과 시스템 핸들·닫기를 유지합니다. 더미에 붙는 attachment는 작은 톱니바퀴와 상세 설정뿐입니다.
+
+가림 방지는 신체 메시 투영·깊이·겹침 면적으로 판정합니다. 벤치나 핀치 충돌 영역은 신체 가림 범위에 포함하지 않습니다. 콘텐츠만 부드럽게 반투명해지고 시스템 핸들과 입력은 유지합니다. 실제 환자 가림 범위 추정은 모델 연결 시 추가해야 합니다.
+
+Debug 더미는 폭 1.2m·높이 0.48m 벤치를 사용합니다. 손바닥 접촉, 고정 팔 길이, 뒤쪽/바깥쪽 팔꿈치 방향과 연속 손 떼기/재접촉을 계산합니다. 골반/몸통 자세를 조절해도 발은 바닥에 남습니다.
+
+## 배포 전 남은 작업
+
+실제 카메라/추론 어댑터, 실제 환자 저장소·인증·보관 정책, RGB 기록이 필요하다면 해당 기록 경로, 정식 Bundle ID/서명/아이콘, 실기기 입력·추적 검증, 지표의 임상 검증은 별도입니다. 이 저장소의 로컬 이전과 UI 검증은 제품 배포 완료를 의미하지 않습니다.
+
+## 소스 배치
+
+앱 진입·공통 상태는 `SuperVision/App`, 화면은 `Features/Patients`, `Features/Measurement`, `Features/Results`에 둡니다. 관절 계약·계산은 `Core/PoseTracking`, 데이터 모델은 `Core/Models`, 저장 계약은 `Core/Data`, 공용 공간 렌더러는 `Spatial`에 둡니다. Debug 더미 소스는 앱 폴더 밖 `DebugTools/PatientSimulation`에 모으고 Release 제외 조건을 유지합니다. 구체적인 파일 추가 방법과 검증은 [협업 안내](../CONTRIBUTING.md)를 참고합니다.
+
+## 책임과 의존성
+
+각 폴더는 팀원 소유권을 지정하지 않습니다. Core는 SwiftUI·RealityKit·구체 추론 엔진을 가져오지 않습니다. App이 모델 소스와 저장소를 주입하고 UI/공간 뷰가 읽는 상태를 제공합니다. Infrastructure에 실제 어댑터를 추가하고 DebugTools의 더미를 대체할 수 있으며 Core의 검사 계산은 유지합니다.
+
+ClinicalRecords·MeasurementRun·PatientTrackingSession은 독립 관찰 상태를 가지며 ClinicalStore가 합성합니다. 기존 화면이 읽는 계산 프로퍼티도 내부 상태 변경을 관찰합니다. 저장 오류에는 화면용 배열이 변경되지 않고, 추적 입력에는 환자 식별·역순 시간·신선도 검사가 적용됩니다. 검사 초기화는 기록 값을 복사해 저장한 결과를 지우지 않습니다.
+
+공통 API를 바꿀 때만 조정 파일을 함께 수정합니다. 소스 연결·타이머·창 수명·Debug 모드 선택은 아직 ClinicalStore의 조정 책임이며, 파일 충돌을 완전히 없애거나 패키지 수준 접근을 강제하는 구조는 아닙니다.
+
+## 모델을 연결할 때
+
+1. `PoseTrackingSource`를 구현하는 어댑터를 Infrastructure에 추가합니다. 카메라 입력·모델 런타임은 그 어댑터 내부에 둡니다.
+2. 학습 코드·데이터셋은 앱에 필요한 추론 자산과 구분합니다. 모델 자산의 Git LFS/다운로드 방식은 크기와 팀 배포 정책을 확인한 뒤 결정합니다.
+3. 월드 미터 좌표로 변환한 PoseFrame을 main actor 콜백으로 전달합니다. 시간은 일시정지를 제외한 검사 시계에 맞춥니다. 추적 소스의 시간 변환 방법은 어댑터에서 명시해야 합니다.
+4. App 구성 지점에 소스를 주입하고 `Tests/Logic`에서 좌표·추적 손실·시간 계약을, UI 테스트에서 측정 흐름을 확인합니다.

@@ -83,6 +83,62 @@ final class SuperVisionUITests: XCTestCase {
         app.buttons["한국어"].tap()
         XCTAssertTrue(app.staticTexts["환자 명단"].exists)
     }
+    @MainActor func testLifeSizeReplayFloorLifecycle() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["SV_UI_TESTS"] = "1"
+        app.launchEnvironment["SV_SIMULATION_TEST"] = "1"
+        app.launchArguments = ["--demo-replay"]
+        app.launch()
+        let toggle = app.buttons["openLifeSizeReplay"]
+        let volumePlay = app.buttons["lifeSizeReplayPlay"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        app.buttons["debugPanelToggle"].tap()
+        XCTAssertTrue(app.buttons["debugRestoreMain"].waitForNonExistence(timeout: 5))
+        if volumePlay.exists {
+            toggle.tap()
+            XCTAssertTrue(volumePlay.waitForNonExistence(timeout: 5))
+        }
+        activate(toggle, until: volumePlay)
+        XCTAssertEqual(app.staticTexts["lifeSizePlacementStatus"].label, "바닥 배치 완료 · 실제 크기 1:1")
+        XCTAssertEqual(app.staticTexts["lifeSizeReplayScope"].label, "전체")
+        XCTAssertTrue(app.staticTexts["lifeSizeReplayTime"].label.hasPrefix("0.0s"))
+        capture("life-size-recorded-pose")
+        Thread.sleep(forTimeInterval: 2) // External simctl capture of the complete spatial layout.
+        volumePlay.tap()
+        expectation(for:NSPredicate(format:"label CONTAINS %@","재생 중"),evaluatedWith:app.staticTexts["replayTransportStatus"])
+        waitForExpectations(timeout:5)
+        volumePlay.tap()
+        XCTAssertTrue(app.staticTexts["replayTransportStatus"].label.contains("정지"))
+        app.buttons["lifeSizeReplayRestart"].tap()
+        XCTAssertTrue(app.staticTexts["lifeSizeReplayTime"].label.hasPrefix("0.0s"))
+        toggle.tap()
+        XCTAssertTrue(volumePlay.waitForNonExistence(timeout: 5))
+        activate(toggle, until: volumePlay)
+        XCTAssertTrue(app.staticTexts["lifeSizeReplayTime"].label.hasPrefix("0.0s"))
+        toggle.tap()
+        // Physical gestures and room sensing still require device verification.
+    }
+    @MainActor func testLifeSizeReplayWithoutPatient() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["SV_UI_TESTS"] = "1"
+        app.launchEnvironment["SV_SIMULATION_TEST"] = "1"
+        app.launchArguments = ["--demo-replay"]
+        app.launch()
+        XCTAssertTrue(app.switches["showDummyPatient"].waitForExistence(timeout:15))
+        app.switches["showDummyPatient"].tap()
+        XCTAssertTrue(app.buttons["dummySettingsToggle"].waitForNonExistence(timeout:10))
+        activate(app.buttons["openLifeSizeReplay"],until:app.buttons["lifeSizeReplayPlay"])
+        XCTAssertEqual(app.staticTexts["lifeSizePlacementStatus"].label,"바닥 배치 완료 · 실제 크기 1:1")
+        capture("floor-replay-no-patient")
+        app.buttons["playReplay"].tap()
+        expectation(for:NSPredicate(format:"label CONTAINS %@","재생 중"),evaluatedWith:app.staticTexts["replayTransportStatus"])
+        waitForExpectations(timeout:5)
+        app.buttons["openLifeSizeReplay"].tap()
+        XCTAssertTrue(app.buttons["lifeSizeReplayPlay"].waitForNonExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["replayTransportStatus"].label.contains("정지"))
+        app.switches["showDummyPatient"].tap()
+        XCTAssertTrue(app.buttons["dummySettingsToggle"].waitForExistence(timeout:15))
+    }
     @MainActor func testAutomaticPatientSimulation() throws {
         let app = launch(automatic: true,measurement:true)
         XCTAssertTrue(app.buttons["dummySettingsToggle"].waitForExistence(timeout: 15))

@@ -18,7 +18,8 @@ struct PoseRecording: Codable, Equatable {
         var lo = 0, hi = frames.count - 1
         while hi - lo > 1 { let mid = (lo + hi) / 2; if frames[mid].timestamp <= time { lo = mid } else { hi = mid } }
         let a = frames[lo], b = frames[hi], dt = b.timestamp - a.timestamp
-        guard a.usable, b.usable, a.subjectID == b.subjectID, dt > 0, dt <= 0.25 else { return a }
+        guard a.usable, b.usable, a.subjectID == b.subjectID, a.continuityID == b.continuityID,
+              dt > 0, dt <= 0.25 else { return a }
         let fraction = Float((time - a.timestamp) / dt)
         var result = a; result.timestamp = time
         result.joints = a.joints.compactMap { joint in

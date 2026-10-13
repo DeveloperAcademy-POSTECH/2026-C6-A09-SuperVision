@@ -284,3 +284,27 @@
 "횟수" = "Count";
 "후면" = "Back";
 "실제 크기 닫기" = "Close life size";
+
+// ProbPose live tracking and calibration
+"앉은 자세 등록" = "Capture seated pose";
+"선 자세 등록" = "Capture standing pose";
+"각 자세에서 잠시 멈춘 뒤, 다시 앉아 검사를 시작하세요. 보정 동작은 횟수에 포함되지 않습니다." = "Hold each pose briefly, then sit again to start. Calibration movements do not count.";
+"대상 다시 선택 · 검사 초기화" = "Reselect target · Reset assessment";
+"보정 완료 · 측정 시작 가능" = "Calibration ready · Assessment can start";
+"보정 완료 · 다시 앉아주세요" = "Calibration ready · Please sit again";
+"앉은 자세를 등록해주세요" = "Please capture the seated pose";
+"선 자세를 등록해주세요" = "Please capture the standing pose";
+"자세 차이가 충분하지 않습니다. 다시 등록해주세요" = "The poses are too similar. Please capture them again.";
+"유효한 양쪽 다리 관절을 확인하며 자세 등록 중" = "Capturing pose with valid joints on both legs";
+"측정 미제공" = "Not measured";
+"추적 공간이 닫혔습니다. 다시 인식해주세요." = "The tracking space closed. Please detect the patient again.";
+"추적 공간을 열지 못했습니다. 다시 인식해주세요." = "Could not open the tracking space. Please try again.";
+"앱이 백그라운드로 이동해 추적을 종료했습니다. 다시 인식해주세요." = "Tracking stopped while the app was in the background. Please detect the patient again.";
+"이 기기에서는 실시간 스테레오 카메라 추적을 사용할 수 없습니다." = "Live stereo camera tracking is unavailable on this device.";
+"실제 카메라 라이선스가 없거나 유효하지 않습니다. 팀원이 사용한 라이선스와 서명을 확인해주세요." = "The camera license is missing or invalid. Check the license and signing used by your teammate.";
+"카메라 또는 공간 추적 권한이 거부되었습니다. 설정에서 권한을 허용해주세요." = "Camera or spatial tracking permission was denied. Please allow access in Settings.";
+"보정된 좌우 카메라 영상을 받을 수 없습니다." = "Rectified stereo camera frames are unavailable.";
+"깊이 모델 실행에 반복해서 실패했습니다. 다시 인식해주세요." = "The depth model failed repeatedly. Please detect the patient again.";
+"카메라 영상 수신이 종료되었습니다. 다시 인식해주세요." = "The camera stream ended. Please detect the patient again.";
+"카메라·공간 추적을 시작하지 못했습니다. 권한과 서명을 확인해주세요." = "Could not start camera and spatial tracking. Check permissions and signing.";
+"환자·기록 연결이 올바르지 않거나 더미 기록이 포함되어 있습니다." = "Patient and record links are invalid, or demo records are included.";

@@ -55,3 +55,18 @@ visionOS UI 자동화는 RealityKit의 실제 핀치 좌표 입력을 충분히 
 - LanguageChecks: 한국어 기본값, 설정 보존, 관찰 상태 변경, 값 보간·상태 번역, 기존 한국어 저장 enum 호환성 검사.
 - 언어 전환을 독립 분리한 브랜치에서 순수 로직 전체, Debug·Release 시뮬레이터 빌드, 영어 결과·시점 메뉴·재실행 언어 유지 및 측정 중 언어 전환 UI 두 시나리오가 통과했습니다.
 - 직접 확인: Debug의 English 선택 → 환자·측정·결과·더미 설정 표시 확인 → 앱 재실행 → 한국어 복귀. 이름·메모·코멘트는 번역하지 않습니다.
+
+
+## ProbPose 통합 — 2026-10-13, 이슈 #9
+
+- 순수 로직 전체 통과: 관절 매핑/중점 confidence, capture와 검사 시계 분리, 정지/재개 구간의 재생 보간 차단, 160도 미만 개인 보정 기립 5회, 추적 손실/재개, 실제 저장·재조회·재생, 기존 기록 호환, 합성/실제 저장 격리.
+- 이전된 TargetLock/Depth Gate 회귀 통과: 장기 가림 뒤 전경 깊이 거부, 중단된 회복 연속 프레임, 불가능한 인접 관절 거리, 다른 깊이 대상 거부, 장기 손실 뒤 명시적 재선택.
+- 공간 닫힘/백그라운드 시 사용 불가 전환과 새 인식 재시작을 순수 로직으로 확인. 실제 공간 입력은 아래 실기기 항목과 구분.
+- Xcode 27 / visionOS 27 Simulator: Debug 테스트 빌드 및 Release 빌드 성공. 기기 SDK Debug/Release도 CODE_SIGNING_ALLOWED=NO로 빌드 성공. 서명·설치·실제 카메라 실행 성공을 뜻하지 않음.
+- UI 최초 묶음 `testAutomaticPatientSimulation`, `testCalibratedLiveContractFlow` 2개 모두 통과. 보정 화면 높이 조정 후 보정 시나리오 단독 재검사도 통과. 테스트 전용 합성 관절 입력을 사용하며 실제 모델 성능 검사와 구분.
+- 라이선스 복사 스크립트: 기기용 placeholder 거부, 시뮬레이터 번들에 라이선스를 넣지 않는 동작 확인.
+- 기기 빌드의 라이선스 미설정 경고는 예상한 제한. AppIntents 의존성 부재 메시지와 기존 SceneStorage 관련 시뮬레이터 런타임 경고가 있으며, 이번 검사에서 테스트 실패는 없음. 모델 추론/버퍼의 Swift 동시성 경고는 worker actor와 읽기 전용 소유 버퍼 경계로 해소.
+
+유효 라이선스와 실기기 서명은 팀원이 자신의 컴퓨터에서 설정한다. 실기기 좌표 정합·머리 움직임·손 가림·배경 사람·발목 잘림·실제 반복/시간 비교·지연/메모리/발열 검증은 미실행이다. 안내는 `Docs/ProbPoseIntegration.md`를 참고한다.
+
+최신 develop의 언어 전환 변경을 반영한 뒤 Xcode 실행 설정·타깃 참조 충돌을 수정했습니다. 이후 순수 로직 전체, 기기/시뮬레이터 Debug·Release 빌드가 재통과했습니다. UI 최종 묶음은 `testAutomaticPatientSimulation`, `testCalibratedLiveContractFlow`, `testEnglishCalibrationPreparation` 세 시나리오가 모두 통과했습니다(3 tests, 0 failures).

@@ -76,6 +76,7 @@ struct DummyPosture: Equatable {
             cycle = measurementCycle; running = true; previewRepeating = false
         case .timerStopped: running = false; previewRepeating = false
         case .measurementFinished: completed = true; running = false; previewRepeating = false
+        case .capturePostureCalibration: break
         }
     }
     func stop() { previewRepeating = false; running = false; active = false; dwell = 0; inRange = false }

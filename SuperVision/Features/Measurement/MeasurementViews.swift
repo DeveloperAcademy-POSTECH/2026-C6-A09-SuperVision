@@ -29,6 +29,16 @@ struct MeasurementView: View {
                 }
             }
             if [.ready, .running, .stopped, .recording].contains(store.phase) {
+                if store.requiresPostureCalibration {
+                    Text(T(store.calibrationStatus)).font(AppStyle.caption).accessibilityIdentifier("postureCalibrationStatus")
+                    if store.phase == .ready && store.repetitions == 0 {
+                        HStack {
+                            Button(L("앉은 자세 등록")) { store.calibratePosture(standing: false) }.accessibilityIdentifier("calibrateSeated")
+                            Button(L("선 자세 등록")) { store.calibratePosture(standing: true) }.accessibilityIdentifier("calibrateStanding")
+                        }.disabled(!store.poseTrackingReady)
+                        Text(L("각 자세에서 잠시 멈춘 뒤, 다시 앉아 검사를 시작하세요. 보정 동작은 횟수에 포함되지 않습니다.")).font(AppStyle.caption)
+                    }
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("반복 횟수 · 목표 5회")).font(AppStyle.caption).foregroundStyle(.secondary)
@@ -65,6 +75,10 @@ struct MeasurementView: View {
             } else {
                 Text(L("실제 카메라·분석 기능 사용 불가")).font(AppStyle.semibold(20))
                 Text(store.availabilityMessage.map(T) ?? L("실제 기능이 아직 연결되지 않았습니다.")).font(AppStyle.caption)
+                Button(L("다시 인식")) { store.beginMeasurement() }.accessibilityIdentifier("retryRecognition")
+            }
+            if store.requiresPostureCalibration && store.phase != .running && store.phase != .recording {
+                Button(L("대상 다시 선택 · 검사 초기화")) { store.beginMeasurement() }.accessibilityIdentifier("reselectLiveTarget")
             }
         }.frame(width: 400).whitePanel()
     }

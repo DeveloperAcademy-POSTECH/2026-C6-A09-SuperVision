@@ -15,6 +15,7 @@ struct SuperVisionRootView: View {
     @Bindable var store: ClinicalStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.scenePhase) private var scenePhase
     @State private var windowInstance = UUID()
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
@@ -49,10 +50,14 @@ struct SuperVisionRootView: View {
                 #endif
             }
             .onChange(of: store.phase) { _, _ in syncAuxiliaryWindows() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { store.suspendLiveTracking() }
+            }
             .onChange(of: store.feedback) { _, _ in syncAuxiliaryWindows() }
             .task(id:store.wantsLivePatientSpace) {
                 if store.wantsLivePatientSpace && !liveSpaceOpen {
                     if case .opened = await openImmersiveSpace(id:"patient-tracking") { liveSpaceOpen = true }
+                    else { store.liveSpaceOpenFailed() }
                 } else if !store.wantsLivePatientSpace && liveSpaceOpen {
                     await dismissImmersiveSpace(); liveSpaceOpen = false
                 }
@@ -159,7 +164,9 @@ struct ClinicalMainPanel: View {
         switch store.screen {
         case .home: return CGSize(width: 300, height: 240)
         case .patients, .addPatient, .patient: return CGSize(width: 840, height: 660)
-        case .measurement: return CGSize(width: 460, height: [.ready, .running, .stopped, .recording].contains(store.phase) ? 540 : 430)
+        case .measurement:
+            let controlsVisible = [.ready, .running, .stopped, .recording].contains(store.phase)
+            return CGSize(width: 460, height: controlsVisible ? (store.requiresPostureCalibration ? 780 : 540) : 430)
         case .result: return CGSize(width: 840, height: 800)
         }
     }

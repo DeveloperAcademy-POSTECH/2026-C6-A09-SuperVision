@@ -19,7 +19,29 @@ struct PoseAssessment {
     private var repStart = 0.0
     private var maxTilt = 0.0, maxVelocity = 0.0, peakTiming = 0.0
     var complete: Bool { reps.count == 5 }
-    mutating func pause() { stableSince=nil; lastTime=nil; lastAngle=nil }
+    var requiresCalibration = false
+    private var postureDetector = STSPostureDetector()
+    private(set) var posture: STSPosture = .unknown
+    var calibrationStatus: String { postureDetector.calibrationStatus }
+    var calibration: STSCalibration? { postureDetector.calibration }
+    var calibratedReady: Bool { calibrationStatus == "READY" && posture == .sitting }
+    mutating func pause() {
+        stableSince=nil; lastTime=nil; lastAngle=nil
+        postureDetector.interrupt(); posture = .unknown
+    }
+    mutating func requestCalibration(_ pose: STSPosture) {
+        guard reps.isEmpty else { return }
+        postureDetector.requestCalibration(pose); posture = .unknown
+    }
+    mutating func invalidateCalibration() { postureDetector.reset(); posture = .unknown }
+    @discardableResult mutating func observePosture(_ frame: PoseFrame) -> STSPostureResult {
+        var points: [JointID: SIMD3<Float>] = [:]
+        for id in JointID.allCases { points[id] = frame.point(id) }
+        let result = postureDetector.update(tracked: frame.usable, joints: points,
+                                            time: frame.captureTimestamp ?? frame.timestamp)
+        posture = result.posture
+        return result
+    }
     static func kneeAngle(_ frame: PoseFrame) -> Double? {
         func angle(_ a: JointID, _ b: JointID, _ c: JointID) -> Double? {
             guard let p = frame.point(a), let q = frame.point(b), let r = frame.point(c),
@@ -30,6 +52,7 @@ struct PoseAssessment {
         return (left + right) / 2
     }
     mutating func consume(_ frame: PoseFrame) {
+        let calibrated = requiresCalibration ? observePosture(frame) : nil
         guard !complete, frame.usable, let angle = Self.kneeAngle(frame), let hip = frame.point(.pelvis),
               let left = frame.point(.leftAnkle), let right = frame.point(.rightAnkle),
               let ls = frame.point(.leftShoulder), let rs = frame.point(.rightShoulder) else {
@@ -50,17 +73,26 @@ struct PoseAssessment {
             if velocity > maxVelocity { maxVelocity = velocity; peakTiming = frame.timestamp - repStart }
         }
         lastTime = frame.timestamp; lastAngle = angle
+        if let calibrated {
+            if calibrated.event == "rise_confirmed" {
+                appendRep(at: frame.timestamp, stabilization: 0)
+            }
+            return
+        }
         guard let seatedHeight else { return }
         if height < seatedHeight + 0.10 && angle < 125 { armed = true; stableSince = nil }
         if armed && height >= seatedHeight + 0.25 && angle >= 160 {
             if stableSince == nil { stableSince = frame.timestamp }
             if frame.timestamp - (stableSince ?? frame.timestamp) >= 0.10 - 0.000001 {
-                reps.append(RepMetrics(number: reps.count + 1, duration: frame.timestamp - repStart,
-                    trunkTilt: maxTilt, kneeVelocity: maxVelocity, peakTiming: peakTiming,
-                    stabilization: frame.timestamp - (stableSince ?? frame.timestamp)))
-                repStart = frame.timestamp; armed = false; stableSince = nil
-                maxTilt = 0; maxVelocity = 0; peakTiming = 0
+                appendRep(at: frame.timestamp, stabilization: frame.timestamp - (stableSince ?? frame.timestamp))
             }
         } else { stableSince = nil }
+    }
+    private mutating func appendRep(at time: Double, stabilization: Double) {
+        reps.append(RepMetrics(number: reps.count + 1, duration: time - repStart,
+            trunkTilt: maxTilt, kneeVelocity: maxVelocity, peakTiming: peakTiming,
+            stabilization: stabilization, stabilizationAvailable: !requiresCalibration))
+        repStart = time; armed = false; stableSince = nil
+        maxTilt = 0; maxVelocity = 0; peakTiming = 0
     }
 }

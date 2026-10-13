@@ -10,10 +10,10 @@
 - `Core/PoseTracking/PatientTrackingSession.swift`: 환자/시간 검증, 최근 관절과 신선도, 인식 dwell 및 시야 상태.
 - `Core/PoseTracking/PatientGuide.swift`: 가이드 범위·환자 프레임·경고 히스테리시스.
 - `Core/PoseTracking/PoseRecording.swift`: 저장 프레임 보간·정규화·고정 재생 범위.
-- `Core/Measurement/PoseAssessment.swift`: 관절 기반 5회 판정·지표 계산.
+- `Core/Measurement/PoseAssessment.swift`: 관절 기반 5회 판정·지표 계산. 실제 소스는 `STSPostureDetector`의 개인별 보정을 사용하고 더미는 기존 판정을 유지합니다.
 - `Core/Measurement/MeasurementRun.swift`: 한 검사의 횟수·시간·지표·프레임 누적, 재생용 기록 생성.
 - `Core/Data/ClinicalRecords.swift`: 환자 검증·조회·저장, 저장 성공 후에만 상태 반영, 모드 변경 시 이전 데이터 제거.
-- `Core/Data/ClinicalData.swift`: `AnalysisSource`/`ClinicalRepository` 계약. 실제 서비스 기본 구현은 `Infrastructure/UnconnectedServices.swift`에 있으며 미연결을 명시합니다.
+- `Core/Data/ClinicalData.swift`: `AnalysisSource`/`ClinicalRepository` 계약. App 구성은 `LiveServiceFactory`의 ProbPose 소스와 `LocalClinicalRepository`를 주입하며 미지원 환경은 `UnconnectedServices`로 사용 불가를 명시합니다.
 - `App/ClinicalStore.swift`: 구성 객체를 연결하고 화면·검사 단계·타이머·소스 콜백 수명을 조정합니다. 기존 UI 읽기/명령 API는 유지하므로 추적·저장 내부 변경이 모든 화면 수정으로 번지지 않습니다.
 - `DesignSystem/ClinicalComponents.swift`: 공통 흰 판·서체·버튼·입력 구성.
 - `DummyPoseKinematics.swift`, `PatientSimulation.swift`: Debug 더미의 몸체와 관절 데이터를 같은 계산으로 생성합니다. 주기로 횟수를 직접 만들지 않습니다.
@@ -38,7 +38,7 @@ Debug 더미는 폭 1.2m·높이 0.48m 벤치를 사용합니다. 손바닥 접�
 
 ## 배포 전 남은 작업
 
-실제 카메라/추론 어댑터, 실제 환자 저장소·인증·보관 정책, RGB 기록이 필요하다면 해당 기록 경로, 정식 Bundle ID/서명/아이콘, 실기기 입력·추적 검증, 지표의 임상 검증은 별도입니다. 이 저장소의 로컬 이전과 UI 검증은 제품 배포 완료를 의미하지 않습니다.
+실제 카메라/추론 어댑터와 기기 내 환자 저장소를 연결했습니다. ProbPose 보정·권한·실행 구성은 [통합 안내](ProbPoseIntegration.md)를 참고합니다. 유효한 라이선스·서명, 실기기 정합·성능 검증, 서버 인증·보관 정책, 필요 시 RGB 기록, 정식 아이콘과 지표의 임상 검증은 남아 있습니다. 로컬 자동 검사와 빌드는 실기기 또는 제품 배포 완료를 의미하지 않습니다.
 
 ## 소스 배치
 

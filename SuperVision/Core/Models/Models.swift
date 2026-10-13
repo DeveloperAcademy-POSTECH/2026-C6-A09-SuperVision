@@ -50,6 +50,8 @@ struct RepMetrics: Identifiable, Codable, Equatable {
     var kneeVelocity: Double
     var peakTiming: Double
     var stabilization: Double
+    /// Absent in older recordings; false means the model has no validated stabilization measure.
+    var stabilizationAvailable: Bool? = nil
     var id: Int { number }
 }
 struct MeasurementSession: Identifiable, Codable, Equatable {
@@ -61,6 +63,9 @@ struct MeasurementSession: Identifiable, Codable, Equatable {
     var conditions: SessionConditions
     var isDummy: Bool
     var poseRecording: PoseRecording? = nil
+    var trackingEngine: String? = nil
+    var postureCalibration: String? = nil
+    var calibration: STSCalibration? = nil
     var average: Double { reps.isEmpty ? 0 : elapsed / Double(reps.count) }
     var averageTilt: Double { mean(reps.map(\.trunkTilt)) }
     var averageVelocity: Double { mean(reps.map(\.kneeVelocity)) }
@@ -92,7 +97,7 @@ enum AnalysisSignal {
     case assessmentCompleted
     case metrics([RepMetrics]), unavailable(String)
 }
-enum AnalysisCommand: Equatable { case timerStarted, timerStopped, measurementFinished }
+enum AnalysisCommand: Equatable { case timerStarted, timerStopped, measurementFinished, capturePostureCalibration(standing: Bool) }
 struct DebugEvent: Identifiable {
     var id = UUID()
     var date: Date

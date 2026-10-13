@@ -52,9 +52,19 @@ import simd
         }
     }
     var hasPoseSource: Bool { source is any PoseTrackingSource }
+    var requiresPostureCalibration: Bool { (source as? any PoseTrackingSource)?.requiresPostureCalibration == true }
+    var calibrationStatus: String {
+        switch measurement.calibrationStatus {
+        case "READY": return measurement.calibratedReady ? "보정 완료 · 측정 시작 가능" : "보정 완료 · 다시 앉아주세요"
+        case "MARK_SITTING": return "앉은 자세를 등록해주세요"
+        case "MARK_STANDING": return "선 자세를 등록해주세요"
+        case "INVALID_CALIBRATION_RECAPTURE": return "자세 차이가 충분하지 않습니다. 다시 등록해주세요"
+        default: return "유효한 양쪽 다리 관절을 확인하며 자세 등록 중"
+        }
+    }
     var trackingRecognized: Bool { screen == .measurement && [.detected,.ready,.running,.stopped,.recording].contains(phase) }
     var poseTrackingReady: Bool { tracking.isReady(at: now()) }
-    var wantsLivePatientSpace: Bool { !dummyEnabled && hasPoseSource && mainWindowVisible && screen == .measurement }
+    var wantsLivePatientSpace: Bool { !dummyEnabled && source is any SpatialPoseTrackingSource && mainWindowVisible && screen == .measurement && ![.unavailable,.recording,.finished].contains(phase) }
     var poseStatus: String { poseTrackingReady ? "관절 추적 중 · \(latestPose?.joints.count ?? 0)점" : "관절 추적 대기·끊김" }
     @ObservationIgnored var mainWindowOwner: UUID?
 
@@ -118,6 +128,7 @@ import simd
     var canStartTimer: Bool {
         guard phase == .ready || phase == .stopped else { return false }
         if hasPoseSource && (repetitions >= 5 || !poseTrackingReady) { return false }
+        if requiresPostureCalibration && !measurement.calibratedReady { return false }
         #if DEBUG
         if dummyEnabled && automaticSimulation { return repetitions < 5 && mainWindowVisible && patientSpaceOpen && wantsPatientSpace && !simulation.trackingInterrupted && !simulation.previewRepeating }
         #endif
@@ -156,8 +167,34 @@ import simd
         if phase == .running { stopTimer() }
         tracking.viewpointLost()
     }
+    func setLiveSpaceActive(_ active: Bool) {
+        (source as? any SpatialPoseTrackingSource)?.setSpaceActive(active)
+        if !active {
+            viewpointLost()
+            if requiresPostureCalibration && phase != .recording && phase != .finished { measurement.invalidateCalibration() }
+            if mainWindowVisible && screen == .measurement && ![.unavailable,.recording,.finished,.idle].contains(phase) {
+                receive(.unavailable("추적 공간이 닫혔습니다. 다시 인식해주세요."))
+            }
+        }
+    }
+    func liveViewpoint() -> simd_float4x4? {
+        (source as? any SpatialPoseTrackingSource)?.currentViewpoint()
+    }
+    func liveSpaceOpenFailed() {
+        source.stop()
+        receive(.unavailable("추적 공간을 열지 못했습니다. 다시 인식해주세요."))
+    }
+    func calibratePosture(standing: Bool) {
+        guard requiresPostureCalibration, phase == .ready, repetitions == 0, poseTrackingReady else { return }
+        measurement.requestCalibration(standing ? .standing : .sitting)
+        source.handle(.capturePostureCalibration(standing: standing))
+    }
     private func receivePose(_ frame: PoseFrame) {
-        guard tracking.accept(frame, subjectID: selectedPatient?.id, at: now()), phase == .running else { return }
+        guard tracking.accept(frame, subjectID: selectedPatient?.id, at: now()) else { return }
+        if requiresPostureCalibration && [.detecting,.detected,.ready,.stopped].contains(phase) {
+            measurement.observePreparation(frame)
+        }
+        guard phase == .running else { return }
         switch measurement.consume(frame) {
         case .trackingLost: stopTimer()
         case .completed:
@@ -180,7 +217,14 @@ import simd
     func mainWindowClosed() {
         mainWindowVisible = false
         if phase == .running { stopTimer() }
+        if source is any SpatialPoseTrackingSource { setLiveSpaceActive(false) }
         log("메인 창 닫힘 · 디버그에서 다시 열 수 있습니다")
+    }
+    func suspendLiveTracking() {
+        guard source is any SpatialPoseTrackingSource, screen == .measurement,
+              ![.recording,.finished].contains(phase) else { return }
+        if phase == .running { stopTimer() }
+        receive(.unavailable("앱이 백그라운드로 이동해 추적을 종료했습니다. 다시 인식해주세요."))
     }
     func openHome() { resetMeasurement(); selectedPatient = nil; selectedSession = nil; screen = .home }
     func selectPatient(_ patient: Patient) {
@@ -207,6 +251,7 @@ import simd
         log("측정 시작 · 환자 인식 대기")
         if let reason = source.unavailableReason { phase = .unavailable; availabilityMessage = reason; log(reason); return }
         source.start(patient: selectedPatient)
+        measurement.configureCalibration(requiresPostureCalibration)
     }
     func prepareMeasurement() {
         guard phase == .detected else { return }
@@ -217,6 +262,7 @@ import simd
         phase = .running; timerAnchor = now(); elapsedAtAnchor = elapsed; resultMetrics = []
         if hasPoseSource { measurement.seed(with: latestPose) }
         log("타이머 시작")
+        (source as? any PoseTrackingSource)?.setAssessmentClock(elapsed: elapsed, running: true)
         source.handle(.timerStarted)
         if automaticallyTicks {
             timerTask?.cancel()
@@ -244,6 +290,7 @@ import simd
         guard phase == .running else { return }
         phase = .stopped; log("타이머 종료 · \(elapsed.secondsText) · 측정 완료는 별도")
         measurement.pause()
+        (source as? any PoseTrackingSource)?.setAssessmentClock(elapsed: elapsed, running: false)
         source.handle(.timerStopped)
     }
     func finishMeasurement() {
@@ -265,7 +312,10 @@ import simd
         guard phase == .recording, let selectedPatient else { return false }
         let session = MeasurementSession(patientID: selectedPatient.id, date: now(), elapsed: elapsed,
             reps: resultMetrics, conditions: conditions, isDummy: dummyEnabled,
-            poseRecording: measurement.recording)
+            poseRecording: measurement.recording,
+            trackingEngine: requiresPostureCalibration ? "ProbPoseS+RaftStereo512/v7.4-default" : nil,
+            postureCalibration: requiresPostureCalibration ? measurement.calibrationStatus : nil,
+            calibration: requiresPostureCalibration ? measurement.calibration : nil)
         do {
             try records.saveSession(session)
             selectedSession = session; phase = .finished; screen = .result
@@ -325,6 +375,7 @@ import simd
             resultMetrics = metrics; log("회차별 분석 결과 수신 · \(metrics.count)회")
         case .unavailable(let message):
             guard screen == .measurement else { return }; timerTask?.cancel(); timerTask = nil
+            source.stop(); measurement.pause()
             timerAnchor = nil; phase = .unavailable; availabilityMessage = message; log(message)
         }
     }

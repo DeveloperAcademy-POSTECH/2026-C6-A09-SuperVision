@@ -30,6 +30,10 @@ enum PoseTrackingState: String, Codable { case tracked, lost }
 /// Contract: seconds on the assessment clock; Y-up, world-space meters, anatomical left/right.
 struct PoseFrame: Codable, Equatable {
     var timestamp: Double
+    /// Monotonic capture seconds for quality/recovery checks; never the assessment clock.
+    var captureTimestamp: Double? = nil
+    /// Changes across live pause/resume boundaries; playback must not interpolate across them.
+    var continuityID: Int? = nil
     var subjectID: UUID
     var state: PoseTrackingState = .tracked
     var forward = PoseVector([0,0,1])
@@ -47,4 +51,17 @@ struct PoseFrame: Codable, Equatable {
 /// A live model adapter converts its camera coordinates into this contract before emitting.
 @MainActor protocol PoseTrackingSource: AnalysisSource {
     var onPoseFrame: ((PoseFrame) -> Void)? { get set }
+    var requiresPostureCalibration: Bool { get }
+    func setAssessmentClock(elapsed: Double, running: Bool)
+}
+
+extension PoseTrackingSource {
+    var requiresPostureCalibration: Bool { false }
+    func setAssessmentClock(elapsed: Double, running: Bool) {}
+}
+
+/// Shared live camera/world runtime. The view owns activation, the source owns ARKit.
+@MainActor protocol SpatialPoseTrackingSource: PoseTrackingSource {
+    func setSpaceActive(_ active: Bool)
+    func currentViewpoint() -> simd_float4x4?
 }

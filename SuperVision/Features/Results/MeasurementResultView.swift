@@ -61,7 +61,7 @@ struct MeasurementResultView: View {
                                 metricTile(L("\(selectedRep)회차 체간 기울기"), String(format: "%.1f°", m.trunkTilt))
                                 metricTile(L("무릎 신전 속도"), String(format: "%.0f°/s", m.kneeVelocity))
                                 metricTile("Peak timing", String(format: "%.2fs", m.peakTiming))
-                                metricTile(L("기립 후 안정화"), m.stabilization.secondsText)
+                                metricTile(L("기립 후 안정화"), m.stabilizationAvailable == false ? L("측정 미제공") : m.stabilization.secondsText)
                             }
                         }
                     }
@@ -95,7 +95,9 @@ struct MeasurementResultView: View {
                 if let previous = store.previousSession {
                     comparison(L("체간 보상 ↓"), previous.averageTilt, session.averageTilt, unit: "°")
                     comparison(L("무릎 신전 ↑"), previous.averageVelocity, session.averageVelocity, unit: "°/s")
-                    comparison(L("안정화 ↑"), previous.averageStabilization, session.averageStabilization, unit: L("초"))
+                    if previous.reps.allSatisfy({ $0.stabilizationAvailable != false }) && session.reps.allSatisfy({ $0.stabilizationAvailable != false }) {
+                        comparison(L("안정화 ↑"), previous.averageStabilization, session.averageStabilization, unit: "초")
+                    }
                 } else { Text(L("비교할 이전 기록이 없습니다.")).font(AppStyle.regular(16)) }
             }.padding(16).frame(width: 254, height: 104).background(AppStyle.field, in: RoundedRectangle(cornerRadius: 12))
         }

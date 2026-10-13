@@ -129,6 +129,7 @@ iOSInjectionProject/
 
 ### Xcode local config ###
 **/Signing.local.xcconfig
+Configuration/*.license
 
 ### Swift Package Manager ###
 .build/

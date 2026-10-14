@@ -54,3 +54,12 @@ UI 검사 `testCalibratedLiveContractFlow`는 `SV_UI_TESTS=1`과 `SV_CALIBRATION
 
 
 좌표 참고: [ARKit world scene 좌표](https://developer.apple.com/documentation/realitykit/realitycoordinatespace/scene), [world anchor](https://developer.apple.com/documentation/realitykit/anchoringcomponent/target-swift.enum/world(transform:)), [카메라 파라미터](https://developer.apple.com/documentation/arkit/cameraframe/sample/parameters-swift.struct). 실제 좌표 확인 시 중앙·좌우 위치의 사람, 고개 회전/이동, 공간 재열기 및 Crown 재중앙화를 함께 시험한다. 자동 계산 검사만으로 실제 카메라 행렬과 착용자의 시야 정합이 검증되었다고 판단하지 않는다.
+
+
+## 디버그 프레임 재정렬과 수동 종료
+
+Debug 창의 ‘현재 시야 중앙으로 프레임 재정렬’은 현재 기기 방향과 환자까지의 깊이를 기준으로 표시 프레임을 중앙에 놓는다. ‘환자 기준 프레임으로 복원’으로 되돌린다. 표시 프레임의 보정만 저장하며 원시 관절·인식 범위·검사 계산·관절 기록은 바꾸지 않는다. 유효한 기기 자세가 없으면 재정렬할 수 없고, 공간 추적 손실·새 검사에는 보정을 해제한다. Release에는 디버그 버튼과 보정 상태가 없다.
+
+측정 준비에서 ‘5회에서 자동 종료’를 끄면 5회 기립 뒤에도 직접 종료할 때까지 타이머와 관절 기록을 유지한다. 기립 판정은 목표 5회까지 수집한다. ‘수동 종료 · 결과 보기’는 실행 중 또는 일시정지 상태에서 유효한 관절 기록과 경과 시간이 있을 때 사용할 수 있다. 타이머를 멈추고 현재 완료된 회차·관절 기록을 기기에 저장한 뒤 결과를 바로 표시한다. 자동 종료가 켜져 있어도 5회 전에 수동 종료할 수 있다.
+
+기립 0회로 끝낸 결과는 관절 기록을 재생할 수 있지만 회차 지표와 평균을 제공하지 않는다. 수동 기록에는 실제 완료 횟수 n/5와 ‘수동 종료’를 표시하고, 입력하지 않은 측정 조건은 ‘측정 조건 미입력’으로 표시한다. 수동 종료·부분 회차는 자동 5회 검사의 시간 비교에서 제외한다. 저장이 실패하면 결과 화면으로 이동하지 않고 기록 입력 상태와 오류를 유지한다. 기존 기록 호환을 위해 종료/조건 입력 메타데이터는 선택적 필드다.

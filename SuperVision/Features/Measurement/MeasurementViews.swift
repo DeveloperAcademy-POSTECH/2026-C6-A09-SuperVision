@@ -9,7 +9,7 @@ import SwiftUI
 
 /// Measurement controls stay in the main system window, independent of the patient.
 struct MeasurementView: View {
-    var store: ClinicalStore
+    @Bindable var store: ClinicalStore
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
@@ -39,6 +39,9 @@ struct MeasurementView: View {
                         Text(L("각 자세에서 잠시 멈춘 뒤, 다시 앉아 검사를 시작하세요. 보정 동작은 횟수에 포함되지 않습니다.")).font(AppStyle.caption)
                     }
                 }
+                Toggle(L("5회에서 자동 종료"), isOn:$store.automaticallyFinishesAtFive)
+                    .disabled(store.phase != .ready || store.repetitions > 0)
+                    .accessibilityIdentifier("automaticMeasurementFinish")
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("반복 횟수 · 목표 5회")).font(AppStyle.caption).foregroundStyle(.secondary)
@@ -58,6 +61,8 @@ struct MeasurementView: View {
                 }
                 Button(L("측정 완료"), systemImage: "checkmark") { store.finishMeasurement() }
                     .disabled(!store.canFinish).accessibilityIdentifier("finishMeasurement")
+                Button(L("수동 종료 · 결과 보기"), systemImage:"stop.fill") { store.endMeasurementManually() }
+                    .disabled(!store.canEndManually).accessibilityIdentifier("manualFinishMeasurement")
                 if store.feedback != .normal {
                     Label(T(store.feedback.message), systemImage: "exclamationmark.triangle.fill")
                         .font(AppStyle.caption).foregroundStyle(.orange).accessibilityIdentifier("measurementFeedback")

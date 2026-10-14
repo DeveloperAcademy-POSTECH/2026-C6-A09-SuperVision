@@ -37,6 +37,7 @@ import simd
         mapped.joints.removeAll { $0.id == .leftAnkle }
         precondition(mapped.usable && mapped.point(.leftAnkle) == nil, "90% may proceed without inventing a missing ankle")
         checkPartialTracking(patient: patient)
+        try checkManualFinishing(patient: patient)
 
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ProbPoseChecks-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -119,6 +120,54 @@ import simd
         store.suspendLiveTracking()
         precondition(store.phase == .unavailable)
         print("PASS: capture clock boundaries, validated mapping, calibrated sub-160° five stands, pause/loss, real persistence/reload/replay, demo isolation")
+    }
+
+    private static func checkManualFinishing(patient: Patient) throws {
+        for targetCount in [0,1,5] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ManualFinish-\(UUID())")
+            defer { try? FileManager.default.removeItem(at:directory) }
+            let repository = LocalClinicalRepository(directory:directory)
+            try repository.save(ClinicalSnapshot(patients:[patient],sessions:[]))
+            let source = CalibratedCheckSource(); var date = Date(); var capture = 10.0
+            let store = ClinicalStore(liveSource:source,liveRepository:repository,now:{ date },automaticallyTicks:false)
+            store.setDummyEnabled(false); store.selectPatient(patient); store.beginMeasurement()
+            source.onSignal?(.recognized); store.prepareMeasurement()
+            var elapsed = 0.0
+            func emit(_ standing: Bool) {
+                date.addTimeInterval(0.1); capture += 0.1
+                if store.phase == .running { elapsed += 0.1 }
+                source.onPoseFrame?(pose(patientID:patient.id,standing:standing,elapsed:elapsed,capture:capture))
+                store.tick()
+            }
+            emit(false); store.calibratePosture(standing:false)
+            for _ in 0..<3 { emit(false) }
+            store.calibratePosture(standing:true)
+            for _ in 0..<3 { emit(true) }
+            for _ in 0..<3 { emit(false) }
+            store.automaticallyFinishesAtFive = false; store.startTimer()
+            precondition(store.phase == .running && !store.canEndManually)
+            if targetCount == 0 { emit(false) }
+            else {
+                for rep in 1...targetCount {
+                    for _ in 0..<3 { emit(true) }
+                    if rep < targetCount { for _ in 0..<3 { emit(false) } }
+                }
+            }
+            precondition(store.phase == .running && store.repetitions == targetCount,
+                         "Manual mode must remain running even after the fifth rise")
+            precondition(store.endMeasurementManually())
+            precondition(store.screen == .result && store.phase == .finished)
+            let session = store.selectedSession!
+            precondition(session.finishedManually == true && session.conditionsConfirmed == false)
+            precondition(session.reps.count == targetCount && session.elapsed > 0)
+            precondition(session.poseRecording != nil && session.reps == store.resultMetrics)
+            let saved = try repository.load()
+            precondition(saved.sessions[0] == session)
+            precondition(!store.endMeasurementManually(), "A second tap must not duplicate a saved result")
+            emit(true)
+            precondition(store.repetitions == targetCount && store.selectedSession == session)
+        }
+        print("PASS: calibrated manual finish with 0/1/5 rises, five-rise auto toggle, immediate result/persistence/replay, absent conditions, duplicate/late callback rejection")
     }
 
     private static func checkPartialTracking(patient: Patient) {

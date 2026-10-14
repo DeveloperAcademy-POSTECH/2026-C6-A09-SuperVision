@@ -326,3 +326,9 @@
 "환자 기준 자동 프레임" = "Automatic patient-centered frame";
 "현재 시야 중앙으로 재정렬 완료" = "Frame recentered in current view";
 "현재 보는 정면에 표시 프레임을 맞춥니다. 관절과 측정 기록은 유지됩니다." = "Align the display frame with your current view. Joints and assessment records are preserved.";
+
+"5회에서 자동 종료" = "Finish automatically after five stands";
+"수동 종료 · 결과 보기" = "Finish manually · View results";
+"수동 종료 · 완료된 기립 %@/5회" = "Manual finish · Completed stands %@/5";
+"측정 조건 미입력" = "Assessment conditions not entered";
+"완료된 기립 회차가 없습니다. 관절 기록을 확인해주세요." = "No completed stands. Review the recorded joints.";

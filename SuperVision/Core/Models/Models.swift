@@ -68,6 +68,10 @@ struct MeasurementSession: Identifiable, Codable, Equatable {
     var trackingEngine: String? = nil
     var postureCalibration: String? = nil
     var calibration: STSCalibration? = nil
+    /// Optional to preserve existing recordings. A manual result may contain fewer than five rises.
+    var finishedManually: Bool? = nil
+    var conditionsConfirmed: Bool? = nil
+    var completedFiveRepetitions: Bool { reps.count == 5 }
     var average: Double { reps.isEmpty ? 0 : elapsed / Double(reps.count) }
     var averageTilt: Double { mean(reps.filter { $0.trunkTiltAvailable != false }.map(\.trunkTilt)) }
     var averageVelocity: Double { mean(reps.map(\.kneeVelocity)) }

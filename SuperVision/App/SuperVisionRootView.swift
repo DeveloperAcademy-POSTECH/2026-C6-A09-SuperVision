@@ -189,7 +189,7 @@ struct ClinicalMainPanel: View {
         case .patients, .addPatient, .patient: return CGSize(width: 840, height: 660)
         case .measurement:
             let controlsVisible = [.ready, .running, .stopped, .recording].contains(store.phase)
-            return CGSize(width: 460, height: controlsVisible ? (store.requiresPostureCalibration ? 780 : 540) : 430)
+            return CGSize(width: 460, height: controlsVisible ? (store.requiresPostureCalibration ? 870 : 650) : 430)
         case .result: return CGSize(width: 840, height: 800)
         }
     }

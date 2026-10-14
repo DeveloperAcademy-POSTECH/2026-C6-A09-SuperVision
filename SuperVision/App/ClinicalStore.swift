@@ -35,6 +35,8 @@ import simd
     var errorMessage: String?
     var search = ""
     var newestFirst = true
+    var automaticallyFinishesAtFive = true
+    private(set) var endedManually = false
     var debugVisible = true
     var mainWindowVisible = false
     var latestPose: PoseFrame? { tracking.latestPose }
@@ -192,6 +194,10 @@ import simd
         #endif
         return true
     }
+    var canEndManually: Bool {
+        [.running,.stopped].contains(phase) && elapsed > 0
+            && (hasPoseSource ? measurement.recording != nil : repetitions > 0)
+    }
     var canGenerateResult: Bool { dummyEnabled && phase == .stopped && repetitions > 0 && elapsed > 0 }
 
     private func connectSource() {
@@ -255,6 +261,7 @@ import simd
         switch measurement.consume(frame) {
         case .trackingLost: stopTimer()
         case .completed:
+            guard automaticallyFinishesAtFive else { return }
             timerTask?.cancel(); timerTask = nil; timerAnchor = nil
             phase = .stopped
             finishMeasurement()
@@ -368,15 +375,34 @@ import simd
         guard resultMetrics.count == repetitions else { errorMessage = "분석 결과가 아직 전달되지 않았습니다."; return }
         source.handle(.measurementFinished); source.stop(); phase = .recording; log("측정 완료 · 조건과 코멘트 입력")
     }
+    @discardableResult func endMeasurementManually() -> Bool {
+        guard canEndManually else { return false }
+        if phase == .running { stopTimer() }
+        // A final timer tick may already have completed the fifth stand automatically.
+        guard phase == .stopped || phase == .recording else { return false }
+        if hasPoseSource { resultMetrics = measurement.assessedMetrics }
+        #if DEBUG
+        if dummyEnabled && !hasPoseSource { resultMetrics = DemoFixtures.metrics(count:repetitions,elapsed:elapsed) }
+        #endif
+        guard resultMetrics.count == repetitions else {
+            errorMessage = "분석 결과가 아직 전달되지 않았습니다."; return false
+        }
+        endedManually = true
+        source.handle(.measurementFinished); source.stop(); phase = .recording
+        log("수동 종료 · 결과 보기")
+        return saveMeasurement(conditions:SessionConditions(),conditionsConfirmed:false)
+    }
     func cancelRecording() { guard phase == .recording else { return }; phase = .stopped; log("기록 입력 닫기") }
-    @discardableResult func saveMeasurement(conditions: SessionConditions) -> Bool {
+    @discardableResult func saveMeasurement(conditions: SessionConditions, conditionsConfirmed: Bool = true) -> Bool {
         guard phase == .recording, let selectedPatient else { return false }
         let session = MeasurementSession(patientID: selectedPatient.id, date: now(), elapsed: elapsed,
             reps: resultMetrics, conditions: conditions, isDummy: dummyEnabled,
             poseRecording: measurement.recording,
             trackingEngine: requiresPostureCalibration ? "ProbPoseS+RaftStereo512/v7.4-default" : nil,
             postureCalibration: requiresPostureCalibration ? measurement.calibrationStatus : nil,
-            calibration: requiresPostureCalibration ? measurement.calibration : nil)
+            calibration: requiresPostureCalibration ? measurement.calibration : nil,
+            finishedManually: endedManually ? true : nil,
+            conditionsConfirmed: conditionsConfirmed ? nil : false)
         do {
             try records.saveSession(session)
             selectedSession = session; replay.configure(session: session); phase = .finished; screen = .result
@@ -400,13 +426,14 @@ import simd
         simulation.resetPose()
         #endif
         measurement.reset(); tracking.reset(); replay.clear(); phase = .idle
+        automaticallyFinishesAtFive = true; endedManually = false
     }
     /// All analysis paths feed this reducer; stale callbacks are rejected by connectSource's token.
     private func receive(_ signal: AnalysisSignal) {
         switch signal {
         case .assessmentCompleted:
             #if DEBUG
-            guard dummyEnabled, automaticSimulation, phase == .running, repetitions == 5 else { return }
+            guard dummyEnabled, automaticSimulation, automaticallyFinishesAtFive, phase == .running, repetitions == 5 else { return }
             // Do not call stopTimer here: its final tick would reenter the source callback.
             timerTask?.cancel(); timerTask = nil; timerAnchor = nil
             phase = .stopped; log("5회 검사 자동 완료")

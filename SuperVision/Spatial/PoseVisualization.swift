@@ -56,6 +56,7 @@ import QuartzCore
     private var corners: [(ModelEntity,ModelEntity,Float,Float)] = []
     private var lastGeometry: PatientGuideGeometry?
     private var previousMode = PatientGuideMode.hidden
+    private var displayRevision = 0
     private var width: Float = 0, height: Float = 0
     private var lastAttention: PatientGuideAttention?
     init() {
@@ -73,7 +74,11 @@ import QuartzCore
         }
         root.isEnabled=false
     }
-    func update(camera: simd_float4x4, frame: PoseFrame?, mode: PatientGuideMode, attention: PatientGuideAttention, delta: Double) {
+    func update(camera: simd_float4x4, frame: PoseFrame?, mode: PatientGuideMode, attention: PatientGuideAttention, delta: Double,
+                adjustment: PatientGuideAdjustment? = nil, revision: Int = 0) {
+        if displayRevision != revision {
+            displayRevision = revision; lastGeometry = nil; previousMode = .hidden
+        }
         root.isEnabled = mode != .hidden
         defer { previousMode=mode }
         guard mode != .hidden else { lastGeometry=nil; return }
@@ -92,7 +97,7 @@ import QuartzCore
             width=HeadRecognitionGuide.halfWidth*distance*2; height=HeadRecognitionGuide.halfHeight*distance*2
             directionRoot.isEnabled=false; lastGeometry=nil
         } else {
-            if let geometry=PatientGuideGeometry(frame) { lastGeometry=geometry }
+            if let geometry=PatientGuideGeometry(frame) { lastGeometry=adjustment?.applying(to:geometry) ?? geometry }
             guard let geometry=lastGeometry else { frameRoot.isEnabled=false; directionRoot.isEnabled=false; return }
             let blend: Float = previousMode == .locked ? 1-exp(-Float(max(0,delta))*12):1
             frameRoot.position += (geometry.center-frameRoot.position)*blend
@@ -154,7 +159,7 @@ struct LivePatientTrackingView: View {
                     if let viewpoint {
                         store.spatialCamera = viewpoint
                         store.updateViewpoint(viewpoint,delta:delta)
-                        guide.update(camera:viewpoint,frame:store.poseOverlayReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
+                        guide.update(camera:viewpoint,frame:store.poseOverlayReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta,adjustment:store.guideDisplayAdjustment,revision:store.guideDisplayRevision)
                         skeleton.update(store.patientOverlayVisible && store.poseOverlayReady ? store.latestPose : nil)
                     } else {
                         guide.root.isEnabled = false; skeleton.root.isEnabled = false

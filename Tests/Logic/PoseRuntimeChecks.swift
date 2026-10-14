@@ -8,7 +8,7 @@
 import Foundation
 import simd
 
-enum PoseRuntimeChecks {
+@MainActor enum PoseRuntimeChecks {
     private static func checkProjectionAlignment() {
         // Synthetic rectified camera parameters, in the same column-major layout as
         // simd/ARKit. Noncentral principal point + crop must preserve the camera ray.
@@ -49,6 +49,18 @@ enum PoseRuntimeChecks {
             let inHead = camera.inverse * guide.columns.3
             precondition(simd_distance(inHead,SIMD4<Float>(0,0,-1.25,1)) < 0.00001,
                          "The search frame must remain centered with a translated/turned head")
+            let pose = ProbPoseIntegrationChecks.pose(patientID:UUID(),standing:false,elapsed:0,capture:1)
+            let geometry = PatientGuideGeometry(pose)!
+            let adjustment = PatientGuideAdjustment(geometry:geometry,camera:camera)!
+            let aligned = adjustment.applying(to:geometry)
+            let localCenter = camera.inverse * SIMD4<Float>(aligned.center,1)
+            precondition(abs(localCenter.x) < 0.00001 && abs(localCenter.y) < 0.00001 && localCenter.z < 0)
+            precondition(simd_length((simd_quatf(camera).inverse * aligned.rotation).imag) < 0.00001)
+            precondition(aligned.width == geometry.width && aligned.height == geometry.height)
+            var moved = geometry; moved.center.x += 0.3
+            precondition(simd_distance(adjustment.applying(to:moved).center,aligned.center+SIMD3<Float>(0.3,0,0)) < 0.00001)
+            var badCamera = camera; badCamera.columns.3.x = .nan
+            precondition(PatientGuideAdjustment(geometry:geometry,camera:badCamera) == nil)
         }
         // The next sample can change calibration; its principal ray must update too.
         var nextIntrinsics = intrinsics; nextIntrinsics.columns.2.x += 25

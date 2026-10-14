@@ -75,6 +75,28 @@ struct PatientGuideGeometry {
     }
 }
 
+/// A display-only correction. Raw joints, recognition and assessment stay in world coordinates.
+struct PatientGuideAdjustment {
+    let translation: SIMD3<Float>
+    let rotationDelta: simd_quatf
+    init?(geometry: PatientGuideGeometry, camera: simd_float4x4) {
+        guard [camera.columns.0,camera.columns.1,camera.columns.2,camera.columns.3]
+            .allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite }),
+              abs(simd_determinant(camera)) > 0.0001 else { return nil }
+        let inHead = camera.inverse * SIMD4<Float>(geometry.center,1)
+        let depth = inHead.z < -0.1 ? max(0.8,min(5,-inHead.z)) : 1.25
+        let target = HeadRecognitionGuide.transform(camera:camera,distance:depth).columns.3
+        translation = SIMD3<Float>(target.x,target.y,target.z) - geometry.center
+        rotationDelta = simd_quatf(camera) * geometry.rotation.inverse
+    }
+    func applying(to geometry: PatientGuideGeometry) -> PatientGuideGeometry {
+        var result = geometry
+        result.center += translation
+        result.rotation = rotationDelta * result.rotation
+        return result
+    }
+}
+
 /// Hysteresis and a short dwell avoid flickering warnings while the wearer moves naturally.
 struct PatientGuideAttentionMonitor {
     private(set) var value: PatientGuideAttention = .aligned

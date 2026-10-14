@@ -43,6 +43,20 @@ import simd
     var guideAttention: PatientGuideAttention { tracking.attention }
     @ObservationIgnored private var ticking = false
     var patientGuideMode: PatientGuideMode { PatientGuideMode.resolve(screen:screen,phase:phase,repetitions:repetitions) }
+    var guideDisplayAdjustment: PatientGuideAdjustment? {
+        #if DEBUG
+        return debugGuideAdjustment
+        #else
+        return nil
+        #endif
+    }
+    var guideDisplayRevision: Int {
+        #if DEBUG
+        return debugGuideRevision
+        #else
+        return 0
+        #endif
+    }
     var patientOverlayVisible: Bool { patientGuideMode != .hidden }
     var patientGuideStatus: String {
         switch patientGuideMode {
@@ -194,11 +208,19 @@ import simd
         }
     }
     func updateViewpoint(_ camera: simd_float4x4, delta: Double) {
+        #if DEBUG
+        debugGuideCamera = (camera,now())
+        if !debugGuideCameraAvailable { debugGuideCameraAvailable = true }
+        #endif
         if tracking.updateViewpoint(camera, delta: delta, mode: patientGuideMode, at: now()) {
             receive(.recognized)
         }
     }
     func viewpointLost() {
+        #if DEBUG
+        debugGuideCamera = nil; debugGuideCameraAvailable = false
+        if debugGuideAdjustment != nil { debugRestorePatientFrame() }
+        #endif
         if phase == .running { stopTimer() }
         tracking.viewpointLost()
     }
@@ -366,6 +388,11 @@ import simd
         resetMeasurement(); selectedSession = session; replay.configure(session: session); screen = .result; log("이전 측정 기록 열기")
     }
     func resetMeasurement() {
+        #if DEBUG
+        debugGuideCamera = nil; debugGuideCameraAvailable = false
+        debugGuideAdjustment = nil; debugGuideRevision += 1
+        debugGuideStatus = "환자 기준 자동 프레임"
+        #endif
         errorMessage = nil
         timerTask?.cancel(); timerTask = nil; timerAnchor = nil; elapsedAtAnchor = 0
         source.stop(); source.onSignal = nil; generation = UUID(); connectSource()
@@ -422,6 +449,31 @@ import simd
         }
     }
     #if DEBUG
+    private var debugGuideAdjustment: PatientGuideAdjustment?
+    private var debugGuideRevision = 0
+    private var debugGuideCameraAvailable = false
+    @ObservationIgnored private var debugGuideCamera: (transform: simd_float4x4, date: Date)?
+    private(set) var debugGuideStatus = "환자 기준 자동 프레임"
+    var canDebugRecenterFrame: Bool {
+        guard patientGuideMode != .hidden, debugGuideCameraAvailable, let camera = debugGuideCamera,
+              (0..<0.5).contains(now().timeIntervalSince(camera.date)) else { return false }
+        return patientGuideMode == .searching || poseOverlayReady
+    }
+    func debugRecenterPatientFrame() {
+        guard canDebugRecenterFrame, let camera = debugGuideCamera else { return }
+        if patientGuideMode == .locked {
+            guard let geometry = PatientGuideGeometry(latestPose),
+                  let adjustment = PatientGuideAdjustment(geometry:geometry,camera:camera.transform) else { return }
+            debugGuideAdjustment = adjustment
+        } else { debugGuideAdjustment = nil }
+        debugGuideRevision += 1
+        debugGuideStatus = "현재 시야 중앙으로 재정렬 완료"
+        log(debugGuideStatus)
+    }
+    func debugRestorePatientFrame() {
+        debugGuideAdjustment = nil; debugGuideRevision += 1
+        debugGuideStatus = "환자 기준 자동 프레임"
+    }
     /// Configuration changes stop measurement first; elapsed/count are preserved.
     func configureDummy(_ change: (PatientSimulationSource) -> Void) {
         if phase == .running { stopTimer() }

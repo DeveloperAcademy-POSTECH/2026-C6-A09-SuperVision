@@ -192,6 +192,28 @@ final class SuperVisionUITests: XCTestCase {
         app.switches["showDummyPatient"].tap()
         XCTAssertTrue(app.buttons["dummySettingsToggle"].waitForExistence(timeout:15))
     }
+    @MainActor func testDebugRecenterPatientFrame() throws {
+        let app = launch(automatic:true,measurement:true)
+        XCTAssertTrue(app.buttons["debugRecenterPatientFrame"].waitForExistence(timeout:15))
+        app.buttons["debugRecognized"].tap()
+        activate(app.buttons["prepareMeasurement"],until:app.buttons["startTimer"])
+        expectation(for:NSPredicate(format:"enabled == true"),evaluatedWith:app.buttons["debugRecenterPatientFrame"])
+        waitForExpectations(timeout:10)
+        app.buttons["debugRecenterPatientFrame"].tap()
+        XCTAssertEqual(app.staticTexts["debugGuidePlacementStatus"].label,"현재 시야 중앙으로 재정렬 완료")
+        XCTAssertEqual(app.staticTexts["repetitionCount"].label,"Rep0")
+        XCTAssertTrue(app.buttons["startTimer"].isEnabled)
+        XCTAssertTrue(app.buttons["debugRestorePatientFrame"].isEnabled)
+        app.buttons["debugRestorePatientFrame"].tap()
+        XCTAssertEqual(app.staticTexts["debugGuidePlacementStatus"].label,"환자 기준 자동 프레임")
+        app.buttons["startTimer"].tap()
+        app.buttons["debugRecenterPatientFrame"].tap()
+        XCTAssertTrue(app.buttons["stopTimer"].isEnabled,"Frame placement must not pause or reset the assessment")
+        app.buttons["stopTimer"].tap()
+        app.buttons["debugReturnToPatients"].tap()
+        XCTAssertTrue(app.textFields["patientSearch"].waitForExistence(timeout:10))
+        XCTAssertFalse(app.buttons["debugRecenterPatientFrame"].isEnabled)
+    }
     @MainActor func testAutomaticPatientSimulation() throws {
         let app = launch(automatic: true,measurement:true)
         XCTAssertTrue(app.buttons["dummySettingsToggle"].waitForExistence(timeout: 15))

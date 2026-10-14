@@ -320,3 +320,9 @@
 
 "유효 관절 %@/10 · 측정 가능" = "Valid joints %@/10 · Ready to measure";
 "유효 관절 %@/10 · 8개 이상 필요" = "Valid joints %@/10 · At least 8 required";
+
+"현재 시야 중앙으로 프레임 재정렬" = "Recenter frame in current view";
+"환자 기준 프레임으로 복원" = "Restore patient-centered frame";
+"환자 기준 자동 프레임" = "Automatic patient-centered frame";
+"현재 시야 중앙으로 재정렬 완료" = "Frame recentered in current view";
+"현재 보는 정면에 표시 프레임을 맞춥니다. 관절과 측정 기록은 유지됩니다." = "Align the display frame with your current view. Joints and assessment records are preserved.";

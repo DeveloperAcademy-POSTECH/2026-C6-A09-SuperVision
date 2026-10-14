@@ -166,6 +166,17 @@ import simd
         for _ in 0..<3 { emit(false) }
         precondition(store.canStartTimer && store.latestPose?.validRequiredJointCount == 8)
         store.startTimer()
+        let beforeRecenter = store.latestPose
+        let beforeClock = store.elapsed
+        store.updateViewpoint(camera, delta: 0.1)
+        precondition(store.canDebugRecenterFrame)
+        store.debugRecenterPatientFrame()
+        let adjusted = store.guideDisplayAdjustment!.applying(to:PatientGuideGeometry(beforeRecenter)!)
+        let centerInHead = camera.inverse * SIMD4<Float>(adjusted.center,1)
+        precondition(abs(centerInHead.x) < 0.00001 && abs(centerInHead.y) < 0.00001)
+        precondition(store.phase == .running && store.elapsed == beforeClock && store.latestPose == beforeRecenter)
+        store.debugRestorePatientFrame()
+        precondition(store.guideDisplayAdjustment == nil && store.phase == .running)
         // Two missing ankles may keep the clock running, but cannot produce a rise.
         for i in 1...3 { emit(true, time: Double(i)*0.1, missing: [.leftAnkle,.rightAnkle]) }
         precondition(store.phase == .running && store.repetitions == 0)
@@ -185,6 +196,12 @@ import simd
         precondition(recording.replayFraming().radius.isFinite)
         store.beginMeasurement(); source.onSignal?(.recognized); store.prepareMeasurement(); emit(false, missing: [.head,.leftShoulder,.rightShoulder])
         precondition(!store.canStartTimer && store.poseOverlayReady)
+        precondition(store.guideDisplayAdjustment == nil && !store.canDebugRecenterFrame,
+                     "A new assessment cannot reuse the preceding viewpoint/adjustment")
+        store.updateViewpoint(camera, delta: 0.1); store.debugRecenterPatientFrame()
+        precondition(store.guideDisplayAdjustment != nil, "Partial live pose can recenter its display frame")
+        store.viewpointLost()
+        precondition(!store.canDebugRecenterFrame && store.guideDisplayAdjustment == nil)
         print("PASS: all 45 missing-pair 80% gates, 70% partial display, freshness, partial recognition/calibration/five rises/save/replay, no rises from missing legs")
     }
 

@@ -94,3 +94,12 @@ develop의 실제 크기 바닥 재생 변경을 반영했습니다. 실제 소�
 - 전체 순수 로직 검사와 시뮬레이터 Debug 테스트 빌드·Release, 기기 SDK Debug·Release 빌드가 통과했습니다. 기기 빌드는 CODE_SIGNING_ALLOWED=NO이며 실제 라이선스/서명과 구분합니다.
 - visionOS 27 Simulator UI: `testPartialPoseCalibratedFlow`, `testAutomaticPatientSimulation`, `testEnglishCalibrationPreparation` 모두 통과했습니다(3 tests, 0 failures). 부분 입력 UI는 8/10 상태 표시·보정 후 시작·5회 종료·저장·재생 버튼을 확인합니다.
 - 자동 검사는 합성 입력을 사용합니다. 실제 사람 위 점·선의 좌표 정합과 관절 가림 중 동작은 최신 브랜치로 Vision Pro에서 확인해야 합니다.
+
+
+## 실제 오버레이 위치·프레임 중심 수정 (2026-10-14, 이슈 #9)
+
+- 실제 관절과 가이드를 ARKit world 원점의 `AnchorEntity`에 함께 연결했습니다. 검색 가이드는 기기 정면 행렬로 배치하고, 환자 프레임은 몸통 중심·좌우 대칭 폭·상하 동일 여백을 사용합니다.
+- StereoCalibration을 CoreML 없이 순수 계산 검사에 포함했습니다. 카메라 내부 행렬의 전치 형식과 principal X=0/Y≠0, crop/scale, 카메라 중심 ray, pixel→world→pixel 재투영, head의 위치·yaw/pitch/roll 변화를 검사했습니다. 매 샘플 보정값 갱신과 한쪽 팔 뻗기·몸 회전 중 환자 프레임 중심도 확인했습니다.
+- 전체 순수 로직 검사가 통과했습니다. 최초 프레임 중심 수정 뒤 기존 경고 경계 검사에 고정된 거리가 새 깊이에 맞지 않아 실패했고, 실제 프레임 깊이로 같은 히스테리시스 구간을 만드는 검사로 수정한 뒤 통과했습니다.
+- 시뮬레이터 Debug/Release, 기기 SDK Debug/Release 빌드가 통과했습니다(CODE_SIGNING_ALLOWED=NO). 기존 더미 전체 흐름과 부분 관절 보정→5회→저장→재생 UI 2개가 통과했습니다(2 tests, 0 failures). Xcode는 TEST EXECUTE SUCCEEDED로 종료하고 xcresult 저장을 완료했습니다. 검사 후 장시간 멈춘 부가 simctl 진단 수집만 종료했으며 테스트 실행을 중단하지 않았습니다.
+- UI는 합성 관절 입력과 앱 흐름을 확인합니다. 실제 카메라 외부 행렬의 방향·축과 사람 위 표시의 물리적 정합은 Vision Pro 재검증이 필요합니다. 중앙·좌우 위치의 사람, 머리 이동/회전, Crown 재중앙화, 공간 닫기/재열기를 함께 확인합니다.

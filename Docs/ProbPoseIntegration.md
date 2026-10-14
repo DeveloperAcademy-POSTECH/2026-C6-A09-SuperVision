@@ -6,7 +6,7 @@
 
 `좌우 카메라 → 중앙 512 crop → ProbPose ROI + RAFT disparity → TargetLock / Depth Gate / jump guard → PoseFrame → 보정 기반 MeasurementRun → 저장·관절 재생`
 
-카메라와 world tracking은 같은 ARKitSession에서 실행한다. 촬영 시점의 기기 자세가 없거나 현재 출력이 capture보다 0.5초 이상 늦으면 유효 측정으로 전달하지 않는다. 원본의 arrival-time 자세 fallback은 제거했다. 원본 StereoCalibration의 intrinsics/extrinsics 해석 휴리스틱은 유지되어 있어 실기기 정합 확인이 필요하다.
+카메라와 world tracking은 같은 ARKitSession에서 실행한다. 촬영 시점의 기기 자세가 없거나 현재 출력이 capture보다 0.5초 이상 늦으면 유효 측정으로 전달하지 않는다. 원본의 arrival-time 자세 fallback은 제거했다. 카메라 내부 행렬은 마지막 행의 구조로 전치 형식을 정규화한 뒤 simd의 열 기준으로 읽고, 중앙 crop 오프셋과 scale을 적용한다. 보정은 매 카메라 샘플의 행렬로 갱신한다. 원본 StereoCalibration의 extrinsics 방향/축 해석 휴리스틱은 유지되어 있어 실기기 정합 확인이 필요하다.
 
 실제 크기 바닥 재생을 열면 실제 소스는 같은 세션에 수평 plane detection을 포함하고 현재 환자 위치와 바닥·장애물을 공급한다. 카메라 세션과 별도의 world 세션을 중복 시작하지 않는다. 카메라 소스가 없는 환경의 재생에는 기존 SpatialTrackingRuntime을 사용한다. 새 재생 추적은 검사 시계와 이전 관절 신선도 이력을 초기화하며 저장된 검사 기록은 바꾸지 않는다.
 
@@ -27,6 +27,8 @@ Apple 안내: [Main camera](https://developer.apple.com/documentation/visionos/a
 인식 후 ‘측정 준비’에서 앉은 자세를 등록하고 선 자세를 등록한다. 각 보정은 현재 유효한 양측 관절 3프레임을 요구한다. 다시 앉아 앉은 상태가 확정되고 기준 관절 10개 중 8개 이상이 현재 유효하면 시작이 활성화된다. 기준 관절은 머리·골반·양 어깨·양 고관절·양 무릎·양 발목이다. 신뢰도 0.5 이상과 유한한 현재 3D 좌표만 유효하다. 팔꿈치·손목·목·발끝은 80% 분모에 포함하지 않는다. 보정 동작은 검사 시간과 횟수에 포함되지 않는다.
 
 팀원 v7.3의 개인별 knee angle + hip-knee 높이 보정 로직을 JointID 기반으로 이전했다. 실제 소스에는 기존 160도 고정 임계값 횟수 판정을 함께 실행하지 않는다. 5번째 유효 앉음→기립 이벤트에서 자동으로 검사 시계를 정지하고 기록 입력으로 전환한다. 기준 관절이 8개 미만이거나 0.5초 이상 새 입력이 없으면 검사를 일시정지하며 다시 앉아 상태를 확인한 뒤 재개한다. 8개 이상이어도 양쪽 다리 관절이 부족한 프레임에서는 보정·기립 횟수를 확정하지 않는다. 누락된 관절을 이전 좌표로 채우지 않는다. 추적 공간이 재시작되면 보정은 무효이며 ‘대상 다시 선택 · 검사 초기화’로 새 검사를 시작한다.
+
+관절 오버레이와 가이드는 `AnchorEntity(world: identity)` 아래에 함께 연결하여 촬영 시점 ARKit world 좌표를 표시한다. 검색 프레임은 현재 기기 자세의 정면에 배치하며, 인식 후 프레임은 골반(없으면 목 또는 현재 유효 관절 중심)을 기준으로 좌우 대칭 폭과 상하 동일 여백을 사용한다. 한쪽 팔의 끝이나 몸 앞쪽 깊이를 프레임 중심으로 사용하지 않는다.
 
 인식 중부터 현재 유효한 관절점은 개별 표시하고, 연결선은 양 끝이 있을 때만 표시한다. 표시에는 80% 기준을 적용하지 않아 부분 관절도 확인할 수 있으며, 추적 손실·오래된 프레임은 숨긴다. 환자 프레임도 현재 유효한 관절 범위를 사용한다.
 
@@ -49,3 +51,6 @@ Apple 안내: [Main camera](https://developer.apple.com/documentation/visionos/a
 UI 검사 `testCalibratedLiveContractFlow`는 `SV_UI_TESTS=1`과 `SV_CALIBRATION_TEST=1`이 동시에 설정된 Debug에서만 합성 관절 소스와 임시 실제 형식 저장소를 주입한다. 이는 UI/계약 검사이며 실제 카메라나 모델 정확도 검사가 아니다. `testPartialPoseCalibratedFlow`는 추가 `SV_PARTIAL_POSE_TEST=1`로 머리·한쪽 어깨·목이 누락된 입력(8/10)을 사용해 보정→시작→5회→저장→재생을 검사한다. 일반 Debug·Release는 해당 fixture를 선택하지 않는다.
 
 실기기 확인 항목은 유효 라이선스·권한, 실제 좌표축/거리와 머리 움직임 정합, 손 가림·배경 사람·발목 잘림, 5회 동작과 수동 시간 비교, capture→출력 지연, 장시간 메모리·발열, 창/공간 닫기와 백그라운드 전환이다. 라이선스 파일과 실기기 검증 전에는 이슈의 전체 완료를 선언하지 않는다.
+
+
+좌표 참고: [ARKit world scene 좌표](https://developer.apple.com/documentation/realitykit/realitycoordinatespace/scene), [world anchor](https://developer.apple.com/documentation/realitykit/anchoringcomponent/target-swift.enum/world(transform:)), [카메라 파라미터](https://developer.apple.com/documentation/arkit/cameraframe/sample/parameters-swift.struct). 실제 좌표 확인 시 중앙·좌우 위치의 사람, 고개 회전/이동, 공간 재열기 및 Crown 재중앙화를 함께 시험한다. 자동 계산 검사만으로 실제 카메라 행렬과 착용자의 시야 정합이 검증되었다고 판단하지 않는다.

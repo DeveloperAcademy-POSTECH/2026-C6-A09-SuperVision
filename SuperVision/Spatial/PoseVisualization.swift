@@ -88,8 +88,7 @@ import QuartzCore
         }
         let distance: Float = 1.25
         if !locked {
-            frameRoot.transform=Transform(matrix:camera)
-            frameRoot.position += SIMD3<Float>(camera.columns.2.x,camera.columns.2.y,camera.columns.2.z) * -distance
+            frameRoot.transform=Transform(matrix:HeadRecognitionGuide.transform(camera:camera,distance:distance))
             width=HeadRecognitionGuide.halfWidth*distance*2; height=HeadRecognitionGuide.halfHeight*distance*2
             directionRoot.isEnabled=false; lastGeometry=nil
         } else {
@@ -125,8 +124,16 @@ struct LivePatientTrackingView: View {
     var store: ClinicalStore
     @State private var skeleton = PoseSkeletonRenderer(overlay:true)
     @State private var guide = PatientGuideRenderer()
+    // PoseFrame and DeviceAnchor are ARKit world coordinates. A plain root inherits
+    // immersive SwiftUI placement/recentering; a world anchor keeps both overlays
+    // in the same origin as the capture-time camera pose, including Crown recenter.
+    @State private var worldOrigin = AnchorEntity(world: matrix_identity_float4x4)
     var body: some View {
-        RealityView { content in content.add(skeleton.root); content.add(guide.root) }
+        RealityView { content in
+            worldOrigin.addChild(skeleton.root)
+            worldOrigin.addChild(guide.root)
+            content.add(worldOrigin)
+        }
             .task {
                 let fallback = store.hasSpatialPoseSource ? nil : SpatialTrackingRuntime()
                 if let fallback {

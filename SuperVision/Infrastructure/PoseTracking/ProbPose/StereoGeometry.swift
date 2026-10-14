@@ -12,8 +12,24 @@ Abstract:
 Stereo camera geometry for turning a pixel and its disparity into a 3D point.
 */
 
-import CoreML
+import Foundation
+import CoreGraphics
 import simd
+
+enum DisparityPolarity: String, CaseIterable, Hashable {
+    case magnitude = "Magnitude (unverified)"
+    case positive = "Positive only"
+    case negative = "Negative only"
+
+    func accepts(_ disparity: Float) -> Bool {
+        guard disparity.isFinite, abs(disparity) > 0.0001 else { return false }
+        switch self {
+        case .magnitude: return true
+        case .positive: return disparity > 0
+        case .negative: return disparity < 0
+        }
+    }
+}
 
 struct StereoCalibration {
     // Intrinsics of the left camera, expressed in the cropped and rescaled image.
@@ -35,15 +51,16 @@ struct StereoCalibration {
          scale: Float,
          cropX: Int,
          cropY: Int) {
-        fx = leftIntrinsics.columns.0.x * scale
-        fy = leftIntrinsics.columns.1.y * scale
-        // ORIGINAL HEURISTIC, NOT VALIDATED: verify index convention by logging a matrix
-        // and testing targets near the edges before trusting angles/distances.
-        let isRowMajor = leftIntrinsics.columns.2.x == 0
-        let principalX = isRowMajor ? leftIntrinsics.columns.0.z : leftIntrinsics.columns.2.x
-        let principalY = isRowMajor ? leftIntrinsics.columns.1.z : leftIntrinsics.columns.2.y
-        cx = (principalX - Float(cropX)) * scale
-        cy = (principalY - Float(cropY)) * scale
+        // Normalize K to [fx 0 cx; 0 fy cy; 0 0 1]. A zero principal X alone
+        // cannot identify a transposed matrix: principal Y may still be nonzero.
+        // This also preserves the prototype's transposed-matrix compatibility.
+        let hasHomogeneousLastRow = abs(leftIntrinsics.columns.0.z) < 0.00001
+            && abs(leftIntrinsics.columns.1.z) < 0.00001
+        let intrinsics = hasHomogeneousLastRow ? leftIntrinsics : leftIntrinsics.transpose
+        fx = intrinsics.columns.0.x * scale
+        fy = intrinsics.columns.1.y * scale
+        cx = (intrinsics.columns.2.x - Float(cropX)) * scale
+        cy = (intrinsics.columns.2.y - Float(cropY)) * scale
 
         let leftTranslation = leftExtrinsics.columns.3
         let rightTranslation = rightExtrinsics.columns.3
@@ -62,13 +79,6 @@ struct StereoCalibration {
             transform = transform * simd_float4x4(diagonal: SIMD4<Float>(1, -1, -1, 1))
         }
         deviceFromCamera = transform
-
-        print("Left intrinsics: \(leftIntrinsics)")
-        print("Left extrinsics: \(leftExtrinsics)")
-        print("Right extrinsics: \(rightExtrinsics)")
-        print("[CALIBRATION UNVERIFIED: validate against a physical target and head-motion test]")
-        print("Stereo calibration: fx \(fx), fy \(fy), cx \(cx), cy \(cy), baseline \(baseline) m")
-        print("Extrinsics read as \(isDeviceFromCamera ? "device from camera" : "camera from device"), camera axes \(flipsYZ ? "y up, z backward" : "y down, z forward")")
     }
 
     // Single, shared conversion for both the preview and joint sampling. The sign

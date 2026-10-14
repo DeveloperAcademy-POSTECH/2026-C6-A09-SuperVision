@@ -118,6 +118,31 @@ import simd
             let p = geometry.rotation.inverse.act(joint.position.simd-geometry.center)
             precondition(abs(p.x) < geometry.width/2 && abs(p.y) < geometry.height/2,"Patient frame encloses the recorded joints")
         }
+        // Extending one arm or turning the torso cannot pull the frame sideways.
+        var extended = frame
+        if let index = extended.joints.firstIndex(where: { $0.id == .leftWrist }) {
+            extended.joints[index].position.x += 0.9
+        }
+        let extendedGeometry = PatientGuideGeometry(extended)!
+        let pelvis = frame.point(.pelvis)!
+        precondition(abs(extendedGeometry.center.x-pelvis.x) < 0.00001)
+        precondition(abs(extendedGeometry.center.z-pelvis.z) < 0.00001)
+        precondition(extendedGeometry.width > geometry.width)
+        for yaw: Float in [-1.2,0,1.2] {
+            var rotated = extended
+            let rotation = simd_quatf(angle:yaw,axis:[0,1,0])
+            rotated.forward = PoseVector(rotation.act(frame.forward.simd))
+            rotated.joints = extended.joints.map { joint in
+                var joint = joint
+                joint.position = PoseVector(pelvis+rotation.act(joint.position.simd-pelvis))
+                return joint
+            }
+            let box = PatientGuideGeometry(rotated)!
+            precondition(simd_distance(SIMD2<Float>(box.center.x,box.center.z),SIMD2<Float>(pelvis.x,pelvis.z)) < 0.00001)
+            let heights = rotated.validJointIDs.compactMap { rotated.point($0)?.y }
+            precondition(abs(box.center.y-(heights.min()!+heights.max()!)/2) < 0.00001,
+                         "Equal top/bottom margins keep the frame vertically centered")
+        }
         var turned = camera
         turned = simd_float4x4(simd_quatf(angle:0.6,axis:[0,1,0])); turned.columns.3=camera.columns.3
         precondition(geometry.viewOffset(camera:turned).score > geometry.viewOffset(camera:camera).score)
@@ -130,7 +155,9 @@ import simd
         precondition(monitor.value == .aligned,"A brief head movement must not flash red")
         for _ in 0..<3 { monitor.update(frame:frame,camera:warning,delta:0.1) }
         precondition(monitor.value == .caution)
-        var boundary = camera; boundary.columns.3.x=0.55
+        var boundary = camera
+        let depth = -(simd_inverse(camera) * SIMD4<Float>(geometry.center,1)).z
+        boundary.columns.3.x = geometry.center.x + depth * HeadRecognitionGuide.halfWidth * 0.82
         for _ in 0..<10 { monitor.update(frame:frame,camera:boundary,delta:0.1) }
         precondition(monitor.value == .caution,"Hysteresis prevents flickering on the comfort boundary")
         for _ in 0..<3 { monitor.update(frame:frame,camera:outside,delta:0.1) }

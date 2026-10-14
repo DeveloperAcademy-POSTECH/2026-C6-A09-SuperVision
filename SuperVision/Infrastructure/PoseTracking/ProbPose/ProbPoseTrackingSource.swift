@@ -123,7 +123,6 @@ import VisionEntitlementServices
                   let updates = camera.cameraFrameUpdates(for: format) else {
                 fail("보정된 좌우 카메라 영상을 받을 수 없습니다.", token: token); return
             }
-            var calibration: StereoCalibration?
             var target = TargetLockTracker(), jumps = WorldJointJumpGuard(), depthGuard = JointDepthConsistencyGate()
             var memory: [BodyJoint: SIMD3<Float>] = [:]
             var previousCapture = -Double.infinity
@@ -146,12 +145,11 @@ import VisionEntitlementServices
                 guard let l, let r, l.scale == r.scale, l.cropX == r.cropX, l.cropY == r.cropY else {
                     emitLost(subjectID: subjectID, time: capture, revision: revision, token: token); continue
                 }
-                if calibration == nil {
-                    calibration = StereoCalibration(leftIntrinsics: left.parameters.intrinsics,
-                        leftExtrinsics: left.parameters.extrinsics, rightExtrinsics: right.parameters.extrinsics,
-                        scale: l.scale, cropX: l.cropX, cropY: l.cropY)
-                }
-                guard let calibration else { continue }
+                // Calibration belongs to this exact rectified sample. Do not reuse
+                // the first frame's intrinsics/extrinsics across camera updates.
+                let calibration = StereoCalibration(leftIntrinsics: left.parameters.intrinsics,
+                    leftExtrinsics: left.parameters.extrinsics, rightExtrinsics: right.parameters.extrinsics,
+                    scale: l.scale, cropX: l.cropX, cropY: l.cropY)
                 let transform = anchor.originFromAnchorTransform * calibration.deviceFromCamera
                 let region = searchRegion(for: memory, calibration: calibration, originFromCamera: transform)
                 async let detected = poseWorker.detect(image: l, region: region)
@@ -270,7 +268,9 @@ import VisionEntitlementServices
         let cropX = (sourceWidth - cropSize) / 2
         let cropY = (sourceHeight - cropSize) / 2
 
-        let cropRect = CGRect(x: cropX, y: cropY, width: cropSize, height: cropSize)
+        // cropY is top-left image metadata. Core Image uses a bottom-left origin;
+        // these differ by one pixel when the removed height is odd.
+        let cropRect = CGRect(x: cropX, y: sourceHeight - cropY - cropSize, width: cropSize, height: cropSize)
         let croppedImage = CIImage(cvPixelBuffer: pixelBuffer).cropped(to: cropRect)
 
         // Translate to origin BEFORE scaling

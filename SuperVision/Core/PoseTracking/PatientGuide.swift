@@ -11,6 +11,10 @@ import simd
 enum HeadRecognitionGuide {
     static let halfWidth: Float = 0.25
     static let halfHeight: Float = 0.42
+    static func transform(camera: simd_float4x4, distance: Float) -> simd_float4x4 {
+        var offset = matrix_identity_float4x4; offset.columns.3.z = -distance
+        return camera * offset
+    }
     static func contains(_ frame: PoseFrame?, camera: simd_float4x4) -> Bool {
         guard let frame, frame.usable else { return false }
         let view = simd_inverse(camera)
@@ -45,7 +49,9 @@ struct PatientGuideGeometry {
     init?(_ frame: PoseFrame?) {
         guard let frame, frame.renderable else { return nil }
         let validPoints = frame.validJointIDs.compactMap { frame.point($0) }
-        let originPoint = frame.point(.pelvis) ?? validPoints.reduce(.zero, +) / Float(validPoints.count)
+        // Center on the torso rather than the extrema of an extended/missing arm.
+        let originPoint = frame.point(.pelvis) ?? frame.point(.neck)
+            ?? validPoints.reduce(.zero, +) / Float(validPoints.count)
         let forward = frame.forward.simd
         let yaw = forward.x.isFinite && forward.z.isFinite ? atan2(forward.x,forward.z) : 0
         let facing = simd_quatf(angle:yaw,axis:[0,1,0])
@@ -55,9 +61,11 @@ struct PatientGuideGeometry {
         guard let first = points.first else { return nil }
         var low = first, high = first
         for p in points { low=simd_min(low,p); high=simd_max(high,p) }
-        low -= [0.11,0.07,0]; high += [0.11,0.15,0.08]
-        width = max(0.55,high.x-low.x); height = max(0.8,high.y-low.y)
-        center = origin+rotation.act([(low.x+high.x)/2,(low.y+high.y)/2,high.z])
+        // Equal margins, symmetric about the torso's world X/Z. Moving the plane
+        // to high.z shifts its world X when the patient is turned sideways.
+        width = max(0.55,2 * (max(abs(low.x),abs(high.x)) + 0.11))
+        height = max(0.8,high.y-low.y + 0.22)
+        center = origin+rotation.act([0,(low.y+high.y)/2,0])
     }
     func viewOffset(camera: simd_float4x4) -> (score: Float, direction: SIMD2<Float>) {
         let p = simd_inverse(camera)*SIMD4<Float>(center,1), depth = -p.z

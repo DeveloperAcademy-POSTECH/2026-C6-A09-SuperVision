@@ -12,21 +12,6 @@ import Foundation
 import CoreML
 import CoreGraphics
 
-enum DisparityPolarity: String, CaseIterable, Hashable {
-    case magnitude = "Magnitude (unverified)"
-    case positive = "Positive only"
-    case negative = "Negative only"
-
-    func accepts(_ disparity: Float) -> Bool {
-        guard disparity.isFinite, abs(disparity) > 0.0001 else { return false }
-        switch self {
-        case .magnitude: return true
-        case .positive: return disparity > 0
-        case .negative: return disparity < 0
-        }
-    }
-}
-
 struct JointSamplingResult {
     // Legacy is the exact old median of finite pixels, including zero and negative values.
     let legacyDisparity: Float?

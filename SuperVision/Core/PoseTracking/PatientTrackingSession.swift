@@ -20,7 +20,11 @@ import simd
     @ObservationIgnored private var guideMonitor = PatientGuideAttentionMonitor()
 
     func isReady(at date: Date) -> Bool {
-        latestPose?.usable == true && lastReceived.map { date.timeIntervalSince($0) < 0.5 } == true
+        latestPose?.usable == true && isRenderable(at: date)
+    }
+
+    func isRenderable(at date: Date) -> Bool {
+        latestPose?.renderable == true && lastReceived.map { (0..<0.5).contains(date.timeIntervalSince($0)) } == true
     }
 
     @discardableResult func accept(_ frame: PoseFrame, subjectID: UUID?, at date: Date) -> Bool {
@@ -35,7 +39,7 @@ import simd
         let ready = isReady(at: date)
         targetInGuide = ready && HeadRecognitionGuide.contains(latestPose, camera: camera)
         if mode == .locked {
-            guideMonitor.update(frame: ready ? latestPose : nil, camera: camera, delta: delta)
+            guideMonitor.update(frame: isRenderable(at: date) ? latestPose : nil, camera: camera, delta: delta)
             attention = guideMonitor.value
         } else {
             guideMonitor = PatientGuideAttentionMonitor(); attention = .aligned

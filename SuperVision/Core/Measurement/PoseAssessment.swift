@@ -17,6 +17,7 @@ struct PoseAssessment {
     private var lastTime: Double?
     private var lastAngle: Double?
     private var repStart = 0.0
+    private var hasTrunkObservation = false
     private var maxTilt = 0.0, maxVelocity = 0.0, peakTiming = 0.0
     var complete: Bool { reps.count == 5 }
     var requiresCalibration = false
@@ -53,21 +54,25 @@ struct PoseAssessment {
     }
     mutating func consume(_ frame: PoseFrame) {
         let calibrated = requiresCalibration ? observePosture(frame) : nil
-        guard !complete, frame.usable, let angle = Self.kneeAngle(frame), let hip = frame.point(.pelvis),
-              let left = frame.point(.leftAnkle), let right = frame.point(.rightAnkle),
-              let ls = frame.point(.leftShoulder), let rs = frame.point(.rightShoulder) else {
+        guard !complete, frame.usable else { return }
+        // A valid rise event must survive missing upper-body landmarks. Optional metrics
+        // are collected independently; lower-body evidence still comes from both legs.
+        if let hip = frame.point(.pelvis), let ls = frame.point(.leftShoulder), let rs = frame.point(.rightShoulder) {
+            let torso = (ls + rs) / 2 - hip
+            let shoulderAxis = SIMD3<Float>(ls.x-rs.x,0,ls.z-rs.z)
+            if simd_length(shoulderAxis) > 0.001 {
+                let lateral = abs(simd_dot(torso,simd_normalize(shoulderAxis)))
+                maxTilt = max(maxTilt, Double(atan2(lateral,max(0.001,torso.y))) * 180 / .pi)
+                hasTrunkObservation = true
+            }
+        }
+        guard let angle = Self.kneeAngle(frame), let hip = frame.point(.pelvis),
+              let left = frame.point(.leftAnkle), let right = frame.point(.rightAnkle) else {
             stableSince = nil; lastTime = nil; lastAngle = nil; return
         }
         if let lastTime, frame.timestamp <= lastTime { return }
         let height = hip.y - (left.y + right.y) / 2
         if seatedHeight == nil, angle < 125 { seatedHeight = height }
-        let torso = (ls + rs) / 2 - hip
-        // Measure lateral lean in the patient's shoulder plane, regardless of world-facing yaw.
-        let shoulderAxis = SIMD3<Float>(ls.x-rs.x,0,ls.z-rs.z)
-        if simd_length(shoulderAxis) > 0.001 {
-            let lateral = abs(simd_dot(torso,simd_normalize(shoulderAxis)))
-            maxTilt = max(maxTilt, Double(atan2(lateral,max(0.001,torso.y))) * 180 / .pi)
-        }
         if let lastTime, let lastAngle, frame.timestamp - lastTime <= 0.25 {
             let velocity = max(0, (angle - lastAngle) / (frame.timestamp - lastTime))
             if velocity > maxVelocity { maxVelocity = velocity; peakTiming = frame.timestamp - repStart }
@@ -91,8 +96,9 @@ struct PoseAssessment {
     private mutating func appendRep(at time: Double, stabilization: Double) {
         reps.append(RepMetrics(number: reps.count + 1, duration: time - repStart,
             trunkTilt: maxTilt, kneeVelocity: maxVelocity, peakTiming: peakTiming,
-            stabilization: stabilization, stabilizationAvailable: !requiresCalibration))
+            stabilization: stabilization, stabilizationAvailable: !requiresCalibration,
+            trunkTiltAvailable: hasTrunkObservation))
         repStart = time; armed = false; stableSince = nil
-        maxTilt = 0; maxVelocity = 0; peakTiming = 0
+        maxTilt = 0; maxVelocity = 0; peakTiming = 0; hasTrunkObservation = false
     }
 }

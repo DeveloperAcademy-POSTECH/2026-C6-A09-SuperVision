@@ -43,7 +43,7 @@ import simd
     var guideAttention: PatientGuideAttention { tracking.attention }
     @ObservationIgnored private var ticking = false
     var patientGuideMode: PatientGuideMode { PatientGuideMode.resolve(screen:screen,phase:phase,repetitions:repetitions) }
-    var patientOverlayVisible: Bool { patientGuideMode == .locked }
+    var patientOverlayVisible: Bool { patientGuideMode != .hidden }
     var patientGuideStatus: String {
         switch patientGuideMode {
         case .hidden: return "측정 종료 · 추적 표시 숨김"
@@ -71,6 +71,7 @@ import simd
     }
     var trackingRecognized: Bool { screen == .measurement && [.detected,.ready,.running,.stopped,.recording].contains(phase) }
     var poseTrackingReady: Bool { tracking.isReady(at: now()) }
+    var poseOverlayReady: Bool { tracking.isRenderable(at: now()) }
     var wantsLivePatientSpace: Bool { !dummyEnabled && source is any SpatialPoseTrackingSource && mainWindowVisible && screen == .measurement && ![.unavailable,.recording,.finished].contains(phase) }
     var desiredSpatialSpace: String? {
         #if DEBUG
@@ -95,7 +96,11 @@ import simd
         guard replay.lifeSizeOpen, let environment = (source as? any SpatialPoseTrackingSource)?.replayEnvironment() else { return }
         replayFloors = environment.floors; replayObstacles = environment.obstacles
     }
-    var poseStatus: String { poseTrackingReady ? "관절 추적 중 · \(latestPose?.joints.count ?? 0)점" : "관절 추적 대기·끊김" }
+    var poseStatus: String {
+        guard poseOverlayReady, let pose = latestPose else { return "관절 추적 대기·끊김" }
+        let suffix = poseTrackingReady ? "측정 가능" : "8개 이상 필요"
+        return "유효 관절 \(pose.validRequiredJointCount)/10 · \(suffix)"
+    }
     @ObservationIgnored var mainWindowOwner: UUID?
 
     @ObservationIgnored private let liveSource: any AnalysisSource

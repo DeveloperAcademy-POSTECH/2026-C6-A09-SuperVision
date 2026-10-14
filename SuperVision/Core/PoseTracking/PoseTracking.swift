@@ -39,14 +39,18 @@ struct PoseFrame: Codable, Equatable {
     var forward = PoseVector([0,0,1])
     var joints: [PoseJoint]
     func point(_ id: JointID) -> SIMD3<Float>? {
-        guard state == .tracked, let joint = joints.first(where: { $0.id == id }), joint.confidence >= 0.5,
+        guard state == .tracked, let joint = joints.first(where: { $0.id == id }), joint.confidence.isFinite, joint.confidence >= 0.5,
               joint.position.simd.x.isFinite, joint.position.simd.y.isFinite, joint.position.simd.z.isFinite else { return nil }
         return joint.position.simd
     }
-    var usable: Bool {
-        timestamp.isFinite && timestamp >= 0 && [.head,.pelvis,.leftShoulder,.rightShoulder,.leftHip,.rightHip,
-            .leftKnee,.rightKnee,.leftAnkle,.rightAnkle].allSatisfy { point($0) != nil }
-    }
+    /// Ten assessment landmarks; optional arms, neck and feet do not affect the 80% gate.
+    static let requiredJoints: [JointID] = [.head,.pelvis,.leftShoulder,.rightShoulder,.leftHip,.rightHip,
+        .leftKnee,.rightKnee,.leftAnkle,.rightAnkle]
+    var validRequiredJointCount: Int { Self.requiredJoints.filter { point($0) != nil }.count }
+    var validJointIDs: [JointID] { JointID.allCases.filter { point($0) != nil } }
+    var renderable: Bool { timestamp.isFinite && timestamp >= 0 && !validJointIDs.isEmpty }
+    /// Starting/continuing requires at least 8/10 current valid landmarks, not every landmark.
+    var usable: Bool { renderable && validRequiredJointCount >= 8 }
 }
 /// A live model adapter converts its camera coordinates into this contract before emitting.
 @MainActor protocol PoseTrackingSource: AnalysisSource {

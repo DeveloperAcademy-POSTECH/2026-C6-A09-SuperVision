@@ -29,9 +29,16 @@ final class SuperVisionUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["postureCalibrationStatus"].label, "Calibration ready · Assessment can start")
     }
     @MainActor func testCalibratedLiveContractFlow() throws {
+        try checkCalibratedFlow(partial: false)
+    }
+    @MainActor func testPartialPoseCalibratedFlow() throws {
+        try checkCalibratedFlow(partial: true)
+    }
+    @MainActor private func checkCalibratedFlow(partial: Bool) throws {
         let app = XCUIApplication()
         app.launchEnvironment["SV_UI_TESTS"] = "1"
         app.launchEnvironment["SV_CALIBRATION_TEST"] = "1"
+        if partial { app.launchEnvironment["SV_PARTIAL_POSE_TEST"] = "1" }
         app.launch()
         XCTAssertTrue(app.buttons["prepareMeasurement"].waitForExistence(timeout: 20))
         activate(app.buttons["prepareMeasurement"], until: app.buttons["calibrateSeated"])
@@ -45,6 +52,7 @@ final class SuperVisionUITests: XCTestCase {
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: app.buttons["startTimer"])
         waitForExpectations(timeout: 8)
         XCTAssertEqual(app.staticTexts["repetitionCount"].label, "Rep0")
+        if partial { XCTAssertTrue(app.staticTexts["poseTrackingStatus"].label.contains("8/10")) }
         app.buttons["startTimer"].tap()
         XCTAssertTrue(app.buttons["saveMeasurement"].waitForExistence(timeout: 25))
         XCTAssertTrue(app.staticTexts["completedAssessment"].label.hasPrefix("5회"))

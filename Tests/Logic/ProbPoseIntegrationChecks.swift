@@ -35,7 +35,8 @@ import simd
         let boundaryRecording = PoseRecording(frames: [mapped, resumed])
         precondition(boundaryRecording.sample(at: 0.1) == mapped, "Pause boundaries cannot invent replay motion")
         mapped.joints.removeAll { $0.id == .leftAnkle }
-        precondition(!mapped.usable, "A missing ankle cannot be synthesized from history")
+        precondition(mapped.usable && mapped.point(.leftAnkle) == nil, "90% may proceed without inventing a missing ankle")
+        checkPartialTracking(patient: patient)
 
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ProbPoseChecks-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -118,6 +119,73 @@ import simd
         store.suspendLiveTracking()
         precondition(store.phase == .unavailable)
         print("PASS: capture clock boundaries, validated mapping, calibrated sub-160° five stands, pause/loss, real persistence/reload/replay, demo isolation")
+    }
+
+    private static func checkPartialTracking(patient: Patient) {
+        let full = pose(patientID: patient.id, standing: false, elapsed: 0, capture: 1)
+        var camera = matrix_identity_float4x4; camera.columns.3 = [0,1.2,3,1]
+        // Every pair of absent required landmarks still meets 80%; optional extras never
+        // inflate the denominator. Below 80% still renders current points without readiness.
+        for a in 0..<PoseFrame.requiredJoints.count {
+            for b in (a+1)..<PoseFrame.requiredJoints.count {
+                var partial = full
+                partial.joints.removeAll { [PoseFrame.requiredJoints[a], PoseFrame.requiredJoints[b]].contains($0.id) }
+                precondition(partial.usable && partial.validRequiredJointCount == 8)
+                precondition(HeadRecognitionGuide.contains(partial, camera: camera))
+                precondition(PatientGuideGeometry(partial) != nil)
+            }
+        }
+        var sparse = full; sparse.joints.removeAll { [.head,.leftShoulder,.rightShoulder].contains($0.id) }
+        precondition(!sparse.usable && sparse.renderable && sparse.validRequiredJointCount == 7)
+        let tracking = PatientTrackingSession(); let date = Date()
+        tracking.accept(sparse, subjectID: patient.id, at: date)
+        precondition(tracking.isRenderable(at: date) && !tracking.isReady(at: date))
+        precondition(!tracking.isRenderable(at: date.addingTimeInterval(0.5)))
+        var invalid = full; invalid.joints[0].confidence = .infinity
+        precondition(invalid.point(invalid.joints[0].id) == nil)
+        invalid = full; invalid.timestamp = .nan
+        precondition(!invalid.usable && !invalid.renderable)
+
+        let source = CalibratedCheckSource()
+        let store = ClinicalStore(liveSource: source, liveRepository: TestClinicalRepository(patient: patient), automaticallyTicks: false)
+        store.setDummyEnabled(false); store.selectPatient(patient); store.beginMeasurement()
+        var capture = 10.0
+        func emit(_ standing: Bool, time: Double = 0, missing: [JointID] = [.head,.leftShoulder]) {
+            capture += 0.1
+            var frame = pose(patientID: patient.id, standing: standing, elapsed: time, capture: capture)
+            frame.joints.removeAll { missing.contains($0.id) || (missing.contains(.leftShoulder) && $0.id == .neck) }
+            source.onPoseFrame?(frame)
+        }
+        emit(false)
+        for _ in 0..<10 { store.updateViewpoint(camera, delta: 0.1) }
+        precondition(store.phase == .detected && store.poseOverlayReady)
+        store.prepareMeasurement(); store.calibratePosture(standing: false)
+        for _ in 0..<3 { emit(false) }
+        store.calibratePosture(standing: true)
+        for _ in 0..<3 { emit(true) }
+        for _ in 0..<3 { emit(false) }
+        precondition(store.canStartTimer && store.latestPose?.validRequiredJointCount == 8)
+        store.startTimer()
+        // Two missing ankles may keep the clock running, but cannot produce a rise.
+        for i in 1...3 { emit(true, time: Double(i)*0.1, missing: [.leftAnkle,.rightAnkle]) }
+        precondition(store.phase == .running && store.repetitions == 0)
+        var time = 0.3
+        for _ in 0..<3 { time += 0.1; emit(false, time: time) }
+        for rep in 1...5 {
+            for _ in 0..<3 { time += 0.1; emit(true, time: time) }
+            if rep < 5 { for _ in 0..<3 { time += 0.1; emit(false, time: time) } }
+        }
+        precondition(store.phase == .recording && store.repetitions == 5)
+        precondition(store.resultMetrics.first?.trunkTiltAvailable == true)
+        precondition(store.resultMetrics.dropFirst().allSatisfy { $0.trunkTiltAvailable == false })
+        precondition(store.saveMeasurement(conditions: SessionConditions()))
+        let recording = store.selectedSession!.poseRecording!
+        let replay = recording.sample(at: recording.duration)!
+        precondition(replay.renderable && replay.point(.head) == nil && replay.point(.leftShoulder) == nil)
+        precondition(recording.replayFraming().radius.isFinite)
+        store.beginMeasurement(); source.onSignal?(.recognized); store.prepareMeasurement(); emit(false, missing: [.head,.leftShoulder,.rightShoulder])
+        precondition(!store.canStartTimer && store.poseOverlayReady)
+        print("PASS: all 45 missing-pair 80% gates, 70% partial display, freshness, partial recognition/calibration/five rises/save/replay, no rises from missing legs")
     }
 
     static func pose(patientID: UUID, standing: Bool, elapsed: Double, capture: Double) -> PoseFrame {

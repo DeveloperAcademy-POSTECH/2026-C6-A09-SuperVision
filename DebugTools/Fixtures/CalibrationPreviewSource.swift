@@ -32,6 +32,9 @@ import simd
                 var world = matrix_identity_float4x4; world.columns.3 = [0,0,-2,1]
                 var frame = DummyPoseKinematics.sample(progress: progress, posture: DummyPosture())
                     .frame(timestamp: elapsed, subjectID: patient.id, world: world, lost: false)
+                if ProcessInfo.processInfo.environment["SV_PARTIAL_POSE_TEST"] == "1" {
+                    frame.joints.removeAll { [.head,.leftShoulder,.neck].contains($0.id) }
+                }
                 frame.captureTimestamp = now
                 onPoseFrame?(frame)
                 try? await Task.sleep(for: .milliseconds(50))

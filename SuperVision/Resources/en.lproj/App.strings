@@ -317,3 +317,6 @@
 "환자 시야 보호 · 재생 표시 숨김" = "Patient view protected · replay hidden";
 "바닥 배치 완료 · 실제 크기 1:1" = "Placed on floor · life size 1:1";
 "잡아서 이동 · 두 손으로 회전" = "Drag to move · use two hands to rotate";
+
+"유효 관절 %@/10 · 측정 가능" = "Valid joints %@/10 · Ready to measure";
+"유효 관절 %@/10 · 8개 이상 필요" = "Valid joints %@/10 · At least 8 required";

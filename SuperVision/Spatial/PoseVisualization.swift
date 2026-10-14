@@ -33,7 +33,7 @@ import QuartzCore
         }
     }
     func update(_ frame: PoseFrame?, joints: Bool = true, bones: Bool = true, body: Bool = false, centered: Bool = false) {
-        guard let frame, frame.usable else { root.isEnabled = false; return }
+        guard let frame, frame.renderable else { root.isEnabled = false; return }
         root.isEnabled = true
         func point(_ id: JointID) -> SIMD3<Float>? { frame.point(id).map { $0 - (centered ? SIMD3<Float>(0,0.85,0) : .zero) } }
         for (id,dot) in dots { dot.isEnabled = joints && point(id) != nil; if let p = point(id) { dot.position = p } }
@@ -147,8 +147,8 @@ struct LivePatientTrackingView: View {
                     if let viewpoint {
                         store.spatialCamera = viewpoint
                         store.updateViewpoint(viewpoint,delta:delta)
-                        guide.update(camera:viewpoint,frame:store.poseTrackingReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
-                        skeleton.update(store.patientOverlayVisible && store.poseTrackingReady ? store.latestPose : nil)
+                        guide.update(camera:viewpoint,frame:store.poseOverlayReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
+                        skeleton.update(store.patientOverlayVisible && store.poseOverlayReady ? store.latestPose : nil)
                     } else {
                         guide.root.isEnabled = false; skeleton.root.isEnabled = false
                         store.spatialCamera = nil; store.viewpointLost()

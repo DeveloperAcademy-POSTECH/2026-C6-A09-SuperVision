@@ -15,7 +15,7 @@ enum HeadRecognitionGuide {
         guard let frame, frame.usable else { return false }
         let view = simd_inverse(camera)
         for id: JointID in [.head,.leftShoulder,.rightShoulder,.pelvis,.leftAnkle,.rightAnkle] {
-            guard let point = frame.point(id) else { return false }
+            guard let point = frame.point(id) else { continue }
             let p = view * SIMD4<Float>(point, 1), depth = -p.z
             guard depth >= 0.8, depth <= 5, abs(p.x / depth) <= halfWidth, abs(p.y / depth) <= halfHeight else { return false }
         }
@@ -43,12 +43,14 @@ struct PatientGuideGeometry {
     var width: Float
     var height: Float
     init?(_ frame: PoseFrame?) {
-        guard let frame, frame.usable, let pelvis = frame.point(.pelvis) else { return nil }
+        guard let frame, frame.renderable else { return nil }
+        let validPoints = frame.validJointIDs.compactMap { frame.point($0) }
+        let originPoint = frame.point(.pelvis) ?? validPoints.reduce(.zero, +) / Float(validPoints.count)
         let forward = frame.forward.simd
         let yaw = forward.x.isFinite && forward.z.isFinite ? atan2(forward.x,forward.z) : 0
         let facing = simd_quatf(angle:yaw,axis:[0,1,0])
         rotation = facing
-        let origin = SIMD3<Float>(pelvis.x,0,pelvis.z)
+        let origin = SIMD3<Float>(originPoint.x,0,originPoint.z)
         let points = JointID.allCases.compactMap { frame.point($0).map { facing.inverse.act($0-origin) } }
         guard let first = points.first else { return nil }
         var low = first, high = first

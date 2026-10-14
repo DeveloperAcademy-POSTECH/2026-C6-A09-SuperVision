@@ -31,7 +31,9 @@ struct PoseRecording: Codable, Equatable {
     }
     /// Keep motion relative to the first recorded ground origin and facing direction.
     func normalized(_ frame: PoseFrame) -> PoseFrame {
-        guard let reference = frames.first(where: { $0.usable }), let hip = reference.point(.pelvis) else { return frame }
+        guard let reference = frames.first(where: { $0.usable }) else { return frame }
+        let points = reference.validJointIDs.compactMap { reference.point($0) }
+        let hip = reference.point(.pelvis) ?? points.reduce(.zero, +) / Float(points.count)
         let origin = SIMD3<Float>(hip.x, 0, hip.z)
         let direction = reference.forward.simd
         let rotation = simd_quatf(angle: -atan2(direction.x, direction.z), axis: [0,1,0])
@@ -43,7 +45,10 @@ struct PoseRecording: Codable, Equatable {
     }
     /// A fixed pivot and enclosing sphere across the entire take prevent recentering on each pose.
     func replayFraming() -> (center: SIMD3<Float>, radius: Float) {
-        let points = frames.filter { $0.usable }.flatMap { normalized($0).joints.map { $0.position.simd } }
+        let points = frames.filter { $0.usable }.flatMap { frame in
+            let normalized = normalized(frame)
+            return normalized.validJointIDs.compactMap { normalized.point($0) }
+        }
         guard let first = points.first else { return ([0,0.85,0],1) }
         var low = first, high = first
         for p in points { low = simd_min(low,p); high = simd_max(high,p) }

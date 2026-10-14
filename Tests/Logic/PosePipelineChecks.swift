@@ -25,7 +25,7 @@ import simd
         var lost = pose(0); lost.state = .lost
         precondition(!HeadRecognitionGuide.contains(lost,camera:camera))
         var lowConfidence = pose(0); lowConfidence.joints[0].confidence=0.1
-        precondition(!lowConfidence.usable)
+        precondition(lowConfidence.usable && lowConfidence.point(lowConfidence.joints[0].id) == nil)
         precondition(PoseAssessment.kneeAngle(pose(0))! < 125)
         precondition(PoseAssessment.kneeAngle(pose(2.4))! > 160)
         var engine = PoseAssessment()
@@ -76,7 +76,7 @@ import simd
         let store = ClinicalStore(liveSource:source,liveRepository:repository,automaticallyTicks:false)
         store.setDummyEnabled(false); store.mainWindowVisible=true
         store.selectPatient(patient); store.beginMeasurement(); source.emit(pose(0))
-        precondition(store.patientGuideMode == .searching && !store.patientOverlayVisible)
+        precondition(store.patientGuideMode == .searching && store.patientOverlayVisible)
         for _ in 0..<7 { store.updateViewpoint(camera,delta:0.1) }
         precondition(store.phase == .detecting)
         store.updateViewpoint(away,delta:0.1)

@@ -1,9 +1,0 @@
-// Copy this file to Signing.local.xcconfig (ignored by Git).
-// Enter the developer team approved for main camera access.
-// DEVELOPMENT_TEAM = YOUR_APPROVED_TEAM_ID
-
-// Set this only if your approved App ID differs from the shared default.
-// SV_BUNDLE_IDENTIFIER = your.approved.bundle.identifier
-
-// Optional alternate absolute license path. Default: Configuration/Enterprise.license
-// SV_ENTERPRISE_LICENSE_PATH = /absolute/path/to/Enterprise.license

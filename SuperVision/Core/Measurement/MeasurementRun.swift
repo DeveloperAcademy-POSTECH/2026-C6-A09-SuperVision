@@ -18,6 +18,13 @@ import Observation
     @ObservationIgnored private(set) var frames: [PoseFrame] = []
     var assessedMetrics: [RepMetrics] { assessment.reps }
     var recording: PoseRecording? { frames.isEmpty ? nil : PoseRecording(frames: frames) }
+    var calibrationStatus: String { assessment.calibrationStatus }
+    var calibration: STSCalibration? { assessment.calibration }
+    var calibratedReady: Bool { assessment.calibratedReady }
+    func configureCalibration(_ required: Bool) { assessment.requiresCalibration = required }
+    func requestCalibration(_ pose: STSPosture) { assessment.requestCalibration(pose) }
+    func invalidateCalibration() { assessment.invalidateCalibration() }
+    func observePreparation(_ frame: PoseFrame) { _ = assessment.observePosture(frame) }
 
     enum FrameOutcome { case ignored, trackingLost, accepted, completed }
 
@@ -36,6 +43,8 @@ import Observation
     func seed(with pose: PoseFrame?) {
         guard frames.isEmpty, var initial = pose, initial.usable else { return }
         initial.timestamp = elapsed
+        // Calibration already observed this capture. Do not count or advance its detector twice.
+        if assessment.requiresCalibration { frames.append(initial); return }
         _ = consume(initial)
     }
 

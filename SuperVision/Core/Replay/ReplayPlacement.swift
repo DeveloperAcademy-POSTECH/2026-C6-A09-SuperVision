@@ -8,6 +8,11 @@
 import Foundation
 import simd
 
+struct ReplayEnvironment {
+    var floors: [ReplayFloorPatch]
+    var obstacles: [ReplayBounds]
+}
+
 /// World-space meters. Used by both live adapters and the simulator, without entity names.
 struct ReplayBounds {
     var low: SIMD3<Float>

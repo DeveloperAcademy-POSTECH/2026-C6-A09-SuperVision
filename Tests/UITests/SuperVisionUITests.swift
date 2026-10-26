@@ -8,6 +8,59 @@
 import XCTest
 
 final class SuperVisionUITests: XCTestCase {
+    @MainActor func testEnglishCalibrationPreparation() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["SV_UI_TESTS"] = "1"
+        app.launchEnvironment["SV_CALIBRATION_TEST"] = "1"
+        app.launchEnvironment["SV_CALIBRATION_ENGLISH"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["prepareMeasurement"].waitForExistence(timeout: 20))
+        activate(app.buttons["prepareMeasurement"], until: app.buttons["calibrateSeated"])
+        XCTAssertEqual(app.buttons["calibrateSeated"].label, "Capture seated pose")
+        XCTAssertEqual(app.buttons["calibrateStanding"].label, "Capture standing pose")
+        XCTAssertEqual(app.buttons["reselectLiveTarget"].label, "Reselect target · Reset assessment")
+        XCTAssertFalse(app.buttons["startTimer"].isEnabled)
+        app.buttons["calibrateSeated"].tap()
+        expectation(for: NSPredicate(format: "label == %@", "Please capture the standing pose"), evaluatedWith: app.staticTexts["postureCalibrationStatus"])
+        waitForExpectations(timeout: 5)
+        app.buttons["calibrateStanding"].tap()
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: app.buttons["startTimer"])
+        waitForExpectations(timeout: 8)
+        XCTAssertEqual(app.staticTexts["postureCalibrationStatus"].label, "Calibration ready · Assessment can start")
+    }
+    @MainActor func testCalibratedLiveContractFlow() throws {
+        try checkCalibratedFlow(partial: false)
+    }
+    @MainActor func testPartialPoseCalibratedFlow() throws {
+        try checkCalibratedFlow(partial: true)
+    }
+    @MainActor private func checkCalibratedFlow(partial: Bool) throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["SV_UI_TESTS"] = "1"
+        app.launchEnvironment["SV_CALIBRATION_TEST"] = "1"
+        if partial { app.launchEnvironment["SV_PARTIAL_POSE_TEST"] = "1" }
+        app.launch()
+        XCTAssertTrue(app.buttons["prepareMeasurement"].waitForExistence(timeout: 20))
+        activate(app.buttons["prepareMeasurement"], until: app.buttons["calibrateSeated"])
+        XCTAssertFalse(app.buttons["startTimer"].isEnabled)
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: app.buttons["calibrateSeated"])
+        waitForExpectations(timeout: 5)
+        app.buttons["calibrateSeated"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "선 자세를 등록"), evaluatedWith: app.staticTexts["postureCalibrationStatus"])
+        waitForExpectations(timeout: 5)
+        app.buttons["calibrateStanding"].tap()
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: app.buttons["startTimer"])
+        waitForExpectations(timeout: 8)
+        XCTAssertEqual(app.staticTexts["repetitionCount"].label, "Rep0")
+        if partial { XCTAssertTrue(app.staticTexts["poseTrackingStatus"].label.contains("8/10")) }
+        app.buttons["startTimer"].tap()
+        XCTAssertTrue(app.buttons["saveMeasurement"].waitForExistence(timeout: 25))
+        XCTAssertTrue(app.staticTexts["completedAssessment"].label.hasPrefix("5회"))
+        app.buttons["saveMeasurement"].tap()
+        XCTAssertTrue(app.buttons["playReplay"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["playReplay"].isEnabled)
+        capture("probpose-calibrated-contract-result")
+    }
     @MainActor private func launch(automatic: Bool = false, measurement: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["SV_UI_TESTS"] = "1"
@@ -138,6 +191,52 @@ final class SuperVisionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["replayTransportStatus"].label.contains("정지"))
         app.switches["showDummyPatient"].tap()
         XCTAssertTrue(app.buttons["dummySettingsToggle"].waitForExistence(timeout:15))
+    }
+    @MainActor func testManualLiveMeasurementResult() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["SV_UI_TESTS"] = "1"
+        app.launchEnvironment["SV_CALIBRATION_TEST"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["prepareMeasurement"].waitForExistence(timeout:20))
+        activate(app.buttons["prepareMeasurement"],until:app.buttons["calibrateSeated"])
+        app.switches["automaticMeasurementFinish"].tap()
+        app.buttons["calibrateSeated"].tap()
+        expectation(for:NSPredicate(format:"label CONTAINS %@","선 자세를 등록"),evaluatedWith:app.staticTexts["postureCalibrationStatus"])
+        waitForExpectations(timeout:5)
+        app.buttons["calibrateStanding"].tap()
+        expectation(for:NSPredicate(format:"enabled == true"),evaluatedWith:app.buttons["startTimer"])
+        waitForExpectations(timeout:8)
+        app.buttons["startTimer"].tap()
+        expectation(for:NSPredicate(format:"label != %@","Rep0"),evaluatedWith:app.staticTexts["repetitionCount"])
+        waitForExpectations(timeout:8)
+        app.buttons["manualFinishMeasurement"].tap()
+        XCTAssertTrue(app.staticTexts["manualMeasurementResult"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.staticTexts["manualMeasurementResult"].label.contains("수동 종료"))
+        XCTAssertTrue(app.staticTexts["측정 조건 미입력"].exists)
+        XCTAssertTrue(app.buttons["playReplay"].isEnabled)
+        XCTAssertFalse(app.buttons["saveMeasurement"].exists,"Manual finish opens the saved result directly")
+    }
+    @MainActor func testDebugRecenterPatientFrame() throws {
+        let app = launch(automatic:true,measurement:true)
+        XCTAssertTrue(app.buttons["debugRecenterPatientFrame"].waitForExistence(timeout:15))
+        app.buttons["debugRecognized"].tap()
+        activate(app.buttons["prepareMeasurement"],until:app.buttons["startTimer"])
+        expectation(for:NSPredicate(format:"enabled == true"),evaluatedWith:app.buttons["debugRecenterPatientFrame"])
+        waitForExpectations(timeout:10)
+        app.buttons["debugRecenterPatientFrame"].tap()
+        XCTAssertEqual(app.staticTexts["debugGuidePlacementStatus"].label,"현재 시야 중앙으로 재정렬 완료")
+        XCTAssertEqual(app.staticTexts["repetitionCount"].label,"Rep0")
+        XCTAssertTrue(app.buttons["startTimer"].isEnabled)
+        XCTAssertTrue(app.buttons["debugRestorePatientFrame"].isEnabled)
+        app.buttons["debugRestorePatientFrame"].tap()
+        XCTAssertEqual(app.staticTexts["debugGuidePlacementStatus"].label,"환자 기준 자동 프레임")
+        app.buttons["startTimer"].tap()
+        app.buttons["debugRecenterPatientFrame"].tap()
+        XCTAssertTrue(app.buttons["stopTimer"].isEnabled,"Frame placement must not pause or reset the assessment")
+        app.buttons["stopTimer"].tap()
+        app.buttons["debugReturnToPatients"].tap()
+        XCTAssertTrue(app.textFields["patientSearch"].waitForExistence(timeout:10))
+        XCTAssertFalse(app.buttons["debugRecenterPatientFrame"].isEnabled)
     }
     @MainActor func testAutomaticPatientSimulation() throws {
         let app = launch(automatic: true,measurement:true)

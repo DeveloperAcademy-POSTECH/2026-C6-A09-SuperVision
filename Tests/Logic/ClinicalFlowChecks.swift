@@ -10,6 +10,10 @@ import Foundation
 @main struct ClinicalFlowChecks {
     @MainActor static func main() throws {
         try LanguageChecks.run()
+
+        try ProbPoseIntegrationChecks.run()
+        PoseRuntimeChecks.run()
+
         ReplaySessionChecks.run()
         ReplayPlacementChecks.run()
         try ComponentBoundaryChecks.run()

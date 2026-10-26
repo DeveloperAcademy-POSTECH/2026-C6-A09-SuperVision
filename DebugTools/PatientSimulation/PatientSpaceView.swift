@@ -414,7 +414,7 @@ struct DummyPatientControls: View {
                 store.simulatedPatientBounds = ReplayBounds(low:bounds.min-SIMD3(repeating:0.12),high:bounds.max+SIMD3(repeating:0.12))
                 if !store.simulation.running { store.simulation.publishPose() }
                 store.updateViewpoint(m,delta:delta)
-                headGuide.update(camera:m,frame:store.poseTrackingReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
+                headGuide.update(camera:m,frame:store.poseTrackingReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta,adjustment:store.guideDisplayAdjustment,revision:store.guideDisplayRevision)
                 skeleton.update(store.patientOverlayVisible && store.poseTrackingReady ? store.latestPose : nil)
                 panels["settings"]?.isEnabled = store.simulation.settingsExpanded
                 placePatientControls(head: head)

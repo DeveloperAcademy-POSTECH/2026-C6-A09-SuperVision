@@ -27,10 +27,17 @@ struct MeasurementResultView: View {
                         Button(L("측정 다시하기")) { store.beginMeasurement() }.primaryAction().accessibilityIdentifier("remeasure")
                     }
                 }
+                if session.finishedManually == true {
+                    Text(L("수동 종료 · 완료된 기립 \(session.reps.count)/5회"))
+                        .font(AppStyle.caption).accessibilityIdentifier("manualMeasurementResult")
+                }
                 HStack(spacing: 11) {
-                    conditionChip(L("\(T(session.conditions.arm.rawValue)) 상지 지지"))
-                    conditionChip(L("치료사 \(T(session.conditions.therapist.rawValue)) 지지"))
-                    conditionChip(L("보조 기구 \(T(session.conditions.device.rawValue))"))
+                    if session.conditionsConfirmed == false { conditionChip(L("측정 조건 미입력")) }
+                    else {
+                        conditionChip(L("\(T(session.conditions.arm.rawValue)) 상지 지지"))
+                        conditionChip(L("치료사 \(T(session.conditions.therapist.rawValue)) 지지"))
+                        conditionChip(L("보조 기구 \(T(session.conditions.device.rawValue))"))
+                    }
                 }
             }
             ScrollView {
@@ -58,14 +65,15 @@ struct MeasurementResultView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             Text(L("회차별 동작 분석")).font(AppStyle.medium(20))
                             HStack(spacing: 12) {
-                                metricTile(L("\(selectedRep)회차 체간 기울기"), String(format: "%.1f°", m.trunkTilt))
+                                metricTile(L("\(selectedRep)회차 체간 기울기"), m.trunkTiltAvailable == false ? L("측정 미제공") : String(format: "%.1f°", m.trunkTilt))
                                 metricTile(L("무릎 신전 속도"), String(format: "%.0f°/s", m.kneeVelocity))
                                 metricTile("Peak timing", String(format: "%.2fs", m.peakTiming))
-                                metricTile(L("기립 후 안정화"), m.stabilization.secondsText)
+                                metricTile(L("기립 후 안정화"), m.stabilizationAvailable == false ? L("측정 미제공") : m.stabilization.secondsText)
                             }
                         }
                     }
-                    resultCharts
+                    if session.reps.isEmpty { Text(L("완료된 기립 회차가 없습니다. 관절 기록을 확인해주세요.")) }
+                    else { resultCharts }
                     if !session.conditions.note.isEmpty {
                         VStack(alignment: .leading, spacing: 12) { Text(L("코멘트")).font(AppStyle.semibold(17)); Text(session.conditions.note) }
                     }
@@ -83,19 +91,23 @@ struct MeasurementResultView: View {
             summaryTile(L("총 소요 시간")) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.elapsed.secondsText).font(AppStyle.semibold(26))
-                    if let previous = store.previousSession {
+                    if let previous = store.previousSession, session.completedFiveRepetitions && previous.completedFiveRepetitions && session.finishedManually != true && previous.finishedManually != true {
                         Text(String(format: L("이전 대비 %+.1fs"), session.elapsed - previous.elapsed)).font(AppStyle.medium(18)).foregroundStyle(.gray)
                     }
                 }
             }
             summaryTile(L("세션 시행 횟수/평균 시간")) {
-                HStack(spacing: 8) { Text("\(session.reps.count)/\(session.reps.count)").font(AppStyle.semibold(26)); Text(L("평균 \(session.average.secondsText)")).font(AppStyle.medium(18)).foregroundStyle(.gray) }
+                HStack(spacing: 8) { Text(session.finishedManually == true ? "\(session.reps.count)/5" : "\(session.reps.count)/\(session.reps.count)").font(AppStyle.semibold(26)); Text(session.reps.isEmpty ? L("측정 미제공") : L("평균 \(session.average.secondsText)")).font(AppStyle.medium(18)).foregroundStyle(.gray) }
             }
             VStack(alignment: .leading, spacing: 6) {
-                if let previous = store.previousSession {
-                    comparison(L("체간 보상 ↓"), previous.averageTilt, session.averageTilt, unit: "°")
+                if let previous = store.previousSession, session.completedFiveRepetitions && previous.completedFiveRepetitions && session.finishedManually != true && previous.finishedManually != true {
+                    if previous.reps.allSatisfy({ $0.trunkTiltAvailable != false }) && session.reps.allSatisfy({ $0.trunkTiltAvailable != false }) {
+                        comparison(L("체간 보상 ↓"), previous.averageTilt, session.averageTilt, unit: "°")
+                    }
                     comparison(L("무릎 신전 ↑"), previous.averageVelocity, session.averageVelocity, unit: "°/s")
-                    comparison(L("안정화 ↑"), previous.averageStabilization, session.averageStabilization, unit: L("초"))
+                    if previous.reps.allSatisfy({ $0.stabilizationAvailable != false }) && session.reps.allSatisfy({ $0.stabilizationAvailable != false }) {
+                        comparison(L("안정화 ↑"), previous.averageStabilization, session.averageStabilization, unit: "초")
+                    }
                 } else { Text(L("비교할 이전 기록이 없습니다.")).font(AppStyle.regular(16)) }
             }.padding(16).frame(width: 254, height: 104).background(AppStyle.field, in: RoundedRectangle(cornerRadius: 12))
         }
@@ -118,14 +130,14 @@ struct MeasurementResultView: View {
         VStack(alignment: .leading, spacing: 20) {
             Text(L("동작 추이와 이전 기록 비교")).font(AppStyle.semibold(18))
             Text(L("몸통 좌우 기울기 (Trunk Lateral Tilt)")).font(AppStyle.semibold(18))
-            Chart(session.reps) { rep in
+            Chart(session.reps.filter { $0.trunkTiltAvailable != false }) { rep in
                 LineMark(x: .value(L("회차"), rep.number), y: .value(L("기울기 °"), rep.trunkTilt))
                 PointMark(x: .value(L("회차"), rep.number), y: .value(L("기울기 °"), rep.trunkTilt)).symbolSize(rep.number == selectedRep ? 40 : 20)
             }.foregroundStyle(.pink).frame(height: 130).chartXAxis { AxisMarks(values: session.reps.map(\.number)) }
             Text(L("무릎 신전 속도 (°/s)")).font(AppStyle.semibold(18))
             Chart(session.reps) { rep in BarMark(x: .value(L("회차"), rep.number), y: .value(L("속도"), rep.kneeVelocity)) }.foregroundStyle(.pink.opacity(0.5)).frame(height: 130)
             Text(L("과거 기록과 비교 · 평균 기울기 (°)")).font(AppStyle.semibold(18))
-            Chart(Array(store.patientSessions.filter { $0.date <= session.date }.prefix(6).reversed())) { item in
+            Chart(Array(store.patientSessions.filter { $0.date <= session.date && $0.completedFiveRepetitions && $0.reps.allSatisfy { $0.trunkTiltAvailable != false } }.prefix(6).reversed())) { item in
                 LineMark(x: .value(L("측정일"), item.date), y: .value(L("기울기"), item.averageTilt))
                 PointMark(x: .value(L("측정일"), item.date), y: .value(L("기울기"), item.averageTilt))
             }.foregroundStyle(.pink).frame(height: 130)

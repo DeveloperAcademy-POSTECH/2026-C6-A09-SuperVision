@@ -43,7 +43,10 @@ import Observation
         clear()
         sessionID = session.id; recording = session.poseRecording; reps = session.reps
         framing = recording?.replayFraming() ?? ([0,0.85,0],1)
-        if let recording, let bounds = ReplayBounds(points:recording.frames.filter(\.usable).flatMap { recording.normalized($0).joints.map { $0.position.simd } },margin:0.022) {
+        if let recording, let bounds = ReplayBounds(points:recording.frames.filter(\.usable).flatMap { frame in
+            let normalized = recording.normalized(frame)
+            return normalized.validJointIDs.compactMap { normalized.point($0) }
+        },margin:0.022) {
             takeBounds = bounds
         }
         selectedRep = session.reps.last?.number ?? 1

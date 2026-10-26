@@ -29,14 +29,28 @@ import CoreText
            ProcessInfo.processInfo.environment["SV_PRESERVE_LANGUAGE"] != "1" {
             AppLanguageSettings.shared.select(.korean)
         }
-        let initialStore = ClinicalStore(demoDirectory: directory)
+        let environment = ProcessInfo.processInfo.environment
+        let testDirectory = directory
+        var liveSource: any AnalysisSource = LiveServiceFactory.makeSource()
+        let liveRepository = LocalClinicalRepository(directory: testDirectory?.appendingPathComponent("live"))
+        #if DEBUG
+        let calibrationTest = environment["SV_UI_TESTS"] == "1" && environment["SV_CALIBRATION_TEST"] == "1"
+        if calibrationTest {
+            liveSource = CalibrationPreviewSource()
+            if environment["SV_CALIBRATION_ENGLISH"] == "1" { AppLanguageSettings.shared.select(.english) }
+            try? liveRepository.save(ClinicalSnapshot(patients: [DemoFixtures.patients()[0]], sessions: []))
+        }
+        #endif
+        let initialStore = ClinicalStore(liveSource: liveSource, liveRepository: liveRepository, demoDirectory: testDirectory)
         #if DEBUG
         if let id = previewSession, let session = initialStore.sessions.first(where: { $0.id == id }),
            let patient = initialStore.patients.first(where: { $0.id == session.patientID }) {
             initialStore.selectPatient(patient); initialStore.openSession(session)
         }
-        #endif
-        #if DEBUG
+        if calibrationTest {
+            initialStore.setDummyEnabled(false); initialStore.debugVisible = false
+            initialStore.selectPatient(initialStore.patients[0]); initialStore.beginMeasurement()
+        }
         if ProcessInfo.processInfo.arguments.contains("--demo-patient"), initialStore.dummyEnabled,
            let patient = initialStore.filteredPatients.first {
             initialStore.selectPatient(patient); initialStore.beginMeasurement()

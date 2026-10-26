@@ -33,7 +33,7 @@ import QuartzCore
         }
     }
     func update(_ frame: PoseFrame?, joints: Bool = true, bones: Bool = true, body: Bool = false, centered: Bool = false) {
-        guard let frame, frame.usable else { root.isEnabled = false; return }
+        guard let frame, frame.renderable else { root.isEnabled = false; return }
         root.isEnabled = true
         func point(_ id: JointID) -> SIMD3<Float>? { frame.point(id).map { $0 - (centered ? SIMD3<Float>(0,0.85,0) : .zero) } }
         for (id,dot) in dots { dot.isEnabled = joints && point(id) != nil; if let p = point(id) { dot.position = p } }
@@ -56,6 +56,7 @@ import QuartzCore
     private var corners: [(ModelEntity,ModelEntity,Float,Float)] = []
     private var lastGeometry: PatientGuideGeometry?
     private var previousMode = PatientGuideMode.hidden
+    private var displayRevision = 0
     private var width: Float = 0, height: Float = 0
     private var lastAttention: PatientGuideAttention?
     init() {
@@ -73,7 +74,11 @@ import QuartzCore
         }
         root.isEnabled=false
     }
-    func update(camera: simd_float4x4, frame: PoseFrame?, mode: PatientGuideMode, attention: PatientGuideAttention, delta: Double) {
+    func update(camera: simd_float4x4, frame: PoseFrame?, mode: PatientGuideMode, attention: PatientGuideAttention, delta: Double,
+                adjustment: PatientGuideAdjustment? = nil, revision: Int = 0) {
+        if displayRevision != revision {
+            displayRevision = revision; lastGeometry = nil; previousMode = .hidden
+        }
         root.isEnabled = mode != .hidden
         defer { previousMode=mode }
         guard mode != .hidden else { lastGeometry=nil; return }
@@ -88,12 +93,11 @@ import QuartzCore
         }
         let distance: Float = 1.25
         if !locked {
-            frameRoot.transform=Transform(matrix:camera)
-            frameRoot.position += SIMD3<Float>(camera.columns.2.x,camera.columns.2.y,camera.columns.2.z) * -distance
+            frameRoot.transform=Transform(matrix:HeadRecognitionGuide.transform(camera:camera,distance:distance))
             width=HeadRecognitionGuide.halfWidth*distance*2; height=HeadRecognitionGuide.halfHeight*distance*2
             directionRoot.isEnabled=false; lastGeometry=nil
         } else {
-            if let geometry=PatientGuideGeometry(frame) { lastGeometry=geometry }
+            if let geometry=PatientGuideGeometry(frame) { lastGeometry=adjustment?.applying(to:geometry) ?? geometry }
             guard let geometry=lastGeometry else { frameRoot.isEnabled=false; directionRoot.isEnabled=false; return }
             let blend: Float = previousMode == .locked ? 1-exp(-Float(max(0,delta))*12):1
             frameRoot.position += (geometry.center-frameRoot.position)*blend
@@ -125,21 +129,38 @@ struct LivePatientTrackingView: View {
     var store: ClinicalStore
     @State private var skeleton = PoseSkeletonRenderer(overlay:true)
     @State private var guide = PatientGuideRenderer()
+    // PoseFrame and DeviceAnchor are ARKit world coordinates. A plain root inherits
+    // immersive SwiftUI placement/recentering; a world anchor keeps both overlays
+    // in the same origin as the capture-time camera pose, including Crown recenter.
+    @State private var worldOrigin = AnchorEntity(world: matrix_identity_float4x4)
     var body: some View {
-        RealityView { content in content.add(skeleton.root); content.add(guide.root) }
+        RealityView { content in
+            worldOrigin.addChild(skeleton.root)
+            worldOrigin.addChild(guide.root)
+            content.add(worldOrigin)
+        }
             .task {
-                let session = SpatialTrackingRuntime(), provider = session.world
-                do { try await session.start() } catch { store.viewpointLost(); return }
-                defer { session.stop(); store.spatialCamera = nil; store.replayFloors = []; store.replayObstacles = [] }
+                let fallback = store.hasSpatialPoseSource ? nil : SpatialTrackingRuntime()
+                if let fallback {
+                    do { try await fallback.start() } catch { store.viewpointLost(); return }
+                }
+                store.setLiveSpaceActive(true)
+                defer {
+                    fallback?.stop(); store.setLiveSpaceActive(false)
+                    store.spatialCamera = nil; store.replayFloors = []; store.replayObstacles = []
+                }
                 var last = CACurrentMediaTime()
                 while !Task.isCancelled {
                     let time = CACurrentMediaTime(), delta = time-last; last = time
-                    await session.update(store:store)
-                    if let device = provider.queryDeviceAnchor(atTimestamp:time), device.isTracked {
-                        store.spatialCamera = device.originFromAnchorTransform
-                        store.updateViewpoint(device.originFromAnchorTransform,delta:delta)
-                        guide.update(camera:device.originFromAnchorTransform,frame:store.poseTrackingReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta)
-                        skeleton.update(store.patientOverlayVisible && store.poseTrackingReady ? store.latestPose : nil)
+                    if let fallback { await fallback.update(store: store) }
+                    else { store.updateLiveReplayEnvironment() }
+                    let fallbackAnchor = fallback?.world.queryDeviceAnchor(atTimestamp: time)
+                    let viewpoint = store.liveViewpoint() ?? (fallbackAnchor?.isTracked == true ? fallbackAnchor?.originFromAnchorTransform : nil)
+                    if let viewpoint {
+                        store.spatialCamera = viewpoint
+                        store.updateViewpoint(viewpoint,delta:delta)
+                        guide.update(camera:viewpoint,frame:store.poseOverlayReady ? store.latestPose:nil,mode:store.patientGuideMode,attention:store.guideAttention,delta:delta,adjustment:store.guideDisplayAdjustment,revision:store.guideDisplayRevision)
+                        skeleton.update(store.patientOverlayVisible && store.poseOverlayReady ? store.latestPose : nil)
                     } else {
                         guide.root.isEnabled = false; skeleton.root.isEnabled = false
                         store.spatialCamera = nil; store.viewpointLost()

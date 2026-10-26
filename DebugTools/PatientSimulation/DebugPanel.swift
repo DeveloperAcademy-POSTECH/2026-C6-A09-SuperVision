@@ -51,6 +51,16 @@ struct DebugPanel: View {
                         }
                         Text(L("가상 환자·합성 측정 데이터를 사용합니다.")).font(.caption2).foregroundStyle(.secondary)
                     }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button(L("현재 시야 중앙으로 프레임 재정렬"), systemImage: "scope") {
+                            store.debugRecenterPatientFrame()
+                        }.disabled(!store.canDebugRecenterFrame).accessibilityIdentifier("debugRecenterPatientFrame")
+                        Button(L("환자 기준 프레임으로 복원")) { store.debugRestorePatientFrame() }
+                            .disabled(store.guideDisplayAdjustment == nil).accessibilityIdentifier("debugRestorePatientFrame")
+                        Text(T(store.debugGuideStatus)).font(.caption).accessibilityIdentifier("debugGuidePlacementStatus")
+                        Text(L("현재 보는 정면에 표시 프레임을 맞춥니다. 관절과 측정 기록은 유지됩니다."))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                     Toggle(L("더미 데이터 사용"), isOn: Binding(get: { store.dummyEnabled }, set: { store.setDummyEnabled($0) }))
                         .tint(.orange).accessibilityIdentifier("dummyDataToggle")
                     Text(store.dummyEnabled ? (store.automaticSimulation ? L("3D 환자의 동작으로 합성 신호를 만듭니다.") : L("카메라 대신 아래 조작으로 신호를 보냅니다.")) : (store.availabilityMessage.map(T) ?? L("실제 데이터·분석 기능 연결됨")))

@@ -50,6 +50,10 @@ struct RepMetrics: Identifiable, Codable, Equatable {
     var kneeVelocity: Double
     var peakTiming: Double
     var stabilization: Double
+    /// Absent in older recordings; false means the model has no validated stabilization measure.
+    var stabilizationAvailable: Bool? = nil
+    /// Missing shoulders must not appear as a measured zero-degree tilt. Nil preserves old records.
+    var trunkTiltAvailable: Bool? = nil
     var id: Int { number }
 }
 struct MeasurementSession: Identifiable, Codable, Equatable {
@@ -61,8 +65,15 @@ struct MeasurementSession: Identifiable, Codable, Equatable {
     var conditions: SessionConditions
     var isDummy: Bool
     var poseRecording: PoseRecording? = nil
+    var trackingEngine: String? = nil
+    var postureCalibration: String? = nil
+    var calibration: STSCalibration? = nil
+    /// Optional to preserve existing recordings. A manual result may contain fewer than five rises.
+    var finishedManually: Bool? = nil
+    var conditionsConfirmed: Bool? = nil
+    var completedFiveRepetitions: Bool { reps.count == 5 }
     var average: Double { reps.isEmpty ? 0 : elapsed / Double(reps.count) }
-    var averageTilt: Double { mean(reps.map(\.trunkTilt)) }
+    var averageTilt: Double { mean(reps.filter { $0.trunkTiltAvailable != false }.map(\.trunkTilt)) }
     var averageVelocity: Double { mean(reps.map(\.kneeVelocity)) }
     var averageStabilization: Double { mean(reps.map(\.stabilization)) }
     private func mean(_ values: [Double]) -> Double { values.reduce(0, +) / Double(max(1, values.count)) }
@@ -92,7 +103,7 @@ enum AnalysisSignal {
     case assessmentCompleted
     case metrics([RepMetrics]), unavailable(String)
 }
-enum AnalysisCommand: Equatable { case timerStarted, timerStopped, measurementFinished }
+enum AnalysisCommand: Equatable { case timerStarted, timerStopped, measurementFinished, capturePostureCalibration(standing: Bool) }
 struct DebugEvent: Identifiable {
     var id = UUID()
     var date: Date

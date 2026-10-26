@@ -18,7 +18,8 @@ struct PoseRecording: Codable, Equatable {
         var lo = 0, hi = frames.count - 1
         while hi - lo > 1 { let mid = (lo + hi) / 2; if frames[mid].timestamp <= time { lo = mid } else { hi = mid } }
         let a = frames[lo], b = frames[hi], dt = b.timestamp - a.timestamp
-        guard a.usable, b.usable, a.subjectID == b.subjectID, dt > 0, dt <= 0.25 else { return a }
+        guard a.usable, b.usable, a.subjectID == b.subjectID, a.continuityID == b.continuityID,
+              dt > 0, dt <= 0.25 else { return a }
         let fraction = Float((time - a.timestamp) / dt)
         var result = a; result.timestamp = time
         result.joints = a.joints.compactMap { joint in
@@ -30,7 +31,9 @@ struct PoseRecording: Codable, Equatable {
     }
     /// Keep motion relative to the first recorded ground origin and facing direction.
     func normalized(_ frame: PoseFrame) -> PoseFrame {
-        guard let reference = frames.first(where: { $0.usable }), let hip = reference.point(.pelvis) else { return frame }
+        guard let reference = frames.first(where: { $0.usable }) else { return frame }
+        let points = reference.validJointIDs.compactMap { reference.point($0) }
+        let hip = reference.point(.pelvis) ?? points.reduce(.zero, +) / Float(points.count)
         let origin = SIMD3<Float>(hip.x, 0, hip.z)
         let direction = reference.forward.simd
         let rotation = simd_quatf(angle: -atan2(direction.x, direction.z), axis: [0,1,0])
@@ -42,7 +45,10 @@ struct PoseRecording: Codable, Equatable {
     }
     /// A fixed pivot and enclosing sphere across the entire take prevent recentering on each pose.
     func replayFraming() -> (center: SIMD3<Float>, radius: Float) {
-        let points = frames.filter { $0.usable }.flatMap { normalized($0).joints.map { $0.position.simd } }
+        let points = frames.filter { $0.usable }.flatMap { frame in
+            let normalized = normalized(frame)
+            return normalized.validJointIDs.compactMap { normalized.point($0) }
+        }
         guard let first = points.first else { return ([0,0.85,0],1) }
         var low = first, high = first
         for p in points { low = simd_min(low,p); high = simd_max(high,p) }

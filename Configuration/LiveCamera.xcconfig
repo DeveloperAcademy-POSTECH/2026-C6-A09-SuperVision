@@ -1,0 +1,5 @@
+// Shared camera configuration. Developer credentials stay in the optional local file.
+COREML_CODEGEN_LANGUAGE = Swift
+SV_BUNDLE_IDENTIFIER = dev.supervision.LoFi
+SV_ENTERPRISE_LICENSE_PATH = $(SRCROOT)/Configuration/Enterprise.license
+#include? "Signing.local.xcconfig"

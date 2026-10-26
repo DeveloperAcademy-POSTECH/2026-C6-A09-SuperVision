@@ -15,6 +15,7 @@ struct SuperVisionRootView: View {
     @Bindable var store: ClinicalStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.scenePhase) private var scenePhase
     @State private var windowInstance = UUID()
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
@@ -53,6 +54,9 @@ struct SuperVisionRootView: View {
                 if screen != .result { store.replay.closeLifeSize() }
             }
             .onChange(of: store.phase) { _, _ in syncAuxiliaryWindows() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { store.suspendLiveTracking() }
+            }
             .onChange(of: store.feedback) { _, _ in syncAuxiliaryWindows() }
             .onChange(of:store.replay.lifeSizeOpen) { _, _ in store.replayVisibilityChanged() }
             .onChange(of:store.desiredSpatialSpace, initial:true) { _, _ in
@@ -102,6 +106,7 @@ struct SuperVisionRootView: View {
             switch result {
             case .opened: openedSpatialSpace = wanted
             case .userCancelled, .error:
+                if wanted == "patient-tracking" && store.wantsLivePatientSpace { store.liveSpaceOpenFailed() }
                 store.replay.closeLifeSize()
                 #if DEBUG
                 if !store.patientSpaceOpen {
@@ -182,7 +187,9 @@ struct ClinicalMainPanel: View {
         switch store.screen {
         case .home: return CGSize(width: 300, height: 240)
         case .patients, .addPatient, .patient: return CGSize(width: 840, height: 660)
-        case .measurement: return CGSize(width: 460, height: [.ready, .running, .stopped, .recording].contains(store.phase) ? 540 : 430)
+        case .measurement:
+            let controlsVisible = [.ready, .running, .stopped, .recording].contains(store.phase)
+            return CGSize(width: 460, height: controlsVisible ? (store.requiresPostureCalibration ? 870 : 650) : 430)
         case .result: return CGSize(width: 840, height: 800)
         }
     }

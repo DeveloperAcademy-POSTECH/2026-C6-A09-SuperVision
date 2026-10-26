@@ -45,6 +45,18 @@ import simd
         let frame = DummyPoseKinematics.sample(progress: 0, posture: DummyPosture())
             .frame(timestamp: 1, subjectID: patient.id, world: world, lost: false)
         let instant = Date()
+        let failedRepository = BoundaryRepository(patient:patient), failedSource = TestPoseSource()
+        var failedDate = instant
+        let failedStore = ClinicalStore(liveSource:failedSource,liveRepository:failedRepository,now:{ failedDate },automaticallyTicks:false)
+        failedStore.setDummyEnabled(false); failedStore.selectPatient(patient); failedStore.beginMeasurement()
+        failedSource.onSignal?(.recognized); failedStore.prepareMeasurement()
+        var initial = frame; initial.timestamp = 0; failedSource.emit(initial)
+        failedStore.startTimer(); failedDate.addTimeInterval(0.2); failedStore.tick()
+        failedRepository.rejectSave = true
+        precondition(!failedStore.endMeasurementManually())
+        precondition(failedStore.screen == .measurement && failedStore.phase == .recording && failedStore.errorMessage != nil)
+        precondition(failedStore.selectedSession == nil && failedStore.sessions.isEmpty,
+                     "Failed manual result persistence must not display a falsely saved result")
         precondition(tracking.accept(frame, subjectID: patient.id, at: instant))
         precondition(tracking.isReady(at: instant.addingTimeInterval(0.49)))
         precondition(!tracking.isReady(at: instant.addingTimeInterval(0.51)))

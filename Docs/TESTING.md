@@ -1,0 +1,82 @@
+# 실행·검증 가이드: Unity Editor / visionOS Simulator / Vision Pro
+
+## 1. Clone 후 준비
+
+1. `UnityProject/Assets`, `UnityProject/Packages`, `UnityProject/ProjectSettings`가 존재하는지 확인합니다.
+2. `Native/AppUI/RehabBridgeProbeViews.swift`가 저장소에 있는지 확인합니다. v2 Postprocessor의 **필수 파일**입니다.
+3. `UnityProject/Assets/Plugins/Native/`에 `GestureReachPlugin.swift`, `RehabBridgeProbePlugin.swift`가 있는지 확인합니다.
+4. Unity Hub에서 저장소 안의 `UnityProject`를 Unity **6000.3.26f1**로 엽니다.
+5. Unity가 패키지를 로드하도록 둡니다. 현재 `Packages/manifest.json`에서 확인한 핵심 버전: `com.unity.xr.visionos 3.2.2`, `com.unity.xr.hands 1.7.3`, `com.unity.xr.interaction.toolkit 3.3.2`, `com.unity.render-pipelines.universal 17.3.0`.
+6. 프로젝트에서 `.meta`가 사라지거나 GUID가 바뀌지 않았는지 확인합니다.
+
+**Scene 주의:** 현재 기본 `EditorBuildSettings.asset`는 `SampleScene`만 포함합니다. 실제 `Assets/Settings/Build Profiles/visionOS.asset`의 `Override Global Scene List`에는 `Level_Fade(0)`, `Level_Scroll(1)`, `Level_Sphere(2)`가 설정되어 있습니다. **visionOS Build Profile 활성화와 Scene 목록을 먼저 확인**하세요.
+
+## 2. 환경별 테스트 매트릭스
+
+| 환경 | 검사할 내용 | 이 환경만으로 확인할 수 없는 내용 |
+|---|---|---|
+| Unity Editor | 모의 손 좌표 이동, 홀드 완료, 3가지 연출, 기본 Scene 참조 | Swift 네이티브 계산 및 SwiftUI Window |
+| visionOS Simulator | Unity Xcode 빌드, SwiftUI 코스 명령, 수동 디버그 홀드, Window 전환 | 실제 XR Hands 관절 신뢰성 및 환자의 움직임 측정 |
+| Vision Pro Device | 실제 손 추적, 거리·체류 시간 Swift 판정, 공간 안정성 | 실기기에서 검증하지 않은 기능을 선제적으로 완료 표시하지 않기 |
+
+### Unity Editor
+
+1. `Level_Fade` Scene을 열어 Play합니다.
+2. `HandPoseFollower` 모의 입력: `A/D` 좌우, `Q/E` 상하, `W/S` 전후 이동.
+3. 손이 홀드 반경 안에서 설정된 체류 시간만큼 머무르면 `HoldCompleted`가 호출되는지 확인합니다.
+4. `NativeGestureBridge`의 Editor 폴백이 **C# 계산**을 수행한다는 점을 기록합니다. Swift 구현의 검증으로 간주하지 않습니다.
+
+### visionOS Simulator — 기본 흐름
+
+1. Unity `File > Build Profiles > visionOS`에서 **Simulator SDK**를 선택하고 **Development Build**를 켭니다.
+2. 새 Xcode 출력 폴더로 Build합니다. `[SuperVisionPostprocess] OK: AppUI=..., SwiftCore=..., newReferences=...` 로그를 확인합니다.
+3. Xcode 앱 타깃의 `RehabBridgeProbeViews.swift`, Framework 타깃의 네이티브 Swift 소스 등록을 확인합니다. **수동 파일 추가나 WindowGroup 삽입을 반복하지 않습니다.**
+4. Xcode **Debug** 구성으로 Apple Vision Pro Simulator에서 Run합니다.
+5. `[RehabNative] Ready`, `[SwiftBridge] Ping result = 12345`, `[ProbeUI] Settings Window appeared`를 확인합니다.
+6. 설정창에서 Scroll 선택·시작 → `[RehabBridge] Selected mode=2 -> Level_Scroll` 및 `Loaded Level_Scroll`을 확인합니다.
+7. **5초 이상 기다려도 자동으로 결과창이 열리지 않아야 정상**입니다. 시작 후 약 2초에 설정창이 열리는 별도 POC 동작은 남아 있습니다.
+8. `DEBUG · 다음 홀드 1개 성공`을 눌러 홀드를 하나씩 완료합니다. 전환 애니메이션 중에는 다음 명령이 무시될 수 있으므로 전환 후 진행합니다.
+9. 모든 홀드를 완료하면 `[RehabBridge] Course completed: ... source=simulated`와 결과 Window, `SIMULATED DATA` 표기를 확인합니다.
+10. 결과창에서 같은 코스 재시작 → 두 번째 완료 이벤트가 **한 번만** 처리되는지 확인합니다.
+
+**주의:** 단계 8은 `TryDebugCompleteCurrentHold()`를 사용하므로 Swift의 `RC_EvaluateReach`를 실행하지 않습니다. 테스트 결과를 환자 측정 데이터로 저장하지 않습니다. 지금까지 공유된 Xcode 실행 로그에는 코스 선택·Scene 로딩은 있지만 **수동 홀드 전체 완료·재시작 통과 로그는 없습니다.**
+
+### v2 새 Swift 파일 자동 등록 smoke test
+
+1. `Native/AppUI/TestAdditionalView.swift`를 임시로 만들고 간단한 SwiftUI View를 정의합니다. Xcode 앱 타깃 `Compile Sources`에 등록되는지 확인합니다.
+2. `Native/SwiftCore/SwiftCoreSmokeTest.swift`를 임시로 만들어 `public func smokeTestValue() -> Int { 1 }` 정도의 독립 Swift 함수만 작성합니다. UnityFramework 타깃 등록을 확인합니다.
+3. 새 Unity Build 또는 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...`를 실행합니다.
+4. Xcode Build가 성공하는지 확인합니다. 이 단계만으로 앱 타깃에서 Framework SwiftCore의 타입을 직접 참조할 수 있다고 가정하지 않습니다.
+5. 임시 파일을 제거하고 **새 출력 폴더로 재빌드**합니다. 기존 Export는 삭제된 Swift 파일의 과거 Xcode 참조를 자동 정리하지 않습니다.
+
+### Vision Pro Device
+
+1. Unity **Device SDK**로 별도의 Xcode 출력을 생성하고 Signing/Bundle Identifier/기기 연결을 확인합니다.
+2. 실제 기기에서 설정 Window, Unity Scene 선택, XR Hands 관절 추적, `RC_EvaluateReach` 호출, 홀드 완료를 순서대로 점검합니다.
+3. Simulator 디버그 버튼/명령이 Device에서 동작하지 않는지 확인합니다.
+4. 3개 Scene 간 전환·결과창·재시작·Immersive Space 전환을 점검합니다. **아직 전체 실기기 검증 완료라고 기록하지 않습니다.**
+
+## 3. Xcode 및 공간 관리 주의사항
+
+- **이미 Immersive Space가 연결되거나 opening 중**이라면 `openImmersiveSpace(id: "CompositorSpace")`를 다시 호출하지 않도록 관리해야 합니다. 최근 Simulator 로그에는 `Unable to present another Immersive Space when one is already requested or connected`가 발생했습니다.
+- 현재 SwiftUI 코드의 `isOpening`은 **해당 View 내부의 중복 탭**을 막을 뿐, 앱 전체의 space 상태를 완전하게 동기화하는 해결책은 아닙니다.
+- 첫 Scene에 XR Origin 등이 있고 `PersistentXRRoot`로 유지하므로 Scroll/Sphere → Fade 역방향 이동은 현재 `RehabBridgeProbe`에서 차단합니다.
+- Xcode에서 변경한 내용은 `Native/` 또는 `UnityProject/Assets/Plugins/Native/` 원본에도 반영하세요. 빌드 산출물은 Git에 올리지 않습니다.
+
+## 4. 로그 메시지별 대응
+
+| 로그/증상 | 해석/조치 |
+|---|---|
+| `[SuperVisionPostprocess] OK` | 소스 등록/WindowGroup 삽입 완료. **Xcode 컴파일·실행은 별도 확인** |
+| `[SwiftBridge] Ping result = 12345` | 해당 네이티브 C ABI 연결 성공 |
+| `Authorization requests cannot be performed on Simulator` | 시뮬레이터의 권한 제한. Device 손 추적과 구분 |
+| `[HandFollower] Hand not tracked` | Simulator의 정상적인 제약일 수 있음. Device에서 별도 확인 |
+| `Unable to present another Immersive Space` | SwiftUI 중복 open 요청. 앱 상태 전이 점검 |
+| `SwiftUI View not in scope` | Xcode `Unity-VisionOS` 앱 타깃의 Compile Sources 확인 |
+| `EntryPointNotFound` 또는 linker 오류 | `.swift` 플러그인 타깃/심볼, `@_cdecl` / `DllImport` 일치 확인 |
+| `Scene missing from Build Profile` | 활성 Profile의 Scene List 확인 |
+| `[RehabBridge] Returning to Fade ...` | XR Bootstrap 미분리로 인한 현재 설계상 제한 |
+| `2 URP assets included in build` | 현재 두 RPAsset 포함 안내; 그 자체로 빌드 실패 원인이 아님 |
+| `TestRunBuilder`가 `PerformanceTestRun*.json` 생성 | Performance Testing 패키지 산출물. 의도하지 않았다면 Git Stage 제외/ignore 여부 확인 |
+
+

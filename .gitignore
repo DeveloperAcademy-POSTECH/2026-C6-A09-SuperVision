@@ -146,3 +146,30 @@ temp_interactive_push.bat
 .build-release/
 test-results/
 *.xcresult
+
+# Unity generated files
+/DYNO unity/[Ll]ibrary/
+/DYNO unity/[Tt]emp/
+/DYNO unity/[Oo]bj/
+/DYNO unity/[Bb]uild/
+/DYNO unity/[Bb]uilds/
+/DYNO unity/[Ll]ogs/
+/DYNO unity/[Uu]ser[Ss]ettings/
+/DYNO unity/[Mm]emoryCaptures/
+/DYNO unity/[Rr]ecordings/
+
+# Unity - Generated IDE files
+/DYNO unity/*.csproj
+/DYNO unity/*.unityproj
+/DYNO unity/*.sln
+/DYNO unity/*.slnx
+
+# Local editor settings
+/DYNO unity/.vscode/
+/DYNO unity/.vs/
+/DYNO unity/.idea/
+
+# Editor settings at repository root
+/.vscode/
+/.vs/
+/.idea/

@@ -1,0 +1,21 @@
+// In EXISTING UnityMetalMainApp.swift, KEEP the original @main, app lifecycle,
+// and unityVisionOSCompositorSpace. Inside var body: some Scene { ... },
+// register both WindowGroups with these exact IDs:
+//
+//     unityVisionOSCompositorSpace
+//
+//     WindowGroup(id: "rehab-settings") {
+//         RehabSettingsBridgePOCView()
+//     }
+//     .defaultSize(width: 600, height: 360)
+//
+//     WindowGroup(id: "rehab-results") {
+//         RehabResultsBridgePOCView()
+//     }
+//     .defaultSize(width: 520, height: 300)
+//
+// REMOVE the earlier inline WindowGroup(id: "rehab-settings") declaration,
+// don't add a duplicate. Preserve other existing scene declarations.
+//
+// The existing RC_OpenRehabSettings Swift + SwiftUIWindowProbe C# code opens
+// "rehab-settings" automatically on first launch as before. Keep them.

@@ -1,0 +1,37 @@
+Desktop integration note: identical runtime code and scene were transferred to the existing feature branch. Verification below was performed in the Documents copy, not by reopening the Desktop project. Desktop ProjectVersion and package files were preserved.
+
+# Step 1 verification
+
+Verified in Unity 6000.3.27f1, macOS Editor, batch mode.
+
+Passed:
+
+- Unity Editor C# compilation and measurement scene creation.
+- Serialized source/tracking space/head/origin/material references.
+- Measurement → world → measurement coordinate round trip.
+- Forward-axis sign (forward is negative Z in exported coordinates).
+- Frozen origin remains fixed when the head moves.
+- Play mode: recording start, accepted samples, rejection of invalid observations.
+- Play mode: separate line segments after tracking loss and abrupt-jump rejection.
+- Play mode: stopped state accepts no samples; selected hand is locked until clear; clear resets data/reference.
+- Separate C# compilation with UNITY_VISIONOS and without UNITY_EDITOR: passed. This checks conditional device code but is not an IL2CPP/native link or visionOS build.
+- Swift frontend syntax parsing of the changed UI and bridge files: passed. This is not visionOS Swift typechecking/linking.
+- Original Level_Fade/Level_Scroll/Level_Sphere and HandPoseFollower source: byte-identical to the source project.
+
+Successful log markers:
+
+```
+[ReachMeasurement] VERIFIED: scene wiring, coordinate roundtrip, forward sign, frozen origin.
+[ReachMeasurement] PLAY VERIFIED: start, samples, gap splitting, outlier rejection, stop, hand lock, clear.
+```
+
+The headless Editor also logged a Unity SearchDatabase indexing ArgumentOutOfRangeException during startup. The measurement checks completed with exit code 0; the exception originated in UnityEditor.Search, not measurement code. If it appears during interactive use, check the Console and allow project indexing to finish; visual behavior has not been inspected in an interactive Unity window.
+
+Not verified: visionOS export/native linkage, actual Vision Pro permission and joint tracking, device render visibility, device file retrieval, physical tracking accuracy. Only MacStandaloneSupport is installed on this machine.
+
+The copy was opened in 6000.3.27f1 (source: 6000.3.26f1). ProjectVersion reflects this. Direct package versions in manifest.json remain the source versions. Unity regenerated transitive locks for Burst 1.8.31 and Collections 2.7.1.
+
+Rerun coordinate/scene checks with Unity batch mode and `-executeMethod ReachMeasurementSetup.VerifyBatch -quit`.
+Rerun play checks with `-executeMethod ReachMeasurementVerification.VerifyPlayBatch` (omit `-quit`; the checker exits with status 0/1).
+
+Unity must be closed for the same project before batch execution. A normal Editor Play run uses simulated input; device input requires a visionOS Device build.

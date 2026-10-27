@@ -1,0 +1,94 @@
+#if UNITY_EDITOR
+using System;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class ReachMeasurementSetup
+{
+    public const string ScenePath = "Assets/Scenes/ReachMeasurement_Preview.unity";
+    [MenuItem("Tools/SuperVision/Measurement/Open Step 1 Preview")]
+    public static void OpenPreview() {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        if (System.IO.File.Exists(ScenePath)) { EditorSceneManager.OpenScene(ScenePath); return; }
+        var scene = EditorSceneManager.OpenScene("Assets/Scenes/Level_Fade.unity", OpenSceneMode.Single);
+        // Reuse the known XR rig and render settings, but never modify the source scene.
+        foreach (var root in scene.GetRootGameObjects()) {
+            if (root.name != "XR Origin (VR)" && root.name != "AR Session" && root.name != "XR Interaction Manager"
+                && root.name != "Directional Light" && root.name != "Global Volume") UnityEngine.Object.DestroyImmediate(root);
+        }
+        foreach (var follower in UnityEngine.Object.FindObjectsByType<HandPoseFollower>(FindObjectsSortMode.None))
+            UnityEngine.Object.DestroyImmediate(follower.gameObject);
+        foreach (var probe in UnityEngine.Object.FindObjectsByType<SwiftUIWindowProbe>(FindObjectsSortMode.None))
+            UnityEngine.Object.DestroyImmediate(probe);
+        // Measurement rig belongs only to this scene, with no duplicate persistent XR roots.
+        foreach (var persist in UnityEngine.Object.FindObjectsByType<PersistentXRRoot>(FindObjectsSortMode.None))
+            UnityEngine.Object.DestroyImmediate(persist);
+        var head = Camera.main;
+        if (head == null || head.transform.parent == null) throw new InvalidOperationException("Source XR camera/Camera Offset missing");
+        var go = new GameObject("Reach Measurement Step 1");
+        var source = go.AddComponent<ReachPalmSource>();
+        source.trackingSpace = head.transform.parent;
+        var origin = new GameObject("Measurement Origin (fixed after Start)").AddComponent<MeasurementOrigin>();
+        var preview = go.AddComponent<ReachMeasurementPreview>();
+        preview.source = source; preview.origin = origin; preview.head = head.transform;
+        const string materialPath = "Assets/MeasurementPreviewUnlit.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (material == null) {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) throw new InvalidOperationException("URP Unlit shader not found");
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, materialPath);
+        }
+        // Serialized reference keeps the shader included in device builds.
+        preview.markerMaterial = material;
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        Selection.activeGameObject = go;
+        Debug.Log("[ReachMeasurement] Preview ready. Press Play, select controller, Space=start/stop, WASDQE=hand, T=loss, Enter=save, Backspace=clear, Tab=hand.");
+    }
+    // Run with -batchmode -executeMethod ReachMeasurementSetup.VerifyBatch -quit.
+    public static void VerifyBatch() {
+        OpenPreview();
+        var preview = UnityEngine.Object.FindFirstObjectByType<ReachMeasurementPreview>();
+        if (preview == null || preview.source.trackingSpace == null || preview.head == null) throw new Exception("Scene wiring failed");
+        var head = preview.head;
+        head.SetPositionAndRotation(new Vector3(2, 1.3f, -4), Quaternion.Euler(15, 53, 0));
+        if (!preview.origin.Capture(head)) throw new Exception("Capture failed");
+        var world = head.position + Vector3.up * 0.2f + Vector3.right * 0.3f;
+        if (Vector3.Distance(preview.origin.ToWorld(preview.origin.ToMeasurement(world)), world) > 0.00001f) throw new Exception("Coordinate round trip failed");
+        var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+        if (preview.origin.ToMeasurement(head.position + forward * 0.4f).z > -0.399f) throw new Exception("Forward Z sign failed");
+        var originPosition = preview.origin.transform.position;
+        head.position += Vector3.one;
+        if (preview.origin.transform.position != originPosition) throw new Exception("Origin moved with head");
+        Debug.Log("[ReachMeasurement] VERIFIED: scene wiring, coordinate roundtrip, forward sign, frozen origin.");
+        // Discard test-only camera and origin changes from the scene.
+        EditorSceneManager.OpenScene(ScenePath);
+    }
+}
+
+[CustomEditor(typeof(ReachMeasurementPreview))]
+public sealed class ReachMeasurementPreviewInspector : Editor
+{
+    public override void OnInspectorGUI() {
+        DrawDefaultInspector();
+        var preview = (ReachMeasurementPreview)target;
+        EditorGUILayout.HelpBox("Step 1 only. Editor input is simulated. No obstacle detection or full ROM calculation.", MessageType.Info);
+        if (!Application.isPlaying) return;
+        EditorGUILayout.LabelField("Status", preview.Status);
+        EditorGUILayout.LabelField("Tracking", preview.source.Status);
+        EditorGUILayout.LabelField("Samples", preview.SampleCount.ToString());
+        EditorGUILayout.LabelField("Mode", preview.source.IsSimulated ? "SIMULATED" : "DEVICE");
+        if (GUILayout.Button("Left hand")) preview.SelectHand(false);
+        if (GUILayout.Button("Right hand")) preview.SelectHand(true);
+        if (GUILayout.Button("Start / freeze head reference")) preview.StartRecording();
+        if (GUILayout.Button("Stop")) preview.StopRecording();
+        if (GUILayout.Button("Save JSON")) preview.SaveJson();
+        if (GUILayout.Button("Clear / recalibrate")) preview.ClearRecording();
+        if (!string.IsNullOrEmpty(preview.LastSavedPath)) EditorGUILayout.SelectableLabel(preview.LastSavedPath);
+        Repaint();
+    }
+}
+#endif

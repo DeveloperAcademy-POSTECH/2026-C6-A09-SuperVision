@@ -1,0 +1,122 @@
+# 손바닥 점과 궤적 확인 — Unity 첫 실행 안내
+
+## 이번에 만든 범위
+
+Unity가 손 관절을 읽고, 손목(Wrist)과 가운데손가락 시작 관절(MiddleProximal)의 중간점을 표시합니다. 시작 시 머리 위치와 수평 정면 방향을 고정하고 실제 유효 관측만 기록합니다. 추적 누락·좌표 갱신 단절·급격한 좌표 점프에서는 선을 끊습니다. 종료 후 JSON을 저장할 수 있습니다.
+
+이것은 측정 입력을 검증하는 1단계입니다. 세 동작 안내, 휴식/왕복 완료, 실제 주변 면 검사, 가동범위 요약, 후보 생성, 클라이밍 연결은 아직 포함하지 않습니다. 자유 궤적은 전체 가동범위나 충돌 없는 공간의 증거가 아닙니다.
+
+현재 Desktop 저장소의 `feat/#15-unity-reach-measurement` 브랜치에 측정 1단계 코드를 반영했습니다. 검증은 Documents의 별도 복사본에서 수행한 동일 코드 기준입니다. 기존 클라이밍의 `HandPoseFollower`는 그대로이며, 측정 전용 `ReachPalmSource`를 분리했습니다.
+
+## 1. 프로젝트 열기
+
+1. Unity Hub를 엽니다. **Add → Add project from disk**(표현은 Hub 버전에 따라 다름)를 선택합니다.
+2. 이 문서가 있는 SuperVision 아래의 **DYNO unity** 폴더를 선택합니다. `Assets`, `Packages`, `ProjectSettings`가 들어 있는 폴더가 Unity 프로젝트입니다. SuperVision 상위 폴더나 Assets만 선택하지 마세요.
+3. 프로젝트의 원래 버전은 **6000.3.26f1**입니다. 이 컴퓨터에는 **6000.3.27f1**이 설치되어 있어 복사본 검증에 이 버전을 사용했습니다. 처음 열면 패키지 다운로드와 파일 가져오기가 끝날 때까지 기다립니다. 원본을 직접 업그레이드하지 마세요. Desktop 저장소의 ProjectVersion과 패키지 파일은 원래 상태를 유지했습니다. Hub에서 설치된 6000.3.27f1을 선택하면 첫 실행 시 업그레이드 안내가 나올 수 있습니다.
+4. 아래쪽 Console에 빨간 컴파일 오류가 있으면 Play 전에 오류를 확인합니다. Console은 **Window → General → Console**에서 열 수 있습니다.
+
+### Hub에서 “No projects found / No valid Unity projects”가 나올 때
+
+`Import projects`는 프로젝트 자체가 아니라 프로젝트가 들어 있는 **상위 폴더**를 고르는 기능입니다. 이 경우 `/Users/ds/Desktop/애플_아카데미/Challenge6/SuperVision/2026-C6-A09-SuperVision`을 선택하세요. 그 아래 `DYNO unity`가 검색되어야 합니다.
+
+`Add project from disk`로 단일 프로젝트를 추가하는 경우에는 `DYNO unity` 자체를 선택합니다. Desktop 원본 대신 Documents 아래 수정본을 선택하세요.
+
+폴더 선택 창에서 Command+Shift+G를 누르면 경로를 붙여넣을 수 있습니다.
+
+## 2. 측정 Scene 열기
+
+상단 메뉴에서 **Tools → SuperVision → Measurement → Open Step 1 Preview**를 선택합니다.
+
+- 이미 만들어진 `Assets/Scenes/ReachMeasurement_Preview.unity`를 열거나, 없으면 기존 Level_Fade의 XR 리그를 활용해 만듭니다.
+- 기존 Level_Fade는 저장하거나 수정하지 않습니다. 현재 편집 중인 다른 Scene이 있으면 Unity가 먼저 저장 여부를 묻습니다.
+- 측정 Scene에는 기존 벽/홀드/LevelManager가 없습니다. XR 리그와 측정 컨트롤러만 사용합니다.
+- 기존 Scene 선택 브리지는 측정 Scene에서 실행되지 않게 분기했습니다.
+- 메뉴 실행 후 Hierarchy(왼쪽 오브젝트 목록)의 **Reach Measurement Step 1**이 선택됩니다.
+- Inspector(오른쪽 속성 창)에서 Source, Origin, Head, Marker Material이 연결되어 있어야 합니다. 메뉴가 자동으로 연결하므로 직접 드래그할 필요가 없습니다.
+
+## 3. Editor에서 먼저 확인
+
+Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 손이 아니라 키보드로 움직이는 모의 손입니다.
+
+1. Hierarchy에서 **Reach Measurement Step 1**을 선택합니다.
+2. Inspector 아래에 있는 **Left hand / Right hand**로 손을 선택합니다. Editor의 모의 궤적은 손 선택으로 실제 센서가 바뀌는 것을 검증하지 않습니다.
+3. **Start / freeze head reference**를 누릅니다.
+4. Game 탭을 클릭하고 아래 키로 손을 움직입니다. Scene 탭에서도 입체 궤적을 볼 수 있습니다.
+5. Inspector의 **Stop**을 누릅니다.
+6. **Save JSON**을 누르면 Console에 저장 경로가 출력됩니다. Inspector 아래에서도 경로를 복사할 수 있습니다.
+7. **Clear / recalibrate**로 기록을 지운 뒤 다시 시작합니다. Play를 끄면 저장하지 않은 기록은 사라집니다.
+
+| 조작 | 키 / 버튼 |
+|---|---|
+| 손 좌우 이동 | A / D |
+| 손 아래 / 위 이동 | Q / E |
+| 손 앞 / 뒤 이동 (Unity 월드 Z 기준) | W / S |
+| 손 추적 누락 모의 | T를 누르고 있기 |
+| 시작 / 종료 | Space |
+| 왼손·오른손 변경 | Tab (기록이 비어 있을 때) |
+| 기록 지우기 | Backspace |
+| JSON 저장 | Enter (종료 후) |
+
+키보드 조작은 Game 탭에 포커스가 있을 때 사용하세요. Inspector 버튼으로 시작해도 됩니다. 키보드 손의 이동축은 월드 기준이며, 실제 손은 추적 공간에서 월드 공간으로 변환됩니다.
+
+### 눈으로 확인할 내용
+
+- 파란 점: 손목 / 노란 점: 가운데손가락 시작 / 초록 점: 두 점의 중간점.
+- 초록 선: 시작 이후 기록된 손바닥 관찰 궤적.
+- T를 눌렀다 놓으면 이전 선과 새 선 사이가 끊겨 있어야 합니다. 누락된 공간을 보간하지 않습니다.
+- 시작 머리 위치에 X(빨강)·Y(초록)·앞 방향(파랑) 길이 10cm의 기준축을 만듭니다. 원점이 머리 위치여서 Game 시점에서는 축이 잘 안 보일 수 있습니다. Scene 탭에서 확인하세요.
+- 기록을 종료하면 손은 움직여도 궤적은 늘어나지 않습니다.
+- 손 선택 변경과 재시작은 이전 기록을 지운 뒤 가능합니다. 기존 기록의 손/원점 메타데이터가 바뀌는 것을 막습니다.
+
+## 4. Vision Pro 실행을 위한 추가 세팅
+
+이 컴퓨터의 Unity에는 현재 **MacStandaloneSupport만 설치**되어 있습니다. 따라서 이번 검증에서 visionOS Xcode 내보내기와 실제 손 추적 실행은 확인할 수 없습니다.
+
+1. Unity Hub에서 해당 Editor 버전의 **Add modules**로 **visionOS Build Support**를 설치해야 합니다. 메뉴에 없으면 지원되는 macOS/Unity 설치 구성인지 확인하세요.
+2. Unity **File → Build Profiles**에서 visionOS 프로필을 엽니다.
+3. 활성 프로필에 **Override Global Scene List**가 켜져 있습니다. 일반 Scene 목록만 수정하면 적용되지 않을 수 있습니다.
+4. 측정 테스트용으로 Scene 목록을 **ReachMeasurement_Preview 하나만** 포함하도록 구성합니다. Fade/Scroll/Sphere 코스를 시작 Scene으로 두지 마세요. 기존 프로필을 보존하려면 복제한 프로필을 사용하세요.
+5. 실제 손 검증은 **Device** 대상으로 빌드합니다. visionOS Simulator의 손 입력을 실제 추적 검증으로 취급하지 마세요. 이 구현은 Unity Editor에서만 키보드 모의 손을 제공합니다.
+6. Xcode 출력은 별도 새 폴더에 생성합니다. `Native`와 `DYNO unity`가 형제인 현재 구조를 유지해야 기존 후처리가 SwiftUI 파일을 찾습니다.
+7. Xcode에서 팀/서명/연결된 Vision Pro를 설정합니다. 손 추적 권한 설명과 권한 허용이 필요합니다. 권한 거부 시 점을 가짜 위치로 대신 표시하지 않습니다.
+8. 실행하면 기존 `rehab-settings` 창이 측정용 제어 화면으로 열립니다. 왼손/오른손 선택 → 여기서 기록 시작 → 기록 종료 → JSON 저장 순서입니다. 창은 편한 위치로 옮길 수 있습니다.
+9. 버튼은 측정하지 않는 손으로 조작하세요. 기록 중 버튼을 누르러 간 측정 손의 움직임을 자동으로 삭제하는 기능은 없습니다.
+10. 저장 기록은 Xcode **Devices and Simulators**에서 앱 컨테이너를 내려받아 확인할 수 있습니다. 실제 경로는 Unity Console/Xcode 로그의 `[ReachMeasurement] Saved:`에 출력됩니다.
+
+기기에서 점이 안 보이면 창의 손 인식 상태와 Xcode 로그를 먼저 보세요. XR 손 공급자, 손 추적 권한, 선택한 손, 손목·관절 가림을 확인해야 합니다. XR 설정을 이 기능이 자동으로 고쳐주지는 않습니다.
+
+## 좌표·기록 계약
+
+- Unity XR 관절 pose → Camera Offset TransformPoint → Unity world.
+- 시작 시 머리 위치 + yaw(수평 정면)만 고정합니다. 머리의 pitch/roll을 측정축에 넣지 않습니다.
+- 고정 기준은 카메라의 자식이 아닙니다. Scene 내 별도 루트입니다. 스케일은 1이어야 합니다.
+- 저장 position은 고정 시작 머리 기준, 미터, +X 오른쪽, +Y 위, **−Z 앞**입니다.
+- Unity 로컬의 Z를 뒤집어 ReachMeasure의 기존 계산 규칙에 맞춥니다. 이미 Unity가 변환한 월드 좌표에 ARKit 변환을 추가로 하지 않습니다.
+- 각 점에는 세션 시작 후 시간과 segment 번호가 있습니다. segment가 다른 점끼리 궤적을 연결하지 마세요.
+- Editor 기록: `DemoTrajectories`, 기기 기록: `PalmTrajectories` 아래에 저장합니다. `simulated` 필드도 구분됩니다.
+- 기록 포맷은 이번 단계 전용 schema 1입니다. 기존 ReachMeasure 전체 보고서 schema 16과 호환되는 파일이라고 가정하면 안 됩니다.
+- 최대 초당 약 30점, 18,000점에서 기록을 종료해 메모리를 제한합니다. 정지한 손도 관찰점으로 기록합니다.
+- 좌석/자세를 바꿨거나 XR 원점이 재설정되면 지우고 다시 기준을 잡으세요. 기기의 재로컬라이제이션/드리프트를 자동 보정하지 않습니다.
+
+## 한계와 다음 단계
+
+- Unity에서 두 관절 중간점을 구하는 것은 구현 가능합니다. Swift/ARKit와 Unity 공급자의 관절 의미·갱신 주기·가림 시 동작이 완전히 같다고 단정할 수 없어 실기기 비교가 필요합니다.
+- TryGetPose는 공급자가 제공한 pose의 유효성을 뜻합니다. 실제 위치 오차가 없거나 보상 움직임이 없음을 증명하지 않습니다.
+- 추적 손실 시 점과 기록을 멈추며, 복구 시 새 선으로 시작합니다. 0.25초 이상 갱신 단절과 0.15초 이내 8cm 초과 점프를 제외하는 값은 기존 프로토타입을 참고한 개발값입니다.
+- 실제 공간의 장애물/팔꿈치/몸통 간섭은 검사하지 않습니다. 공간을 정리하고 편한 범위에서 입력을 확인하세요.
+- 기기 UI는 기존 SwiftUI 창을 재사용합니다. 손 좌표·기록·기준점·명령 처리는 Unity에 있고 Swift는 버튼 명령과 저빈도 상태만 전달합니다. 좌표를 UserDefaults로 전송하지 않습니다.
+- SwiftUI UI 문법 검사와 Unity Editor 검증은 visionOS 빌드·기기 렌더링·권한·실제 손 추적 검증을 대신하지 않습니다.
+
+## 주요 파일
+
+- `Assets/Scripts/ReachMeasurement/ReachPalmSource.cs`: 손 관절 입력, 유효성, Editor 모의 입력.
+- `Assets/Scripts/ReachMeasurement/MeasurementOrigin.cs`: 고정 기준과 좌표 왕복 변환.
+- `Assets/Scripts/ReachMeasurement/ReachMeasurementPreview.cs`: 표시, 분리된 궤적, 기록·저장.
+- `Assets/Editor/ReachMeasurementSetup.cs`: Scene 자동 구성, Inspector 조작, 좌표 검사.
+- `Assets/Editor/ReachMeasurementVerification.cs`: Play 모드 상태/누락 검증.
+- `Assets/Plugins/Native/ReachMeasurementPlugin.swift`: Unity와 SwiftUI 제어 연결.
+- `Native/AppUI/RehabBridgeProbeViews.swift`: 기존 코스 화면과 측정 제어 화면 분기.
+
+Unity XR Hands 공식 문서: https://docs.unity3d.com/Packages/com.unity.xr.hands@1.7/manual/hand-data/xr-hand-data-model.html
+
+검증 범위와 알려진 Editor 인덱싱 오류: [검증 기록](../Tests/STEP1-VERIFICATION.md).

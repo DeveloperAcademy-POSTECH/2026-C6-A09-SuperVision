@@ -1,0 +1,96 @@
+# Unity ↔ Swift 브리지 계약
+
+> 범위: 현재 코드에 구현된 함수는 **Current**, 앞으로 사용할 이름은 **Proposed**로 구분합니다. 제안한 API를 현재 호출 가능한 것처럼 사용하지 마세요.
+
+## 1. 책임과 좌표계
+
+- **Unity (`HandPoseFollower`)**: XR Hands 관절에서 손 좌표와 유효성을 수집합니다. 기본은 오른손 `IndexTip`이며, Editor에서는 키보드로 가상 손을 움직입니다.
+- **Unity (`SwiftReachCourse`)**: 손 `transform.position`, 목표 홀드 `position`, 반경, 체류 시간, 프레임 시간을 전달합니다.
+- **Swift (`GestureReachPlugin.swift`)**: `RC_EvaluateReach`에서 거리와 체류 시간을 평가합니다.
+- **Unity**: Swift 결과에 따라 홀드 진행 및 시각적 연출 이벤트를 발생시킵니다.
+- **SwiftUI**: 저빈도 코스 명령과 결과 Window를 표시합니다.
+
+현재 손/홀드 좌표는 동일한 **Unity 월드 좌표계**, 길이는 **미터**, 시간은 **초**를 사용합니다. Unity의 좌표계를 Swift의 다른 공간 좌표계로 임의 변환해서는 안 됩니다. 앞으로 기능적 Reach 측정을 추가할 때는 기준 좌표계(시작 자세 기준, 머리 이동 등)를 별도 합의해야 합니다.
+
+## 2. 현재 C ABI (실제 Swift 파일과 호출 코드 기준)
+
+| 함수/심볼 | 호출 방향 | 기능 | 구현 파일 |
+|---|---|---|---|
+| `RC_Ping() -> Int32` | Unity → Swift | 네이티브 연결 확인, `12345` 반환 | `GestureReachPlugin.swift` |
+| `RC_EvaluateReach(...) -> Int32` | Unity → Swift | 거리·유지시간 판정, `elapsed*` 갱신 | `GestureReachPlugin.swift` |
+| `RC_OpenRehabSettings()` | Unity → SwiftUI | `rehab-settings` 열기 요청 | `GestureReachPlugin.swift` |
+| `RC_ProbeReset()` | Unity → Swift | 세션 시작 시 POC 명령/결과 일부 초기화 | `RehabBridgeProbePlugin.swift` |
+| `RC_ProbePopMode() -> Int32` | Unity ← SwiftUI | 다음 코스 요청을 한 번 소비 | `RehabBridgeProbePlugin.swift` |
+| `RC_ProbePopDebugHold() -> Int32` | Unity ← SwiftUI | Simulator 수동 홀드 요청 소비 | `RehabBridgeProbePlugin.swift` |
+| `RC_ProbeIsSimulator() -> Int32` | Unity → Swift | 시뮬레이터 여부 확인 | `RehabBridgeProbePlugin.swift` |
+| `RC_ProbeCompleteWithSource(Int32, Int32)` | Unity → SwiftUI | 완료 개수 + 디버그 여부 결과 발행 | `RehabBridgeProbePlugin.swift` |
+| `RC_ProbeComplete(Int32)` | Unity → SwiftUI | 이전 호출부 호환 심볼 | `RehabBridgeProbePlugin.swift` |
+
+C# 호출은 `NativeGestureBridge.cs` / `RehabBridgeProbe.cs`의 `[DllImport("__Internal")]`, Swift 쪽은 `@_cdecl("RC_...")`를 사용합니다. 문자열 이름과 ABI 파라미터 순서가 반드시 일치해야 합니다.
+
+### RC_EvaluateReach — 입력 및 결과
+
+Swift 구현의 입력 순서:
+
+```text
+handX, handY, handZ                Float (m)
+targetX, targetY, targetZ          Float (m)
+reachRadius                        Float (m)
+dwellSeconds                       Float (s)
+deltaSeconds                       Float (s)
+tracked                            Int32 (0 = 유효하지 않음, 1 = 유효)
+elapsedPointer                     Float* (누적 체류 시간, 입력/출력)
+return                             Int32
+```
+
+| 반환값 | `NativeGestureBridge.ReachState` | 의미 |
+|---:|---|---|
+| -2 | `Error` | `elapsedPointer` 등 인자가 유효하지 않음 |
+| -1 | `NotTracked` | 손 추적 불가, 누적 시간 0으로 초기화 |
+| 0 | `Outside` | 범위 바깥, 누적 시간 0으로 초기화 |
+| 1 | `Holding` | 범위 안이지만 유지 시간 부족 |
+| 2 | `Completed` | 반경 내에서 요구 시간 달성 |
+
+현재 Swift는 `deltaSeconds`를 0~0.05초로 제한하고, `reachRadius ≥ 0`, `dwellSeconds ≥ 0.01초`로 계산합니다. `elapsed`는 홀드가 바뀔 때 Unity에서 초기화합니다. 초기 POC의 예시 설정은 `reachRadius=0.14m`, `dwellSeconds=0.4s`지만 **치료 기준으로 검증된 값이 아닙니다**.
+
+### 코스 및 결과 명령
+
+| 모드 | 현재 Scene |
+|---:|---|
+| 1 | `Level_Fade` |
+| 2 | `Level_Scroll` |
+| 3 | `Level_Sphere` |
+
+SwiftUI는 `RC.Probe.pendingMode`에 요청을 기록하고 Unity의 `RehabBridgeProbe`가 약 0.1초 간격으로 `RC_ProbePopMode()`를 호출해 소비합니다. `RC_ProbeCompleteWithSource(count, isDebug)`의 두 번째 파라미터가 `1`이면 `source=simulated`, 그 외에는 `real` 문자열을 저장합니다.
+
+## 3. 현재 UserDefaults 키 — 저빈도 명령 및 UI 상태 전용
+
+| 키 | 작성/읽기 | 의미 |
+|---|---|---|
+| `RC.Probe.pendingMode` | SwiftUI → Unity | 선택한 코스 한 번 전달 |
+| `RC.Probe.lastMode` | SwiftUI | 이전 선택 기록, 같은 코스 재시작 |
+| `RC.Probe.debugHold` | SwiftUI → Unity | 수동 홀드 완료 요청 1회 |
+| `RC.Probe.resultCount` | Unity → SwiftUI | 완료 개수 |
+| `RC.Probe.resultSource` | Unity → SwiftUI | `real` / `simulated` |
+| `RC.Probe.resultSequence` | Unity → SwiftUI | 결과 이벤트 구별용 일련번호 |
+
+결과 발행 시 Native Swift가 UserDefaults 갱신 후 `RC.Probe.completed` Notification을 보냅니다. SwiftUI View는 화면 표시 시점과 알림 수신 시점에 결과를 읽되, `resultSequence`를 통해 중복 수신을 줄입니다.
+
+**중요:** `UserDefaults`는 고빈도 손 좌표 전송 채널이 아닙니다. 손 판정은 기존 C ABI의 직접 호출 경로로 처리합니다. SwiftUI 앱 타깃과 UnityFramework 타깃은 별도 모듈이므로, 서로의 Swift 타입을 자동으로 볼 수 있다고 가정하지 않습니다.
+
+## 4. 시뮬레이터 수동 디버그와 실기기
+
+- Xcode SwiftUI 버튼은 `#if DEBUG && targetEnvironment(simulator)`일 때 나타납니다.
+- Unity `RehabBridgeProbe`의 디버그 폴링은 `DEVELOPMENT_BUILD`일 때 컴파일되며, 실제 수신은 `RC_ProbeIsSimulator()==1`일 때로 제한됩니다.
+- `RC_ProbePopDebugHold` 역시 Swift 컴파일 시 시뮬레이터에서만 명령을 소비합니다.
+- 수동 명령은 `SwiftReachCourse.TryDebugCompleteCurrentHold()`로 이동하며 **Swift `RC_EvaluateReach` 계산을 건너뜁니다**.
+- `UsedDebugInput=true`인 세션은 완료 이벤트가 발생해도 `source=simulated`로 기록합니다.
+- 실기기에서는 손 추적과 Swift 판정을 별도로 검증해야 합니다. `source=real`만으로 임상적 정확성이 보장되지는 않습니다.
+
+## 5. 새 계산 로직 추가 규칙 (미정)
+
+새 Swift 계산 로직은 `Native/SwiftCore/`에 작성합니다. 자동 통합은 이 폴더의 모든 `*.swift`를 **UnityFramework 타깃**에 포함합니다. Unity에서 호출할 필요가 있으면 기존 네이티브 플러그인 파일에 별도의 얇은 C ABI 래퍼를 두거나, SwiftCore에 고유한 `@_cdecl` 진입점(중복 없는 심볼)을 선언하고 `NativeGestureBridge`에 정확히 대응하는 `DllImport`를 추가합니다.
+
+**아직 계약이 확정되지 않은 제안 이름:** `StartCalibration`, `SubmitHandSample`, `CalibrationResult`, `ChooseDifficulty`, `ExerciseCompleted`. 현재 사용 중인 `RC_...` 심볼을 이 이름으로 무작정 바꾸지 마세요.
+
+새 인터페이스 PR에는 다음을 명시합니다: 입력 좌표계/단위, 프레임 주기, 추적 실패 처리, ABI 타입/소유권, 동시 호출 및 스레드, 오류 코드, 모의 데이터 표기, 동일 입력 단위 테스트.

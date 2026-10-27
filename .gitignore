@@ -148,12 +148,12 @@ test-results/
 *.xcresult
 
 # Unity generated files
-/UnityProject/[Ll]ibrary/
-/UnityProject/[Tt]emp/
-/UnityProject/[Oo]bj/
-/UnityProject/[Bb]uild/
-/UnityProject/[Bb]uilds/
-/UnityProject/[Ll]ogs/
-/UnityProject/[Uu]ser[Ss]ettings/
-/UnityProject/[Mm]emoryCaptures/
-/UnityProject/[Rr]ecordings/
+/DYNO unity/[Ll]ibrary/
+/DYNO unity/[Tt]emp/
+/DYNO unity/[Oo]bj/
+/DYNO unity/[Bb]uild/
+/DYNO unity/[Bb]uilds/
+/DYNO unity/[Ll]ogs/
+/DYNO unity/[Uu]ser[Ss]ettings/
+/DYNO unity/[Mm]emoryCaptures/
+/DYNO unity/[Rr]ecordings/

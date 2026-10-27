@@ -157,3 +157,19 @@ test-results/
 /DYNO unity/[Uu]ser[Ss]ettings/
 /DYNO unity/[Mm]emoryCaptures/
 /DYNO unity/[Rr]ecordings/
+
+# Unity - Generated IDE files
+/DYNO unity/*.csproj
+/DYNO unity/*.unityproj
+/DYNO unity/*.sln
+/DYNO unity/*.slnx
+
+# Local editor settings
+/DYNO unity/.vscode/
+/DYNO unity/.vs/
+/DYNO unity/.idea/
+
+# Editor settings at repository root
+/.vscode/
+/.vs/
+/.idea/

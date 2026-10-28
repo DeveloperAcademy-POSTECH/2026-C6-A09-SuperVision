@@ -48,7 +48,8 @@ SwiftUI 'rehab-results' (실제/모의 결과 구별)
 | 1번: 측정 전용 Scene | 손 선택, 세 점 표시, 시작 머리 기준 고정, 누락 구간 분리, 기록·JSON 저장 구현 | Vision Pro 실제 관절·렌더링·공간 안정성 미검증 |
 | 2번: 기존 Follower 손바닥 모드 | `SingleJoint`/`PalmMidpoint` 선택, 마커, 무효화 구현 | 실제 손 추종·가림 시 동작 미검증 |
 | 세 동작 수동 플로우 | 2초 손 인식, 동작별 3초 준비, 수동 완료, 동작별 기록·종료 구현 | Editor 검사 통과 / 실제 기기 대기 |
-| 후속 기능 | 휴식/재개, 자동 왕복 감지, 실제 주변 면 검사, 범위·후보 계산 미구현 | 미검증 |
+| 휴식·품질 | 측정 중 휴식/재개, 동작별 관찰된 누락·휴식 구간/시간 구현 | Editor 검사 통과 / 실제 기기 대기 |
+| 후속 기능 | 자동 왕복 감지, 실제 주변 면 검사, 범위·후보 계산 미구현 | 미검증 |
 
 ```text
 ReachMeasurement_Preview.unity (기존 클라이밍과 분리)
@@ -88,6 +89,7 @@ ReachMeasurement_Preview.unity (기존 클라이밍과 분리)
 | 파일 | 책임 |
 |---|---|
 | `DYNO unity/Assets/Scripts/ReachMeasurement/ReachPalmSource.cs` | 손/두 관절의 유효성·갱신 확인, Editor 모의 입력 |
+| `DYNO unity/Assets/Scripts/ReachMeasurement/ReachTrackingQuality.cs` | 관찰된 무효 구간·사용자 휴식의 별도 기록과 동작별 요약 |
 | `DYNO unity/Assets/Scripts/ReachMeasurement/ReachMovementFlow.cs` | 세 동작 정의와 단계 전환; 센서·렌더링·저장과 분리 |
 | `DYNO unity/Assets/Scripts/ReachMeasurement/MeasurementOrigin.cs` | 시작 머리 기준 고정과 좌표 변환 |
 | `DYNO unity/Assets/Scripts/ReachMeasurement/ReachMeasurementPreview.cs` | 세 점·궤적 표시, 기록·JSON 저장 |
@@ -134,3 +136,10 @@ Xcode UnityFramework 타깃
 순서는 ReachMeasure의 `horizontalSweep → frontalArc → sagittalArc`이며 제목·동작/준비 안내를 동일하게 사용합니다. 환경 검사는 통과한 것으로 처리하지 않고 미구현 안내를 표시합니다. 전체 종료·앱 중단은 `Interrupted`이며 자동 완료로 바꾸지 않습니다. 수동 완료는 재도달 능력·ROM 검증이 아닙니다.
 
 기존 `ReachMeasurement_Preview` Scene에서 `Use Three Movement Flow`가 켜진 상태로 실행합니다. 끄면 이전 자유 궤적 확인 모드를 유지합니다. 기존 클라이밍 Scene과 Follower 모드는 변경하지 않았습니다.
+
+
+### 휴식과 품질 기록
+
+Measuring phase를 유지한 채 `IsPaused`를 켜고 기록을 중단합니다. 재개 시 같은 동작/원점을 유지하고 선을 분리합니다. 휴식 중에는 수동 완료·누락 기록이 중단됩니다. `ReachTrackingQuality`는 렌더링/센서와 분리하여 누락 구간과 사용자 휴식 구간을 관리하며, 기존 recorder에서 호출합니다. callback이 없는 갱신 단절도 Update의 무효 입력 관찰로 기록합니다.
+
+인식·준비는 품질 관측 대상이 아닙니다. 누락 구간의 끝은 마지막 무효 관측이며 복구 시각으로 연장하지 않습니다. 샘플·구간·요약은 schema 3 JSON에 저장합니다. 기존 손 이벤트의 합쳐진 실패 상태에서는 개별 관절 실패 원인을 추정하지 않습니다. 앱 중단은 휴식으로 취급하지 않고 전체 Interrupted 종료입니다.

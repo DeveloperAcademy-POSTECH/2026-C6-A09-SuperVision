@@ -75,3 +75,10 @@
 - SwiftUI/`ReachMeasurementPlugin.swift`: 기존 창의 단계 안내, 명령 7, 새 상태 게시 계약을 함께 변경합니다.
 - Scene은 기존 `ReachMeasurement_Preview`에 bool 설정 한 줄만 추가합니다. 새 XR 리그나 Scene 전체 복사본은 만들지 않습니다.
 - 자동 완료·환경 검사·범위 계산·홀드 배치는 이 변경 범위 밖입니다. 코드/기기 검증 상태를 구분해서 기록하세요.
+
+
+## 8. 휴식·품질 변경 범위
+
+`ReachMovementFlow`의 휴식 상태, 기존 `ReachMeasurementPreview`의 기록 gating과 `ReachTrackingQuality`의 별도 gap/rest 기록을 함께 봅니다. `ReachPalmSource.QualityReason`은 제공 가능한 상태만 구분하며 개별 관절의 미확인 원인은 추정하지 않습니다. `ReachTrackingQuality.cs`와 해당 .meta를 함께 포함합니다.
+
+휴식 중 동작 완료 차단, 준비/휴식의 누락 시간 제외, JSON schema 3, native 명령 8/9와 상태 함수 계약을 확인하세요. 자동 완료·주변 공간 검사·범위 계산·홀드 배치는 여전히 별도 작업입니다. Scene·기존 Follower·패키지·버전은 변경하지 않습니다.

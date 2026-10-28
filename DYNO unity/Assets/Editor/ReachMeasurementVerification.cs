@@ -60,6 +60,7 @@ public static class ReachMeasurementVerification
             p.SelectHand(!selected);
             Check(p.source.rightHand != selected, "Hand selection failed after clear");
             VerifyFlow(p, publish, observe, center);
+            VerifyRestAndQuality(p, publish, observe, center);
             VerifyFollower();
             Debug.Log("[ReachMeasurement] PLAY VERIFIED: start, samples, gap splitting, outlier rejection, stop, hand lock, clear.");
             EditorApplication.Exit(0);
@@ -111,7 +112,7 @@ public static class ReachMeasurementVerification
         Check(p.Flow.State == ReachMovementFlow.Phase.Completed && !p.Recording, "Final task did not complete session");
         var createReport = typeof(ReachMeasurementPreview).GetMethod("CreateReport", BindingFlags.Instance | BindingFlags.NonPublic);
         var report = (ReachMeasurementPreview.Report)createReport.Invoke(p, null);
-        Check(report.schemaVersion == 2 && report.completed && report.movements.Count == 3, "Flow report missing summary");
+        Check(report.schemaVersion == 3 && report.completed && report.movements.Count == 3, "Flow report missing summary");
         Check(report.samples.Select(s => s.movementId).Distinct().SequenceEqual(ReachMovementFlow.Ids), "Sample route IDs/order wrong");
         Check(report.movements.All(m => m.manuallyCompleted && m.sampleCount > 0), "Manual completion/counts missing");
         Check(report.samples.First(s => s.movementIndex == 1).segment != report.samples.First(s => s.movementIndex == 0).segment, "Task boundary bridged a line");
@@ -127,6 +128,78 @@ public static class ReachMeasurementVerification
         p.ClearRecording();
         Check(p.CanSelectHand && p.Flow.State == ReachMovementFlow.Phase.Ready, "Clear did not unlock setup");
         Debug.Log("[ReachFlow] VERIFIED: recognition/preparation excluded, gates reset, loss retains task, manual order, task segments, JSON, interruption, reset.");
+    }
+    static void VerifyRestAndQuality(ReachMeasurementPreview p, MethodInfo publish, MethodInfo observe, Vector3 center) {
+        // Exact interval accounting without rendering/sensor clock dependence.
+        var q = new ReachTrackingQuality();
+        q.Observe(1, 0, false, "handOrRequiredJointUnavailable");
+        q.Observe(1.4, 0, false, "staleObservation");
+        q.Observe(5, 0, true, "valid");
+        Check(Math.Abs(q.MissingSeconds(0) - 0.4) < 0.00001 && q.Gaps[0].endTime == 1.4, "Gap extended to recovery");
+        Check(q.Gaps[0].reasons.Count == 2, "Gap reasons not retained");
+        q.Observe(6, 0, false, "unknownUnavailable");
+        q.BeginRest(7, 0); q.Observe(10, 0, false, "unknownUnavailable"); q.EndRest(12, "resumed");
+        Check(q.Gaps.Count == 2 && q.Gaps[1].closedBy == "userRest" && q.Gaps[1].duration == 0, "Rest inflated gap time");
+        Check(q.RestSeconds(0, 12) == 5, "Rest duration wrong");
+        q.Observe(13, 1, false, "headUnavailable"); q.Observe(13.2, 1, false, "headUnavailable"); q.CloseGap("movementCompleted");
+        Check(q.GapCount(1) == 1 && Math.Abs(q.MissingSeconds(1) - 0.2) < 0.00001, "Per-task gap summary wrong");
+        q.Reset(); Check(q.Gaps.Count == 0 && q.Rests.Count == 0, "Quality reset failed");
+
+        // Actual recorder integration: pauses do not change phase/origin or append points/gaps.
+        p.ClearRecording(); p.useThreeMovementFlow = true;
+        publish.Invoke(p.source, new object[] { center, center, true }); p.StartRecording();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var tick = typeof(ReachMeasurementPreview).GetMethod("TickFlow", flags);
+        var pause = typeof(ReachMeasurementPreview).GetMethod("SetUserPaused", flags);
+        var quality = (ReachTrackingQuality)typeof(ReachMeasurementPreview).GetField("quality", flags).GetValue(p);
+        double time = Time.realtimeSinceStartupAsDouble;
+        Action<bool> step = valid => { time += 0.05; tick.Invoke(p, new object[] { time, valid }); };
+        Action<bool> sample = valid => observe.Invoke(p, new object[] { center, center, time + 0.001, valid });
+        p.PauseMeasurement();
+        Check(!p.IsPaused, "Recognition allowed pause");
+        for (int j = 0; j < 20; j++) { step(false); sample(false); }
+        Check(quality.Gaps.Count == 0, "Recognition counted as tracking loss");
+        for (int j = 0; j < 100; j++) step(true);
+        Check(p.Recording, "Rest test did not reach measuring");
+        sample(true); int before = p.SampleCount;
+        var originPosition = p.origin.transform.position;
+        var samples = (System.Collections.Generic.List<ReachMeasurementPreview.Sample>)typeof(ReachMeasurementPreview).GetField("samples", flags).GetValue(p);
+        int beforeSegment = samples.Last().segment;
+        step(false); sample(false); step(false); sample(false);
+        pause.Invoke(p, new object[] { true, time + 0.01 });
+        Check(p.IsPaused && !p.Recording && quality.Gaps[0].closedBy == "userRest", "Pause failed to close gap");
+        int gaps = quality.Gaps.Count;
+        for (int j = 0; j < 50; j++) { step(false); sample(false); }
+        p.CompleteCurrentMovement();
+        Check(p.SampleCount == before && quality.Gaps.Count == gaps && p.Flow.MovementIndex == 0 && p.IsPaused,
+            "Rest recorded data/loss or completed task");
+        pause.Invoke(p, new object[] { false, time + 0.02 });
+        Check(!p.IsPaused && p.Recording && p.Flow.State == ReachMovementFlow.Phase.Measuring && p.origin.transform.position == originPosition,
+            "Resume changed task/reference");
+        step(true); sample(true);
+        Check(p.SampleCount == before + 1 && samples.Last().segment != beforeSegment, "Rest bridged line segments");
+        Check(quality.Rests.Count == 1 && quality.Rests[0].duration > 2, "Rest interval not recorded");
+        p.CompleteCurrentMovement();
+        var reportMethod = typeof(ReachMeasurementPreview).GetMethod("CreateReport", flags);
+        var report = (ReachMeasurementPreview.Report)reportMethod.Invoke(p, null);
+        Check(report.movements[0].trackingGapCount == 1 && report.movements[0].userRestSeconds > 2, "Task quality summary missing");
+        var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(JsonUtility.ToJson(report));
+        Check(decoded.schemaVersion == 3 && decoded.trackingGaps.Count == 1 && decoded.userRests.Count == 1, "Quality JSON roundtrip failed");
+        int countAfterMovement = quality.Gaps.Count;
+        for (int j = 0; j < 30; j++) { step(false); sample(false); }
+        Check(quality.Gaps.Count == countAfterMovement, "Preparation counted as loss");
+        for (int j = 0; j < 60; j++) step(true);
+        pause.Invoke(p, new object[] { true, time + 0.01 });
+        p.StopRecording();
+        Check(!p.IsPaused && !p.SessionActive && quality.Rests.Last().closedBy == "sessionEnded", "Stop during rest left open interval");
+        p.ClearRecording();
+        Check(quality.Gaps.Count == 0 && quality.Rests.Count == 0 && !p.IsPaused, "Clear kept quality/rest state");
+        // Combined boolean input must not invent a specific joint-failure reason.
+        publish.Invoke(p.source, new object[] { center, center, false });
+        Check(p.source.QualityReason == "simulatedUnavailable", "Simulated input misreported as sensor failure");
+        publish.Invoke(p.source, new object[] { new Vector3(float.NaN, 0, 0), center, true });
+        Check(p.source.QualityReason == "invalidCoordinates" && !p.source.IsValid, "Invalid coordinates not distinguished");
+        Debug.Log("[ReachRest] VERIFIED: separate gap/rest intervals, conservative durations, prep/rest exclusion, pause/resume segments, task summaries, JSON, stop/reset.");
     }
     static void VerifyFollower() {
         var go = new GameObject("Follower midpoint check");

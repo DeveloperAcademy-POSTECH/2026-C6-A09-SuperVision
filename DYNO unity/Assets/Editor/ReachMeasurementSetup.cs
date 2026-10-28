@@ -86,7 +86,16 @@ public sealed class ReachMeasurementPreviewInspector : Editor
             EditorGUILayout.HelpBox(preview.MovementGuidance, MessageType.None);
             if (preview.Flow.State == ReachMovementFlow.Phase.Recognizing || preview.Flow.State == ReachMovementFlow.Phase.Preparing)
                 EditorGUILayout.LabelField("Seconds remaining", Math.Ceiling(preview.Flow.Remaining).ToString());
-            if (preview.Flow.State == ReachMovementFlow.Phase.Measuring && GUILayout.Button("이 동작 마치기 / 다음 (N)")) preview.CompleteCurrentMovement();
+            if (preview.Flow.State == ReachMovementFlow.Phase.Measuring) {
+                if (GUILayout.Button(preview.IsPaused ? "같은 동작 재개 (P)" : "잠시 쉬기 (P)")) {
+                    if (preview.IsPaused) preview.ResumeMeasurement(); else preview.PauseMeasurement();
+                }
+                EditorGUILayout.LabelField("Recording", preview.IsPaused ? "휴식 중 / 기록 제외" : "측정 중");
+                EditorGUILayout.LabelField("Observed gaps", preview.CurrentGapCount + " / " + preview.CurrentMissingSeconds.ToString("F2") + "s");
+                EditorGUILayout.LabelField("User rest", preview.CurrentRestSeconds.ToString("F2") + "s");
+                using (new EditorGUI.DisabledScope(preview.IsPaused))
+                    if (GUILayout.Button("이 동작 마치기 / 다음 (N)")) preview.CompleteCurrentMovement();
+            }
         }
         EditorGUILayout.LabelField("Mode", preview.source.IsSimulated ? "SIMULATED" : "DEVICE");
         if (GUILayout.Button("Left hand")) preview.SelectHand(false);

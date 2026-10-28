@@ -68,3 +68,21 @@ Passed in Unity 6000.3.27f1 test copy (identical code):
 `[ReachFlow] VERIFIED: recognition/preparation excluded, gates reset, loss retains task, manual order, task segments, JSON, interruption, reset.`
 
 The Unity SearchDatabase startup indexing exception noted above still appears independently of the checks; the measurement verification exits 0. Vision Pro native linkage, actual tracking/rendering and SwiftUI layout remain unverified. Desktop package/version settings are not changed by this follow-up.
+
+
+## Rest/resume and per-movement tracking quality follow-up
+
+Verified with identical code in the Unity 6000.3.27f1 test copy:
+- Exact conservative gap durations: first to last invalid app observation; no extension to recovery/rest/close; isolated invalid sample duration zero.
+- Independent user-rest intervals, per-task counts/times, reason accumulation and reset.
+- Recognition/preparation and deliberate rest excluded from gap records.
+- Pause/resume preserves movement and origin, blocks completion while paused, and splits trajectory segments.
+- Schema 3 JSON includes gap/rest lists and movement summaries; roundtrip passes.
+- Stop during rest closes rest and interrupts; clear removes all quality data.
+- Simulated input and non-finite coordinates have distinct reasons; unknown individual-joint cause is not invented.
+- Existing three-movement, free-trajectory and Follower regressions pass.
+- Non-editor UNITY_VISIONOS C# compilation and Swift frontend syntax parsing pass.
+
+`[ReachRest] VERIFIED: separate gap/rest intervals, conservative durations, prep/rest exclusion, pause/resume segments, task summaries, JSON, stop/reset.`
+
+The combined source event does not identify which required joint failed. Gaps describe app-observed excluded intervals, not physical sensor failure instants or missing spatial positions. Device linkage/tracking/UI are still unverified. The existing Unity SearchDatabase startup indexing exception appears independently of the passing checks (exit 0).

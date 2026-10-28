@@ -6,6 +6,7 @@ public sealed class ReachMovementFlow
     public enum Phase { Ready = 0, Recognizing = 1, Preparing = 2, Measuring = 3, Completed = 4, Interrupted = 5 }
     public Phase State { get; private set; }
     public int MovementIndex { get; private set; }
+    public bool IsPaused { get; private set; }
     public bool Active => State == Phase.Recognizing || State == Phase.Preparing || State == Phase.Measuring;
     public float Remaining => (float)Math.Max(0, (State == Phase.Recognizing ? 2 : 3) - validSeconds);
     double validSeconds, previous;
@@ -32,11 +33,13 @@ public sealed class ReachMovementFlow
         validSeconds = 0;
     }
     public bool CompleteMovement() {
-        if (State != Phase.Measuring) return false;
+        if (State != Phase.Measuring || IsPaused) return false;
         if (MovementIndex == 2) State = Phase.Completed;
         else { MovementIndex++; State = Phase.Preparing; }
         validSeconds = 0; return true;
     }
-    public void Interrupt() { if (Active) State = Phase.Interrupted; }
-    public void Reset() { State = Phase.Ready; MovementIndex = 0; validSeconds = 0; previous = 0; }
+    public bool Pause() { if (State != Phase.Measuring || IsPaused) return false; IsPaused = true; return true; }
+    public bool Resume() { if (!IsPaused || State != Phase.Measuring) return false; IsPaused = false; return true; }
+    public void Interrupt() { if (Active) State = Phase.Interrupted; IsPaused = false; }
+    public void Reset() { State = Phase.Ready; IsPaused = false; MovementIndex = 0; validSeconds = 0; previous = 0; }
 }

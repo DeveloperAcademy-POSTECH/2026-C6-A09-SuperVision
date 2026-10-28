@@ -123,7 +123,20 @@ visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 
 - N/수동 완료 외에 시간·거리·왕복 여부로 다음 동작에 넘어가지 않아야 합니다.
 - 다음 동작의 첫 점은 이전 동작과 다른 segment이며, JSON의 movementId 순서는 horizontalSweep/frontalArc/sagittalArc입니다.
 - 마지막 수동 완료는 Completed, 전체 종료/앱 중단은 Interrupted입니다. 준비 중 전체 종료도 가능하며 시작 전으로 자동 돌아가지 않습니다.
-- schema 2의 동작별 개수·수동 완료 여부와 JSON 직렬화 왕복을 확인합니다. 빈 동작을 가짜 관찰점으로 채우지 않습니다.
+- schema 3(기존 schema 2의 확장)의 동작별 개수·수동 완료 여부와 JSON 직렬화 왕복을 확인합니다. 빈 동작을 가짜 관찰점으로 채우지 않습니다.
 - UI에 자동 왕복 완료·주변 공간 검사·범위 계산·홀드 배치 미구현 안내가 표시되어야 합니다.
 
 `ReachMeasurementVerification.VerifyPlayBatch`에 이 항목의 자동 검사를 추가했습니다. 별도 복사본에서 동일 코드의 Play 검사와 기존 궤적/Follower 회귀 검사 통과, 기기 분기 C# 컴파일과 Swift 문법 검사를 확인했습니다. Vision Pro 네이티브 링크·실제 추적·화면 배치는 아직 미검증입니다. 수동 플로우 사용법은 [실행 안내](MEASUREMENT-STEP1-KO.md)입니다.
+
+
+## 7. 휴식·재개 / 동작별 추적 품질 검사
+
+- Measuring에서 P/휴식 버튼 → 움직이거나 T로 손을 잃어도 좌표 수와 누락 구간 수가 늘지 않아야 합니다.
+- 같은 동작 재개 후 동작 인덱스/고정 원점이 같고 첫 점은 다른 segment여야 합니다. N/수동 완료는 휴식 중 무효입니다.
+- 인식·준비의 누락은 trackingGaps에 포함하지 않습니다. 측정 재개 후 손을 못 찾는 기간만 무효 관측으로 기록합니다.
+- gap은 처음/마지막 무효 관측 사이로 계산하며, 복구가 늦었다는 이유로 마지막 관측 이후 시간을 더하지 않아야 합니다. 한 번의 무효 관측은 duration=0입니다.
+- 사용자 휴식 구간과 누락 구간을 별도로 저장하고, 동작별 missingTrackingSeconds와 userRestSeconds가 서로 섞이지 않아야 합니다.
+- 종료/동작 전환에서 열린 gap, 휴식 중 전체 종료에서 열린 rest를 닫고, 초기화에서 모두 지웁니다.
+- schema 3의 JSON roundtrip, 동작별 요약, 모의 입력/비정상 좌표 원인 구분을 검사합니다. 개별 관절 실패나 가림 등 원인을 합쳐진 bool에서 추정하지 않습니다.
+
+`ReachMeasurementVerification.VerifyPlayBatch`에 위 자동 검사를 추가했습니다. 동일 코드의 별도 복사본에서 휴식/품질과 기존 세 동작·궤적·Follower 회귀 검사 통과를 확인했습니다. 기기 분기 C# 컴파일 및 Swift 문법 검사도 통과했습니다. native 링크·기기 추적·기기 UI 배치는 여전히 Vision Pro 검증 대기입니다.

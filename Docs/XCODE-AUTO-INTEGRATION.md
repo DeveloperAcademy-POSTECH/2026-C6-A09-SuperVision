@@ -123,3 +123,8 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 `ReachMeasurementPlugin.swift`에 `RC_MeasurementPublishFlow` 심볼, `ReachMeasurementPreview.cs`에 해당 DllImport와 명령 7을 추가했습니다. SwiftUI는 기존 창 안에서 phase·동작 제목·준비 시간과 수동 완료 버튼을 표시합니다. 새 WindowGroup은 없습니다.
 
 네이티브 플러그인과 C#이 함께 바뀌었으므로 **Unity에서 새 Xcode 출력을 빌드**하세요. AppUI만 수동 Apply하면 심볼/단계 계약이 맞지 않습니다. 기존 측정 Scene을 그대로 사용하며 `Use Three Movement Flow`가 켜져 있어야 합니다. 기존 클라이밍 Build Profile·패키지·Editor 버전은 이번 작업에서 변경하지 않았습니다.
+
+
+## 9. 휴식·품질 UI 업데이트
+
+명령 8/9와 `RC_MeasurementPublishQuality`를 네이티브 플러그인/C#에 함께 추가했습니다. 기존 SwiftUI 창에 휴식·재개, 현재 동작의 관찰된 누락/휴식 요약을 표시합니다. 새 WindowGroup·Scene·Inspector 연결은 없습니다. 심볼이 추가되어 **Unity 새 Build로 Xcode 출력을 생성**해야 하며 AppUI 수동 Apply만으로 대체하지 않습니다. 패키지·Editor 버전 변경은 이번 범위가 아닙니다.

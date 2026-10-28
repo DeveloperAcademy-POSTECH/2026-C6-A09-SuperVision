@@ -16,6 +16,8 @@ public sealed class ReachPalmSource : MonoBehaviour
     double lastUpdate;
     bool valid;
     Vector3 simulated;
+    public string UnavailableReason { get; private set; } = "unknownUnavailable";
+    public string QualityReason => valid && Time.realtimeSinceStartupAsDouble - lastUpdate >= 0.25 ? "staleObservation" : valid ? "valid" : UnavailableReason;
     public bool IsValid => valid && Time.realtimeSinceStartupAsDouble - lastUpdate < 0.25;
     public bool IsSimulated {
         get {
@@ -53,9 +55,9 @@ public sealed class ReachPalmSource : MonoBehaviour
             SubsystemManager.GetSubsystems(subsystems);
             foreach (var item in subsystems) if (item.running) { subsystem = item; break; }
             if (subsystem != null) subsystem.updatedHands += OnHands;
-            else { valid = false; Status = "Hand subsystem not running"; }
+            else { valid = false; UnavailableReason = "providerUnavailable"; Status = "Hand subsystem not running"; }
         }
-        if (!IsValid) { valid = false; Status = "Waiting for fresh wrist and middle knuckle"; }
+        if (!IsValid) { if (valid) UnavailableReason = "staleObservation"; valid = false; Status = "Waiting for fresh wrist and middle knuckle"; }
 #endif
     }
     void OnHands(XRHandSubsystem source, XRHandSubsystem.UpdateSuccessFlags flags, XRHandSubsystem.UpdateType type) {
@@ -73,10 +75,11 @@ public sealed class ReachPalmSource : MonoBehaviour
     void Publish(Vector3 wrist, Vector3 knuckle, bool tracked) {
         lastUpdate = Time.realtimeSinceStartupAsDouble;
         valid = tracked && Finite(wrist) && Finite(knuckle);
+        UnavailableReason = valid ? "valid" : tracked ? "invalidCoordinates" : IsSimulated ? "simulatedUnavailable" : trackingSpace == null ? "trackingSpaceUnavailable" : "handOrRequiredJointUnavailable";
         Observed?.Invoke(wrist, knuckle, lastUpdate, valid);
     }
-    public void SelectHand(bool useRight) { rightHand = useRight; valid = false; }
+    public void SelectHand(bool useRight) { rightHand = useRight; valid = false; UnavailableReason = "handSelectionChanged"; }
     public static bool Finite(Vector3 p) => !float.IsNaN(p.x) && !float.IsInfinity(p.x) && !float.IsNaN(p.y) && !float.IsInfinity(p.y) && !float.IsNaN(p.z) && !float.IsInfinity(p.z);
     void Unsubscribe() { if (subsystem != null) subsystem.updatedHands -= OnHands; subsystem = null; }
-    void OnDisable() { Unsubscribe(); valid = false; }
+    void OnDisable() { Unsubscribe(); valid = false; UnavailableReason = "sourceDisabled"; }
 }

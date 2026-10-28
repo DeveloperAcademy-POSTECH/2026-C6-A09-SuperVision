@@ -6,6 +6,7 @@ public func rcMeasurementSetActive(_ active: Int32) {
     let d = UserDefaults.standard
     d.set(active == 1, forKey: "RC.Measurement.active")
     d.set(-1, forKey: "RC.Measurement.phase")
+    d.set(false, forKey: "RC.Measurement.paused")
     d.removeObject(forKey: "RC.Measurement.command")
 }
 @_cdecl("RC_MeasurementPopCommand")
@@ -13,7 +14,7 @@ public func rcMeasurementPopCommand() -> Int32 {
     let d = UserDefaults.standard
     let command = d.integer(forKey: "RC.Measurement.command")
     d.removeObject(forKey: "RC.Measurement.command")
-    return (1...7).contains(command) ? Int32(command) : 0
+    return (1...9).contains(command) ? Int32(command) : 0
 }
 @_cdecl("RC_MeasurementPublish")
 public func rcMeasurementPublish(_ state: Int32, _ count: Int32, _ tracked: Int32, _ simulated: Int32) {
@@ -41,4 +42,14 @@ public func rcMeasurementPublishFlow(_ phase: Int32, _ movement: Int32, _ remain
     d.set(Int(remaining), forKey: "RC.Measurement.remaining")
     d.set(title.map { String(cString: $0) } ?? "", forKey: "RC.Measurement.title")
     d.set(guidance.map { String(cString: $0) } ?? "", forKey: "RC.Measurement.guidance")
+}
+
+
+@_cdecl("RC_MeasurementPublishQuality")
+public func rcMeasurementPublishQuality(_ paused: Int32, _ gaps: Int32, _ missing: Float, _ rest: Float) {
+    let d = UserDefaults.standard
+    d.set(paused == 1, forKey: "RC.Measurement.paused")
+    d.set(Int(gaps), forKey: "RC.Measurement.gapCount")
+    d.set(Double(missing), forKey: "RC.Measurement.missingSeconds")
+    d.set(Double(rest), forKey: "RC.Measurement.restSeconds")
 }

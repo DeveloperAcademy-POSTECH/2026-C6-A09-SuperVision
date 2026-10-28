@@ -7,7 +7,8 @@
 | 1번: 손바닥 점·궤적 확인 | 측정 Scene, 손 선택, 머리 기준, 기록·저장 및 실행 안내 반영 | Editor 검사 통과 / 실제 기기 확인 대기 |
 | 2번: HandPoseFollower 손바닥 기준점 | 선택형 PalmMidpoint, 세 점, 추적 누락 무효화 및 설정 안내 반영 | Editor 검사 통과 / 실제 손 추종 확인 대기 |
 | 세 동작 수동 측정 | 손 인식·동작별 준비·수동 완료·동작별 기록 구현 | Editor 검사 통과 / 기기 확인 대기 |
-| 후속 기능 | 휴식·자동 왕복 감지·주변 면 검사·범위/후보 계산 미구현 | 후속 작업 |
+| 휴식·추적 품질 | 같은 동작 휴식·재개, 동작별 누락/휴식 구간·시간 기록 | Editor 검사 통과 / 기기 확인 대기 |
+| 후속 기능 | 자동 왕복 감지·주변 면 검사·범위/후보 계산 미구현 | 후속 작업 |
 
 번호는 이번 두 구현 항목을 구분합니다. “2번 반영”과 별도로 세 동작 수동 플로우를 추가했습니다. 전체 가동범위 계산 완료를 뜻하지 않습니다. 구조는 [아키텍처](ARCHITECTURE.md), 연결은 [브리지 계약](BRIDGE-CONTRACT.md), 검증은 [테스트 가이드](TESTING.md)를 참고하세요.
 
@@ -15,7 +16,7 @@
 
 Unity가 손 관절을 읽고, 손목(Wrist)과 가운데손가락 시작 관절(MiddleProximal)의 중간점을 표시합니다. 시작 시 머리 위치와 수평 정면 방향을 고정하고 실제 유효 관측만 기록합니다. 추적 누락·좌표 갱신 단절·급격한 좌표 점프에서는 선을 끊습니다. 종료 후 JSON을 저장할 수 있습니다.
 
-현재는 입력 검증 기반에 세 동작 안내·수동 완료를 추가했습니다. 휴식/재개, 자동 왕복 완료, 실제 주변 면 검사, 가동범위 요약, 후보 생성, 클라이밍 연결은 아직 포함하지 않습니다. 자유 궤적은 전체 가동범위나 충돌 없는 공간의 증거가 아닙니다.
+현재는 입력 검증 기반에 세 동작 안내·수동 완료를 추가했습니다. 자동 왕복 완료, 실제 주변 면 검사, 가동범위 요약, 후보 생성, 클라이밍 연결은 아직 포함하지 않습니다. 자유 궤적은 전체 가동범위나 충돌 없는 공간의 증거가 아닙니다.
 
 현재 Desktop 저장소의 `feat/#15-unity-reach-measurement` 브랜치에 측정 1단계 코드를 반영했습니다. 검증은 Documents의 별도 복사본에서 수행한 동일 코드 기준입니다. 측정 Scene은 `ReachPalmSource`를 사용합니다. `HandPoseFollower`에도 선택형 Palm Midpoint 모드를 추가했으며, 기존 Scene은 기본 Single Joint 모드를 유지합니다.
 
@@ -66,7 +67,8 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 | 손 앞 / 뒤 이동 (Unity 월드 Z 기준) | W / S |
 | 손 추적 누락 모의 | T를 누르고 있기 |
 | 측정 시작 / 전체 종료 | Space |
-| 현재 동작 수동 완료 | N (Measuring일 때만) |
+| 현재 동작 수동 완료 | N (측정 중·휴식 아님) |
+| 잠시 쉬기 / 같은 동작 재개 | P (측정 중) |
 | 왼손·오른손 변경 | Tab (기록이 비어 있을 때) |
 | 기록 지우기 | Backspace |
 | JSON 저장 | Enter (종료 후) |
@@ -108,7 +110,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 - Unity 로컬의 Z를 뒤집어 ReachMeasure의 기존 계산 규칙에 맞춥니다. 이미 Unity가 변환한 월드 좌표에 ARKit 변환을 추가로 하지 않습니다.
 - 각 점에는 세션 시작 후 시간과 segment 번호가 있습니다. segment가 다른 점끼리 궤적을 연결하지 마세요.
 - Editor 기록: `DemoTrajectories`, 기기 기록: `PalmTrajectories` 아래에 저장합니다. `simulated` 필드도 구분됩니다.
-- 세 동작 모드는 `schemaVersion=2`, `kind=reach-three-movement-manual`입니다. 점마다 `movementIndex`(0~2), `movementId`, 시간, segment를 기록합니다. 동작별 시작/종료 시간·관찰점 수·수동 완료 여부와 전체 Completed/Interrupted도 저장합니다. 자유 궤적 모드는 schema 1이며, 두 포맷 모두 기존 ReachMeasure 전체 보고서 schema 16과 별개입니다.
+- 세 동작 모드는 `schemaVersion=3`, `kind=reach-three-movement-manual`입니다. 점마다 `movementIndex`(0~2), `movementId`, 시간, segment를 기록합니다. 동작별 시작/종료 시간·관찰점 수·수동 완료 여부와 전체 Completed/Interrupted, trackingGaps/userRests 및 동작별 누락·휴식 요약을 저장합니다. 이전 schema 2에는 휴식·품질 구간이 없습니다. 자유 궤적 모드는 schema 1이며, 두 포맷 모두 기존 ReachMeasure 전체 보고서 schema 16과 별개입니다.
 - 최대 초당 약 30점, 18,000점에서 기록을 종료해 메모리를 제한합니다. 정지한 손도 관찰점으로 기록합니다.
 - 좌석/자세를 바꿨거나 XR 원점이 재설정되면 지우고 다시 기준을 잡으세요. 기기의 재로컬라이제이션/드리프트를 자동 보정하지 않습니다.
 
@@ -156,4 +158,30 @@ Follower는 Palm 모드에서 자신의 위치를 실제 중간점으로 이동�
 
 ## 이번 수동 플로우에서 아직 하지 않는 것
 
-자동 왕복 완료·주변 공간 검사·범위 계산·홀드 배치를 화면에 미구현으로 표시합니다. 공간 확인을 자동 통과시키는 단계는 없습니다. 사용자가 주변을 정리하고 편한 범위에서 확인합니다. 기록 중 버튼 조작은 반대 손으로 하며, 측정 손의 버튼 접근 궤적을 자동으로 제거하지 않습니다. 그림/아바타 안내와 휴식·재개 기능은 이번 범위에 없습니다.
+자동 왕복 완료·주변 공간 검사·범위 계산·홀드 배치를 화면에 미구현으로 표시합니다. 공간 확인을 자동 통과시키는 단계는 없습니다. 사용자가 주변을 정리하고 편한 범위에서 확인합니다. 기록 중 버튼 조작은 반대 손으로 하며, 측정 손의 버튼 접근 궤적을 자동으로 제거하지 않습니다. 그림/아바타 안내는 이번 범위에 없습니다. 측정 중 휴식·재개는 아래 절차를 사용합니다.
+
+
+## 측정 중 휴식·재개와 추적 품질
+
+1. 기존 Scene과 **Use Three Movement Flow**를 그대로 사용합니다. 추가 오브젝트나 Inspector 참조 연결은 없습니다.
+2. Phase가 Measuring일 때 Inspector **잠시 쉬기 (P)** 또는 Game 탭 **P**로 쉽니다. 기기 SwiftUI에도 **잠시 쉬기** 버튼이 있습니다.
+3. 휴식 중에는 좌표 기록과 누락 구간 관찰을 모두 중단합니다. 같은 동작/머리 기준을 유지하고, 수동 완료 버튼을 막습니다. 손 위치 표시 자체는 유효 입력이 있을 때 계속 볼 수 있습니다.
+4. **같은 동작 재개 (P)**로 이어갑니다. 준비 단계로 돌아가지 않고 같은 동작에서 실제 유효 좌표부터 새 선으로 기록합니다. 손이 아직 없으면 재개 이후부터 누락으로 기록합니다.
+5. Inspector/기기 창에서 현재 동작의 **관찰된 누락 횟수·누락 시간·사용자 휴식 시간**을 봅니다. 누락 시간은 정확한 센서 손실 시간의 추정치가 아닙니다.
+6. 전체 종료는 휴식과 다릅니다. 휴식 중 전체 종료/앱 중단도 Interrupted로 끝내고 열린 휴식 구간을 닫습니다. 초기화는 좌표와 품질·휴식 기록을 함께 비웁니다.
+
+### JSON schema 3
+
+- `trackingGaps`: movementIndex/movementId, startTime/endTime/duration, reasons, closedBy. 측정 중 무효/제외 관측에서만 만듭니다.
+- `userRests`: 동작, 휴식 시작·종료·지속 시간, 종료 원인. 사용자 조작으로 정한 구간이며 센서 누락과 별개입니다.
+- `movements`: 기존 동작 요약에 trackingGapCount, missingTrackingSeconds, userRestSeconds를 추가합니다.
+- 시간은 세션 시작 후 초입니다. 누락 구간은 **첫 무효 관측~마지막 무효 관측**만 포함하며 복구/휴식/종료 시각으로 끝을 늘리지 않습니다. 1회 무효 관측은 횟수 1·시간 0일 수 있습니다. 휴식은 버튼 조작 시각 사이의 시간입니다.
+- 인식/준비/휴식은 추적 누락에 포함하지 않습니다. positionJump 같은 제외도 품질 구간으로 기록하므로 모두 물리적 센서 손실이라고 해석하면 안 됩니다.
+
+### 구분할 수 있는 원인과 한계
+
+기록 원인에는 providerUnavailable, staleObservation, headUnavailable, invalidCoordinates, positionJump, observationDiscontinuity, trackingSpaceUnavailable, handOrRequiredJointUnavailable, unknownUnavailable가 있습니다. Editor 입력 누락은 simulatedUnavailable입니다.
+
+현재 입력 이벤트는 손·두 필수 관절의 실패를 합친 bool입니다. 따라서 `handOrRequiredJointUnavailable`를 손목 실패 또는 가운데손가락 실패로 쪼개지 않습니다. 조명·가림·환자 동작 때문이라고도 추정하지 않습니다. 관측 주기 사이의 정확한 센서 손실 시각·누락된 공간 위치는 알 수 없습니다. 이 한계는 JSON의 trackingQualityPolicy에도 저장합니다.
+
+새 네이티브 명령·상태 함수가 추가되었으므로 기기에서는 Unity에서 **새 Xcode 출력으로 Build** 후 실행해야 합니다. SwiftUI만 수동 Apply하는 것으로 대체하지 마세요. Vision Pro의 실제 손·UI·권한·렌더링 검증은 아직 대기입니다.

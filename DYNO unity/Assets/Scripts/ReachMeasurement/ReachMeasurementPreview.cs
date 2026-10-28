@@ -15,6 +15,10 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     public Material markerMaterial;
     public bool useThreeMovementFlow = true;
     public ReachMovementFlow Flow { get; } = new ReachMovementFlow();
+    public bool IsPaused => useThreeMovementFlow && Flow.IsPaused;
+    public int CurrentGapCount => quality.GapCount(Flow.MovementIndex);
+    public double CurrentMissingSeconds => quality.MissingSeconds(Flow.MovementIndex);
+    public double CurrentRestSeconds => quality.RestSeconds(Flow.MovementIndex, Math.Max(0, Time.realtimeSinceStartupAsDouble - started));
     public bool SessionActive => useThreeMovementFlow ? Flow.Active : Recording;
     public bool CanSelectHand => !SessionActive && samples.Count == 0 && (!useThreeMovementFlow || Flow.State == ReachMovementFlow.Phase.Ready);
     public string MovementTitle => ReachMovementFlow.Titles[Flow.MovementIndex];
@@ -29,6 +33,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     [Serializable] public class MovementRecord {
         public int movementIndex; public string movementId; public double startedAt; public double endedAt;
         public int sampleCount; public bool manuallyCompleted;
+        public int trackingGapCount; public double missingTrackingSeconds; public double userRestSeconds;
     }
     [Serializable] public class Report {
         public int schemaVersion = 1;
@@ -47,7 +52,11 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         public string completionPolicy = "manual completion only; no automatic movement/ROM/safety validation";
         public string unimplemented = NotImplemented;
         public List<MovementRecord> movements;
+        public List<ReachTrackingQuality.Gap> trackingGaps;
+        public List<ReachTrackingQuality.Rest> userRests;
+        public string trackingQualityPolicy = "active measurement only, excluding preparation and intentional rest; gap spans first to last invalid app observation, never extended to recovery/close; single invalid observation has duration zero; no inference of missing coordinates or exact sensor failure time; combined hand/joint failure cannot identify which joint failed";
     }
+    readonly ReachTrackingQuality quality = new ReachTrackingQuality();
     readonly List<Sample> samples = new List<Sample>();
     readonly List<MovementRecord> movements = new List<MovementRecord>();
     int movementSampleStart;
@@ -67,6 +76,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     [DllImport("__Internal")] static extern void RC_MeasurementSetActive(int active);
     [DllImport("__Internal")] static extern void RC_MeasurementPublishMessage([MarshalAs(UnmanagedType.LPUTF8Str)] string message, int right);
     [DllImport("__Internal")] static extern void RC_OpenRehabSettings();
+    [DllImport("__Internal")] static extern void RC_MeasurementPublishQuality(int paused, int gaps, float missingSeconds, float restSeconds);
     [DllImport("__Internal")] static extern void RC_MeasurementPublishFlow(int phase, int movement, int remaining,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string title, [MarshalAs(UnmanagedType.LPUTF8Str)] string guidance);
 #endif
@@ -119,22 +129,48 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
 #endif
         return ReachPalmSource.Finite(head.position);
     }
+    public void PauseMeasurement() { SetUserPaused(true, Time.realtimeSinceStartupAsDouble); }
+    public void ResumeMeasurement() { SetUserPaused(false, Time.realtimeSinceStartupAsDouble); }
+    void SetUserPaused(bool pause, double now) {
+        if (!useThreeMovementFlow) return;
+        if (pause) {
+            if (!Flow.Pause()) return;
+            quality.BeginRest(Math.Max(0, now - started), Flow.MovementIndex);
+            Status = "휴식 중 · 좌표와 추적 누락을 기록하지 않아요";
+        } else {
+            if (!Flow.Resume()) return;
+            quality.EndRest(Math.Max(0, now - started), "resumed");
+            Status = "같은 동작을 이어갑니다. 손을 인식한 위치부터 기록해요";
+        }
+        Recording = !Flow.IsPaused; BreakSegment(); lastAccepted = double.NegativeInfinity;
+    }
+    void ObserveQuality(double now, bool accepted, string reason) {
+        if (!Recording || IsPaused || (useThreeMovementFlow && Flow.State != ReachMovementFlow.Phase.Measuring)) return;
+        quality.Observe(Math.Max(0, now - started), useThreeMovementFlow ? Flow.MovementIndex : -1, accepted, reason);
+    }
+    string UnavailableReason => source.IsValid ? "unknownUnavailable" : source.QualityReason;
     public void StopRecording() {
         if (useThreeMovementFlow && !Flow.Active) return;
         if (useThreeMovementFlow && Flow.State == ReachMovementFlow.Phase.Measuring) CloseMovement(false);
+        quality.CloseGap("sessionEnded"); quality.EndRest(Math.Max(0, Time.realtimeSinceStartupAsDouble - started), "sessionEnded");
         Flow.Interrupt(); Recording = false; BreakSegment();
         Status = "전체 측정을 종료했어요. 중단 기록을 저장하거나 초기화하세요";
     }
     public void CompleteCurrentMovement() {
-        if (!useThreeMovementFlow || Flow.State != ReachMovementFlow.Phase.Measuring) return;
+        if (!useThreeMovementFlow || Flow.State != ReachMovementFlow.Phase.Measuring || IsPaused) return;
         CloseMovement(true); Flow.CompleteMovement(); Recording = false; BreakSegment();
         Status = Flow.State == ReachMovementFlow.Phase.Completed ? "세 동작 기록을 마쳤어요. JSON을 저장할 수 있어요" : "다음 동작을 준비해요";
     }
     void CloseMovement(bool completed) {
         if (movements.Count == 0) return;
+        quality.CloseGap(completed ? "movementCompleted" : "sessionEnded");
+        quality.EndRest(Math.Max(0, Time.realtimeSinceStartupAsDouble - started), "sessionEnded");
         var record = movements[movements.Count - 1];
         record.endedAt = Math.Max(record.startedAt, Time.realtimeSinceStartupAsDouble - started);
         record.sampleCount = samples.Count - movementSampleStart; record.manuallyCompleted = completed;
+        record.trackingGapCount = quality.GapCount(record.movementIndex);
+        record.missingTrackingSeconds = quality.MissingSeconds(record.movementIndex);
+        record.userRestSeconds = quality.RestSeconds(record.movementIndex, record.endedAt);
     }
     // Tick is separate so the same gate transitions can be checked with deterministic time.
     void TickFlow(double now, bool valid) {
@@ -146,7 +182,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
             movements.Add(new MovementRecord { movementIndex = Flow.MovementIndex,
                 movementId = ReachMovementFlow.Ids[Flow.MovementIndex], startedAt = now - started });
         }
-        Recording = Flow.State == ReachMovementFlow.Phase.Measuring;
+        Recording = Flow.State == ReachMovementFlow.Phase.Measuring && !Flow.IsPaused;
         if (Flow.State == ReachMovementFlow.Phase.Recognizing) Status = valid ? "선택한 손을 2초 동안 확인하고 있어요" : "선택한 손과 머리 위치를 확인해주세요";
         if (Flow.State == ReachMovementFlow.Phase.Preparing) Status = valid ? "동작 준비: " + Math.Ceiling(Flow.Remaining) + "초" : "손·머리 위치 확인 후 준비를 다시 시작해요";
     }
@@ -156,7 +192,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         Status = right ? "Right hand selected" : "Left hand selected";
     }
     public void ClearRecording() {
-        Recording = false; samples.Clear(); movements.Clear(); Flow.Reset(); origin.Clear(); BreakSegment();
+        Recording = false; samples.Clear(); movements.Clear(); quality.Reset(); Flow.Reset(); origin.Clear(); BreakSegment();
         foreach (var trail in trails) Destroy(trail);
         trails.Clear(); if (axes != null) Destroy(axes);
         LastSavedPath = ""; Status = "Cleared. Choose a hand and start again";
@@ -164,16 +200,24 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     void BreakSegment() { line = null; hasRaw = false; }
     void OnObservation(Vector3 wrist, Vector3 knuckle, double now, bool valid) {
         wristDot.SetActive(valid); knuckleDot.SetActive(valid); palmDot.SetActive(valid);
-        if (!valid) { BreakSegment(); if (useThreeMovementFlow && Flow.Active) Status = "손 추적 누락: 현재 동작을 유지하고 위치 기록만 제외해요"; return; }
+        if (!valid || !ReachPalmSource.Finite(wrist) || !ReachPalmSource.Finite(knuckle)) {
+            ObserveQuality(now, false, valid ? "invalidCoordinates" : UnavailableReason);
+            wristDot.SetActive(false); knuckleDot.SetActive(false); palmDot.SetActive(false);
+            BreakSegment();
+            if (IsPaused) Status = "휴식 중 · 좌표와 추적 누락을 기록하지 않아요";
+            else if (Recording) Status = "손 추적 누락: 현재 동작을 유지하고 위치 기록만 제외해요";
+            return;
+        }
         var palm = (wrist + knuckle) * 0.5f;
         wristDot.transform.position = wrist; knuckleDot.transform.position = knuckle; palmDot.transform.position = palm;
         if (!Recording || (useThreeMovementFlow && Flow.State != ReachMovementFlow.Phase.Measuring)) return;
-        if (!HeadValid()) { BreakSegment(); Status = "Head tracking unavailable; no samples recorded"; return; }
+        if (!HeadValid()) { ObserveQuality(now, false, "headUnavailable"); BreakSegment(); Status = "Head tracking unavailable; no samples recorded"; return; }
         // Match the source prototype's abrupt-jump exclusion. Next fresh frame starts a new segment.
         bool jump = hasRaw && now - lastRawTime < 0.15 && Vector3.Distance(lastRaw, palm) > 0.08f;
         bool gap = hasRaw && now - lastRawTime > 0.25;
         lastRaw = palm; lastRawTime = now; hasRaw = true;
-        if (jump || gap) { line = null; Status = "Tracking discontinuity; segment separated"; return; }
+        if (jump || gap) { ObserveQuality(now, false, jump ? "positionJump" : "observationDiscontinuity"); line = null; Status = "Tracking discontinuity; segment separated"; return; }
+        ObserveQuality(now, true, "valid");
         if (now - lastAccepted < 1.0 / 30.0) return;
         if (samples.Count >= MaxSamples) { StopRecording(); Status = "Recording limit reached; save JSON"; return; }
         lastAccepted = now;
@@ -215,15 +259,22 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         } catch (Exception e) { Status = "Save failed: " + e.Message; Debug.LogException(e); }
     }
     Report CreateReport() {
-        return new Report { schemaVersion = useThreeMovementFlow ? 2 : 1,
+        return new Report { schemaVersion = useThreeMovementFlow ? 3 : 1,
             kind = useThreeMovementFlow ? "reach-three-movement-manual" : "palm-trajectory-preview",
             completed = useThreeMovementFlow && Flow.State == ReachMovementFlow.Phase.Completed,
             flowState = useThreeMovementFlow ? Flow.State.ToString() : "freeTrajectory", movements = movements,
+            trackingGaps = quality.Gaps, userRests = quality.Rests,
             createdAt = DateTime.UtcNow.ToString("O"), hand = source.rightHand ? "right" : "left", simulated = source.IsSimulated,
             originWorld = origin.transform.position, originRotationUnity = origin.transform.rotation, samples = samples };
     }
     void Update() {
-        TickFlow(Time.realtimeSinceStartupAsDouble, source.IsValid && HeadValid());
+        double now = Time.realtimeSinceStartupAsDouble;
+        TickFlow(now, source.IsValid && HeadValid());
+        // Capture callback silence as invalid app observations; never fabricate missing 3D positions.
+        if (Recording && (!source.IsValid || !HeadValid())) {
+            ObserveQuality(now, false, !source.IsValid ? UnavailableReason : "headUnavailable");
+            BreakSegment();
+        }
         if (!source.IsValid) {
             if (palmDot != null) { wristDot.SetActive(false); knuckleDot.SetActive(false); palmDot.SetActive(false); }
             BreakSegment();
@@ -232,6 +283,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         var keys = Keyboard.current;
         if (keys != null) {
             if (keys.spaceKey.wasPressedThisFrame) { if (SessionActive) StopRecording(); else StartRecording(); }
+            if (keys.pKey.wasPressedThisFrame) { if (IsPaused) ResumeMeasurement(); else PauseMeasurement(); }
             if (keys.nKey.wasPressedThisFrame) CompleteCurrentMovement();
             if (keys.backspaceKey.wasPressedThisFrame) ClearRecording();
             if (keys.enterKey.wasPressedThisFrame) SaveJson();
@@ -249,7 +301,10 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
                 case 5: ClearRecording(); break;
                 case 6: SaveJson(); break;
                 case 7: CompleteCurrentMovement(); break;
+                case 8: PauseMeasurement(); break;
+                case 9: ResumeMeasurement(); break;
             }
+            RC_MeasurementPublishQuality(IsPaused ? 1 : 0, CurrentGapCount, (float)CurrentMissingSeconds, (float)CurrentRestSeconds);
             RC_MeasurementPublishMessage(Status, source.rightHand ? 1 : 0);
             RC_MeasurementPublishFlow(useThreeMovementFlow ? (int)Flow.State : -1, Flow.MovementIndex,
                 (int)Math.Ceiling(Flow.Remaining), MovementTitle, MovementGuidance);

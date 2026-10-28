@@ -28,6 +28,7 @@ public static class ReachMeasurementVerification
             var p = UnityEngine.Object.FindFirstObjectByType<ReachMeasurementPreview>();
             if (p == null) throw new Exception("Preview missing");
             p.ClearRecording();
+            p.useThreeMovementFlow = false;
             var publish = typeof(ReachPalmSource).GetMethod("Publish", BindingFlags.Instance | BindingFlags.NonPublic);
             double now = Time.realtimeSinceStartupAsDouble;
             var center = p.head.position + p.head.forward * 0.4f;
@@ -58,10 +59,74 @@ public static class ReachMeasurementVerification
             Check(p.SampleCount == 0 && !p.origin.IsCaptured, "Clear did not reset recording/reference");
             p.SelectHand(!selected);
             Check(p.source.rightHand != selected, "Hand selection failed after clear");
+            VerifyFlow(p, publish, observe, center);
             VerifyFollower();
             Debug.Log("[ReachMeasurement] PLAY VERIFIED: start, samples, gap splitting, outlier rejection, stop, hand lock, clear.");
             EditorApplication.Exit(0);
         } catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+    }
+    static void VerifyFlow(ReachMeasurementPreview p, MethodInfo publish, MethodInfo observe, Vector3 center) {
+        p.ClearRecording(); p.useThreeMovementFlow = true;
+        publish.Invoke(p.source, new object[] { center, center, true });
+        p.StartRecording();
+        Check(p.Flow.State == ReachMovementFlow.Phase.Recognizing && !p.Recording, "Flow did not enter recognition");
+        var tick = typeof(ReachMeasurementPreview).GetMethod("TickFlow", BindingFlags.Instance | BindingFlags.NonPublic);
+        double time = Time.realtimeSinceStartupAsDouble;
+        Action<bool> step = valid => { time += 0.05; tick.Invoke(p, new object[] { time, valid }); };
+        Action<bool> sample = valid => observe.Invoke(p, new object[] { center, center, time + 0.001, valid });
+        for (int i = 0; i < 25; i++) { step(true); sample(true); }
+        Check(p.SampleCount == 0 && p.Flow.State == ReachMovementFlow.Phase.Recognizing, "Recognition recorded samples");
+        step(false);
+        for (int i = 0; i < 25; i++) step(true);
+        Check(p.Flow.State == ReachMovementFlow.Phase.Recognizing, "Recognition did not reset on loss");
+        for (int i = 0; i < 16; i++) step(true);
+        Check(p.Flow.State == ReachMovementFlow.Phase.Preparing, "Recognition gate failed");
+        p.CompleteCurrentMovement();
+        Check(p.Flow.MovementIndex == 0 && p.Flow.State == ReachMovementFlow.Phase.Preparing, "Preparation allowed manual completion");
+        for (int i = 0; i < 20; i++) { step(true); sample(true); }
+        step(false);
+        for (int i = 0; i < 20; i++) step(true);
+        Check(p.Flow.State == ReachMovementFlow.Phase.Preparing && p.SampleCount == 0, "Preparation recorded or skipped loss reset");
+        for (int i = 0; i < 40; i++) step(true);
+        Check(p.Recording && p.Flow.MovementIndex == 0, "First movement did not start");
+        sample(true);
+        Check(p.SampleCount == 1, "Measuring sample missing");
+        int before = p.SampleCount;
+        for (int i = 0; i < 80; i++) { step(false); sample(false); }
+        Check(p.Flow.State == ReachMovementFlow.Phase.Measuring && p.Flow.MovementIndex == 0 && p.SampleCount == before,
+            "Loss advanced/rewound task or recorded invalid samples");
+        bool hand = p.source.rightHand;
+        p.SelectHand(!hand);
+        Check(p.source.rightHand == hand, "Active task changed hand");
+        step(true); sample(true);
+        p.CompleteCurrentMovement();
+        Check(!p.Recording && p.Flow.State == ReachMovementFlow.Phase.Preparing && p.Flow.MovementIndex == 1, "Manual next failed");
+        for (int route = 1; route <= 2; route++) {
+            before = p.SampleCount; sample(true);
+            Check(p.SampleCount == before, "Transition recorded previous task");
+            for (int i = 0; i < 60; i++) step(true);
+            Check(p.Recording && p.Flow.MovementIndex == route, "Next preparation gate failed");
+            sample(true); p.CompleteCurrentMovement();
+        }
+        Check(p.Flow.State == ReachMovementFlow.Phase.Completed && !p.Recording, "Final task did not complete session");
+        var createReport = typeof(ReachMeasurementPreview).GetMethod("CreateReport", BindingFlags.Instance | BindingFlags.NonPublic);
+        var report = (ReachMeasurementPreview.Report)createReport.Invoke(p, null);
+        Check(report.schemaVersion == 2 && report.completed && report.movements.Count == 3, "Flow report missing summary");
+        Check(report.samples.Select(s => s.movementId).Distinct().SequenceEqual(ReachMovementFlow.Ids), "Sample route IDs/order wrong");
+        Check(report.movements.All(m => m.manuallyCompleted && m.sampleCount > 0), "Manual completion/counts missing");
+        Check(report.samples.First(s => s.movementIndex == 1).segment != report.samples.First(s => s.movementIndex == 0).segment, "Task boundary bridged a line");
+        string json = JsonUtility.ToJson(report);
+        var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(json);
+        Check(decoded.samples.Count == report.samples.Count && decoded.movements[2].movementId == "sagittalArc", "JSON roundtrip failed");
+        before = p.SampleCount; sample(true);
+        Check(p.SampleCount == before, "Completed session recorded sample");
+        p.ClearRecording(); publish.Invoke(p.source, new object[] { center, center, true }); p.StartRecording();
+        p.StopRecording();
+        Check(p.Flow.State == ReachMovementFlow.Phase.Interrupted && !p.Recording, "Early stop not marked interrupted");
+        p.StartRecording(); Check(p.Flow.State == ReachMovementFlow.Phase.Interrupted, "Interrupted session restarted without clear");
+        p.ClearRecording();
+        Check(p.CanSelectHand && p.Flow.State == ReachMovementFlow.Phase.Ready, "Clear did not unlock setup");
+        Debug.Log("[ReachFlow] VERIFIED: recognition/preparation excluded, gates reset, loss retains task, manual order, task segments, JSON, interruption, reset.");
     }
     static void VerifyFollower() {
         var go = new GameObject("Follower midpoint check");

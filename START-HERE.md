@@ -1,13 +1,16 @@
-# Unity 측정 1단계 시작하기
+# 세 동작 수동 측정 시작하기
 
-수정본 프로젝트: 이 폴더 아래 `DYNO unity`.
+현재 작업 원본은 Desktop의 `2026-C6-A09-SuperVision` 저장소입니다. 아래 `DYNO unity`를 Unity 6000.3.27f1로 엽니다.
 
-1. Unity Hub에 `DYNO unity`를 추가하고 Unity 6000.3.27f1로 엽니다.
-2. **Tools → SuperVision → Measurement → Open Step 1 Preview**.
-3. **Play** → Hierarchy에서 **Reach Measurement Step 1** 선택.
-4. Inspector의 **Start / freeze head reference** → Game 탭에서 **WASDQE**로 모의 손 이동.
-5. **Stop** → **Save JSON**. **T**를 누르면 추적 누락을 모의합니다.
+1. **Tools → SuperVision → Measurement → Open Step 1 Preview**.
+2. `Reach Measurement Step 1`의 **Use Three Movement Flow**가 켜져 있는지 확인합니다.
+3. **Play** → Inspector에서 손 선택 → **Start / freeze head reference**.
+4. 손 인식 2초와 준비 3초 후 WASDQE로 모의 손을 움직입니다.
+5. **N** 또는 **이 동작 마치기 / 다음**으로 세 동작을 마칩니다. 각 동작 전 준비 3초 동안은 기록하지 않습니다.
+6. 완료 후 **Save JSON / Enter**. T는 누락 모의, Space는 시작/전체 종료, Backspace는 초기화입니다.
 
-기존 클라이밍 Scene은 그대로이며, 새 측정 Scene에서만 이 기능을 사용합니다. Editor는 가상 손 입력입니다.
+Editor는 가상 손입니다. 기기에서는 같은 흐름을 기존 SwiftUI 창의 버튼으로 조작합니다. 실제 관절/공간 검증은 Vision Pro에서 별도로 해야 합니다.
 
-[자세한 초보자 안내 · Vision Pro 세팅 · 한계](Docs/MEASUREMENT-STEP1-KO.md)
+자동 왕복 완료·주변 공간 검사·범위 계산·홀드 배치는 미구현입니다. 이전 자유 궤적 확인은 Play 전에 Use Three Movement Flow를 끄면 사용할 수 있습니다.
+
+[자세한 안내·기기 빌드·검증 한계](Docs/MEASUREMENT-STEP1-KO.md)

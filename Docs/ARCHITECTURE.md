@@ -1,6 +1,6 @@
 # 아키텍처
 
-### 최종 앱 플로우 (부분 구현: 측정 입력 확인까지)
+### 최종 앱 플로우 (부분 구현: 세 동작 수동 기록까지)
 
 ```text
 준비
@@ -41,19 +41,21 @@ SwiftUI 'rehab-results' (실제/모의 결과 구별)
 
 ### 측정 구현 상태 — 1번과 2번
 
-이 문서의 **1번**은 별도 Scene에서 손바닥 점·궤적을 확인하는 기능, **2번**은 기존 `HandPoseFollower`의 선택형 손바닥 기준점입니다. 세 동작 안내를 포함한 전체 측정 플로우의 2단계를 완료했다는 뜻은 아닙니다.
+이 문서의 **1번**은 별도 Scene에서 손바닥 점·궤적을 확인하는 기능, **2번**은 기존 `HandPoseFollower`의 선택형 손바닥 기준점입니다. 현재는 이 기반 위에 세 동작 수동 측정 플로우도 구현했습니다. 자동 완료·공간 검사·범위 계산은 남아 있습니다.
 
 | 구분 | 구현 상태 | 실기기 검증 |
 |---|---|---|
 | 1번: 측정 전용 Scene | 손 선택, 세 점 표시, 시작 머리 기준 고정, 누락 구간 분리, 기록·JSON 저장 구현 | Vision Pro 실제 관절·렌더링·공간 안정성 미검증 |
 | 2번: 기존 Follower 손바닥 모드 | `SingleJoint`/`PalmMidpoint` 선택, 마커, 무효화 구현 | 실제 손 추종·가림 시 동작 미검증 |
-| 후속 측정 플로우 | 세 동작 안내, 휴식/재개, 왕복 감지, 실제 주변 면 검사, 범위·후보 계산 미구현 | 미검증 |
+| 세 동작 수동 플로우 | 2초 손 인식, 동작별 3초 준비, 수동 완료, 동작별 기록·종료 구현 | Editor 검사 통과 / 실제 기기 대기 |
+| 후속 기능 | 휴식/재개, 자동 왕복 감지, 실제 주변 면 검사, 범위·후보 계산 미구현 | 미검증 |
 
 ```text
 ReachMeasurement_Preview.unity (기존 클라이밍과 분리)
   ReachPalmSource: Wrist + MiddleProximal, 유효한 관절 좌표 → Unity world
        ↓
-  ReachMeasurementPreview: 중간점 표시, 기록·종료·초기화, 누락 선 분리
+  ReachMeasurementPreview ↔ ReachMovementFlow: 손 인식·준비·세 동작·수동 완료
+       → 기존 중간점 표시·기록·초기화·누락 선 분리 재사용
        ↔ MeasurementOrigin: 시작 머리 위치와 yaw 고정, 저장 좌표 −Z 앞
        → JSON (모의/실제 구분)
        ↔ ReachMeasurementPlugin.swift ↔ SwiftUI rehab-settings의 측정 버튼
@@ -86,6 +88,7 @@ ReachMeasurement_Preview.unity (기존 클라이밍과 분리)
 | 파일 | 책임 |
 |---|---|
 | `DYNO unity/Assets/Scripts/ReachMeasurement/ReachPalmSource.cs` | 손/두 관절의 유효성·갱신 확인, Editor 모의 입력 |
+| `DYNO unity/Assets/Scripts/ReachMeasurement/ReachMovementFlow.cs` | 세 동작 정의와 단계 전환; 센서·렌더링·저장과 분리 |
 | `DYNO unity/Assets/Scripts/ReachMeasurement/MeasurementOrigin.cs` | 시작 머리 기준 고정과 좌표 변환 |
 | `DYNO unity/Assets/Scripts/ReachMeasurement/ReachMeasurementPreview.cs` | 세 점·궤적 표시, 기록·JSON 저장 |
 | `DYNO unity/Assets/Plugins/Native/ReachMeasurementPlugin.swift` | 측정 버튼 명령·상태 브리지 |
@@ -122,3 +125,12 @@ Xcode UnityFramework 타깃
 
 두 타깃은 별도 Swift 모듈입니다. `SwiftCore`의 타입이 앱 타깃에서 자동으로 바로 보이는 것은 아닙니다. UI로 결과를 전달할 때 기존 POC의 UserDefaults·알림 방식 또는 팀이 명시적으로 합의한 브리지를 사용해야 합니다.
 `Native/Integration/UnityMetalMainApp_body_snippet.txt`는 참고용입니다.
+
+
+### 세 동작 수동 플로우의 경계
+
+`Ready → Recognizing(연속 유효 입력 2초) → Preparing(동작마다 3초) → Measuring → 수동 완료`를 세 번 수행하고 `Completed`로 끝납니다. 인식·준비의 무효 입력은 카운트다운을 초기화하지만, 측정 중 누락은 동작을 바꾸지 않습니다. 준비 상태에서는 관찰점을 저장하지 않습니다. 시작 머리 기준은 세 동작 전체에서 고정됩니다.
+
+순서는 ReachMeasure의 `horizontalSweep → frontalArc → sagittalArc`이며 제목·동작/준비 안내를 동일하게 사용합니다. 환경 검사는 통과한 것으로 처리하지 않고 미구현 안내를 표시합니다. 전체 종료·앱 중단은 `Interrupted`이며 자동 완료로 바꾸지 않습니다. 수동 완료는 재도달 능력·ROM 검증이 아닙니다.
+
+기존 `ReachMeasurement_Preview` Scene에서 `Use Three Movement Flow`가 켜진 상태로 실행합니다. 끄면 이전 자유 궤적 확인 모드를 유지합니다. 기존 클라이밍 Scene과 Follower 모드는 변경하지 않았습니다.

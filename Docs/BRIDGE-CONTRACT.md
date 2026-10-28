@@ -107,7 +107,7 @@ SwiftUI는 `RC.Probe.pendingMode`에 요청을 기록하고 Unity의 `RehabBridg
 - 관절 pose는 Camera Offset 기준에서 Unity world로 변환합니다. Follower는 Camera Offset 바로 아래라는 기존 계층 전제를 유지합니다.
 - 측정 기록은 시작 머리 위치·수평 yaw를 고정한 기준, 단위 m, +X 오른쪽/+Y 위/−Z 앞입니다. Unity 기준 local Z를 뒤집으며 역변환으로 world 위치를 복원합니다.
 - 시간은 기록 시작 후 초입니다. 누락 구간 전후는 다른 segment이며, 보간하지 않습니다.
-- JSON은 `kind=palm-trajectory-preview`, `schemaVersion=1`이고 기존 ReachMeasure 전체 보고서 schema와 별개입니다. `simulated`와 저장 폴더로 모의/실제 기록을 구분합니다.
+- JSON은 `kind=palm-trajectory-preview`, `schemaVersion=1`이고 기존 ReachMeasure 전체 보고서 schema와 별개입니다. 세 동작 수동 모드의 schema 2는 아래 추가 계약을 사용합니다. `simulated`와 저장 폴더로 모의/실제 기록을 구분합니다.
 
 ### 추가 C ABI — 모두 Current
 
@@ -120,15 +120,16 @@ SwiftUI는 `RC.Probe.pendingMode`에 요청을 기록하고 Unity의 `RehabBridg
 | `RC_MeasurementPublish` | `Int32 state, count, tracked, simulated` → void | 저빈도 측정 상태 전달 |
 | `RC_MeasurementPublishMessage` | `const char* text, Int32 right` → void | UTF-8 문구·선택 손 전달; 문자열은 호출 중 복사하고 포인터를 보관하지 않음 |
 
-`state`: 0=빈 기록/준비, 1=기록 중, 2=기록이 있는 종료 상태. `tracked`, `simulated`, `right`는 1/0입니다. `right=1`이면 오른손입니다.
+`state`: 0=시작 전, 1=세션 진행 중(인식·준비 포함), 2=종료/중단. 실제 관찰점 기록 여부는 추가 phase=3으로 판단합니다. 자유 궤적 모드의 기존 state 의미는 유지합니다. `tracked`, `simulated`, `right`는 1/0입니다. `right=1`이면 오른손입니다.
 
 | 명령 | 동작 |
 |---:|---|
 | 1 / 2 | 왼손 / 오른손 선택 |
 | 3 / 4 | 기록 시작 / 종료 |
 | 5 / 6 | 기록 초기화 / JSON 저장 |
+| 7 | 현재 동작 수동 완료 (Measuring에서만 소비 효과 있음) |
 
-Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, SwiftUI는 약 0.2초마다 상태를 읽습니다. 단일 대기 명령 슬롯이며 큐가 아닙니다. SwiftUI는 명령 대기 중 중복 조작을 막습니다. 시작은 유효한 손·머리 기준을 요구하며, 손 변경은 기록 초기화 후, 저장은 종료한 비어 있지 않은 기록에서 가능합니다.
+Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, SwiftUI는 약 0.2초마다 상태를 읽습니다. 단일 대기 명령 슬롯이며 큐가 아닙니다. SwiftUI는 명령 대기 중 중복 조작을 막습니다. 세 동작 시작은 머리 기준을 고정한 뒤 손 인식 2초를 진행합니다. 손 선택은 시작 전/초기화 후에만 가능합니다. 저장은 전체 완료·중단 후 가능하며, 관찰점 0개인 동작도 조작 사실대로 보존합니다. 자유 궤적 모드는 유효한 손으로 시작하고 비어 있지 않은 종료 기록을 저장합니다.
 
 ### 측정 UserDefaults 키
 
@@ -144,3 +145,15 @@ Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, Swift
 | `RC.Measurement.right` | 선택 손 |
 
 손 좌표는 이 키로 보내지 않습니다. SwiftUI와 UnityFramework가 공유하는 동일 프로세스의 기본 UserDefaults를 사용하며, 새 WindowGroup이나 별도 ARKitSession은 추가하지 않았습니다. 코드·Editor 검사 완료와 Vision Pro 실측 검증 완료는 구분합니다.
+
+
+## 7. 세 동작 수동 플로우 추가 계약 — Current
+
+- 새 심볼 `RC_MeasurementPublishFlow(Int32 phase, Int32 movement, Int32 remaining, const char* title, const char* guidance) -> void`를 추가했습니다. 문자열은 호출 중 UTF-8로 복사하며 포인터를 보관하지 않습니다.
+- UserDefaults 키: `RC.Measurement.phase`, `.movement`, `.remaining`, `.title`, `.guidance`. 모두 `RC.Measurement` 접두사이며 상태 게시 시 Unity가 갱신합니다.
+- phase: -1=기존 자유 궤적 모드, 0=Ready, 1=Recognizing, 2=Preparing, 3=Measuring, 4=Completed, 5=Interrupted.
+- movement: 0=horizontalSweep, 1=frontalArc, 2=sagittalArc. remaining은 인식/준비의 남은 초를 올림한 값입니다.
+- 명령 7은 현재 동작을 수동 완료합니다. 마지막이면 Completed, 그 외 다음 동작 Preparing입니다. 준비 중·전체 종료 후의 명령 7은 무시합니다.
+- 인식 2초·준비 3초는 유효한 손/머리 입력일 때만 진행하며, 무효 입력에서 다시 시작합니다. 측정 중 누락은 phase/index를 바꾸지 않고 좌표만 제외합니다.
+- schema 2 / kind `reach-three-movement-manual`: 샘플의 movementIndex/movementId와 segment, 동작별 movements 배열(startedAt/endedAt/sampleCount/manuallyCompleted), 전체 completed와 flowState를 저장합니다.
+- `completed=true`는 세 동작을 수동으로 마쳤다는 뜻입니다. 전체 공간 도달·정확도·환경 안전·자동 왕복 판정의 성공을 뜻하지 않습니다. 자동 완료·공간 검사·범위 계산·홀드 배치는 미구현입니다.

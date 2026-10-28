@@ -84,12 +84,12 @@
 
 ## 5. 측정 1번·2번 검증
 
-1번은 측정 전용 Scene의 점·궤적 확인, 2번은 기존 Follower의 PalmMidpoint 모드입니다. 세 동작 측정 플로우 구현 완료와 구분하세요.
+1번은 측정 전용 Scene의 점·궤적 확인, 2번은 기존 Follower의 PalmMidpoint 모드입니다. 현재 기본 Scene에는 아래 기반을 재사용하는 세 동작 수동 플로우도 추가되어 있습니다. 자유 궤적 기반 검사와 새 플로우 검사를 구분하세요.
 
 ### 1번: 측정 전용 Scene
 
 1. `Tools > SuperVision > Measurement > Open Step 1 Preview`로 `ReachMeasurement_Preview`를 엽니다.
-2. Play 후 `Reach Measurement Step 1` Inspector에서 손 선택 → 시작 → WASDQE 이동 → 종료 → JSON 저장을 확인합니다.
+2. 기존 자유 궤적 검사에서는 Play 전에 `Use Three Movement Flow`를 끕니다. 손 선택 → 시작 → WASDQE 이동 → 종료 → JSON 저장을 확인합니다. 기본값은 세 동작 모드입니다.
 3. T를 눌러 누락시키면 점이 숨겨지고, 복구 후 선이 새 구간으로 이어져야 합니다. 종료 후 관찰점 수는 증가하지 않아야 합니다.
 4. 좌표 왕복 변환·−Z 앞 부호·고정 기준 검사는 `ReachMeasurementSetup.VerifyBatch`가 담당합니다.
 
@@ -111,4 +111,19 @@ Editor 가상 손은 실제 관절 유효성과 기기 추적을 검증하지 �
 - 1번에서는 머리를 돌려도 기록 궤적이 실공간에 유지되고, 누락 구간이 선으로 연결되지 않는지 확인합니다.
 - SwiftUI 제어 창, JSON 저장·컨테이너 추출, 네이티브 링크와 렌더링을 확인합니다.
 
-visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 구현의 Editor 키보드 모의 입력이 없습니다. 주변 장애물 검사·세 동작 안내·자동 왕복 판정·전체 가동범위/후보 생성은 아직 검증 대상 구현에 포함되지 않습니다. 실제 손 추종 완료 기준은 Vision Pro 검사 전까지 대기입니다.
+visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 구현의 Editor 키보드 모의 입력이 없습니다. 세 동작 텍스트 안내·수동 완료는 구현되어 있으며, 주변 장애물 검사·자동 왕복 판정·전체 가동범위/후보 생성은 포함되지 않습니다. 실제 손 추종 완료 기준은 Vision Pro 검사 전까지 대기입니다.
+
+
+## 6. 세 동작 수동 플로우 검증
+
+기존 측정 Scene의 `Use Three Movement Flow`를 켭니다. Editor Inspector 또는 기기 SwiftUI에서 준비→손 선택→시작(머리 기준 고정)→손 인식 2초→동작별 준비 3초→측정→수동 완료(N/버튼)를 세 번 수행합니다.
+
+- 인식/준비 중 관찰점 수가 증가하지 않는지 확인합니다. 무효 입력 후 카운트다운이 다시 시작되어야 합니다.
+- Measuring에서 손을 잃어도 phase/index가 유지되고 무효 좌표를 기록하지 않아야 합니다.
+- N/수동 완료 외에 시간·거리·왕복 여부로 다음 동작에 넘어가지 않아야 합니다.
+- 다음 동작의 첫 점은 이전 동작과 다른 segment이며, JSON의 movementId 순서는 horizontalSweep/frontalArc/sagittalArc입니다.
+- 마지막 수동 완료는 Completed, 전체 종료/앱 중단은 Interrupted입니다. 준비 중 전체 종료도 가능하며 시작 전으로 자동 돌아가지 않습니다.
+- schema 2의 동작별 개수·수동 완료 여부와 JSON 직렬화 왕복을 확인합니다. 빈 동작을 가짜 관찰점으로 채우지 않습니다.
+- UI에 자동 왕복 완료·주변 공간 검사·범위 계산·홀드 배치 미구현 안내가 표시되어야 합니다.
+
+`ReachMeasurementVerification.VerifyPlayBatch`에 이 항목의 자동 검사를 추가했습니다. 별도 복사본에서 동일 코드의 Play 검사와 기존 궤적/Follower 회귀 검사 통과, 기기 분기 C# 컴파일과 Swift 문법 검사를 확인했습니다. Vision Pro 네이티브 링크·실제 추적·화면 배치는 아직 미검증입니다. 수동 플로우 사용법은 [실행 안내](MEASUREMENT-STEP1-KO.md)입니다.

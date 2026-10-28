@@ -46,7 +46,7 @@ public static class ReachMeasurementSetup
         preview.markerMaterial = material;
         EditorSceneManager.SaveScene(scene, ScenePath);
         Selection.activeGameObject = go;
-        Debug.Log("[ReachMeasurement] Preview ready. Press Play, select controller, Space=start/stop, WASDQE=hand, T=loss, Enter=save, Backspace=clear, Tab=hand.");
+        Debug.Log("[ReachMeasurement] Preview ready. Press Play, select controller, Space=start/stop, N=complete movement, WASDQE=hand, T=loss, Enter=save, Backspace=clear, Tab=hand.");
     }
     // Run with -batchmode -executeMethod ReachMeasurementSetup.VerifyBatch -quit.
     public static void VerifyBatch() {
@@ -75,11 +75,19 @@ public sealed class ReachMeasurementPreviewInspector : Editor
     public override void OnInspectorGUI() {
         DrawDefaultInspector();
         var preview = (ReachMeasurementPreview)target;
-        EditorGUILayout.HelpBox("Step 1 only. Editor input is simulated. No obstacle detection or full ROM calculation.", MessageType.Info);
+        EditorGUILayout.HelpBox("Manual three-movement flow; Editor input is simulated. No automatic completion, obstacle or ROM calculation.", MessageType.Info);
         if (!Application.isPlaying) return;
         EditorGUILayout.LabelField("Status", preview.Status);
         EditorGUILayout.LabelField("Tracking", preview.source.Status);
         EditorGUILayout.LabelField("Samples", preview.SampleCount.ToString());
+        if (preview.useThreeMovementFlow) {
+            EditorGUILayout.LabelField("Phase", preview.Flow.State.ToString());
+            EditorGUILayout.LabelField("Movement", (preview.Flow.MovementIndex + 1) + "/3 " + preview.MovementTitle);
+            EditorGUILayout.HelpBox(preview.MovementGuidance, MessageType.None);
+            if (preview.Flow.State == ReachMovementFlow.Phase.Recognizing || preview.Flow.State == ReachMovementFlow.Phase.Preparing)
+                EditorGUILayout.LabelField("Seconds remaining", Math.Ceiling(preview.Flow.Remaining).ToString());
+            if (preview.Flow.State == ReachMovementFlow.Phase.Measuring && GUILayout.Button("이 동작 마치기 / 다음 (N)")) preview.CompleteCurrentMovement();
+        }
         EditorGUILayout.LabelField("Mode", preview.source.IsSimulated ? "SIMULATED" : "DEVICE");
         if (GUILayout.Button("Left hand")) preview.SelectHand(false);
         if (GUILayout.Button("Right hand")) preview.SelectHand(true);

@@ -116,3 +116,10 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 - 1번 측정 테스트는 `ReachMeasurement_Preview`만 포함하는 별도 Profile을 사용합니다. 위 3절의 Fade/Scroll/Sphere 목록은 기존 클라이밍 테스트용입니다.
 - 2번 PalmMidpoint 모드는 Inspector 설정을 저장한 기존 Scene을 빌드합니다. 기존 Scene의 모드는 자동 변경하지 않았습니다.
 - 전체 절차와 실제 기기 미검증 범위는 [측정 실행 안내](MEASUREMENT-STEP1-KO.md), [테스트 가이드](TESTING.md)를 참고합니다.
+
+
+## 8. 세 동작 수동 플로우 업데이트
+
+`ReachMeasurementPlugin.swift`에 `RC_MeasurementPublishFlow` 심볼, `ReachMeasurementPreview.cs`에 해당 DllImport와 명령 7을 추가했습니다. SwiftUI는 기존 창 안에서 phase·동작 제목·준비 시간과 수동 완료 버튼을 표시합니다. 새 WindowGroup은 없습니다.
+
+네이티브 플러그인과 C#이 함께 바뀌었으므로 **Unity에서 새 Xcode 출력을 빌드**하세요. AppUI만 수동 Apply하면 심볼/단계 계약이 맞지 않습니다. 기존 측정 Scene을 그대로 사용하며 `Use Three Movement Flow`가 켜져 있어야 합니다. 기존 클라이밍 Build Profile·패키지·Editor 버전은 이번 작업에서 변경하지 않았습니다.

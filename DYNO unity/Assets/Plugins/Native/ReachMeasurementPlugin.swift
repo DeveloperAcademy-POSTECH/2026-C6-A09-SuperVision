@@ -5,6 +5,7 @@ import Foundation
 public func rcMeasurementSetActive(_ active: Int32) {
     let d = UserDefaults.standard
     d.set(active == 1, forKey: "RC.Measurement.active")
+    d.set(-1, forKey: "RC.Measurement.phase")
     d.removeObject(forKey: "RC.Measurement.command")
 }
 @_cdecl("RC_MeasurementPopCommand")
@@ -12,7 +13,7 @@ public func rcMeasurementPopCommand() -> Int32 {
     let d = UserDefaults.standard
     let command = d.integer(forKey: "RC.Measurement.command")
     d.removeObject(forKey: "RC.Measurement.command")
-    return (1...6).contains(command) ? Int32(command) : 0
+    return (1...7).contains(command) ? Int32(command) : 0
 }
 @_cdecl("RC_MeasurementPublish")
 public func rcMeasurementPublish(_ state: Int32, _ count: Int32, _ tracked: Int32, _ simulated: Int32) {
@@ -27,4 +28,17 @@ public func rcMeasurementPublishMessage(_ text: UnsafePointer<CChar>?, _ right: 
     let d = UserDefaults.standard
     d.set(text.map { String(cString: $0) } ?? "", forKey: "RC.Measurement.message")
     d.set(right == 1, forKey: "RC.Measurement.right")
+}
+
+
+// Phase -1 is the legacy free-trajectory preview; 0...5 are ReachMovementFlow.Phase.
+@_cdecl("RC_MeasurementPublishFlow")
+public func rcMeasurementPublishFlow(_ phase: Int32, _ movement: Int32, _ remaining: Int32,
+    _ title: UnsafePointer<CChar>?, _ guidance: UnsafePointer<CChar>?) {
+    let d = UserDefaults.standard
+    d.set(Int(phase), forKey: "RC.Measurement.phase")
+    d.set(Int(movement), forKey: "RC.Measurement.movement")
+    d.set(Int(remaining), forKey: "RC.Measurement.remaining")
+    d.set(title.map { String(cString: $0) } ?? "", forKey: "RC.Measurement.title")
+    d.set(guidance.map { String(cString: $0) } ?? "", forKey: "RC.Measurement.guidance")
 }

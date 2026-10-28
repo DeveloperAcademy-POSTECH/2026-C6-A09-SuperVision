@@ -1,4 +1,4 @@
-# 손바닥 점과 궤적 확인 — Unity 첫 실행 안내
+# 손바닥 입력·세 동작 수동 측정 — Unity 실행 안내
 
 ## 구현 반영 상태
 
@@ -6,15 +6,16 @@
 |---|---|---|
 | 1번: 손바닥 점·궤적 확인 | 측정 Scene, 손 선택, 머리 기준, 기록·저장 및 실행 안내 반영 | Editor 검사 통과 / 실제 기기 확인 대기 |
 | 2번: HandPoseFollower 손바닥 기준점 | 선택형 PalmMidpoint, 세 점, 추적 누락 무효화 및 설정 안내 반영 | Editor 검사 통과 / 실제 손 추종 확인 대기 |
-| 후속 전체 측정 플로우 | 세 동작 안내·휴식·왕복 감지·주변 면 검사·범위/후보 계산 미구현 | 후속 작업 |
+| 세 동작 수동 측정 | 손 인식·동작별 준비·수동 완료·동작별 기록 구현 | Editor 검사 통과 / 기기 확인 대기 |
+| 후속 기능 | 휴식·자동 왕복 감지·주변 면 검사·범위/후보 계산 미구현 | 후속 작업 |
 
-번호는 이번 두 구현 항목을 구분합니다. “2번 반영”은 전체 가동범위 측정 플로우를 완성했다는 뜻이 아닙니다. 구조는 [아키텍처](ARCHITECTURE.md), 연결은 [브리지 계약](BRIDGE-CONTRACT.md), 검증은 [테스트 가이드](TESTING.md)를 참고하세요.
+번호는 이번 두 구현 항목을 구분합니다. “2번 반영”과 별도로 세 동작 수동 플로우를 추가했습니다. 전체 가동범위 계산 완료를 뜻하지 않습니다. 구조는 [아키텍처](ARCHITECTURE.md), 연결은 [브리지 계약](BRIDGE-CONTRACT.md), 검증은 [테스트 가이드](TESTING.md)를 참고하세요.
 
 ## 이번에 만든 범위
 
 Unity가 손 관절을 읽고, 손목(Wrist)과 가운데손가락 시작 관절(MiddleProximal)의 중간점을 표시합니다. 시작 시 머리 위치와 수평 정면 방향을 고정하고 실제 유효 관측만 기록합니다. 추적 누락·좌표 갱신 단절·급격한 좌표 점프에서는 선을 끊습니다. 종료 후 JSON을 저장할 수 있습니다.
 
-이것은 측정 입력을 검증하는 1단계입니다. 세 동작 안내, 휴식/왕복 완료, 실제 주변 면 검사, 가동범위 요약, 후보 생성, 클라이밍 연결은 아직 포함하지 않습니다. 자유 궤적은 전체 가동범위나 충돌 없는 공간의 증거가 아닙니다.
+현재는 입력 검증 기반에 세 동작 안내·수동 완료를 추가했습니다. 휴식/재개, 자동 왕복 완료, 실제 주변 면 검사, 가동범위 요약, 후보 생성, 클라이밍 연결은 아직 포함하지 않습니다. 자유 궤적은 전체 가동범위나 충돌 없는 공간의 증거가 아닙니다.
 
 현재 Desktop 저장소의 `feat/#15-unity-reach-measurement` 브랜치에 측정 1단계 코드를 반영했습니다. 검증은 Documents의 별도 복사본에서 수행한 동일 코드 기준입니다. 측정 Scene은 `ReachPalmSource`를 사용합니다. `HandPoseFollower`에도 선택형 Palm Midpoint 모드를 추가했으며, 기존 Scene은 기본 Single Joint 모드를 유지합니다.
 
@@ -44,17 +45,19 @@ Unity가 손 관절을 읽고, 손목(Wrist)과 가운데손가락 시작 관절
 - 메뉴 실행 후 Hierarchy(왼쪽 오브젝트 목록)의 **Reach Measurement Step 1**이 선택됩니다.
 - Inspector(오른쪽 속성 창)에서 Source, Origin, Head, Marker Material이 연결되어 있어야 합니다. 메뉴가 자동으로 연결하므로 직접 드래그할 필요가 없습니다.
 
-## 3. Editor에서 먼저 확인
+## 3. Editor에서 세 동작 수동 플로우 확인
 
 Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 손이 아니라 키보드로 움직이는 모의 손입니다.
 
-1. Hierarchy에서 **Reach Measurement Step 1**을 선택합니다.
-2. Inspector 아래에 있는 **Left hand / Right hand**로 손을 선택합니다. Editor의 모의 궤적은 손 선택으로 실제 센서가 바뀌는 것을 검증하지 않습니다.
-3. **Start / freeze head reference**를 누릅니다.
-4. Game 탭을 클릭하고 아래 키로 손을 움직입니다. Scene 탭에서도 입체 궤적을 볼 수 있습니다.
-5. Inspector의 **Stop**을 누릅니다.
-6. **Save JSON**을 누르면 Console에 저장 경로가 출력됩니다. Inspector 아래에서도 경로를 복사할 수 있습니다.
-7. **Clear / recalibrate**로 기록을 지운 뒤 다시 시작합니다. Play를 끄면 저장하지 않은 기록은 사라집니다.
+1. Play 전에 `Reach Measurement Step 1`의 **Use Three Movement Flow**가 켜져 있는지 확인합니다. 기존 Scene을 재생성할 필요는 없습니다.
+2. Play 후 Inspector의 **Left hand / Right hand**를 선택하고 **Start / freeze head reference**를 누릅니다. Game 탭에서는 Space로 시작할 수도 있습니다.
+3. 첫 손 인식 2초, 첫 동작 준비 3초 동안 점은 표시되지만 관찰점은 기록되지 않습니다. T로 입력을 잃으면 인식/준비 카운트다운을 다시 시작합니다.
+4. Phase가 **Measuring**이 되면 WASDQE로 움직입니다. 순서는 수평 쓸기 → 정면 호 → 위에서 정면 아래로 내리기입니다. 안내는 기존 ReachMeasure의 제목·문구입니다.
+5. **이 동작 마치기 / 다음 (N)** 버튼 또는 Game 탭의 **N**을 누릅니다. 다음 동작은 다시 준비 3초 후 기록합니다. 각 동작에서 편한 만큼 움직인 뒤 수동 완료하세요.
+6. 측정 도중 T를 눌러도 같은 동작을 유지합니다. 누락된 위치는 기록하지 않고 복구 후 선을 새 구간으로 시작합니다. 누락을 운동 한계나 완료로 판정하지 않습니다.
+7. 세 번째 동작을 마치면 **Completed**입니다. Inspector **Save JSON** 또는 Enter로 저장합니다. 0개 점으로 수동 완료한 동작도 완료 사실과 0개라는 기록을 그대로 보존합니다.
+8. **Stop** 또는 진행 중 Space는 전체 측정을 **Interrupted**로 종료합니다. 휴식 기능이 아니며, 재시작은 **Clear / recalibrate** 후 가능합니다. 앱이 중단되면 역시 중단 처리합니다.
+9. 이전 자유 궤적 확인만 필요하면 Play를 끈 뒤 **Use Three Movement Flow**를 끕니다. 이때는 기존 시작/종료 동작입니다.
 
 | 조작 | 키 / 버튼 |
 |---|---|
@@ -62,7 +65,8 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 | 손 아래 / 위 이동 | Q / E |
 | 손 앞 / 뒤 이동 (Unity 월드 Z 기준) | W / S |
 | 손 추적 누락 모의 | T를 누르고 있기 |
-| 시작 / 종료 | Space |
+| 측정 시작 / 전체 종료 | Space |
+| 현재 동작 수동 완료 | N (Measuring일 때만) |
 | 왼손·오른손 변경 | Tab (기록이 비어 있을 때) |
 | 기록 지우기 | Backspace |
 | JSON 저장 | Enter (종료 후) |
@@ -89,7 +93,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 5. 실제 손 검증은 **Device** 대상으로 빌드합니다. visionOS Simulator의 손 입력을 실제 추적 검증으로 취급하지 마세요. 이 구현은 Unity Editor에서만 키보드 모의 손을 제공합니다.
 6. Xcode 출력은 별도 새 폴더에 생성합니다. `Native`와 `DYNO unity`가 형제인 현재 구조를 유지해야 기존 후처리가 SwiftUI 파일을 찾습니다.
 7. Xcode에서 팀/서명/연결된 Vision Pro를 설정합니다. 손 추적 권한 설명과 권한 허용이 필요합니다. 권한 거부 시 점을 가짜 위치로 대신 표시하지 않습니다.
-8. 실행하면 기존 `rehab-settings` 창이 측정용 제어 화면으로 열립니다. 왼손/오른손 선택 → 여기서 기록 시작 → 기록 종료 → JSON 저장 순서입니다. 창은 편한 위치로 옮길 수 있습니다.
+8. 실행하면 기존 `rehab-settings` 창이 측정용 제어 화면으로 열립니다. 왼손/오른손 선택 → 여기서 측정 시작 → 손 인식·동작 준비 → 이 동작 마치기(3회) → JSON 저장 순서입니다. 각 동작의 제목·안내·준비 시간과 미구현 항목도 표시합니다. 창은 편한 위치로 옮길 수 있습니다.
 9. 버튼은 측정하지 않는 손으로 조작하세요. 기록 중 버튼을 누르러 간 측정 손의 움직임을 자동으로 삭제하는 기능은 없습니다.
 10. 저장 기록은 Xcode **Devices and Simulators**에서 앱 컨테이너를 내려받아 확인할 수 있습니다. 실제 경로는 Unity Console/Xcode 로그의 `[ReachMeasurement] Saved:`에 출력됩니다.
 
@@ -104,7 +108,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 - Unity 로컬의 Z를 뒤집어 ReachMeasure의 기존 계산 규칙에 맞춥니다. 이미 Unity가 변환한 월드 좌표에 ARKit 변환을 추가로 하지 않습니다.
 - 각 점에는 세션 시작 후 시간과 segment 번호가 있습니다. segment가 다른 점끼리 궤적을 연결하지 마세요.
 - Editor 기록: `DemoTrajectories`, 기기 기록: `PalmTrajectories` 아래에 저장합니다. `simulated` 필드도 구분됩니다.
-- 기록 포맷은 이번 단계 전용 schema 1입니다. 기존 ReachMeasure 전체 보고서 schema 16과 호환되는 파일이라고 가정하면 안 됩니다.
+- 세 동작 모드는 `schemaVersion=2`, `kind=reach-three-movement-manual`입니다. 점마다 `movementIndex`(0~2), `movementId`, 시간, segment를 기록합니다. 동작별 시작/종료 시간·관찰점 수·수동 완료 여부와 전체 Completed/Interrupted도 저장합니다. 자유 궤적 모드는 schema 1이며, 두 포맷 모두 기존 ReachMeasure 전체 보고서 schema 16과 별개입니다.
 - 최대 초당 약 30점, 18,000점에서 기록을 종료해 메모리를 제한합니다. 정지한 손도 관찰점으로 기록합니다.
 - 좌석/자세를 바꿨거나 XR 원점이 재설정되면 지우고 다시 기준을 잡으세요. 기기의 재로컬라이제이션/드리프트를 자동 보정하지 않습니다.
 
@@ -120,6 +124,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 ## 주요 파일
 
 - `Assets/Scripts/ReachMeasurement/ReachPalmSource.cs`: 손 관절 입력, 유효성, Editor 모의 입력.
+- `Assets/Scripts/ReachMeasurement/ReachMovementFlow.cs`: 세 동작 정의·인식/준비/측정/종료 상태.
 - `Assets/Scripts/ReachMeasurement/MeasurementOrigin.cs`: 고정 기준과 좌표 왕복 변환.
 - `Assets/Scripts/ReachMeasurement/ReachMeasurementPreview.cs`: 표시, 분리된 궤적, 기록·저장.
 - `Assets/Editor/ReachMeasurementSetup.cs`: Scene 자동 구성, Inspector 조작, 좌표 검사.
@@ -147,3 +152,8 @@ Unity XR Hands 공식 문서: https://docs.unity3d.com/Packages/com.unity.xr.han
 Follower는 Palm 모드에서 자신의 위치를 실제 중간점으로 이동합니다. 회전은 손목 회전이며 손바닥 방향을 새로 추정한 값이 아닙니다. 기존처럼 Camera Offset 바로 아래에 있는 손 오브젝트를 전제로 합니다. 마커는 손 오브젝트의 작은 스케일을 상속하지 않도록 별도로 생성·정리합니다.
 
 기존 Scene/Prefab의 모드를 자동으로 바꾸지 않았습니다. 따라서 모드 선택을 Scene에 저장하면 그 설정은 별도 Scene 변경으로 Git에 나타납니다. 실제 손으로 따라가는지와 가림 시 누락 여부는 Vision Pro에서 확인해야 합니다.
+
+
+## 이번 수동 플로우에서 아직 하지 않는 것
+
+자동 왕복 완료·주변 공간 검사·범위 계산·홀드 배치를 화면에 미구현으로 표시합니다. 공간 확인을 자동 통과시키는 단계는 없습니다. 사용자가 주변을 정리하고 편한 범위에서 확인합니다. 기록 중 버튼 조작은 반대 손으로 하며, 측정 손의 버튼 접근 궤적을 자동으로 제거하지 않습니다. 그림/아바타 안내와 휴식·재개 기능은 이번 범위에 없습니다.

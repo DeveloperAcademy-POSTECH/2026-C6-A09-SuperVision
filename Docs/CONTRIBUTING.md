@@ -66,3 +66,12 @@
 - 패키지·Editor 자동 갱신은 기능 구현과 구분해 검토합니다. 현재 선언 버전은 `ProjectVersion.txt`/`manifest.json`을 기준으로 확인합니다.
 - 문서 업데이트 시 [아키텍처](ARCHITECTURE.md), [브리지](BRIDGE-CONTRACT.md), [검증](TESTING.md), [실행 안내](MEASUREMENT-STEP1-KO.md)를 함께 확인합니다.
 - PR에는 Editor 모의 입력 검사와 미검증인 Vision Pro 실제 손 추적을 구분해서 기재합니다.
+
+
+## 7. 세 동작 수동 플로우의 수정 위치
+
+- `ReachMovementFlow.cs`: ReachMeasure의 세 동작 제목·준비/동작 안내와 순서, 센서와 분리된 상태 전환.
+- `ReachMeasurementPreview.cs`: 기존 좌표·렌더링·기록을 재사용하고 동작별 라벨/요약 추가. 별도 중복 추적기를 만들지 않습니다.
+- SwiftUI/`ReachMeasurementPlugin.swift`: 기존 창의 단계 안내, 명령 7, 새 상태 게시 계약을 함께 변경합니다.
+- Scene은 기존 `ReachMeasurement_Preview`에 bool 설정 한 줄만 추가합니다. 새 XR 리그나 Scene 전체 복사본은 만들지 않습니다.
+- 자동 완료·환경 검사·범위 계산·홀드 배치는 이 변경 범위 밖입니다. 코드/기기 검증 상태를 구분해서 기록하세요.

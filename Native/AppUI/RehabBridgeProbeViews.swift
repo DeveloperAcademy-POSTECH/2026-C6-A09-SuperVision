@@ -188,30 +188,51 @@ private struct PalmTrajectoryControlsView: View {
     @State private var simulated = false
     @State private var message = "Unity 준비 중"
     @State private var pending = false
+    @State private var phase = -1
+    @State private var movement = 0
+    @State private var remaining = 0
+    @State private var title = ""
+    @State private var guidance = ""
     private let timer = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
     var body: some View {
+        ScrollView {
         VStack(spacing: 16) {
-            Text("손바닥 점 · 궤적 확인").font(.title2.bold())
+            Text(phase < 0 ? "손바닥 점 · 궤적 확인" : "세 동작 측정").font(.title2.bold())
+            if phase == 1 { Text("선택한 손을 확인하고 있어요 · 남은 시간 \(remaining)초") }
+            if phase == 2 || phase == 3 {
+                Text("\(movement + 1)/3 · \(title)").font(.headline)
+                Text(guidance)
+                if phase == 2 { Text("\(remaining)초 후 기록 시작 · 준비 중에는 기록하지 않아요") }
+            }
+            if phase == 4 { Text("세 동작 기록 완료 · 도달 범위 계산 결과가 아닙니다") }
+            if phase == 5 { Text("측정이 중단됐어요 · 다시 시작하려면 초기화해주세요") }
             Text(simulated ? "모의 입력" : "실기기 입력")
             Text("선택: \(right ? "오른손" : "왼손") · \(tracked ? "손 인식됨" : "손 위치 확인 중")")
             HStack {
                 Button("왼손 선택") { send(1) }.disabled(state != 0 || pending)
                 Button("오른손 선택") { send(2) }.disabled(state != 0 || pending)
             }
-            Button("여기서 기록 시작") { send(3) }
-                .disabled(state != 0 || !tracked || pending)
+            Button(phase < 0 ? "여기서 기록 시작" : "여기서 측정 시작") { send(3) }
+                .disabled(state != 0 || (phase < 0 && !tracked) || pending)
                 .buttonStyle(.borderedProminent)
+            if phase == 3 {
+                Button(movement == 2 ? "이 동작 마치고 측정 완료" : "이 동작 마치기 · 다음") { send(7) }
+                    .disabled(pending).buttonStyle(.borderedProminent)
+            }
             HStack {
-                Button("기록 종료") { send(4) }.disabled(state != 1 || pending)
+                Button(phase < 0 ? "기록 종료" : "전체 측정 종료") { send(4) }.disabled(state != 1 || pending)
                 Button("JSON 저장") { send(6) }.disabled(state != 2 || pending)
             }
             Button("기록 지우고 다시 준비") { send(5) }.disabled(pending)
-            Text("\(state == 1 ? "기록 중" : "대기 / 종료") · \(count)개 관찰점")
+            Text("\(state == 1 ? (phase == 3 || phase < 0 ? "기록 중" : "준비 중 · 기록 제외") : "대기 / 종료") · \(count)개 관찰점")
             Text(message).font(.footnote).foregroundStyle(.secondary)
+            Text("미구현: 자동 왕복 완료 · 주변 공간 검사 · 범위 계산 · 홀드 배치").font(.footnote).foregroundStyle(.secondary)
             Text("파랑: 손목 · 노랑: 가운데손가락 시작 · 초록: 중간점\n주변 장애물 검사는 아직 없습니다. 공간을 정리하고 편한 범위에서 확인해주세요. 버튼은 반대 손으로 눌러주세요.")
                 .font(.footnote)
         }
-        .padding(24).frame(width: 600)
+        .padding(24).frame(maxWidth: .infinity)
+        }
+        .frame(minWidth: 600, minHeight: 360)
         .onReceive(timer) { _ in refresh() }
         .onAppear { refresh() }
     }
@@ -221,6 +242,11 @@ private struct PalmTrajectoryControlsView: View {
     }
     private func refresh() {
         let d = UserDefaults.standard
+        phase = d.object(forKey: "RC.Measurement.phase") == nil ? -1 : d.integer(forKey: "RC.Measurement.phase")
+        movement = d.integer(forKey: "RC.Measurement.movement")
+        remaining = d.integer(forKey: "RC.Measurement.remaining")
+        title = d.string(forKey: "RC.Measurement.title") ?? ""
+        guidance = d.string(forKey: "RC.Measurement.guidance") ?? ""
         state = d.integer(forKey: "RC.Measurement.state")
         count = d.integer(forKey: "RC.Measurement.count")
         tracked = d.bool(forKey: "RC.Measurement.tracked")

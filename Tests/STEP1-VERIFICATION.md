@@ -50,3 +50,21 @@ Verified in the Documents test copy using identical code:
 - Existing trajectory-preview play checks still pass.
 
 Vision Pro actual tracking and native device build remain unverified. Previous byte-identical follower statement above refers to the first implementation commit, before this follow-up.
+
+
+## Manual three-movement flow follow-up
+
+Implemented the exact ReachMeasure route order/titles/instruction/preparation text. No automatic completion, environment checks, range/candidate calculation or hold placement.
+
+Passed in Unity 6000.3.27f1 test copy (identical code):
+- Initial recognition/preparation exclude samples; invalid input resets those gates.
+- Tracking loss during measuring preserves the current task and excludes samples.
+- Manual task order, task boundary segments, per-task sample metadata and summaries.
+- Final completion, early interruption, setup hand lock and explicit reset.
+- JSON schema 2 serialization roundtrip.
+- Existing free-trajectory and HandPoseFollower regression checks.
+- Non-editor UNITY_VISIONOS C# compilation and Swift frontend syntax parsing.
+
+`[ReachFlow] VERIFIED: recognition/preparation excluded, gates reset, loss retains task, manual order, task segments, JSON, interruption, reset.`
+
+The Unity SearchDatabase startup indexing exception noted above still appears independently of the checks; the measurement verification exits 0. Vision Pro native linkage, actual tracking/rendering and SwiftUI layout remain unverified. Desktop package/version settings are not changed by this follow-up.

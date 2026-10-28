@@ -62,6 +62,7 @@ public static class ReachMeasurementVerification
             VerifyFlow(p, publish, observe, center);
             VerifyRestAndQuality(p, publish, observe, center);
             VerifyRoundTrip(p, publish, observe, center);
+            VerifyObservedRange(p);
             VerifyFollower();
             Debug.Log("[ReachMeasurement] PLAY VERIFIED: start, samples, gap splitting, outlier rejection, stop, hand lock, clear.");
             EditorApplication.Exit(0);
@@ -113,7 +114,7 @@ public static class ReachMeasurementVerification
         Check(p.Flow.State == ReachMovementFlow.Phase.Completed && !p.Recording, "Final task did not complete session");
         var createReport = typeof(ReachMeasurementPreview).GetMethod("CreateReport", BindingFlags.Instance | BindingFlags.NonPublic);
         var report = (ReachMeasurementPreview.Report)createReport.Invoke(p, null);
-        Check(report.schemaVersion == 4 && report.completed && report.movements.Count == 3, "Flow report missing summary");
+        Check(report.schemaVersion == 5 && report.completed && report.movements.Count == 3, "Flow report missing summary");
         Check(report.samples.Select(s => s.movementId).Distinct().SequenceEqual(ReachMovementFlow.Ids), "Sample route IDs/order wrong");
         Check(report.movements.All(m => m.manuallyCompleted && m.sampleCount > 0), "Manual completion/counts missing");
         Check(report.samples.First(s => s.movementIndex == 1).segment != report.samples.First(s => s.movementIndex == 0).segment, "Task boundary bridged a line");
@@ -185,7 +186,7 @@ public static class ReachMeasurementVerification
         var report = (ReachMeasurementPreview.Report)reportMethod.Invoke(p, null);
         Check(report.movements[0].trackingGapCount == 1 && report.movements[0].userRestSeconds > 2, "Task quality summary missing");
         var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(JsonUtility.ToJson(report));
-        Check(decoded.schemaVersion == 4 && decoded.trackingGaps.Count == 1 && decoded.userRests.Count == 1, "Quality JSON roundtrip failed");
+        Check(decoded.schemaVersion == 5 && decoded.trackingGaps.Count == 1 && decoded.userRests.Count == 1, "Quality JSON roundtrip failed");
         int countAfterMovement = quality.Gaps.Count;
         for (int j = 0; j < 30; j++) { step(false); sample(false); }
         Check(quality.Gaps.Count == countAfterMovement, "Preparation counted as loss");
@@ -282,12 +283,108 @@ public static class ReachMeasurementVerification
         for (int i = 0; i < points.Length && p.Flow.State == ReachMovementFlow.Phase.Measuring; i++) sample(center + points[i], true);
         Check(p.Flow.State == ReachMovementFlow.Phase.Completed && !p.Recording, "Last automatic trip did not finish session");
         report = (ReachMeasurementPreview.Report)reportMethod.Invoke(p, null);
-        Check(report.schemaVersion == 4 && report.completed && report.automaticCompletionEnabled, "Auto report metadata wrong");
+        Check(report.schemaVersion == 5 && report.completed && report.automaticCompletionEnabled, "Auto report metadata wrong");
         Check(report.movements.Select(m => m.completionReason).SequenceEqual(new[] { "automaticRoundTrip", "manual", "automaticRoundTrip" }), "Mixed completion reasons wrong");
         var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(JsonUtility.ToJson(report));
         Check(decoded.movements[2].automaticallyCompleted && decoded.roundTripPolicy.Contains("0.6"), "Auto JSON roundtrip failed");
         p.ClearRecording();
         Debug.Log("[ReachRoundTrip] VERIFIED: Swift parity, no stationary/spike/short-trip completion, rest/loss/jump resets, manual fallback, final auto completion, reasons/JSON.");
+    }
+    static void VerifyObservedRange(ReachMeasurementPreview p) {
+        Func<int, int, double, Vector3, ReachMeasurementPreview.Sample> point = (m, segment, time, pos) =>
+            new ReachMeasurementPreview.Sample { movementIndex = m, movementId = ReachMovementFlow.Ids[m],
+                recordingPhase = "measuring", segment = segment, time = time, position = pos };
+        var points = new System.Collections.Generic.List<ReachMeasurementPreview.Sample>();
+        Func<ReachObservedRange> calculate = () => ReachObservedRange.Calculate(points, true);
+        var result = calculate();
+        Check(result.overall.status == "noData" && result.overall.axes.Count == 0 && result.perMovement.Count == 3,
+            "Empty range invented zero bounds or omitted movement rows");
+        points.Add(point(0, 1, 0, new Vector3(-0.3f, 0.1f, -0.7f)));
+        Check(calculate().overall.status == "insufficientSamples", "One point passed adequacy");
+        points.Add(point(0, 1, 0.1, new Vector3(0.2f, -0.2f, -0.4f)));
+        points.Add(point(0, 1, 0.2, new Vector3(0.1f, 0.5f, 0.1f)));
+        result = calculate();
+        Check(result.overall.hasBounds && result.overall.continuousWindowCount == 1, "Continuous data lacked bounds");
+        var axes = result.overall.axes;
+        Check(Math.Abs(axes[0].minimum + 0.3) < 0.00001 && Math.Abs(axes[0].maximum - 0.2) < 0.00001 && Math.Abs(axes[0].width - 0.5) < 0.00001,
+            "Signed X extrema/span wrong");
+        Check(Math.Abs(axes[1].width - 0.7) < 0.00001 && Math.Abs(axes[2].minimum + 0.7) < 0.00001 && Math.Abs(axes[2].width - 0.8) < 0.00001,
+            "Y/Z extrema/span or forward-negative-Z sign wrong");
+        for (int i = 0; i < 3; i++) points.Add(point(1, 2, 1 + i * 0.1, Vector3.one));
+        result = calculate();
+        Check(result.perMovement[0].usableCount == 3 && result.perMovement[1].usableCount == 3 && result.perMovement[2].status == "noData",
+            "Movement ranges mixed or missing task pretended measured");
+        Check(result.perMovement[1].hasBounds && !result.perMovement[1].hasCoordinateVariation && result.perMovement[1].axes.All(a => a.width == 0),
+            "Stationary observed zero confused with absence");
+        Check(result.overall.axes[0].maximum == 1 && result.overall.usableCount == 6, "Overall did not include all actual points");
+        // A raw accepted endpoint stays an extremum: no supported-envelope fitting or percentile clipping.
+        points.Add(point(0, 3, 2, Vector3.right * 2));
+        Check(calculate().perMovement[0].axes[0].maximum == 2, "Actual endpoint silently clipped");
+        points.Clear();
+        for (int i = 0; i < 3; i++) points.Add(point(0, i + 1, i * 0.1, Vector3.zero));
+        Check(calculate().overall.status == "insufficientContinuity" && calculate().overall.axes.Count == 0, "Segments bridged adequacy");
+        points[1].segment = points[2].segment = 1; points[2].time = 1;
+        Check(!calculate().overall.hasBounds, "Sparse observations passed continuity");
+        points[2].time = 0.05;
+        Check(!calculate().overall.hasBounds, "Nonmonotonic observations sorted into continuity");
+        points[2].time = 0.2;
+        points.Insert(1, point(0, 1, 0.05, Vector3.one * 100)); points[1].recordingPhase = "rest";
+        Check(!calculate().overall.hasBounds && calculate().overall.excludedCount == 1, "Invalid phase bridged continuous window");
+        points.RemoveAt(1);
+        var invalid = point(0, 1, 0.3, Vector3.one * 100);
+        foreach (string phase in new[] { "preparing", "rest", "recognizing" }) {
+            invalid.recordingPhase = phase; points.Add(invalid);
+            Check(calculate().overall.axes[0].maximum == 0, "Nonmeasurement phase contaminated extrema"); points.RemoveAt(3);
+        }
+        invalid.recordingPhase = "measuring"; invalid.position = new Vector3(float.NaN, 0, 0); points.Add(invalid);
+        Check(calculate().overall.excludedCount == 1 && calculate().overall.usableCount == 3, "NaN included in extrema");
+        invalid.position = Vector3.zero; invalid.time = double.PositiveInfinity;
+        Check(calculate().overall.excludedCount == 1, "Nonfinite timestamp included");
+        invalid.time = -1; Check(calculate().overall.excludedCount == 1, "Negative timestamp included");
+        invalid.time = 0.3; invalid.movementId = "wrong";
+        Check(calculate().overall.excludedCount == 1, "Wrong movement ID included");
+        points.Clear(); points.Add(invalid);
+        Check(calculate().overall.status == "noUsableData" && !calculate().overall.hasBounds, "Invalid-only data looked measured");
+        points.Clear(); for (int i = 0; i < 3; i++) points.Add(point(i, 1, i * 0.1, Vector3.zero));
+        Check(!calculate().overall.hasBounds, "Different movements fabricated continuous support");
+        Check(!ReachObservedRange.Calculate(null, true).overall.hasBounds, "Null input invented bounds");
+
+        // Typed consumer and exporter share one detached snapshot; no JSON read required.
+        p.ClearRecording(); p.useThreeMovementFlow = false;
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var liveSamples = (System.Collections.Generic.List<ReachMeasurementPreview.Sample>)typeof(ReachMeasurementPreview).GetField("samples", flags).GetValue(p);
+        var quality = (ReachTrackingQuality)typeof(ReachMeasurementPreview).GetField("quality", flags).GetValue(p);
+        p.origin.Capture(p.head);
+        for (int i = 0; i < 3; i++) liveSamples.Add(new ReachMeasurementPreview.Sample { time = i * 0.1, position = new Vector3(i * 0.1f, 0, -0.5f),
+            movementIndex = -1, movementId = "freeTrajectory", segment = 1, recordingPhase = "freeTrajectory" });
+        quality.Observe(1, 0, false, "unknownUnavailable"); quality.CloseGap("test");
+        quality.BeginRest(2, 0); quality.EndRest(3, "resumed");
+        var report = p.BuildMeasurementData();
+        Check(report.rangeSummary.overall.hasBounds && report.schemaVersion == 5 && report.inputContractVersion == 1,
+            "Typed builder lacked range or version");
+        Check(report.environmentCheck.status == "notPerformed" && !report.environmentCheck.obstacleClearanceVerified &&
+            report.coordinateReference.isCaptured && report.coordinateReference.units == "meters" && report.coordinateReference.zPositive == "backward" &&
+            report.palmMethod.Contains("midpoint") && report.sampleTimeReference.Contains("monotonic"), "Future input metadata missing");
+        report.samples[0].position = Vector3.one * 99;
+        report.trackingGaps[0].reasons[0] = "mutated"; report.userRests[0].duration = 99;
+        report.rangeSummary.overall.axes[0].maximum = 99;
+        var fresh = p.BuildMeasurementData();
+        Check(fresh.samples[0].position.x == 0 && fresh.trackingGaps[0].reasons[0] == "unknownUnavailable" && fresh.userRests[0].duration == 1 &&
+            fresh.rangeSummary.overall.axes[0].maximum < 1, "Consumer mutated live recorder via snapshot");
+        p.SaveJson();
+        Check(System.IO.File.Exists(p.LastSavedPath), "JSON export file missing");
+        var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(System.IO.File.ReadAllText(p.LastSavedPath));
+        Check(decoded.schemaVersion == 5 && decoded.rangeSummary.overall.hasBounds && decoded.rangeSummary.overall.axes[0].maximum == fresh.rangeSummary.overall.axes[0].maximum &&
+            decoded.samples.Count == fresh.samples.Count && decoded.samples[0].recordingPhase == "freeTrajectory" && decoded.samples[0].segment == 1 &&
+            decoded.hand == fresh.hand && decoded.coordinateReference.originWorld == fresh.coordinateReference.originWorld &&
+            decoded.environmentCheck.status == "notPerformed" && decoded.trackingGaps.Count == 1 && decoded.userRests.Count == 1,
+            "Saved JSON differs from typed input contract");
+        System.IO.File.Delete(p.LastSavedPath); // Only this test's just-created export.
+        p.ClearRecording();
+        var empty = JsonUtility.FromJson<ReachMeasurementPreview.Report>(JsonUtility.ToJson(p.BuildMeasurementData()));
+        Check(empty.rangeSummary.overall.status == "noData" && empty.rangeSummary.overall.axes.Count == 0 && !empty.isFinalized,
+            "Empty JSON fabricated measured bounds");
+        Debug.Log("[ReachObservedRange] VERIFIED: signed bounds/span, movements, empty/insufficient/stationary, phase/finite/time/segment gates, detached typed snapshots, actual JSON file and metadata; environment notPerformed.");
     }
     static void VerifyFollower() {
         var go = new GameObject("Follower midpoint check");

@@ -111,7 +111,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 - Unity 로컬의 Z를 뒤집어 ReachMeasure의 기존 계산 규칙에 맞춥니다. 이미 Unity가 변환한 월드 좌표에 ARKit 변환을 추가로 하지 않습니다.
 - 각 점에는 세션 시작 후 시간과 segment 번호가 있습니다. segment가 다른 점끼리 궤적을 연결하지 마세요.
 - Editor 기록: `DemoTrajectories`, 기기 기록: `PalmTrajectories` 아래에 저장합니다. `simulated` 필드도 구분됩니다.
-- 세 동작 모드는 `schemaVersion=4`, `kind=reach-three-movement`입니다. 점마다 `movementIndex`(0~2), `movementId`, 시간, segment를 기록합니다. 동작별 시작/종료 시간·관찰점 수·자동/수동 완료 원인과 전체 Completed/Interrupted, trackingGaps/userRests 및 동작별 누락·휴식 요약을 저장합니다. 이전 schema 2에는 휴식·품질 구간이 없고 schema 3에는 자동 완료 원인이 없습니다. 자유 궤적 모드는 schema 1이며, 두 포맷 모두 기존 ReachMeasure 전체 보고서 schema 16과 별개입니다.
+- 세 동작 모드는 `schemaVersion=5`, `kind=reach-three-movement`입니다. 점마다 `movementIndex`(0~2), `movementId`, 시간, segment를 기록합니다. 동작별 시작/종료 시간·관찰점 수·자동/수동 완료 원인과 전체 Completed/Interrupted, trackingGaps/userRests 및 동작별 누락·휴식 요약을 저장합니다. 이전 schema 2에는 휴식·품질 구간이 없고 schema 3에는 자동 완료 원인이 없습니다. 자유 궤적 모드도 새 저장분부터 schema 5이며, 두 kind 모두 기존 ReachMeasure 전체 보고서 schema 16과 별개입니다.
 - 최대 초당 약 30점, 18,000점에서 기록을 종료해 메모리를 제한합니다. 정지한 손도 관찰점으로 기록합니다.
 - 좌석/자세를 바꿨거나 XR 원점이 재설정되면 지우고 다시 기준을 잡으세요. 기기의 재로컬라이제이션/드리프트를 자동 보정하지 않습니다.
 
@@ -160,7 +160,7 @@ Follower는 Palm 모드에서 자신의 위치를 실제 중간점으로 이동�
 
 ## 이번 수동 플로우에서 아직 하지 않는 것
 
-주변 공간 검사·범위 계산·홀드 배치를 화면에 미구현으로 표시합니다. 자동 왕복은 아래 연속 관측 조건으로만 동작합니다. 공간 확인을 자동 통과시키는 단계는 없습니다. 사용자가 주변을 정리하고 편한 범위에서 확인합니다. 기록 중 버튼 조작은 반대 손으로 하며, 측정 손의 버튼 접근 궤적을 자동으로 제거하지 않습니다. 그림/아바타 안내는 이번 범위에 없습니다. 측정 중 휴식·재개는 아래 절차를 사용합니다.
+주변 공간 검사·홀드 후보 계산·추정 영역·홀드 배치를 화면에 미구현으로 표시합니다. 자동 왕복은 아래 연속 관측 조건으로만 동작합니다. 공간 확인을 자동 통과시키는 단계는 없습니다. 사용자가 주변을 정리하고 편한 범위에서 확인합니다. 기록 중 버튼 조작은 반대 손으로 하며, 측정 손의 버튼 접근 궤적을 자동으로 제거하지 않습니다. 그림/아바타 안내는 이번 범위에 없습니다. 측정 중 휴식·재개는 아래 절차를 사용합니다.
 
 
 ## 측정 중 휴식·재개와 추적 품질
@@ -172,7 +172,7 @@ Follower는 Palm 모드에서 자신의 위치를 실제 중간점으로 이동�
 5. Inspector/기기 창에서 현재 동작의 **관찰된 누락 횟수·누락 시간·사용자 휴식 시간**을 봅니다. 누락 시간은 정확한 센서 손실 시간의 추정치가 아닙니다.
 6. 전체 종료는 휴식과 다릅니다. 휴식 중 전체 종료/앱 중단도 Interrupted로 끝내고 열린 휴식 구간을 닫습니다. 초기화는 좌표와 품질·휴식 기록을 함께 비웁니다.
 
-### JSON schema 4 (기존 schema 3 품질 기록 유지)
+### JSON schema 5 (기존 품질·완료 원인 기록 유지)
 
 - `trackingGaps`: movementIndex/movementId, startTime/endTime/duration, reasons, closedBy. 측정 중 무효/제외 관측에서만 만듭니다.
 - `userRests`: 동작, 휴식 시작·종료·지속 시간, 종료 원인. 사용자 조작으로 정한 구간이며 센서 누락과 별개입니다.
@@ -211,4 +211,7 @@ Follower는 Palm 모드에서 자신의 위치를 실제 중간점으로 이동�
 
 환경 장애물 검사는 아직 없으므로 원본의 guideObstructed 조건을 환경 검사가 된 것처럼 사용하지 않습니다.
 
-JSON schema 4는 `completionReason`을 automaticRoundTrip/manual/interrupted로 구분하고, `automaticallyCompleted`/`manuallyCompleted`를 함께 저장합니다. 전체 `completed`는 세 동작 종료 상태일 뿐입니다. 마지막 자동 완료를 일으킨 관측점도 원래 동작에 저장한 뒤 전환합니다. 보고서에 automaticCompletionEnabled와 roundTripPolicy를 남깁니다.
+JSON schema 5는 `completionReason`을 automaticRoundTrip/manual/interrupted로 구분하고, `automaticallyCompleted`/`manuallyCompleted`를 함께 저장합니다. 전체 `completed`는 세 동작 종료 상태일 뿐입니다. 마지막 자동 완료를 일으킨 관측점도 원래 동작에 저장한 뒤 전환합니다. 보고서에 automaticCompletionEnabled와 roundTripPolicy를 남깁니다.
+
+
+관찰된 도달 범위의 데이터 계약·자료 부족 기준·Inspector 사용법은 [관찰 범위 요약](OBSERVED-REACH-RANGE-KO.md)을 참고하세요. 새 저장분은 두 모드 모두 schemaVersion=5 / inputContractVersion=1이며, 이전 JSON을 읽어 계산하지 않습니다.

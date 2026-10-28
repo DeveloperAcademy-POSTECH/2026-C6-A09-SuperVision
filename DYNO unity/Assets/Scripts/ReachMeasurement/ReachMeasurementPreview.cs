@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 
-// Shared trajectory recorder with an optional three-movement flow with observed round-trip completion and manual fallback. No ROM/obstacle/candidate calculations.
+// Shared trajectory recorder with an optional three-movement flow with observed round-trip completion and manual fallback. Observed-point range summary only; no clinical ROM, obstacle or candidate calculations.
 public sealed class ReachMeasurementPreview : MonoBehaviour
 {
     public ReachPalmSource source;
@@ -27,13 +27,13 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     public string MovementTitle => ReachMovementFlow.Titles[Flow.MovementIndex];
     public string MovementGuidance => Flow.State == ReachMovementFlow.Phase.Preparing ? ReachMovementFlow.Preparations[Flow.MovementIndex] :
         ReachMovementFlow.Instructions[Flow.MovementIndex] + "\n" + (automaticMovementCompletion ? roundTrip.Guidance : "수동 완료 모드: 마쳤다면 ‘이 동작 마치기’를 누르세요.");
-    public const string NotImplemented = "미구현: 주변 공간 검사 · 범위 계산 · 홀드 배치";
+    public const string NotImplemented = "미구현: 주변 공간 검사 · 홀드 후보 계산 · 추정 영역 · 홀드 배치";
     public string Status { get; private set; } = "Choose a hand, then start";
     public bool Recording { get; private set; }
     public int SampleCount => samples.Count;
     public string LastSavedPath { get; private set; } = "";
     const int MaxSamples = 18000; // bounded memory, about 10 minutes at 30 Hz
-    [Serializable] public class Sample { public double time; public Vector3 position; public int segment; public int movementIndex; public string movementId; }
+    [Serializable] public class Sample { public double time; public Vector3 position; public int segment; public int movementIndex; public string movementId; public string recordingPhase; }
     [Serializable] public class MovementRecord {
         public int movementIndex; public string movementId; public double startedAt; public double endedAt;
         public int sampleCount; public bool manuallyCompleted;
@@ -41,9 +41,15 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         public int trackingGapCount; public double missingTrackingSeconds; public double userRestSeconds;
     }
     [Serializable] public class Report {
-        public int schemaVersion = 1;
+        public int schemaVersion = 5;
+        public int inputContractVersion = 1;
         public string kind = "palm-trajectory-preview";
         public string createdAt;
+        public string sampleTimeReference = "monotonic seconds since measurement start (including recognition/preparation/rest); createdAt is snapshot UTC, not per-point wall time";
+        public bool isFinalized;
+        public CoordinateReference coordinateReference;
+        public EnvironmentCheck environmentCheck = new EnvironmentCheck();
+        public ReachObservedRange rangeSummary;
         public string hand;
         public bool simulated;
         public string coordinateSystem = "meters; frozen initial head; +X right, +Y up, -Z forward";
@@ -62,6 +68,21 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         public List<ReachTrackingQuality.Gap> trackingGaps;
         public List<ReachTrackingQuality.Rest> userRests;
         public string trackingQualityPolicy = "active measurement only, excluding preparation and intentional rest; gap spans first to last invalid app observation, never extended to recovery/close; single invalid observation has duration zero; no inference of missing coordinates or exact sensor failure time; combined hand/joint failure cannot identify which joint failed";
+    }
+    [Serializable] public class CoordinateReference {
+        public bool isCaptured;
+        public string reference = "initialHead";
+        public string units = "meters";
+        public string xPositive = "right", yPositive = "gravityUp", zPositive = "backward";
+        public string forward = "negativeZ";
+        public string unityLocalFromPosition = "(x,y,-z)";
+        public Vector3 originWorld;
+        public Quaternion originRotationUnity;
+    }
+    [Serializable] public class EnvironmentCheck {
+        public string status = "notPerformed";
+        public string reason = "deferred; no real-world surface/obstacle inspection implemented";
+        public bool obstacleClearanceVerified = false;
     }
     readonly ReachTrackingQuality quality = new ReachTrackingQuality();
     readonly List<Sample> samples = new List<Sample>();
@@ -242,7 +263,8 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
             line.positionCount = 0;
         }
         var sample = new Sample { time = now - started, position = origin.ToMeasurement(palm), segment = segment, movementIndex = useThreeMovementFlow ? Flow.MovementIndex : -1,
-            movementId = useThreeMovementFlow ? ReachMovementFlow.Ids[Flow.MovementIndex] : "freeTrajectory" };
+            movementId = useThreeMovementFlow ? ReachMovementFlow.Ids[Flow.MovementIndex] : "freeTrajectory",
+            recordingPhase = useThreeMovementFlow ? "measuring" : "freeTrajectory" };
         samples.Add(sample);
         line.positionCount++; line.SetPosition(line.positionCount - 1, origin.ToWorld(sample.position));
         Status = useThreeMovementFlow ? MovementTitle + " · " + samples.Count + "개 관찰점 · " +
@@ -270,22 +292,56 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         try {
             var folder = Path.Combine(Application.persistentDataPath, source.IsSimulated ? "DemoTrajectories" : "PalmTrajectories");
             Directory.CreateDirectory(folder);
-            var report = CreateReport();
+            var report = BuildMeasurementData();
             LastSavedPath = Path.Combine(folder, Guid.NewGuid() + ".json");
             File.WriteAllText(LastSavedPath, JsonUtility.ToJson(report, true));
             Status = "JSON saved"; Debug.Log("[ReachMeasurement] Saved: " + LastSavedPath);
         } catch (Exception e) { Status = "Save failed: " + e.Message; Debug.LogException(e); }
     }
-    Report CreateReport() {
-        return new Report { schemaVersion = useThreeMovementFlow ? 4 : 1,
+    // One detached typed snapshot for in-app consumers, Inspector and file export.
+    // No JSON serialization/deserialization is used to calculate or copy it.
+    public Report BuildMeasurementData() {
+        double now = Math.Max(0, Time.realtimeSinceStartupAsDouble - started);
+        var captured = new List<Sample>(samples.Count);
+        foreach (var p in samples) captured.Add(new Sample { time = p.time, position = p.position, segment = p.segment,
+            movementIndex = p.movementIndex, movementId = p.movementId, recordingPhase = p.recordingPhase });
+        var capturedGaps = new List<ReachTrackingQuality.Gap>();
+        foreach (var g in quality.Gaps) capturedGaps.Add(new ReachTrackingQuality.Gap { movementIndex = g.movementIndex, movementId = g.movementId,
+            startTime = g.startTime, endTime = g.endTime, duration = g.duration, closedBy = g.closedBy ?? "open", reasons = new List<string>(g.reasons) });
+        var capturedRests = new List<ReachTrackingQuality.Rest>();
+        foreach (var rest in quality.Rests) {
+            bool open = rest.closedBy == null;
+            double end = open ? Math.Max(rest.startTime, now) : rest.endTime;
+            capturedRests.Add(new ReachTrackingQuality.Rest { movementIndex = rest.movementIndex, movementId = rest.movementId,
+                startTime = rest.startTime, endTime = end, duration = Math.Max(0, end - rest.startTime), closedBy = rest.closedBy ?? "open" });
+        }
+        var capturedMovements = new List<MovementRecord>();
+        foreach (var m in movements) {
+            bool open = SessionActive && Flow.State == ReachMovementFlow.Phase.Measuring && m == movements[movements.Count - 1];
+            capturedMovements.Add(new MovementRecord { movementIndex = m.movementIndex, movementId = m.movementId, startedAt = m.startedAt,
+                endedAt = open ? Math.Max(m.startedAt, now) : m.endedAt, sampleCount = open ? samples.Count - movementSampleStart : m.sampleCount,
+                manuallyCompleted = m.manuallyCompleted, automaticallyCompleted = m.automaticallyCompleted,
+                completionReason = open ? "inProgress" : m.completionReason,
+                trackingGapCount = open ? quality.GapCount(m.movementIndex) : m.trackingGapCount,
+                missingTrackingSeconds = open ? quality.MissingSeconds(m.movementIndex) : m.missingTrackingSeconds,
+                userRestSeconds = open ? quality.RestSeconds(m.movementIndex, now) : m.userRestSeconds });
+        }
+        var reference = new CoordinateReference { isCaptured = origin != null && origin.IsCaptured,
+            originWorld = origin != null ? origin.transform.position : Vector3.zero,
+            originRotationUnity = origin != null ? origin.transform.rotation : Quaternion.identity };
+        return new Report { schemaVersion = 5,
             kind = useThreeMovementFlow ? "reach-three-movement" : "palm-trajectory-preview",
+            isFinalized = !SessionActive && reference.isCaptured,
+            coordinateReference = reference,
+            rangeSummary = ReachObservedRange.Calculate(captured, useThreeMovementFlow),
             automaticCompletionEnabled = useThreeMovementFlow && automaticMovementCompletion,
             completed = useThreeMovementFlow && Flow.State == ReachMovementFlow.Phase.Completed,
-            flowState = useThreeMovementFlow ? Flow.State.ToString() : "freeTrajectory", movements = movements,
-            trackingGaps = quality.Gaps, userRests = quality.Rests,
+            flowState = useThreeMovementFlow ? Flow.State.ToString() : "freeTrajectory", movements = capturedMovements,
+            trackingGaps = capturedGaps, userRests = capturedRests,
             createdAt = DateTime.UtcNow.ToString("O"), hand = source.rightHand ? "right" : "left", simulated = source.IsSimulated,
-            originWorld = origin.transform.position, originRotationUnity = origin.transform.rotation, samples = samples };
+            originWorld = reference.originWorld, originRotationUnity = reference.originRotationUnity, samples = captured };
     }
+    Report CreateReport() => BuildMeasurementData();
     void Update() {
         double now = Time.realtimeSinceStartupAsDouble;
         TickFlow(now, source.IsValid && HeadValid());

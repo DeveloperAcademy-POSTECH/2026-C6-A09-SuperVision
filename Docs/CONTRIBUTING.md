@@ -81,9 +81,12 @@
 
 `ReachMovementFlow`의 휴식 상태, 기존 `ReachMeasurementPreview`의 기록 gating과 `ReachTrackingQuality`의 별도 gap/rest 기록을 함께 봅니다. `ReachPalmSource.QualityReason`은 제공 가능한 상태만 구분하며 개별 관절의 미확인 원인은 추정하지 않습니다. `ReachTrackingQuality.cs`와 해당 .meta를 함께 포함합니다.
 
-휴식 중 동작 완료 차단, 준비/휴식의 누락 시간 제외, JSON schema 3, native 명령 8/9와 상태 함수 계약을 확인하세요. 주변 공간 검사·범위 계산·홀드 배치는 여전히 별도 작업입니다. 왕복 자동 완료는 아래 후속 구현에 포함됩니다. Scene·기존 Follower·패키지·버전은 변경하지 않습니다.
+휴식 중 동작 완료 차단, 준비/휴식의 누락 시간 제외, JSON schema 3, native 명령 8/9와 상태 함수 계약을 확인하세요. 주변 공간 검사·홀드 후보 계산·추정 영역·홀드 배치는 여전히 별도 작업입니다. 왕복 자동 완료는 아래 후속 구현에 포함됩니다. Scene·기존 Follower·패키지·버전은 변경하지 않습니다.
 
 
 ## 9. 자동 왕복 완료 변경 범위
 
 ReachRoundTripDetector.cs/.meta를 추가하고 기존 recorder의 공통 종료 경로를 재사용합니다. 감지기는 외부 환경·후보·홀드 시스템을 추가하지 않습니다. 자동 결과를 수동 결과로 저장하지 말고 completionReason과 두 bool을 확인하세요. 중단 전후 연속성은 원본보다 강하게 초기화하므로 관련 차이와 테스트를 함께 리뷰합니다. 기존 측정 Scene에는 automaticMovementCompletion bool만 추가했으며 전체 Scene을 재생성하지 않았습니다.
+
+
+관찰된 도달 범위의 데이터 계약·자료 부족 기준·Inspector 사용법은 [관찰 범위 요약](OBSERVED-REACH-RANGE-KO.md)을 참고하세요. 새 저장분은 두 모드 모두 schemaVersion=5 / inputContractVersion=1이며, 이전 JSON을 읽어 계산하지 않습니다.

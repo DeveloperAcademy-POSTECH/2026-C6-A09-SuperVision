@@ -104,3 +104,21 @@ Passed with identical core code in Unity 6000.3.27f1 test copy:
 `[ReachRoundTrip] VERIFIED: Swift parity, no stationary/spike/short-trip completion, rest/loss/jump resets, manual fallback, final auto completion, reasons/JSON.`
 
 Native Vision Pro tracking/UI/linkage remain unverified. Heuristic thresholds are prototype interaction settings, not a clinical movement/maximum-reach test. Existing unrelated Unity SearchDatabase startup exception still appears; measurement verification exits 0. No package/version changes are included.
+
+
+## Observed reach bounds / typed future input (2026-10-28)
+
+Target: Desktop `2026-C6-A09-SuperVision`, current branch `feat/#15-unity-reach-measurement`. Test runtime: matching sources copied to the existing Documents verification project; this is not a switch of development target.
+
+- Unity 6000.3.27f1 `ReachMeasurementVerification.VerifyPlayBatch`: exit 0. Log `/tmp/reach-observed-range-unity.log` includes `[ReachObservedRange] VERIFIED` and `[ReachMeasurement] PLAY VERIFIED`.
+- Checked signed X/Y/Z minima/maxima/spans, actual endpoint preservation, whole/per-movement separation and explicit missing movement rows.
+- Checked noData/noUsableData/insufficientSamples/insufficientContinuity with empty axes; stationary observed zero distinguished from absence.
+- Checked same movement/segment and strict time progression with <=0.4s triple windows; no sorting or bridging invalid points; preparation/rest/recognition, NaN and invalid timestamps/IDs excluded.
+- Checked detached typed snapshot point/range/gap-reason/rest mutations do not change live recorder. Calculation is callable without a JSON read.
+- Wrote an actual JSON file through SaveJson, decoded it and compared samples/segment/hand/reference/bounds/quality/environment notPerformed. Only that just-created test file was deleted afterwards. Checked empty summary JSON too.
+- Existing recognition/preparation, manual flow, interruption, rest/quality, round-trip auto completion and HandPoseFollower checks passed in the same run. Their report assertions now target schema 5; older sections above are historical records.
+- Compiled current C# runtime sources using UNITY_VISIONOS without UNITY_EDITOR/UNITY_STANDALONE defines and existing package reference assemblies: exit 0. This is a source-branch compilation check, not visionOS native linking/export.
+- `xcrun swiftc -frontend -parse` on updated RehabBridgeProbeViews.swift: exit 0; no full visionOS Swift typecheck claimed.
+- Existing Unity SearchDatabase startup indexing ArgumentOutOfRangeException appeared. Functional checks still completed with exit 0. Vision Pro hands, native linking, environment accuracy and actual GUI rendering remain unverified.
+
+No scene, manifest, packages-lock, ProjectVersion, existing hand source/follower, coordinate origin, flow, tracking quality or round-trip detector changes were required. No candidates, inferred region, environment check or hold placement was added. No commit was made.

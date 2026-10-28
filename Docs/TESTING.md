@@ -123,8 +123,8 @@ visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 
 - 자동 모드를 끈 이 검사에서는 N/수동 완료 외에 다음 동작으로 넘어가지 않아야 합니다.
 - 다음 동작의 첫 점은 이전 동작과 다른 segment이며, JSON의 movementId 순서는 horizontalSweep/frontalArc/sagittalArc입니다.
 - 마지막 수동 완료는 Completed, 전체 종료/앱 중단은 Interrupted입니다. 준비 중 전체 종료도 가능하며 시작 전으로 자동 돌아가지 않습니다.
-- schema 4(기존 schema 2/3의 확장)의 동작별 개수·수동 완료 여부와 JSON 직렬화 왕복을 확인합니다. 빈 동작을 가짜 관찰점으로 채우지 않습니다.
-- UI에 주변 공간 검사·범위 계산·홀드 배치 미구현 안내가 표시되어야 합니다.
+- schema 5(기존 schema 2/3/4의 확장)의 동작별 개수·수동 완료 여부와 JSON 직렬화 왕복을 확인합니다. 빈 동작을 가짜 관찰점으로 채우지 않습니다.
+- UI에 주변 공간 검사·홀드 후보 계산·추정 영역·홀드 배치 미구현 안내가 표시되어야 합니다.
 
 `ReachMeasurementVerification.VerifyPlayBatch`에 이 항목의 자동 검사를 추가했습니다. 별도 복사본에서 동일 코드의 Play 검사와 기존 궤적/Follower 회귀 검사 통과, 기기 분기 C# 컴파일과 Swift 문법 검사를 확인했습니다. Vision Pro 네이티브 링크·실제 추적·화면 배치는 아직 미검증입니다. 수동 플로우 사용법은 [실행 안내](MEASUREMENT-STEP1-KO.md)입니다.
 
@@ -137,7 +137,7 @@ visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 
 - gap은 처음/마지막 무효 관측 사이로 계산하며, 복구가 늦었다는 이유로 마지막 관측 이후 시간을 더하지 않아야 합니다. 한 번의 무효 관측은 duration=0입니다.
 - 사용자 휴식 구간과 누락 구간을 별도로 저장하고, 동작별 missingTrackingSeconds와 userRestSeconds가 서로 섞이지 않아야 합니다.
 - 종료/동작 전환에서 열린 gap, 휴식 중 전체 종료에서 열린 rest를 닫고, 초기화에서 모두 지웁니다.
-- schema 4의 JSON roundtrip, 동작별 요약, 모의 입력/비정상 좌표 원인 구분을 검사합니다. 개별 관절 실패나 가림 등 원인을 합쳐진 bool에서 추정하지 않습니다.
+- schema 5의 JSON roundtrip, 동작별 요약, 모의 입력/비정상 좌표 원인 구분을 검사합니다. 개별 관절 실패나 가림 등 원인을 합쳐진 bool에서 추정하지 않습니다.
 
 `ReachMeasurementVerification.VerifyPlayBatch`에 위 자동 검사를 추가했습니다. 동일 코드의 별도 복사본에서 휴식/품질과 기존 세 동작·궤적·Follower 회귀 검사 통과를 확인했습니다. 기기 분기 C# 컴파일 및 Swift 문법 검사도 통과했습니다. native 링크·기기 추적·기기 UI 배치는 여전히 Vision Pro 검증 대기입니다.
 
@@ -153,9 +153,17 @@ Play 전에 Automatic Movement Completion을 켭니다. 손을 잠깐 두고 출
 - 출발/지지된 최대 거리 이후 휴식·추적 누락·좌표 점프에서 감지 상태 전체 초기화. 복구 후 복귀/정지만으로 이전 이동과 합쳐 완료하지 않음.
 - 유효 연속 왕복의 자동 다음 준비 전환, 마지막 동작 자동 전체 완료.
 - 자동 활성 상태의 수동 대체 완료, 마지막 점의 원래 동작 라벨 보존.
-- schema 4의 자동/수동 원인과 JSON 직렬화 왕복, 기존 세 동작·휴식·품질·Follower 검사 유지.
+- schema 5의 자동/수동 원인과 JSON 직렬화 왕복, 기존 세 동작·휴식·품질·Follower 검사 유지.
 - 기기 분기 C# 컴파일, 변경 SwiftUI 문법 검사.
 
 `[ReachRoundTrip] VERIFIED: Swift parity, no stationary/spike/short-trip completion, rest/loss/jump resets, manual fallback, final auto completion, reasons/JSON.`
 
 실기기 검증은 아직 대기입니다. 위 결과는 해당 합성 입력의 코드 동작 확인이며 실제 센서 오차·사용자별 왕복 검출 성능을 보장하지 않습니다. 원본과 다른 초기화 정책/개발 임계값은 [실행 안내](MEASUREMENT-STEP1-KO.md)를 참고하세요.
+
+
+관찰된 도달 범위의 데이터 계약·자료 부족 기준·Inspector 사용법은 [관찰 범위 요약](OBSERVED-REACH-RANGE-KO.md)을 참고하세요. 새 저장분은 두 모드 모두 schemaVersion=5 / inputContractVersion=1이며, 이전 JSON을 읽어 계산하지 않습니다.
+
+
+## 9. 관찰 범위 요약 검사
+
+`ReachMeasurementVerification.VerifyPlayBatch`에서 signed X/Y/Z min/max/span, 동작별 분리, 빈 기록/전부 무효/1~2점/구간·시간 연속성 부족, 정지 폭 0, 준비·휴식·비유한 좌표·시간 제외, C# 스냅샷 독립성, 실제 JSON 파일 저장·역직렬화·환경 미실시를 검사합니다. 기존 플로우/휴식/품질/왕복/Follower 회귀도 함께 실행합니다. 검증용 복사본의 Unity 6000.3.27f1 Play 검사 exit 0, UNITY_VISIONOS C# 분기 컴파일 및 SwiftUI 문법 검사 통과를 확인했습니다. 네이티브 링크/실기기 추적/Inspector의 시각적 배치는 자동 검사 범위 밖입니다. 실행 중 Unity SearchDatabase 인덱싱 예외는 기존 환경 문제로 별도 기록했습니다. [검증 기록](../Tests/STEP1-VERIFICATION.md)과 [수동 확인 절차](OBSERVED-REACH-RANGE-KO.md)를 참고하세요.

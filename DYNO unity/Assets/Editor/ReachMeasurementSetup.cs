@@ -72,10 +72,18 @@ public static class ReachMeasurementSetup
 [CustomEditor(typeof(ReachMeasurementPreview))]
 public sealed class ReachMeasurementPreviewInspector : Editor
 {
+    ReachMeasurementPreview.Report summarySnapshot;
+    void DrawRange(ReachObservedRange.Range range, string title) {
+        EditorGUILayout.LabelField(title, range.status + " / " + range.usableCount + " points");
+        EditorGUILayout.HelpBox(range.note, MessageType.None);
+        if (!range.hasBounds) return;
+        foreach (var axis in range.axes) EditorGUILayout.LabelField(axis.name.ToUpperInvariant() + " (m)",
+            "min " + axis.minimum.ToString("F3") + " / max " + axis.maximum.ToString("F3") + " / width " + axis.width.ToString("F3"));
+    }
     public override void OnInspectorGUI() {
         using (new EditorGUI.DisabledScope(Application.isPlaying)) DrawDefaultInspector();
         var preview = (ReachMeasurementPreview)target;
-        EditorGUILayout.HelpBox("Observed round-trip completion with manual fallback. Editor input is simulated. No obstacle/ROM calculation.", MessageType.Info);
+        EditorGUILayout.HelpBox("Observed round-trip completion with manual fallback. Editor input is simulated. Observed-point bounds available on request. No obstacle/clinical ROM/candidate calculation.", MessageType.Info);
         if (!Application.isPlaying) return;
         EditorGUILayout.LabelField("Status", preview.Status);
         EditorGUILayout.LabelField("Tracking", preview.source.Status);
@@ -104,6 +112,15 @@ public sealed class ReachMeasurementPreviewInspector : Editor
         if (GUILayout.Button("Stop")) preview.StopRecording();
         if (GUILayout.Button("Save JSON")) preview.SaveJson();
         if (GUILayout.Button("Clear / recalibrate")) preview.ClearRecording();
+        if (GUILayout.Button("관찰된 손의 도달 범위 요약 갱신")) summarySnapshot = preview.BuildMeasurementData();
+        if (!preview.origin.IsCaptured && summarySnapshot != null && summarySnapshot.samples.Count > 0) summarySnapshot = null;
+        if (summarySnapshot != null) {
+            EditorGUILayout.LabelField("관찰된 손의 도달 범위", summarySnapshot.isFinalized ? "종료 기록 스냅샷" : "진행 중 부분 기록");
+            EditorGUILayout.HelpBox("수동 갱신 스냅샷: " + summarySnapshot.samples.Count + "점 (현재 " + preview.SampleCount +
+                "점). 실제 관찰점의 축별 범위이며 내부 전체 도달 공간/임상 ROM이 아닙니다. 주변 공간 검사: 미실시.", MessageType.Info);
+            DrawRange(summarySnapshot.rangeSummary.overall, "전체");
+            foreach (var range in summarySnapshot.rangeSummary.perMovement) DrawRange(range, range.movementId);
+        }
         if (!string.IsNullOrEmpty(preview.LastSavedPath)) EditorGUILayout.SelectableLabel(preview.LastSavedPath);
         Repaint();
     }

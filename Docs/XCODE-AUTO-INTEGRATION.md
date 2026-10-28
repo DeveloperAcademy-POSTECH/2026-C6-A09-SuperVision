@@ -133,3 +133,6 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 ## 10. 왕복 자동 완료 반영
 
 새 네이티브 심볼/WindowGroup은 없습니다. 새 C# 감지기와 기존 recorder/UI 안내 변경을 반영하려면 Unity에서 새 출력으로 Build하세요. 기존 측정 Scene의 Automatic Movement Completion이 켜져 있어야 합니다. 끄면 수동 경로를 사용할 수 있습니다. 기존 기기용 명령 7/8/9와 상태 함수는 유지합니다. 이 변경에서 패키지/Editor/클라이밍 Scene은 수정하지 않습니다.
+
+
+관찰된 도달 범위의 데이터 계약·자료 부족 기준·Inspector 사용법은 [관찰 범위 요약](OBSERVED-REACH-RANGE-KO.md)을 참고하세요. 새 저장분은 두 모드 모두 schemaVersion=5 / inputContractVersion=1이며, 이전 JSON을 읽어 계산하지 않습니다.

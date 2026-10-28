@@ -73,9 +73,9 @@ public static class ReachMeasurementSetup
 public sealed class ReachMeasurementPreviewInspector : Editor
 {
     public override void OnInspectorGUI() {
-        DrawDefaultInspector();
+        using (new EditorGUI.DisabledScope(Application.isPlaying)) DrawDefaultInspector();
         var preview = (ReachMeasurementPreview)target;
-        EditorGUILayout.HelpBox("Manual three-movement flow; Editor input is simulated. No automatic completion, obstacle or ROM calculation.", MessageType.Info);
+        EditorGUILayout.HelpBox("Observed round-trip completion with manual fallback. Editor input is simulated. No obstacle/ROM calculation.", MessageType.Info);
         if (!Application.isPlaying) return;
         EditorGUILayout.LabelField("Status", preview.Status);
         EditorGUILayout.LabelField("Tracking", preview.source.Status);

@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 
-// Shared trajectory recorder with an optional manual three-movement flow. No ROM/obstacle/candidate calculations.
+// Shared trajectory recorder with an optional three-movement flow with observed round-trip completion and manual fallback. No ROM/obstacle/candidate calculations.
 public sealed class ReachMeasurementPreview : MonoBehaviour
 {
     public ReachPalmSource source;
@@ -14,6 +14,9 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     public Transform head;
     public Material markerMaterial;
     public bool useThreeMovementFlow = true;
+    public bool automaticMovementCompletion = true;
+    readonly ReachRoundTripDetector roundTrip = new ReachRoundTripDetector();
+    double lastRoundTripObservation = double.NegativeInfinity;
     public ReachMovementFlow Flow { get; } = new ReachMovementFlow();
     public bool IsPaused => useThreeMovementFlow && Flow.IsPaused;
     public int CurrentGapCount => quality.GapCount(Flow.MovementIndex);
@@ -22,8 +25,9 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     public bool SessionActive => useThreeMovementFlow ? Flow.Active : Recording;
     public bool CanSelectHand => !SessionActive && samples.Count == 0 && (!useThreeMovementFlow || Flow.State == ReachMovementFlow.Phase.Ready);
     public string MovementTitle => ReachMovementFlow.Titles[Flow.MovementIndex];
-    public string MovementGuidance => Flow.State == ReachMovementFlow.Phase.Preparing ? ReachMovementFlow.Preparations[Flow.MovementIndex] : ReachMovementFlow.Instructions[Flow.MovementIndex];
-    public const string NotImplemented = "미구현: 자동 왕복 완료 · 주변 공간 검사 · 범위 계산 · 홀드 배치";
+    public string MovementGuidance => Flow.State == ReachMovementFlow.Phase.Preparing ? ReachMovementFlow.Preparations[Flow.MovementIndex] :
+        ReachMovementFlow.Instructions[Flow.MovementIndex] + "\n" + (automaticMovementCompletion ? roundTrip.Guidance : "수동 완료 모드: 마쳤다면 ‘이 동작 마치기’를 누르세요.");
+    public const string NotImplemented = "미구현: 주변 공간 검사 · 범위 계산 · 홀드 배치";
     public string Status { get; private set; } = "Choose a hand, then start";
     public bool Recording { get; private set; }
     public int SampleCount => samples.Count;
@@ -33,6 +37,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     [Serializable] public class MovementRecord {
         public int movementIndex; public string movementId; public double startedAt; public double endedAt;
         public int sampleCount; public bool manuallyCompleted;
+        public bool automaticallyCompleted; public string completionReason;
         public int trackingGapCount; public double missingTrackingSeconds; public double userRestSeconds;
     }
     [Serializable] public class Report {
@@ -49,7 +54,9 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         public List<Sample> samples;
         public bool completed;
         public string flowState;
-        public string completionPolicy = "manual completion only; no automatic movement/ROM/safety validation";
+        public string completionPolicy = "observed continuous round-trip heuristic with manual fallback; no clinical movement/ROM/safety validation";
+        public bool automaticCompletionEnabled;
+        public string roundTripPolicy = ReachRoundTripDetector.Policy;
         public string unimplemented = NotImplemented;
         public List<MovementRecord> movements;
         public List<ReachTrackingQuality.Gap> trackingGaps;
@@ -151,27 +158,32 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     string UnavailableReason => source.IsValid ? "unknownUnavailable" : source.QualityReason;
     public void StopRecording() {
         if (useThreeMovementFlow && !Flow.Active) return;
-        if (useThreeMovementFlow && Flow.State == ReachMovementFlow.Phase.Measuring) CloseMovement(false);
+        if (useThreeMovementFlow && Flow.State == ReachMovementFlow.Phase.Measuring) CloseMovement("interrupted", Time.realtimeSinceStartupAsDouble);
         quality.CloseGap("sessionEnded"); quality.EndRest(Math.Max(0, Time.realtimeSinceStartupAsDouble - started), "sessionEnded");
         Flow.Interrupt(); Recording = false; BreakSegment();
         Status = "전체 측정을 종료했어요. 중단 기록을 저장하거나 초기화하세요";
     }
-    public void CompleteCurrentMovement() {
+    public void CompleteCurrentMovement() { FinishMovement("manual", Time.realtimeSinceStartupAsDouble); }
+    void FinishMovement(string reason, double now) {
         if (!useThreeMovementFlow || Flow.State != ReachMovementFlow.Phase.Measuring || IsPaused) return;
-        CloseMovement(true); Flow.CompleteMovement(); Recording = false; BreakSegment();
+        CloseMovement(reason, now); Flow.CompleteMovement(); Recording = false; BreakSegment();
         Status = Flow.State == ReachMovementFlow.Phase.Completed ? "세 동작 기록을 마쳤어요. JSON을 저장할 수 있어요" : "다음 동작을 준비해요";
     }
-    void CloseMovement(bool completed) {
+    void CloseMovement(string reason, double now) {
         if (movements.Count == 0) return;
-        quality.CloseGap(completed ? "movementCompleted" : "sessionEnded");
-        quality.EndRest(Math.Max(0, Time.realtimeSinceStartupAsDouble - started), "sessionEnded");
+        quality.CloseGap(reason == "interrupted" ? "sessionEnded" : "movementCompleted");
+        quality.EndRest(Math.Max(0, now - started), "sessionEnded");
         var record = movements[movements.Count - 1];
-        record.endedAt = Math.Max(record.startedAt, Time.realtimeSinceStartupAsDouble - started);
-        record.sampleCount = samples.Count - movementSampleStart; record.manuallyCompleted = completed;
+        record.endedAt = Math.Max(record.startedAt, now - started);
+        record.sampleCount = samples.Count - movementSampleStart;
+        record.completionReason = reason;
+        record.manuallyCompleted = reason == "manual";
+        record.automaticallyCompleted = reason == "automaticRoundTrip";
         record.trackingGapCount = quality.GapCount(record.movementIndex);
         record.missingTrackingSeconds = quality.MissingSeconds(record.movementIndex);
         record.userRestSeconds = quality.RestSeconds(record.movementIndex, record.endedAt);
     }
+    void ResetRoundTrip() { roundTrip.Reset(); lastRoundTripObservation = double.NegativeInfinity; }
     // Tick is separate so the same gate transitions can be checked with deterministic time.
     void TickFlow(double now, bool valid) {
         if (!useThreeMovementFlow) return;
@@ -197,7 +209,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         trails.Clear(); if (axes != null) Destroy(axes);
         LastSavedPath = ""; Status = "Cleared. Choose a hand and start again";
     }
-    void BreakSegment() { line = null; hasRaw = false; }
+    void BreakSegment() { line = null; hasRaw = false; ResetRoundTrip(); }
     void OnObservation(Vector3 wrist, Vector3 knuckle, double now, bool valid) {
         wristDot.SetActive(valid); knuckleDot.SetActive(valid); palmDot.SetActive(valid);
         if (!valid || !ReachPalmSource.Finite(wrist) || !ReachPalmSource.Finite(knuckle)) {
@@ -216,7 +228,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         bool jump = hasRaw && now - lastRawTime < 0.15 && Vector3.Distance(lastRaw, palm) > 0.08f;
         bool gap = hasRaw && now - lastRawTime > 0.25;
         lastRaw = palm; lastRawTime = now; hasRaw = true;
-        if (jump || gap) { ObserveQuality(now, false, jump ? "positionJump" : "observationDiscontinuity"); line = null; Status = "Tracking discontinuity; segment separated"; return; }
+        if (jump || gap) { ObserveQuality(now, false, jump ? "positionJump" : "observationDiscontinuity"); line = null; ResetRoundTrip(); Status = "Tracking discontinuity; segment separated"; return; }
         ObserveQuality(now, true, "valid");
         if (now - lastAccepted < 1.0 / 30.0) return;
         if (samples.Count >= MaxSamples) { StopRecording(); Status = "Recording limit reached; save JSON"; return; }
@@ -233,7 +245,13 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
             movementId = useThreeMovementFlow ? ReachMovementFlow.Ids[Flow.MovementIndex] : "freeTrajectory" };
         samples.Add(sample);
         line.positionCount++; line.SetPosition(line.positionCount - 1, origin.ToWorld(sample.position));
-        Status = useThreeMovementFlow ? MovementTitle + " · " + samples.Count + "개 관찰점 · 마쳤다면 ‘이 동작 마치기’" : "Recording (" + samples.Count + " samples)";
+        Status = useThreeMovementFlow ? MovementTitle + " · " + samples.Count + "개 관찰점 · " +
+            (automaticMovementCompletion ? roundTrip.Guidance : "마쳤다면 ‘이 동작 마치기’") : "Recording (" + samples.Count + " samples)";
+        // Same minimum sampling interval as the Swift record wrapper. The final point belongs to the old task.
+        if (useThreeMovementFlow && automaticMovementCompletion && now - lastRoundTripObservation >= 0.09) {
+            lastRoundTripObservation = now;
+            if (roundTrip.Observe(palm, now)) FinishMovement("automaticRoundTrip", now);
+        }
     }
     void DrawAxes() {
         axes = new GameObject("Frozen measurement axes (10cm)");
@@ -259,8 +277,9 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         } catch (Exception e) { Status = "Save failed: " + e.Message; Debug.LogException(e); }
     }
     Report CreateReport() {
-        return new Report { schemaVersion = useThreeMovementFlow ? 3 : 1,
-            kind = useThreeMovementFlow ? "reach-three-movement-manual" : "palm-trajectory-preview",
+        return new Report { schemaVersion = useThreeMovementFlow ? 4 : 1,
+            kind = useThreeMovementFlow ? "reach-three-movement" : "palm-trajectory-preview",
+            automaticCompletionEnabled = useThreeMovementFlow && automaticMovementCompletion,
             completed = useThreeMovementFlow && Flow.State == ReachMovementFlow.Phase.Completed,
             flowState = useThreeMovementFlow ? Flow.State.ToString() : "freeTrajectory", movements = movements,
             trackingGaps = quality.Gaps, userRests = quality.Rests,

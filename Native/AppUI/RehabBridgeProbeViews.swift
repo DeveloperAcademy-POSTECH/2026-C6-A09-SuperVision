@@ -233,7 +233,7 @@ private struct PalmTrajectoryControlsView: View {
             Button("기록 지우고 다시 준비") { send(5) }.disabled(pending)
             Text("\(state == 1 ? (paused ? "휴식 중 · 기록 제외" : phase == 3 || phase < 0 ? "기록 중" : "준비 중 · 기록 제외") : "대기 / 종료") · \(count)개 관찰점")
             Text(message).font(.footnote).foregroundStyle(.secondary)
-            Text("미구현: 자동 왕복 완료 · 주변 공간 검사 · 범위 계산 · 홀드 배치").font(.footnote).foregroundStyle(.secondary)
+            Text("미구현: 주변 공간 검사 · 범위 계산 · 홀드 배치").font(.footnote).foregroundStyle(.secondary)
             Text("파랑: 손목 · 노랑: 가운데손가락 시작 · 초록: 중간점\n주변 장애물 검사는 아직 없습니다. 공간을 정리하고 편한 범위에서 확인해주세요. 버튼은 반대 손으로 눌러주세요.")
                 .font(.footnote)
         }

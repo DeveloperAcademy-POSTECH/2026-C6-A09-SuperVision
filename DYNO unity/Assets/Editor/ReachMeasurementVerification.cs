@@ -61,13 +61,14 @@ public static class ReachMeasurementVerification
             Check(p.source.rightHand != selected, "Hand selection failed after clear");
             VerifyFlow(p, publish, observe, center);
             VerifyRestAndQuality(p, publish, observe, center);
+            VerifyRoundTrip(p, publish, observe, center);
             VerifyFollower();
             Debug.Log("[ReachMeasurement] PLAY VERIFIED: start, samples, gap splitting, outlier rejection, stop, hand lock, clear.");
             EditorApplication.Exit(0);
         } catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
     }
     static void VerifyFlow(ReachMeasurementPreview p, MethodInfo publish, MethodInfo observe, Vector3 center) {
-        p.ClearRecording(); p.useThreeMovementFlow = true;
+        p.ClearRecording(); p.useThreeMovementFlow = true; p.automaticMovementCompletion = false;
         publish.Invoke(p.source, new object[] { center, center, true });
         p.StartRecording();
         Check(p.Flow.State == ReachMovementFlow.Phase.Recognizing && !p.Recording, "Flow did not enter recognition");
@@ -112,7 +113,7 @@ public static class ReachMeasurementVerification
         Check(p.Flow.State == ReachMovementFlow.Phase.Completed && !p.Recording, "Final task did not complete session");
         var createReport = typeof(ReachMeasurementPreview).GetMethod("CreateReport", BindingFlags.Instance | BindingFlags.NonPublic);
         var report = (ReachMeasurementPreview.Report)createReport.Invoke(p, null);
-        Check(report.schemaVersion == 3 && report.completed && report.movements.Count == 3, "Flow report missing summary");
+        Check(report.schemaVersion == 4 && report.completed && report.movements.Count == 3, "Flow report missing summary");
         Check(report.samples.Select(s => s.movementId).Distinct().SequenceEqual(ReachMovementFlow.Ids), "Sample route IDs/order wrong");
         Check(report.movements.All(m => m.manuallyCompleted && m.sampleCount > 0), "Manual completion/counts missing");
         Check(report.samples.First(s => s.movementIndex == 1).segment != report.samples.First(s => s.movementIndex == 0).segment, "Task boundary bridged a line");
@@ -146,7 +147,7 @@ public static class ReachMeasurementVerification
         q.Reset(); Check(q.Gaps.Count == 0 && q.Rests.Count == 0, "Quality reset failed");
 
         // Actual recorder integration: pauses do not change phase/origin or append points/gaps.
-        p.ClearRecording(); p.useThreeMovementFlow = true;
+        p.ClearRecording(); p.useThreeMovementFlow = true; p.automaticMovementCompletion = false;
         publish.Invoke(p.source, new object[] { center, center, true }); p.StartRecording();
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var tick = typeof(ReachMeasurementPreview).GetMethod("TickFlow", flags);
@@ -184,7 +185,7 @@ public static class ReachMeasurementVerification
         var report = (ReachMeasurementPreview.Report)reportMethod.Invoke(p, null);
         Check(report.movements[0].trackingGapCount == 1 && report.movements[0].userRestSeconds > 2, "Task quality summary missing");
         var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(JsonUtility.ToJson(report));
-        Check(decoded.schemaVersion == 3 && decoded.trackingGaps.Count == 1 && decoded.userRests.Count == 1, "Quality JSON roundtrip failed");
+        Check(decoded.schemaVersion == 4 && decoded.trackingGaps.Count == 1 && decoded.userRests.Count == 1, "Quality JSON roundtrip failed");
         int countAfterMovement = quality.Gaps.Count;
         for (int j = 0; j < 30; j++) { step(false); sample(false); }
         Check(quality.Gaps.Count == countAfterMovement, "Preparation counted as loss");
@@ -200,6 +201,93 @@ public static class ReachMeasurementVerification
         publish.Invoke(p.source, new object[] { new Vector3(float.NaN, 0, 0), center, true });
         Check(p.source.QualityReason == "invalidCoordinates" && !p.source.IsValid, "Invalid coordinates not distinguished");
         Debug.Log("[ReachRest] VERIFIED: separate gap/rest intervals, conservative durations, prep/rest exclusion, pause/resume segments, task summaries, JSON, stop/reset.");
+    }
+    static Vector3[] TripPoints() {
+        var points = new System.Collections.Generic.List<Vector3>();
+        for (int i = 0; i < 3; i++) points.Add(Vector3.zero);
+        for (int i = 1; i <= 16; i++) points.Add(Vector3.right * (i * 0.01f));
+        for (int i = 0; i < 4; i++) points.Add(Vector3.right * 0.16f);
+        for (int i = 15; i >= 0; i--) points.Add(Vector3.right * (i * 0.01f));
+        for (int i = 0; i < 10; i++) points.Add(Vector3.zero);
+        return points.ToArray();
+    }
+    static void VerifyRoundTrip(ReachMeasurementPreview p, MethodInfo publish, MethodInfo observe, Vector3 center) {
+        var points = TripPoints();
+        var detector = new ReachRoundTripDetector();
+        int completed = -1;
+        for (int i = 0; i < points.Length; i++) if (detector.Observe(points[i], i * 0.125)) { completed = i; break; }
+        Check(completed == 39, "Unity continuous trip differs from Swift reference completion index: " + completed);
+        detector.Reset();
+        for (int i = 0; i < 120; i++) Check(!detector.Observe(Vector3.zero, i * 0.125), "Stationary hand auto-completed");
+        detector.Reset();
+        for (int i = 0; i < 120; i++) Check(!detector.Observe(i == 10 ? Vector3.right * 0.2f : Vector3.zero, i * 0.125), "Single spike counted as excursion");
+        detector.Reset();
+        for (int i = 0; i < 23; i++) Check(!detector.Observe(points[i], i * 0.125), "Outbound-only motion completed");
+        Check(detector.HasExcursion, "Test did not reach supported excursion");
+        detector.Observe(Vector3.zero, 10); // >0.4s gap resets start, peak, minimum-duration clock.
+        Check(detector.Peak == 0 && !detector.StartPoint.HasValue, "Gap retained old peak/start");
+        for (int i = 1; i < 30; i++) Check(!detector.Observe(Vector3.zero, 10 + i * 0.125), "Gap joined old outbound to new return");
+        detector.Observe(new Vector3(float.NaN,0,0), 15);
+        Check(!detector.StartPoint.HasValue && detector.Dwell == 0, "Invalid coordinate kept detector state");
+        detector.Reset();
+        // Very fast but otherwise complete motion + dwell cannot bypass minimum 3s.
+        for (int i = 0; i < points.Length; i++) Check(!detector.Observe(points[i], i * 0.05), "Trip completed before minimum duration");
+
+        p.ClearRecording(); p.useThreeMovementFlow = true; p.automaticMovementCompletion = true;
+        publish.Invoke(p.source, new object[] { center, center, true }); p.StartRecording();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var tick = typeof(ReachMeasurementPreview).GetMethod("TickFlow", flags);
+        double time = Time.realtimeSinceStartupAsDouble;
+        Action<bool> step = valid => { time += 0.05; tick.Invoke(p, new object[] { time, valid }); };
+        Action<Vector3, bool> sample = (position, valid) => {
+            time += 0.125; tick.Invoke(p, new object[] { time, valid });
+            observe.Invoke(p, new object[] { position, position, time, valid });
+        };
+        for (int i = 0; i < 100; i++) step(true);
+        Check(p.Recording, "Auto test never entered measuring");
+        var live = (ReachRoundTripDetector)typeof(ReachMeasurementPreview).GetField("roundTrip", flags).GetValue(p);
+        for (int i = 0; i < 23; i++) sample(center + points[i], true);
+        Check(live.HasExcursion, "Recorder did not observe excursion");
+        p.PauseMeasurement();
+        Check(live.Peak == 0 && !live.StartPoint.HasValue, "Pause retained partial trip");
+        p.ResumeMeasurement();
+        for (int i = 0; i < 30; i++) sample(center, true);
+        Check(p.Flow.MovementIndex == 0 && p.Recording, "Rest followed by return-only auto-completed");
+        // Loss and jump reset the same detector without resetting measurement phase or old samples.
+        for (int i = 0; i < 23; i++) sample(center + points[i], true);
+        sample(center, false);
+        Check(!live.StartPoint.HasValue && live.Peak == 0, "Tracking loss retained partial trip");
+        for (int i = 0; i < 30; i++) sample(center, true);
+        Check(p.Flow.MovementIndex == 0, "Loss stitched partial trips");
+        for (int i = 0; i < 23; i++) sample(center + points[i], true);
+        sample(center + Vector3.right * 0.5f, true); // Raw outlier, never fed to detector.
+        Check(!live.StartPoint.HasValue && live.Peak == 0, "Position jump retained partial trip");
+        for (int i = 0; i < 5; i++) sample(center, true);
+        for (int i = 0; i < 120; i++) sample(center, true);
+        Check(p.Flow.MovementIndex == 0, "Stationary recovery after jump completed task");
+        // Clean full continuous trip completes route 0; last sample is still labelled route 0.
+        for (int i = 0; i < points.Length && p.Flow.MovementIndex == 0; i++) sample(center + points[i], true);
+        Check(p.Flow.MovementIndex == 1 && !p.Recording, "Continuous trip did not advance to next preparation");
+        var reportMethod = typeof(ReachMeasurementPreview).GetMethod("CreateReport", flags);
+        var report = (ReachMeasurementPreview.Report)reportMethod.Invoke(p, null);
+        Check(report.samples.Last().movementIndex == 0 && report.movements[0].automaticallyCompleted && !report.movements[0].manuallyCompleted,
+            "Auto completion lost final sample or reason");
+        int count = p.SampleCount;
+        for (int i = 0; i < 10; i++) sample(center, true);
+        Check(!p.Recording && p.SampleCount == count, "Preparation entered detector/recorder");
+        for (int i = 0; i < 60; i++) step(true);
+        Check(p.Flow.MovementIndex == 1 && p.Recording, "Second route preparation failed");
+        sample(center, true); p.CompleteCurrentMovement(); // manual fallback remains available with auto enabled.
+        for (int i = 0; i < 60; i++) step(true);
+        for (int i = 0; i < points.Length && p.Flow.State == ReachMovementFlow.Phase.Measuring; i++) sample(center + points[i], true);
+        Check(p.Flow.State == ReachMovementFlow.Phase.Completed && !p.Recording, "Last automatic trip did not finish session");
+        report = (ReachMeasurementPreview.Report)reportMethod.Invoke(p, null);
+        Check(report.schemaVersion == 4 && report.completed && report.automaticCompletionEnabled, "Auto report metadata wrong");
+        Check(report.movements.Select(m => m.completionReason).SequenceEqual(new[] { "automaticRoundTrip", "manual", "automaticRoundTrip" }), "Mixed completion reasons wrong");
+        var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(JsonUtility.ToJson(report));
+        Check(decoded.movements[2].automaticallyCompleted && decoded.roundTripPolicy.Contains("0.6"), "Auto JSON roundtrip failed");
+        p.ClearRecording();
+        Debug.Log("[ReachRoundTrip] VERIFIED: Swift parity, no stationary/spike/short-trip completion, rest/loss/jump resets, manual fallback, final auto completion, reasons/JSON.");
     }
     static void VerifyFollower() {
         var go = new GameObject("Follower midpoint check");

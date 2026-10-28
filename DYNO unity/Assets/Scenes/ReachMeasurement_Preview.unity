@@ -890,6 +890,7 @@ MonoBehaviour:
   origin: {fileID: 455461121}
   head: {fileID: 1222382364}
   useThreeMovementFlow: 1
+  automaticMovementCompletion: 1
   markerMaterial: {fileID: 2100000, guid: 5c7c5efce7bce47ef80863d779505f05, type: 2}
 --- !u!114 &1802239628
 MonoBehaviour:

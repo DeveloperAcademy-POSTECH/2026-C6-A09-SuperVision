@@ -111,20 +111,20 @@ Editor 가상 손은 실제 관절 유효성과 기기 추적을 검증하지 �
 - 1번에서는 머리를 돌려도 기록 궤적이 실공간에 유지되고, 누락 구간이 선으로 연결되지 않는지 확인합니다.
 - SwiftUI 제어 창, JSON 저장·컨테이너 추출, 네이티브 링크와 렌더링을 확인합니다.
 
-visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 구현의 Editor 키보드 모의 입력이 없습니다. 세 동작 텍스트 안내·수동 완료는 구현되어 있으며, 주변 장애물 검사·자동 왕복 판정·전체 가동범위/후보 생성은 포함되지 않습니다. 실제 손 추종 완료 기준은 Vision Pro 검사 전까지 대기입니다.
+visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 구현의 Editor 키보드 모의 입력이 없습니다. 세 동작 텍스트 안내·수동 완료는 구현되어 있으며, 왕복 자동 완료는 추가되었으며 주변 장애물 검사·전체 가동범위/후보 생성은 포함되지 않습니다. 실제 손 추종 완료 기준은 Vision Pro 검사 전까지 대기입니다.
 
 
-## 6. 세 동작 수동 플로우 검증
+## 6. 세 동작 수동 대체 경로 검증
 
-기존 측정 Scene의 `Use Three Movement Flow`를 켭니다. Editor Inspector 또는 기기 SwiftUI에서 준비→손 선택→시작(머리 기준 고정)→손 인식 2초→동작별 준비 3초→측정→수동 완료(N/버튼)를 세 번 수행합니다.
+기존 측정 Scene의 `Use Three Movement Flow`를 켜고 수동 경로만 검사할 때는 `Automatic Movement Completion`을 끕니다. Editor Inspector 또는 기기 SwiftUI에서 준비→손 선택→시작(머리 기준 고정)→손 인식 2초→동작별 준비 3초→측정→수동 완료(N/버튼)를 세 번 수행합니다.
 
 - 인식/준비 중 관찰점 수가 증가하지 않는지 확인합니다. 무효 입력 후 카운트다운이 다시 시작되어야 합니다.
 - Measuring에서 손을 잃어도 phase/index가 유지되고 무효 좌표를 기록하지 않아야 합니다.
-- N/수동 완료 외에 시간·거리·왕복 여부로 다음 동작에 넘어가지 않아야 합니다.
+- 자동 모드를 끈 이 검사에서는 N/수동 완료 외에 다음 동작으로 넘어가지 않아야 합니다.
 - 다음 동작의 첫 점은 이전 동작과 다른 segment이며, JSON의 movementId 순서는 horizontalSweep/frontalArc/sagittalArc입니다.
 - 마지막 수동 완료는 Completed, 전체 종료/앱 중단은 Interrupted입니다. 준비 중 전체 종료도 가능하며 시작 전으로 자동 돌아가지 않습니다.
-- schema 3(기존 schema 2의 확장)의 동작별 개수·수동 완료 여부와 JSON 직렬화 왕복을 확인합니다. 빈 동작을 가짜 관찰점으로 채우지 않습니다.
-- UI에 자동 왕복 완료·주변 공간 검사·범위 계산·홀드 배치 미구현 안내가 표시되어야 합니다.
+- schema 4(기존 schema 2/3의 확장)의 동작별 개수·수동 완료 여부와 JSON 직렬화 왕복을 확인합니다. 빈 동작을 가짜 관찰점으로 채우지 않습니다.
+- UI에 주변 공간 검사·범위 계산·홀드 배치 미구현 안내가 표시되어야 합니다.
 
 `ReachMeasurementVerification.VerifyPlayBatch`에 이 항목의 자동 검사를 추가했습니다. 별도 복사본에서 동일 코드의 Play 검사와 기존 궤적/Follower 회귀 검사 통과, 기기 분기 C# 컴파일과 Swift 문법 검사를 확인했습니다. Vision Pro 네이티브 링크·실제 추적·화면 배치는 아직 미검증입니다. 수동 플로우 사용법은 [실행 안내](MEASUREMENT-STEP1-KO.md)입니다.
 
@@ -137,6 +137,25 @@ visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 
 - gap은 처음/마지막 무효 관측 사이로 계산하며, 복구가 늦었다는 이유로 마지막 관측 이후 시간을 더하지 않아야 합니다. 한 번의 무효 관측은 duration=0입니다.
 - 사용자 휴식 구간과 누락 구간을 별도로 저장하고, 동작별 missingTrackingSeconds와 userRestSeconds가 서로 섞이지 않아야 합니다.
 - 종료/동작 전환에서 열린 gap, 휴식 중 전체 종료에서 열린 rest를 닫고, 초기화에서 모두 지웁니다.
-- schema 3의 JSON roundtrip, 동작별 요약, 모의 입력/비정상 좌표 원인 구분을 검사합니다. 개별 관절 실패나 가림 등 원인을 합쳐진 bool에서 추정하지 않습니다.
+- schema 4의 JSON roundtrip, 동작별 요약, 모의 입력/비정상 좌표 원인 구분을 검사합니다. 개별 관절 실패나 가림 등 원인을 합쳐진 bool에서 추정하지 않습니다.
 
 `ReachMeasurementVerification.VerifyPlayBatch`에 위 자동 검사를 추가했습니다. 동일 코드의 별도 복사본에서 휴식/품질과 기존 세 동작·궤적·Follower 회귀 검사 통과를 확인했습니다. 기기 분기 C# 컴파일 및 Swift 문법 검사도 통과했습니다. native 링크·기기 추적·기기 UI 배치는 여전히 Vision Pro 검증 대기입니다.
+
+
+## 8. 왕복 자동 완료 회귀 검사
+
+Play 전에 Automatic Movement Completion을 켭니다. 손을 잠깐 두고 출발 위치를 정한 다음 연속으로 나갔다 돌아와 머무르는 입력을 사용합니다. 정지 입력만으로는 넘어가지 않아야 하고, 자동 감지가 어려우면 기존 수동 버튼을 사용할 수 있어야 합니다.
+
+검증용 복사본에서 아래 항목이 통과했습니다.
+
+- 실제 Swift 원본 RoundTripDetector를 추출해 같은 연속 입력을 실행: 0.125초 간격의 입력에서 Swift/Unity 모두 index 39에 완료.
+- 정지·단일 스파이크·3초 미만 입력으로 완료되지 않음.
+- 출발/지지된 최대 거리 이후 휴식·추적 누락·좌표 점프에서 감지 상태 전체 초기화. 복구 후 복귀/정지만으로 이전 이동과 합쳐 완료하지 않음.
+- 유효 연속 왕복의 자동 다음 준비 전환, 마지막 동작 자동 전체 완료.
+- 자동 활성 상태의 수동 대체 완료, 마지막 점의 원래 동작 라벨 보존.
+- schema 4의 자동/수동 원인과 JSON 직렬화 왕복, 기존 세 동작·휴식·품질·Follower 검사 유지.
+- 기기 분기 C# 컴파일, 변경 SwiftUI 문법 검사.
+
+`[ReachRoundTrip] VERIFIED: Swift parity, no stationary/spike/short-trip completion, rest/loss/jump resets, manual fallback, final auto completion, reasons/JSON.`
+
+실기기 검증은 아직 대기입니다. 위 결과는 해당 합성 입력의 코드 동작 확인이며 실제 센서 오차·사용자별 왕복 검출 성능을 보장하지 않습니다. 원본과 다른 초기화 정책/개발 임계값은 [실행 안내](MEASUREMENT-STEP1-KO.md)를 참고하세요.

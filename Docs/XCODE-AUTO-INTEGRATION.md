@@ -128,3 +128,8 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 ## 9. 휴식·품질 UI 업데이트
 
 명령 8/9와 `RC_MeasurementPublishQuality`를 네이티브 플러그인/C#에 함께 추가했습니다. 기존 SwiftUI 창에 휴식·재개, 현재 동작의 관찰된 누락/휴식 요약을 표시합니다. 새 WindowGroup·Scene·Inspector 연결은 없습니다. 심볼이 추가되어 **Unity 새 Build로 Xcode 출력을 생성**해야 하며 AppUI 수동 Apply만으로 대체하지 않습니다. 패키지·Editor 버전 변경은 이번 범위가 아닙니다.
+
+
+## 10. 왕복 자동 완료 반영
+
+새 네이티브 심볼/WindowGroup은 없습니다. 새 C# 감지기와 기존 recorder/UI 안내 변경을 반영하려면 Unity에서 새 출력으로 Build하세요. 기존 측정 Scene의 Automatic Movement Completion이 켜져 있어야 합니다. 끄면 수동 경로를 사용할 수 있습니다. 기존 기기용 명령 7/8/9와 상태 함수는 유지합니다. 이 변경에서 패키지/Editor/클라이밍 Scene은 수정하지 않습니다.

@@ -86,3 +86,21 @@ Verified with identical code in the Unity 6000.3.27f1 test copy:
 `[ReachRest] VERIFIED: separate gap/rest intervals, conservative durations, prep/rest exclusion, pause/resume segments, task summaries, JSON, stop/reset.`
 
 The combined source event does not identify which required joint failed. Gaps describe app-observed excluded intervals, not physical sensor failure instants or missing spatial positions. Device linkage/tracking/UI are still unverified. The existing Unity SearchDatabase startup indexing exception appears independently of the passing checks (exit 0).
+
+
+## Observed round-trip automatic completion follow-up
+
+Ported the actual Swift RoundTripDetector and 0.09s sampling gate. Deliberate difference: continuity loss clears the whole detector (including start/peak/began), unlike Swift which retains those three values. Session origin and prior records remain unchanged.
+
+Passed with identical core code in Unity 6000.3.27f1 test copy:
+- Swift executable comparison on the same continuous-trip input: both complete at input index 39 (0.125s interval).
+- No completion from stationary input, isolated spike or a trip shorter than 3s.
+- Full reset after rest, invalid tracking, raw position jump and detector time gap; no stitching partial trips.
+- Automatic route advance, final automatic session completion, manual fallback while auto enabled.
+- Final accepted observation remains in the completed route; schema 4 mixed auto/manual completion reasons roundtrip.
+- Existing manual-flow, rest/quality, free-trajectory and Follower checks still pass.
+- Non-editor UNITY_VISIONOS C# compilation and SwiftUI syntax parsing pass.
+
+`[ReachRoundTrip] VERIFIED: Swift parity, no stationary/spike/short-trip completion, rest/loss/jump resets, manual fallback, final auto completion, reasons/JSON.`
+
+Native Vision Pro tracking/UI/linkage remain unverified. Heuristic thresholds are prototype interaction settings, not a clinical movement/maximum-reach test. Existing unrelated Unity SearchDatabase startup exception still appears; measurement verification exits 0. No package/version changes are included.

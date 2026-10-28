@@ -1,25 +1,35 @@
 # 손바닥 점과 궤적 확인 — Unity 첫 실행 안내
 
+## 구현 반영 상태
+
+| 항목 | 코드와 문서 상태 | 완료 판단 |
+|---|---|---|
+| 1번: 손바닥 점·궤적 확인 | 측정 Scene, 손 선택, 머리 기준, 기록·저장 및 실행 안내 반영 | Editor 검사 통과 / 실제 기기 확인 대기 |
+| 2번: HandPoseFollower 손바닥 기준점 | 선택형 PalmMidpoint, 세 점, 추적 누락 무효화 및 설정 안내 반영 | Editor 검사 통과 / 실제 손 추종 확인 대기 |
+| 후속 전체 측정 플로우 | 세 동작 안내·휴식·왕복 감지·주변 면 검사·범위/후보 계산 미구현 | 후속 작업 |
+
+번호는 이번 두 구현 항목을 구분합니다. “2번 반영”은 전체 가동범위 측정 플로우를 완성했다는 뜻이 아닙니다. 구조는 [아키텍처](ARCHITECTURE.md), 연결은 [브리지 계약](BRIDGE-CONTRACT.md), 검증은 [테스트 가이드](TESTING.md)를 참고하세요.
+
 ## 이번에 만든 범위
 
 Unity가 손 관절을 읽고, 손목(Wrist)과 가운데손가락 시작 관절(MiddleProximal)의 중간점을 표시합니다. 시작 시 머리 위치와 수평 정면 방향을 고정하고 실제 유효 관측만 기록합니다. 추적 누락·좌표 갱신 단절·급격한 좌표 점프에서는 선을 끊습니다. 종료 후 JSON을 저장할 수 있습니다.
 
 이것은 측정 입력을 검증하는 1단계입니다. 세 동작 안내, 휴식/왕복 완료, 실제 주변 면 검사, 가동범위 요약, 후보 생성, 클라이밍 연결은 아직 포함하지 않습니다. 자유 궤적은 전체 가동범위나 충돌 없는 공간의 증거가 아닙니다.
 
-현재 Desktop 저장소의 `feat/#15-unity-reach-measurement` 브랜치에 측정 1단계 코드를 반영했습니다. 검증은 Documents의 별도 복사본에서 수행한 동일 코드 기준입니다. 기존 클라이밍의 `HandPoseFollower`는 그대로이며, 측정 전용 `ReachPalmSource`를 분리했습니다.
+현재 Desktop 저장소의 `feat/#15-unity-reach-measurement` 브랜치에 측정 1단계 코드를 반영했습니다. 검증은 Documents의 별도 복사본에서 수행한 동일 코드 기준입니다. 측정 Scene은 `ReachPalmSource`를 사용합니다. `HandPoseFollower`에도 선택형 Palm Midpoint 모드를 추가했으며, 기존 Scene은 기본 Single Joint 모드를 유지합니다.
 
 ## 1. 프로젝트 열기
 
 1. Unity Hub를 엽니다. **Add → Add project from disk**(표현은 Hub 버전에 따라 다름)를 선택합니다.
-2. 이 문서가 있는 SuperVision 아래의 **DYNO unity** 폴더를 선택합니다. `Assets`, `Packages`, `ProjectSettings`가 들어 있는 폴더가 Unity 프로젝트입니다. SuperVision 상위 폴더나 Assets만 선택하지 마세요.
-3. 프로젝트의 원래 버전은 **6000.3.26f1**입니다. 이 컴퓨터에는 **6000.3.27f1**이 설치되어 있어 복사본 검증에 이 버전을 사용했습니다. 처음 열면 패키지 다운로드와 파일 가져오기가 끝날 때까지 기다립니다. 원본을 직접 업그레이드하지 마세요. Desktop 저장소의 ProjectVersion과 패키지 파일은 원래 상태를 유지했습니다. Hub에서 설치된 6000.3.27f1을 선택하면 첫 실행 시 업그레이드 안내가 나올 수 있습니다.
+2. 현재 저장소 루트 `2026-C6-A09-SuperVision` 아래의 **DYNO unity** 폴더를 선택합니다. `Assets`, `Packages`, `ProjectSettings`가 들어 있는 폴더가 Unity 프로젝트입니다. SuperVision 상위 폴더나 Assets만 선택하지 마세요.
+3. 현재 `ProjectVersion.txt`의 버전은 **6000.3.27f1**입니다(이전 6000.3.26f1). 이 버전으로 열고 패키지 다운로드·파일 가져오기가 끝날 때까지 기다립니다. 현재 manifest의 visionOS XR 플러그인은 **3.3.1**입니다. 버전 설정 변경은 기능 코드와 구분해서 검토하세요.
 4. 아래쪽 Console에 빨간 컴파일 오류가 있으면 Play 전에 오류를 확인합니다. Console은 **Window → General → Console**에서 열 수 있습니다.
 
 ### Hub에서 “No projects found / No valid Unity projects”가 나올 때
 
 `Import projects`는 프로젝트 자체가 아니라 프로젝트가 들어 있는 **상위 폴더**를 고르는 기능입니다. 이 경우 `/Users/ds/Desktop/애플_아카데미/Challenge6/SuperVision/2026-C6-A09-SuperVision`을 선택하세요. 그 아래 `DYNO unity`가 검색되어야 합니다.
 
-`Add project from disk`로 단일 프로젝트를 추가하는 경우에는 `DYNO unity` 자체를 선택합니다. Desktop 원본 대신 Documents 아래 수정본을 선택하세요.
+`Add project from disk`로 단일 프로젝트를 추가하는 경우에는 `DYNO unity` 자체를 선택합니다. 현재 작업 중인 Desktop 저장소를 선택하세요. Documents의 별도 검증용 복사본은 개발 원본이 아닙니다.
 
 폴더 선택 창에서 Command+Shift+G를 누르면 경로를 붙여넣을 수 있습니다.
 
@@ -70,7 +80,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 
 ## 4. Vision Pro 실행을 위한 추가 세팅
 
-이 컴퓨터의 Unity에는 현재 **MacStandaloneSupport만 설치**되어 있습니다. 따라서 이번 검증에서 visionOS Xcode 내보내기와 실제 손 추적 실행은 확인할 수 없습니다.
+기존 자동 검증 당시에는 Unity에 **MacStandaloneSupport만 설치**되어 있어 visionOS Xcode 내보내기와 실제 손 추적 실행을 확인하지 못했습니다. 이후 모듈 설치 여부는 Unity Hub에서 확인하세요. 이 문서는 실기기 통과를 주장하지 않습니다.
 
 1. Unity Hub에서 해당 Editor 버전의 **Add modules**로 **visionOS Build Support**를 설치해야 합니다. 메뉴에 없으면 지원되는 macOS/Unity 설치 구성인지 확인하세요.
 2. Unity **File → Build Profiles**에서 visionOS 프로필을 엽니다.
@@ -120,3 +130,20 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 Unity XR Hands 공식 문서: https://docs.unity3d.com/Packages/com.unity.xr.hands@1.7/manual/hand-data/xr-hand-data-model.html
 
 검증 범위와 알려진 Editor 인덱싱 오류: [검증 기록](../Tests/STEP1-VERIFICATION.md).
+
+
+## 기존 HandPoseFollower에서 손바닥 모드 사용하기
+
+측정 전용 Scene은 이미 ReachPalmSource로 세 점을 표시하므로 아래 설정을 추가할 필요가 없습니다. 기존 클라이밍 손 오브젝트에도 같은 기준점을 쓰고 싶을 때 적용하세요.
+
+1. Play를 끈 상태에서 Level_Fade를 엽니다.
+2. Hierarchy에서 `HandTrarget_Right`(기존 오브젝트 이름)를 선택합니다. 찾기 어려우면 HandPoseFollower 컴포넌트가 붙은 손 오브젝트를 선택하세요.
+3. Inspector의 Hand Pose Follower에서 **Tracking Point → Palm Midpoint**를 선택합니다. 기본값 **Single Joint**는 기존 검지 끝 추적입니다. Palm 모드에서는 Joint Id 설정을 사용하지 않습니다.
+4. **Use Right Hand**를 켜면 오른손, 끄면 왼손입니다. 실행 중 코드에서는 `SelectHand(bool)`로 바꿀 수 있고, 바꾼 직후 이전 손 좌표는 무효 처리됩니다.
+5. **Show Palm Markers**를 켜고, **Palm Marker Material**에 Project 창의 `MeasurementPreviewUnlit` 재질을 연결하세요. 기기 빌드에서 셰이더가 포함되도록 재질을 명시적으로 연결하는 것을 권장합니다.
+6. Editor에서 Play하면 WASDQE 가상 손, T키 누락 모의를 사용할 수 있습니다. 파랑=손목, 노랑=가운데손가락 시작 관절, 초록=중간점입니다. 가상 관절 간격은 예시이며 실제 관절 추적 검증이 아닙니다.
+7. 실기기에서는 두 관절의 유효한 좌표가 모두 있어야 `IsTracked=true`입니다. 갱신이 0.25초 이상 없거나 손/관절이 누락되면 점이 숨겨지고 `IsTracked=false`가 됩니다. 기존 SwiftReachCourse는 이 값을 통해 무효 입력을 판정에서 제외합니다.
+
+Follower는 Palm 모드에서 자신의 위치를 실제 중간점으로 이동합니다. 회전은 손목 회전이며 손바닥 방향을 새로 추정한 값이 아닙니다. 기존처럼 Camera Offset 바로 아래에 있는 손 오브젝트를 전제로 합니다. 마커는 손 오브젝트의 작은 스케일을 상속하지 않도록 별도로 생성·정리합니다.
+
+기존 Scene/Prefab의 모드를 자동으로 바꾸지 않았습니다. 따라서 모드 선택을 Scene에 저장하면 그 설정은 별도 Scene 변경으로 Git에 나타납니다. 실제 손으로 따라가는지와 가림 시 누락 여부는 Vision Pro에서 확인해야 합니다.

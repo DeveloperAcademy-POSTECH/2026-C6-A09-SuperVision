@@ -1,6 +1,6 @@
 # visionOS Xcode 자동 통합 — Postprocessor
 
-> 실제 Unity 파일: `UnityProject/Assets/Editor/SuperVisionVisionOSPostprocessor.cs`.
+> 실제 Unity 파일: `DYNO unity/Assets/Editor/SuperVisionVisionOSPostprocessor.cs`.
 
 ## 1. 자동화하는 것과 자동화하지 않는 것
 
@@ -8,7 +8,7 @@
 |---|---|---|
 | `Native/AppUI/**/*.swift` | 빌드 후 전체 검색·복사·등록 | `Unity-VisionOS` |
 | `Native/SwiftCore/**/*.swift` | 빌드 후 전체 검색·복사·등록 | `UnityFramework` |
-| `UnityProject/Assets/Plugins/Native/*.swift` | Unity Plugin Importer가 처리 | `UnityFramework` (타깃 확인 필요) |
+| `DYNO unity/Assets/Plugins/Native/*.swift` | Unity Plugin Importer가 처리 | `UnityFramework` (타깃 확인 필요) |
 | `Native/Integration/UnityMetalMainApp_body_snippet.txt` | 참고 문서일 뿐 컴파일하지 않음 | 해당 없음 |
 
 `RehabBridgeProbeViews.swift` 파일은 **필수**입니다. `Native/AppUI`의 다른 Swift 파일은 하위 폴더까지 자동 검색합니다. `Native/SwiftCore`가 아직 비어 있어도 정상입니다.
@@ -35,24 +35,25 @@ WindowGroup(id: "rehab-results") {
 
 ```text
 repository-root/
-├── UnityProject/
+├── DYNO unity/
 │   ├── Assets/Editor/SuperVisionVisionOSPostprocessor.cs
 │   └── Assets/Plugins/Native/
 │       ├── GestureReachPlugin.swift
-│       └── RehabBridgeProbePlugin.swift
+│       ├── RehabBridgeProbePlugin.swift
+│       └── ReachMeasurementPlugin.swift
 ├── Native/
 │   ├── AppUI/RehabBridgeProbeViews.swift
 │   └── SwiftCore/README.md
 └── Docs/
 ```
 
-**반드시 저장소 루트 안에서 `UnityProject`와 `Native`가 형제 폴더**여야 합니다. 스크립트가 `Application.dataPath`의 상위 두 디렉터리를 저장소 루트로 가정해 `Native/AppUI`, `Native/SwiftCore`를 찾습니다. `UnityProject` 폴더만 별도 위치에 복사해 빌드하면 `RehabBridgeProbeViews.swift`를 찾지 못할 수 있습니다.
+**반드시 저장소 루트 안에서 `DYNO unity`와 `Native`가 형제 폴더**여야 합니다. 스크립트가 `Application.dataPath`의 상위 두 디렉터리를 저장소 루트로 가정해 `Native/AppUI`, `Native/SwiftCore`를 찾습니다. `DYNO unity` 폴더만 별도 위치에 복사해 빌드하면 `RehabBridgeProbeViews.swift`를 찾지 못할 수 있습니다.
 
 `Native/SwiftCore/README.md`는 현재 빈 디렉터리를 보존하면서 협업 규칙을 적기 위한 파일이며 Xcode 타깃에 등록되지 않습니다.
 
 ## 3. Unity에서 Xcode 새 프로젝트 만들기
 
-1. Unity Hub로 **저장소 안의 `UnityProject`**를 엽니다 (Unity `6000.3.26f1`).
+1. Unity Hub로 **저장소 안의 `DYNO unity`**를 엽니다 (Unity `6000.3.27f1`).
 2. `File > Build Profiles > visionOS`에서 대상 SDK(Simulator/Device)를 확인합니다.
 3. Scene List가 `Level_Fade`, `Level_Scroll`, `Level_Sphere` 순서인지 확인합니다. **일반 EditorBuildSettings에는 SampleScene만 있으므로 Build Profile 활성화 여부가 중요합니다.**
 4. `Build`를 눌러 `.xcodeproj`가 들어갈 **새 출력 폴더**를 선택합니다. 생성된 Xcode 프로젝트는 Git에서 제외합니다.
@@ -85,9 +86,9 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 |---|---|---|
 | 기존 설정/결과 Window 수정 | `Native/AppUI/RehabBridgeProbeViews.swift` | Build 또는 수동 Apply 후 Xcode 빌드 |
 | 새 SwiftUI View 추가 | `Native/AppUI/` 아래 `*.swift` | 기존 View에서 새 View 연결 (새 WindowGroup이면 Postprocessor 수정) |
-| 기존 거리·체류 판정 수정 | `UnityProject/Assets/Plugins/Native/GestureReachPlugin.swift` | Unity 새 Build 및 Swift 브리지 테스트 |
+| 기존 거리·체류 판정 수정 | `DYNO unity/Assets/Plugins/Native/GestureReachPlugin.swift` | Unity 새 Build 및 Swift 브리지 테스트 |
 | Swift 계산 파일 추가 | `Native/SwiftCore/` 아래 `*.swift` | Unity 호출 시 `@_cdecl` + C# `DllImport` 계약 추가 |
-| 네이티브 브리지 함수 추가 | `UnityProject/Assets/Plugins/Native/` | 고유 심볼명, Unity Plugin Inspector 플랫폼, UnityFramework Compile Sources 확인 |
+| 네이티브 브리지 함수 추가 | `DYNO unity/Assets/Plugins/Native/` | 고유 심볼명, Unity Plugin Inspector 플랫폼, UnityFramework Compile Sources 확인 |
 | App Window ID 추가 | `SuperVisionVisionOSPostprocessor.cs` | WindowGroup 삽입 코드 명시적 수정 |
 
 
@@ -104,3 +105,14 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 | AppUI/SwiftCore 중복 Swift 선언 | 두 디렉터리/플러그인에 동일 타입·C 심볼이 중복 정의됐는지 |
 | 신규 Swift 파일이 없음 | v1이 아닌 v2 Postprocessor인지, Unity 새 Build/수동 Apply를 했는지 |
 
+
+
+## 7. 측정 1번·2번 빌드 반영
+
+- 측정 UI는 기존 `rehab-settings` WindowGroup 내부에서 `RC.Measurement.active`에 따라 분기합니다. 새 WindowGroup을 등록하지 않았습니다.
+- `ReachMeasurementPlugin.swift`는 `DYNO unity/Assets/Plugins/Native/`에 있으므로 Unity 네이티브 플러그인 경로로 UnityFramework에 포함되어야 합니다. `Native/SwiftCore`로 복사하지 마세요.
+- **새 네이티브 플러그인/C# 코드/Scene/재질 추가는 Unity 새 Build로 반영**합니다. 수동 Apply는 `Native/AppUI`와 `Native/SwiftCore`를 갱신하는 기능이므로 이 플러그인까지 자동 갱신한다고 가정하면 안 됩니다.
+- 기기 테스트에서 앱 타깃의 `RehabBridgeProbeViews.swift`, Framework 타깃의 `ReachMeasurementPlugin.swift`와 `RC_Measurement*` 심볼을 확인합니다.
+- 1번 측정 테스트는 `ReachMeasurement_Preview`만 포함하는 별도 Profile을 사용합니다. 위 3절의 Fade/Scroll/Sphere 목록은 기존 클라이밍 테스트용입니다.
+- 2번 PalmMidpoint 모드는 Inspector 설정을 저장한 기존 Scene을 빌드합니다. 기존 Scene의 모드는 자동 변경하지 않았습니다.
+- 전체 절차와 실제 기기 미검증 범위는 [측정 실행 안내](MEASUREMENT-STEP1-KO.md), [테스트 가이드](TESTING.md)를 참고합니다.

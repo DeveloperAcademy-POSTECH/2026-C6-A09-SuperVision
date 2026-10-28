@@ -2,11 +2,11 @@
 
 ## 1. Clone 후 준비
 
-1. `UnityProject/Assets`, `UnityProject/Packages`, `UnityProject/ProjectSettings`가 존재하는지 확인합니다.
+1. `DYNO unity/Assets`, `DYNO unity/Packages`, `DYNO unity/ProjectSettings`가 존재하는지 확인합니다.
 2. `Native/AppUI/RehabBridgeProbeViews.swift`가 저장소에 있는지 확인합니다. v2 Postprocessor의 **필수 파일**입니다.
-3. `UnityProject/Assets/Plugins/Native/`에 `GestureReachPlugin.swift`, `RehabBridgeProbePlugin.swift`가 있는지 확인합니다.
-4. Unity Hub에서 저장소 안의 `UnityProject`를 Unity **6000.3.26f1**로 엽니다.
-5. Unity가 패키지를 로드하도록 둡니다. 현재 `Packages/manifest.json`에서 확인한 핵심 버전: `com.unity.xr.visionos 3.2.2`, `com.unity.xr.hands 1.7.3`, `com.unity.xr.interaction.toolkit 3.3.2`, `com.unity.render-pipelines.universal 17.3.0`.
+3. `DYNO unity/Assets/Plugins/Native/`에 `GestureReachPlugin.swift`, `RehabBridgeProbePlugin.swift`, `ReachMeasurementPlugin.swift`가 있는지 확인합니다.
+4. Unity Hub에서 저장소 안의 `DYNO unity`를 Unity **6000.3.27f1**로 엽니다.
+5. Unity가 패키지를 로드하도록 둡니다. 현재 `Packages/manifest.json`에서 확인한 핵심 버전: `com.unity.xr.visionos 3.3.1`, `com.unity.xr.hands 1.7.3`, `com.unity.xr.interaction.toolkit 3.3.2`, `com.unity.render-pipelines.universal 17.3.0`.
 6. 프로젝트에서 `.meta`가 사라지거나 GUID가 바뀌지 않았는지 확인합니다.
 
 **Scene 주의:** 현재 기본 `EditorBuildSettings.asset`는 `SampleScene`만 포함합니다. 실제 `Assets/Settings/Build Profiles/visionOS.asset`의 `Override Global Scene List`에는 `Level_Fade(0)`, `Level_Scroll(1)`, `Level_Sphere(2)`가 설정되어 있습니다. **visionOS Build Profile 활성화와 Scene 목록을 먼저 확인**하세요.
@@ -61,7 +61,7 @@
 - **이미 Immersive Space가 연결되거나 opening 중**이라면 `openImmersiveSpace(id: "CompositorSpace")`를 다시 호출하지 않도록 관리해야 합니다. 최근 Simulator 로그에는 `Unable to present another Immersive Space when one is already requested or connected`가 발생했습니다.
 - 현재 SwiftUI 코드의 `isOpening`은 **해당 View 내부의 중복 탭**을 막을 뿐, 앱 전체의 space 상태를 완전하게 동기화하는 해결책은 아닙니다.
 - 첫 Scene에 XR Origin 등이 있고 `PersistentXRRoot`로 유지하므로 Scroll/Sphere → Fade 역방향 이동은 현재 `RehabBridgeProbe`에서 차단합니다.
-- Xcode에서 변경한 내용은 `Native/` 또는 `UnityProject/Assets/Plugins/Native/` 원본에도 반영하세요. 빌드 산출물은 Git에 올리지 않습니다.
+- Xcode에서 변경한 내용은 `Native/` 또는 `DYNO unity/Assets/Plugins/Native/` 원본에도 반영하세요. 빌드 산출물은 Git에 올리지 않습니다.
 
 ## 4. 로그 메시지별 대응
 
@@ -80,3 +80,35 @@
 | `TestRunBuilder`가 `PerformanceTestRun*.json` 생성 | Performance Testing 패키지 산출물. 의도하지 않았다면 Git Stage 제외/ignore 여부 확인 |
 
 
+
+
+## 5. 측정 1번·2번 검증
+
+1번은 측정 전용 Scene의 점·궤적 확인, 2번은 기존 Follower의 PalmMidpoint 모드입니다. 세 동작 측정 플로우 구현 완료와 구분하세요.
+
+### 1번: 측정 전용 Scene
+
+1. `Tools > SuperVision > Measurement > Open Step 1 Preview`로 `ReachMeasurement_Preview`를 엽니다.
+2. Play 후 `Reach Measurement Step 1` Inspector에서 손 선택 → 시작 → WASDQE 이동 → 종료 → JSON 저장을 확인합니다.
+3. T를 눌러 누락시키면 점이 숨겨지고, 복구 후 선이 새 구간으로 이어져야 합니다. 종료 후 관찰점 수는 증가하지 않아야 합니다.
+4. 좌표 왕복 변환·−Z 앞 부호·고정 기준 검사는 `ReachMeasurementSetup.VerifyBatch`가 담당합니다.
+
+### 2번: 기존 HandPoseFollower
+
+1. `Level_Fade`에서 `HandTrarget_Right`의 `Tracking Point`를 `Palm Midpoint`로 선택합니다. 기본 `Single Joint`는 기존 동작입니다.
+2. `Show Palm Markers`를 켜고 `Palm Marker Material`에 `MeasurementPreviewUnlit`을 연결합니다.
+3. Editor에서 세 점, T키 누락 시 `IsTracked=false`, 손 변경 시 이전 입력 무효화를 확인합니다.
+4. `ReachMeasurementVerification.VerifyPlayBatch`는 1번 검사와 함께 중간점 마커 위치·스케일·관절 갱신 누락·손 변경·비활성화를 검사합니다.
+
+Editor 가상 손은 실제 관절 유효성과 기기 추적을 검증하지 않습니다. 위 자동 검사는 동일 코드의 별도 복사본에서 통과했으며, 자세한 기록은 [검증 기록](../Tests/STEP1-VERIFICATION.md)에 있습니다. 현재 Desktop 프로젝트의 실제 기기 검증 완료를 뜻하지 않습니다.
+
+### Vision Pro에서 남은 확인
+
+- 1번은 복제한 측정 테스트용 visionOS Profile의 Scene 목록을 `ReachMeasurement_Preview` 하나로 설정하고 Device 대상으로 빌드합니다. 기존 Fade/Scroll/Sphere 목록은 자동 변경하지 않았습니다.
+- 2번은 해당 Follower 모드를 설정한 `Level_Fade`를 Device에서 확인합니다. 측정 Scene에 Follower를 추가하지 않습니다.
+- 선택 손의 파랑 손목·노랑 관절·초록 중간점이 실제 손을 따라가는지 확인합니다.
+- 손을 가리거나 관절 입력을 잃으면 점과 유효 입력이 중단되는지 확인합니다.
+- 1번에서는 머리를 돌려도 기록 궤적이 실공간에 유지되고, 누락 구간이 선으로 연결되지 않는지 확인합니다.
+- SwiftUI 제어 창, JSON 저장·컨테이너 추출, 네이티브 링크와 렌더링을 확인합니다.
+
+visionOS Build Support 설치와 서명이 필요합니다. Simulator에는 이 구현의 Editor 키보드 모의 입력이 없습니다. 주변 장애물 검사·세 동작 안내·자동 왕복 판정·전체 가동범위/후보 생성은 아직 검증 대상 구현에 포함되지 않습니다. 실제 손 추종 완료 기준은 Vision Pro 검사 전까지 대기입니다.

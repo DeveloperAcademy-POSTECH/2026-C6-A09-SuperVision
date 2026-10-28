@@ -4,13 +4,13 @@
 
 ## 1. 책임과 좌표계
 
-- **Unity (`HandPoseFollower`)**: XR Hands 관절에서 손 좌표와 유효성을 수집합니다. 기본은 오른손 `IndexTip`이며, Editor에서는 키보드로 가상 손을 움직입니다.
+- **Unity (`HandPoseFollower`)**: XR Hands 관절에서 손 좌표와 유효성을 수집합니다. 기본은 오른손 `SingleJoint`/`IndexTip`이며, 선택형 `PalmMidpoint`는 Wrist와 MiddleProximal의 중간점을 사용합니다. 두 관절이 모두 유효하고 입력이 신선할 때만 사용하며, Editor에서는 키보드로 가상 손을 움직입니다.
 - **Unity (`SwiftReachCourse`)**: 손 `transform.position`, 목표 홀드 `position`, 반경, 체류 시간, 프레임 시간을 전달합니다.
 - **Swift (`GestureReachPlugin.swift`)**: `RC_EvaluateReach`에서 거리와 체류 시간을 평가합니다.
 - **Unity**: Swift 결과에 따라 홀드 진행 및 시각적 연출 이벤트를 발생시킵니다.
 - **SwiftUI**: 저빈도 코스 명령과 결과 Window를 표시합니다.
 
-현재 손/홀드 좌표는 동일한 **Unity 월드 좌표계**, 길이는 **미터**, 시간은 **초**를 사용합니다. Unity의 좌표계를 Swift의 다른 공간 좌표계로 임의 변환해서는 안 됩니다. 앞으로 기능적 Reach 측정을 추가할 때는 기준 좌표계(시작 자세 기준, 머리 이동 등)를 별도 합의해야 합니다.
+현재 손/홀드 좌표는 동일한 **Unity 월드 좌표계**, 길이는 **미터**, 시간은 **초**를 사용합니다. Unity의 좌표계를 Swift의 다른 공간 좌표계로 임의 변환해서는 안 됩니다. 별도 측정 Scene의 저장 좌표는 아래 측정 계약을 사용합니다. 클라이밍 판정에 전달하는 world 좌표와 혼동하지 마세요.
 
 ## 2. 현재 C ABI (실제 Swift 파일과 호출 코드 기준)
 
@@ -94,3 +94,53 @@ SwiftUI는 `RC.Probe.pendingMode`에 요청을 기록하고 Unity의 `RehabBridg
 **아직 계약이 확정되지 않은 제안 이름:** `StartCalibration`, `SubmitHandSample`, `CalibrationResult`, `ChooseDifficulty`, `ExerciseCompleted`. 현재 사용 중인 `RC_...` 심볼을 이 이름으로 무작정 바꾸지 마세요.
 
 새 인터페이스 PR에는 다음을 명시합니다: 입력 좌표계/단위, 프레임 주기, 추적 실패 처리, ABI 타입/소유권, 동시 호출 및 스레드, 오류 코드, 모의 데이터 표기, 동일 입력 단위 테스트.
+
+
+## 6. 측정 1번·2번의 현재 계약
+
+측정 Scene은 Unity에서 손 좌표·기록·고정 기준을 처리하며 SwiftUI는 버튼과 상태를 표시합니다. 전체 가동범위 계산·후보 계산용 Swift API는 아직 연결하지 않았습니다.
+
+### 손과 좌표
+
+- 측정 Scene: `ReachPalmSource`가 선택한 손의 `Wrist`, `MiddleProximal` pose를 읽습니다. 두 관절이 유효하지 않거나 입력 갱신이 0.25초 이상 없으면 측정에 사용하지 않습니다.
+- 기존 클라이밍: `HandPoseFollower`의 `PalmMidpoint` 모드는 선택 사항입니다. `SingleJoint` 기본 동작을 보존합니다. 위치는 중간점, 회전은 손목 회전이며 손바닥 방향을 추정한 회전이 아닙니다.
+- 관절 pose는 Camera Offset 기준에서 Unity world로 변환합니다. Follower는 Camera Offset 바로 아래라는 기존 계층 전제를 유지합니다.
+- 측정 기록은 시작 머리 위치·수평 yaw를 고정한 기준, 단위 m, +X 오른쪽/+Y 위/−Z 앞입니다. Unity 기준 local Z를 뒤집으며 역변환으로 world 위치를 복원합니다.
+- 시간은 기록 시작 후 초입니다. 누락 구간 전후는 다른 segment이며, 보간하지 않습니다.
+- JSON은 `kind=palm-trajectory-preview`, `schemaVersion=1`이고 기존 ReachMeasure 전체 보고서 schema와 별개입니다. `simulated`와 저장 폴더로 모의/실제 기록을 구분합니다.
+
+### 추가 C ABI — 모두 Current
+
+구현은 `ReachMeasurementPlugin.swift`, C# 호출은 `ReachMeasurementPreview.cs`입니다. `Int32`는 C# `int`에 대응합니다.
+
+| 심볼 | 입력 → 반환 | 기능 |
+|---|---|---|
+| `RC_MeasurementSetActive` | `Int32 active` → void | 1이면 측정 UI, 그 외 해제; 대기 명령 삭제 |
+| `RC_MeasurementPopCommand` | 없음 → `Int32` | 명령 1회 소비, 유효 명령 없으면 0 |
+| `RC_MeasurementPublish` | `Int32 state, count, tracked, simulated` → void | 저빈도 측정 상태 전달 |
+| `RC_MeasurementPublishMessage` | `const char* text, Int32 right` → void | UTF-8 문구·선택 손 전달; 문자열은 호출 중 복사하고 포인터를 보관하지 않음 |
+
+`state`: 0=빈 기록/준비, 1=기록 중, 2=기록이 있는 종료 상태. `tracked`, `simulated`, `right`는 1/0입니다. `right=1`이면 오른손입니다.
+
+| 명령 | 동작 |
+|---:|---|
+| 1 / 2 | 왼손 / 오른손 선택 |
+| 3 / 4 | 기록 시작 / 종료 |
+| 5 / 6 | 기록 초기화 / JSON 저장 |
+
+Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, SwiftUI는 약 0.2초마다 상태를 읽습니다. 단일 대기 명령 슬롯이며 큐가 아닙니다. SwiftUI는 명령 대기 중 중복 조작을 막습니다. 시작은 유효한 손·머리 기준을 요구하며, 손 변경은 기록 초기화 후, 저장은 종료한 비어 있지 않은 기록에서 가능합니다.
+
+### 측정 UserDefaults 키
+
+| 키 | 의미 |
+|---|---|
+| `RC.Measurement.active` | 측정 UI 활성 여부 |
+| `RC.Measurement.command` | 대기 중인 명령 1개 |
+| `RC.Measurement.state` | 0/1/2 측정 상태 |
+| `RC.Measurement.count` | 관찰점 수 |
+| `RC.Measurement.tracked` | 현재 유효 손 입력 여부 |
+| `RC.Measurement.simulated` | 모의 입력 여부 |
+| `RC.Measurement.message` | 상태·오류 문구 |
+| `RC.Measurement.right` | 선택 손 |
+
+손 좌표는 이 키로 보내지 않습니다. SwiftUI와 UnityFramework가 공유하는 동일 프로세스의 기본 UserDefaults를 사용하며, 새 WindowGroup이나 별도 ARKitSession은 추가하지 않았습니다. 코드·Editor 검사 완료와 Vision Pro 실측 검증 완료는 구분합니다.

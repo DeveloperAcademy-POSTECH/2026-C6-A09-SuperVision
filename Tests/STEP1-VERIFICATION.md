@@ -35,3 +35,18 @@ Rerun coordinate/scene checks with Unity batch mode and `-executeMethod ReachMea
 Rerun play checks with `-executeMethod ReachMeasurementVerification.VerifyPlayBatch` (omit `-quit`; the checker exits with status 0/1).
 
 Unity must be closed for the same project before batch execution. A normal Editor Play run uses simulated input; device input requires a visionOS Device build.
+
+
+## HandPoseFollower palm-mode follow-up
+
+Added opt-in PalmMidpoint mode to the existing follower; SingleJoint remains the default. No existing scene or prefab was changed.
+
+Verified in the Documents test copy using identical code:
+- C# compilation with editor defines and with UNITY_VISIONOS without UNITY_EDITOR.
+- Play mode midpoint marker matches the average of the two world joint positions.
+- Marker diameter stays correct when the hand object has a small scale.
+- Missing joint-update flags invalidate IsTracked and hide markers.
+- Hand switching and component disabling invalidate prior tracking.
+- Existing trajectory-preview play checks still pass.
+
+Vision Pro actual tracking and native device build remain unverified. Previous byte-identical follower statement above refers to the first implementation commit, before this follow-up.

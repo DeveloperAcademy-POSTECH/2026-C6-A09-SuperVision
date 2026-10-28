@@ -1,0 +1,100 @@
+import Foundation
+import Observation
+import QuartzCore
+import simd
+import UnityFramework
+
+// Platform adapter only: ReachSession remains the original measurement state machine.
+struct UnityVector: Codable {
+    var x: Float; var y: Float; var z: Float
+    init(_ value: SIMD3<Float>) { x = value.x; y = value.y; z = value.z }
+    var value: SIMD3<Float> { [x,y,z] }
+}
+struct UnityHandFrame: Decodable {
+    var sourceAge: Float; var tracked: Bool; var skeletonKnown: Bool; var skeletonAvailable: Bool; var wristValid: Bool; var knuckleValid: Bool
+    var wrist: UnityVector; var knuckle: UnityVector
+}
+struct UnityPlaneFrame: Decodable {
+    var id: String; var kind: String; var matrix: [Float]; var width: Float; var depth: Float
+}
+struct UnitySensorFrame: Decodable {
+    var immersiveReady: Bool; var providerRunning: Bool; var headValid: Bool; var head: [Float]
+    var left: UnityHandFrame; var right: UnityHandFrame
+    var planesRunning: Bool; var planes: [UnityPlaneFrame]
+    var handPermission: Int; var worldPermission: Int; var error: String
+}
+func unityMatrix(_ m: [Float]) -> simd_float4x4? {
+    guard m.count == 16, m.allSatisfy(\.isFinite) else { return nil }
+    return simd_float4x4(columns: ([m[0],m[1],m[2],m[3]], [m[4],m[5],m[6],m[7]],
+                                 [m[8],m[9],m[10],m[11]], [m[12],m[13],m[14],m[15]]))
+}
+@MainActor @Observable final class HandTrackingService {
+    struct PalmObservation { var palm: SIMD3<Float>; var time: Double }
+    private(set) var latest: PalmObservation?
+    private(set) var trackingState = HandTrackingState()
+    private(set) var deviceTransform: simd_float4x4?
+    private(set) var errorMessage: String?
+    private(set) var statusMessage = "Unity의 손·주변 공간 추적을 준비하고 있어요"
+    private(set) var environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
+    private var hand: AffectedHand = .right
+    private var running = false
+    func start(hand: AffectedHand) async throws {
+        self.hand = hand; running = true; latest = nil; errorMessage = nil
+        ReachUnityTransport.configure(right: hand == .right, running: true)
+        refreshDevice(at: CACurrentMediaTime())
+    }
+    func refreshDevice(at time: Double) {
+        guard running else { return }
+        let (data, received) = ReachUnityTransport.readSensors()
+        guard time >= received, time-received < 0.25,
+              let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data) else {
+            latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
+            environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
+            statusMessage = "Unity 추적 좌표의 갱신을 기다리고 있어요"; return
+        }
+        if frame.handPermission == 2 { errorMessage = "손 추적 권한이 거부됐어요. 기기 설정에서 손 추적 접근을 허용해주세요." }
+        if frame.worldPermission == 2 { errorMessage = "주변 공간 접근이 거부됐어요. 기기 설정에서 주변 공간 접근을 허용해주세요." }
+        if !frame.error.isEmpty { errorMessage = frame.error }
+        deviceTransform = frame.headValid ? unityMatrix(frame.head) : nil
+        let selected = hand == .right ? frame.right : frame.left
+        trackingState = HandTrackingState(providerRunning: frame.providerRunning,
+            handTracked: selected.skeletonKnown ? selected.tracked : nil, skeletonAvailable: selected.skeletonKnown ? selected.skeletonAvailable : nil,
+            wristTracked: selected.skeletonKnown && selected.skeletonAvailable ? selected.wristValid : nil,
+            middleFingerKnuckleTracked: selected.skeletonKnown && selected.skeletonAvailable ? selected.knuckleValid : nil)
+        if selected.tracked && selected.skeletonKnown && selected.skeletonAvailable && selected.sourceAge.isFinite && selected.sourceAge >= 0 && selected.wristValid && selected.knuckleValid {
+            let center = (selected.wrist.value + selected.knuckle.value)*0.5
+            latest = center.x.isFinite && center.y.isFinite && center.z.isFinite ? PalmObservation(palm: center,time: received-Double(selected.sourceAge)) : nil
+            statusMessage = "\(hand.title) 손바닥 위치를 인식하고 있어요"
+        } else {
+            latest = nil
+            if !frame.providerRunning { statusMessage = "Unity XR Hands 공급자 시작을 기다리고 있어요" }
+            else if !selected.tracked {
+                let other = hand == .right ? frame.left : frame.right
+                statusMessage = other.tracked ? "반대 손이 감지됐어요 · 선택한 \(hand.title)을 확인해주세요" : "선택한 \(hand.title)을 확인하고 있어요"
+            }
+            else if !selected.skeletonKnown || !selected.skeletonAvailable { statusMessage = "손은 보이지만 관절 위치를 확인하고 있어요" }
+            else if !selected.sourceAge.isFinite || selected.sourceAge < 0 || selected.sourceAge >= 0.25 { statusMessage = "손의 원본 관측 갱신을 기다리고 있어요" }
+            else if !selected.wristValid { statusMessage = "손목 위치를 확인하지 못했어요" }
+            else { statusMessage = "가운데손가락 시작 관절을 확인하고 있어요" }
+        }
+        environmentSnapshot = EnvironmentSnapshot(isRunning: frame.planesRunning, surfaces: frame.planes.compactMap { p in
+            guard let matrix = unityMatrix(p.matrix), p.width.isFinite, p.depth.isFinite, p.width > 0.02, p.depth > 0.02 else { return nil }
+            return DetectedSurface(id: surfaceID(p.id), kind: p.kind,
+                                   worldFromSurface: matrix, width: p.width, depth: p.depth)
+        })
+    }
+    func stop() {
+        running = false; ReachUnityTransport.configure(right: hand == .right,running: false)
+        latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
+        environmentSnapshot = EnvironmentSnapshot(isRunning: false,surfaces: [])
+    }
+}
+
+// AR Foundation TrackableId is 32 hex digits with a separator, not an ARKit UUID string.
+private func surfaceID(_ source: String) -> UUID {
+    let hex = source.filter { $0.isHexDigit }
+    guard hex.count == 32 else { return UUID() }
+    let a = Array(hex)
+    let value = [String(a[0..<8]),String(a[8..<12]),String(a[12..<16]),String(a[16..<20]),String(a[20..<32])].joined(separator: "-")
+    return UUID(uuidString: value) ?? UUID()
+}

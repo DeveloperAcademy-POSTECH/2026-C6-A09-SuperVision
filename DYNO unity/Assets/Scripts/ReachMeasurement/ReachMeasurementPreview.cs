@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,7 +30,6 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     public string Status { get; private set; } = "Choose a hand, then start";
     public bool Recording { get; private set; }
     public int SampleCount => samples.Count;
-    public string LastSavedPath { get; private set; } = "";
     const int MaxSamples = 18000; // bounded memory, about 10 minutes at 30 Hz
     [Serializable] public class Sample { public double time; public Vector3 position; public int segment; public int movementIndex; public string movementId; public string recordingPhase; }
     [Serializable] public class MovementRecord {
@@ -188,7 +186,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
     void FinishMovement(string reason, double now) {
         if (!useThreeMovementFlow || Flow.State != ReachMovementFlow.Phase.Measuring || IsPaused) return;
         CloseMovement(reason, now); Flow.CompleteMovement(); Recording = false; BreakSegment();
-        Status = Flow.State == ReachMovementFlow.Phase.Completed ? "세 동작 기록을 마쳤어요. JSON을 저장할 수 있어요" : "다음 동작을 준비해요";
+        Status = Flow.State == ReachMovementFlow.Phase.Completed ? "세 동작 기록을 마쳤어요" : "다음 동작을 준비해요";
     }
     void CloseMovement(string reason, double now) {
         if (movements.Count == 0) return;
@@ -228,7 +226,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         Recording = false; samples.Clear(); movements.Clear(); quality.Reset(); Flow.Reset(); origin.Clear(); BreakSegment();
         foreach (var trail in trails) Destroy(trail);
         trails.Clear(); if (axes != null) Destroy(axes);
-        LastSavedPath = ""; Status = "Cleared. Choose a hand and start again";
+        Status = "Cleared. Choose a hand and start again";
     }
     void BreakSegment() { line = null; hasRaw = false; ResetRoundTrip(); }
     void OnObservation(Vector3 wrist, Vector3 knuckle, double now, bool valid) {
@@ -252,7 +250,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
         if (jump || gap) { ObserveQuality(now, false, jump ? "positionJump" : "observationDiscontinuity"); line = null; ResetRoundTrip(); Status = "Tracking discontinuity; segment separated"; return; }
         ObserveQuality(now, true, "valid");
         if (now - lastAccepted < 1.0 / 30.0) return;
-        if (samples.Count >= MaxSamples) { StopRecording(); Status = "Recording limit reached; save JSON"; return; }
+        if (samples.Count >= MaxSamples) { StopRecording(); Status = "Recording limit reached"; return; }
         lastAccepted = now;
         if (line == null) {
             segment++;
@@ -287,18 +285,7 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
             axis.SetPosition(0, origin.ToWorld(Vector3.zero)); axis.SetPosition(1, origin.ToWorld(ends[i] * 0.1f));
         }
     }
-    public void SaveJson() {
-        if (SessionActive || (samples.Count == 0 && (!useThreeMovementFlow || Flow.State == ReachMovementFlow.Phase.Ready))) { Status = "Stop a non-empty recording before saving"; return; }
-        try {
-            var folder = Path.Combine(Application.persistentDataPath, source.IsSimulated ? "DemoTrajectories" : "PalmTrajectories");
-            Directory.CreateDirectory(folder);
-            var report = BuildMeasurementData();
-            LastSavedPath = Path.Combine(folder, Guid.NewGuid() + ".json");
-            File.WriteAllText(LastSavedPath, JsonUtility.ToJson(report, true));
-            Status = "JSON saved"; Debug.Log("[ReachMeasurement] Saved: " + LastSavedPath);
-        } catch (Exception e) { Status = "Save failed: " + e.Message; Debug.LogException(e); }
-    }
-    // One detached typed snapshot for in-app consumers, Inspector and file export.
+    // One detached typed snapshot for in-app consumers, Inspector.
     // No JSON serialization/deserialization is used to calculate or copy it.
     public Report BuildMeasurementData() {
         double now = Math.Max(0, Time.realtimeSinceStartupAsDouble - started);
@@ -361,7 +348,6 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
             if (keys.pKey.wasPressedThisFrame) { if (IsPaused) ResumeMeasurement(); else PauseMeasurement(); }
             if (keys.nKey.wasPressedThisFrame) CompleteCurrentMovement();
             if (keys.backspaceKey.wasPressedThisFrame) ClearRecording();
-            if (keys.enterKey.wasPressedThisFrame) SaveJson();
             if (keys.tabKey.wasPressedThisFrame) SelectHand(!source.rightHand);
         }
 #endif
@@ -374,7 +360,6 @@ public sealed class ReachMeasurementPreview : MonoBehaviour
                 case 3: StartRecording(); break;
                 case 4: StopRecording(); break;
                 case 5: ClearRecording(); break;
-                case 6: SaveJson(); break;
                 case 7: CompleteCurrentMovement(); break;
                 case 8: PauseMeasurement(); break;
                 case 9: ResumeMeasurement(); break;

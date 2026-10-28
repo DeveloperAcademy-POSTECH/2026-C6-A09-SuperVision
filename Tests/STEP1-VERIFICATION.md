@@ -1,3 +1,5 @@
+> 이전 부분 구현의 기록입니다. 새 원본 흐름과 검증 상태는 `Docs/REACHMEASURE-PARITY.md`를 확인하세요.
+
 Desktop integration note: identical runtime code and scene were transferred to the existing feature branch. Verification below was performed in the Documents copy, not by reopening the Desktop project. Desktop ProjectVersion and package files were preserved.
 
 # Step 1 verification

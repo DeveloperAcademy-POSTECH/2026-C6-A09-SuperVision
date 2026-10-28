@@ -22,7 +22,7 @@ struct RehabSettingsBridgePOCView: View {
 
     var body: some View {
         if measurementActive {
-            PalmTrajectoryControlsView()
+            ReachUnityRootView()
         } else {
             climbingBody
         }
@@ -228,7 +228,6 @@ private struct PalmTrajectoryControlsView: View {
             }
             HStack {
                 Button(phase < 0 ? "기록 종료" : "전체 측정 종료") { send(4) }.disabled(state != 1 || pending)
-                Button("JSON 저장") { send(6) }.disabled(state != 2 || pending)
             }
             Button("기록 지우고 다시 준비") { send(5) }.disabled(pending)
             Text("\(state == 1 ? (paused ? "휴식 중 · 기록 제외" : phase == 3 || phase < 0 ? "기록 중" : "준비 중 · 기록 제외") : "대기 / 종료") · \(count)개 관찰점")

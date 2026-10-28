@@ -1,0 +1,599 @@
+import Foundation
+import simd
+
+enum AffectedHand: String, Codable, CaseIterable, Identifiable {
+    case left, right
+    var id: String { rawValue }
+    var title: String { self == .left ? "왼손" : "오른손" }
+    var sign: Float { self == .left ? -1 : 1 }
+}
+
+enum ReachRoute: String, Codable, CaseIterable, Identifiable {
+    case horizontalSweep, frontalArc, sagittalArc
+    // Kept for decoding previous reports; the current flow has only these three tasks.
+    case reachForward, reachUp, reachOutward, reachInward, reachDown
+    case verticalFront, verticalOutward, verticalSide, verticalInward
+    case horizontalLow, horizontalMiddle, horizontalHigh
+    static let allCases: [ReachRoute] = [.horizontalSweep, .frontalArc, .sagittalArc]
+    var id: String { rawValue }
+    var isThreePlane: Bool { Self.allCases.contains(self) }
+    var isRangeFinding: Bool { rangeDirection != nil }
+    var isVertical: Bool { [.verticalFront, .verticalOutward, .verticalSide, .verticalInward].contains(self) }
+    var family: String { isThreePlane ? "세 평면의 손 궤적" : (isRangeFinding ? "나의 도달 방향 확인" : (isVertical ? "나의 세로 경계 탐색" : "나의 높이별 가로 탐색")) }
+    var rangeDirection: ReachDirection? {
+        switch self {
+        case .reachForward: .forward
+        case .reachUp: .upward
+        case .reachOutward: .outward
+        case .reachInward: .inward
+        case .reachDown: .downward
+        default: nil
+        }
+    }
+    var instruction: String {
+        switch self {
+        case .horizontalSweep: "팔 쪽 옆에서 시작해 몸 앞을 지나 반대쪽으로 크게 쓸어보세요. 가능한 높이에서 팔을 자연스럽게 뻗어요."
+        case .frontalArc: "팔 쪽 옆에서 위로 올리고 반대쪽으로 큰 호를 그려보세요. 머리 위가 어렵다면 닿는 높이까지만 움직여요."
+        case .sagittalArc: "가능한 높은 곳에서 시작해 정면 앞으로 뻗으며 아래로 내려보세요. 다리와 의자는 피해요."
+        case .reachForward: "편안한 범위에서 손을 정면 앞으로 보내고, 팔꿈치를 자연스럽게 펴보세요."
+        case .reachUp: "손을 앞쪽 위로 올려, 내가 편안하게 도달할 수 있는 높은 곳을 찾아보세요."
+        case .reachOutward: "편안한 범위에서 손을 측정하는 팔 쪽 바깥으로 보내보세요."
+        case .reachInward: "편안한 범위에서 손을 몸 앞을 가로질러 반대쪽으로 보내보세요."
+        case .reachDown: "다리와 의자를 피해 손을 앞쪽 아래로 내려, 편안하게 닿는 곳을 찾아보세요."
+        case .verticalFront: "정면에서 편안하게 닿는 낮은 곳부터 높은 곳까지 호를 그려보세요."
+        case .verticalOutward: "바깥 대각선에서 낮은 곳부터 높은 곳까지 큰 호를 그려보세요."
+        case .verticalSide: "팔 쪽 옆 공간에서 아래부터 위까지 넓게 쓸어보세요."
+        case .verticalInward: "몸 앞을 가로지르는 대각선에서 아래부터 위까지 쓸어보세요."
+        case .horizontalLow: "낮은 높이에서 왼쪽부터 오른쪽으로, 편하게 뻗을 수 있는 바깥 경계를 훑어보세요."
+        case .horizontalMiddle: "중간 높이에서 오른쪽부터 왼쪽으로, 편안하게 닿는 범위를 훑어보세요."
+        case .horizontalHigh: "높은 곳에서 편안한 범위만 좌우로 훑어보세요. 이 높이가 어렵다면 손을 낮춰도 괜찮아요."
+        }
+    }
+    var preparation: String {
+        switch self {
+        case .horizontalSweep: "측정하는 팔 쪽 옆의 편한 높이에서 시작해요. 반대쪽까지 꼭 도달할 필요는 없어요."
+        case .frontalArc: "팔 쪽 옆에서 시작해요. 위를 지나 반대쪽으로 향하는 모양만 참고하고 가능한 만큼 움직여요."
+        case .sagittalArc: "손을 가능한 높은 곳에 편하게 두고 시작해요. 머리 위까지 올릴 필요는 없어요."
+        default: instruction
+        }
+    }
+    var viewpoint: String {
+        switch self {
+        case .horizontalSweep: "위에서 본 동작"
+        case .frontalArc: "앞에서 본 동작"
+        default: "옆에서 본 동작"
+        }
+    }
+    /// Unitless teaching sketch only. Never used as a world target or a reachable-space estimate.
+    func illustrationPoint(_ progress: Float, hand: AffectedHand) -> SIMD3<Float> {
+        let t = min(max(progress, 0), 1), a = Float.pi * t
+        switch self {
+        case .horizontalSweep: return [hand.sign * cos(a), 0, -sin(a)]
+        case .frontalArc: return [hand.sign * cos(a), sin(a), 0]
+        case .sagittalArc: return [0, cos(a), -sin(a)]
+        default: return .zero
+        }
+    }
+    /// One self-paced outward-and-return example; never a target or success test.
+    func roundTripPoint(_ progress: Float, hand: AffectedHand) -> SIMD3<Float> {
+        let t = min(max(progress,0),1)
+        return illustrationPoint(t <= 0.5 ? t*2 : (1-t)*2, hand: hand)
+    }
+    var title: String {
+        switch self {
+        case .horizontalSweep: "수평으로 크게 쓸기"
+        case .frontalArc: "정면에서 큰 호 그리기"
+        case .sagittalArc: "위에서 정면 아래로 내리기"
+        case .reachForward: "앞으로 뻗기"
+        case .reachUp: "위로 뻗기"
+        case .reachOutward: "바깥으로 뻗기"
+        case .reachInward: "안쪽으로 뻗기"
+        case .reachDown: "아래로 뻗기"
+        case .verticalFront: "정면 위아래"
+        case .verticalOutward: "바깥 대각선 위아래"
+        case .verticalSide: "바깥 옆 위아래"
+        case .verticalInward: "안쪽 대각선 위아래"
+        case .horizontalLow: "낮은 높이 좌우"
+        case .horizontalMiddle: "중간 높이 좌우"
+        case .horizontalHigh: "높은 높이 좌우"
+        }
+    }
+    // Hand-origin reference guides, not shoulder calibration or a clinical RWS protocol.
+    func offset(progress: Float, hand: AffectedHand, sweeps: SweepLevels = .preview) -> SIMD3<Float> {
+        let t = min(max(progress, 0), 1)
+        if isThreePlane { return .zero } // Teaching sketches do not impose physical coordinates.
+        if isRangeFinding { return .zero }
+        if isVertical {
+            let angle: Float = switch self {
+            case .verticalOutward: .pi / 4
+            case .verticalSide: .pi * 5 / 12
+            case .verticalInward: -.pi / 4
+            default: 0
+            }
+            // A visual scaffold from the user's observations, not a fitted reachable surface.
+            if t < 0.12 {
+                let u = t / 0.12
+                return [0, sweeps.low * u * u * (3 - 2*u), 0]
+            }
+            let u = (t - 0.12) / 0.88
+            let directionX = hand.sign * sin(angle)
+            let side = directionX < 0 ? -sweeps.left : sweeps.right
+            let height = sweeps.low + (sweeps.high - sweeps.low) * (1 - cos(.pi * u)) / 2
+            return [directionX * side * sin(.pi * u), height, -cos(angle) * sweeps.depth * sin(.pi * u)]
+        }
+        let y: Float = switch self {
+        case .horizontalLow: sweeps.low
+        case .horizontalHigh: sweeps.high
+        default: (sweeps.low + sweeps.high) / 2
+        }
+        let u = self == .horizontalMiddle ? 1 - t : t
+        // A curved sweep invites reaching around the boundary rather than translating along a bar.
+        return [sweeps.left + (sweeps.right - sweeps.left) * u, y, -sweeps.depth * sin(.pi * u)]
+    }
+}
+
+struct SweepLevels: Codable {
+    var low: Float
+    var high: Float
+    var left: Float
+    var right: Float
+    var depth: Float
+    var hasObservedRange: Bool
+    static let preview = SweepLevels(low: 0, high: 0, left: 0, right: 0, depth: 0, hasObservedRange: false)
+    static func exploration(in samples: [ReachSample]) -> SweepLevels {
+        // Require three consecutive valid observations; a lone spike must not stretch a guide.
+        // No hold or dwell is required: continuous movement also produces these windows.
+        var supported: [SIMD3<Float>] = []
+        for i in samples.indices where i >= 2 {
+            let window = Array(samples[(i-2)...i])
+            guard window.allSatisfy({ !$0.environmentConflict && $0.route == window[0].route && $0.position.vector.allFinite }),
+                  window[2].time > window[0].time, window[2].time-window[0].time <= 0.4 else { continue }
+            let p = window.map { $0.position.vector }
+            // Positive/negative directional minima across each window reject single-frame extremes.
+            supported.append([p.map(\.x).min()!, p.map(\.y).min()!, p.map(\.z).min()!])
+            supported.append([p.map(\.x).max()!, p.map(\.y).max()!, p.map(\.z).max()!])
+        }
+        guard !supported.isEmpty else { return .preview }
+        // Component extrema supported by all three points, not one extreme in the window.
+        let headReferenced = samples.contains { $0.positionReference == "initialHead" }
+        var low: Float = headReferenced ? supported[1].y : 0
+        var high: Float = headReferenced ? supported[0].y : 0
+        var left: Float = headReferenced ? supported[1].x : 0
+        var right: Float = headReferenced ? supported[0].x : 0
+        var depth: Float = 0
+        var nearZ: Float = supported[0].z
+        var farZ: Float = supported[1].z
+        for i in stride(from: 0, to: supported.count, by: 2) {
+            let minima = supported[i], maxima = supported[i+1]
+            left = min(left, maxima.x); right = max(right, minima.x)
+            low = min(low, maxima.y); high = max(high, minima.y); depth = max(depth, -maxima.z)
+            nearZ = max(nearZ, minima.z); farZ = min(farZ, maxima.z)
+        }
+        if headReferenced {
+            if high < low { let center = (high+low)/2; low = center; high = center }
+            if right < left { let center = (right+left)/2; left = center; right = center }
+        }
+        return SweepLevels(low: low, high: high, left: left, right: right, depth: depth,
+                           hasObservedRange: max(high-low, max(right-left, headReferenced ? max(0, nearZ-farZ) : depth)) >= 0.015)
+    }
+}
+
+private extension SIMD3 where Scalar == Float {
+    var allFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
+}
+
+enum ReachDirection: String, CaseIterable, Identifiable {
+    case forward, outward, inward, upward, downward
+    var id: String { rawValue }
+    func vector(hand: AffectedHand) -> SIMD3<Float> {
+        switch self {
+        case .forward: [0,0,-1]
+        case .outward: [hand.sign,0,0]
+        case .inward: [-hand.sign,0,0]
+        case .upward: [0,1,0]
+        case .downward: [0,-1,0]
+        }
+    }
+    var title: String {
+        switch self {
+        case .forward: "앞쪽"
+        case .outward: "바깥쪽"
+        case .inward: "안쪽"
+        case .upward: "위쪽"
+        case .downward: "아래쪽"
+        }
+    }
+}
+
+struct ReachConfiguration: Codable {
+    var obstacleMargin: Float = 0.08
+    var spaceScanSeconds: Double = 3
+    var staleSeconds: Double = 0.25
+    var recognitionSeconds: Double = 2
+    var headTranslationLimit: Float = 0.1
+    var followDistance: Float = 0.09 // Report proximity to the guide; never gates movement.
+    var acknowledgementSeconds: Double = 1.2
+
+}
+
+struct Position3D: Codable, Equatable {
+    var x: Float
+    var y: Float
+    var z: Float
+    init(_ v: SIMD3<Float>) { x = v.x; y = v.y; z = v.z }
+    var vector: SIMD3<Float> { [x, y, z] }
+}
+struct HandTrackingState: Codable, Equatable {
+    var providerRunning: Bool? = nil
+    var handTracked: Bool? = nil
+    var skeletonAvailable: Bool? = nil
+    var wristTracked: Bool? = nil
+    var middleFingerKnuckleTracked: Bool? = nil
+}
+enum TrackingLossReason: String, Codable {
+    case valid, handUnavailable, providerUnavailable, handNotTracked, skeletonUnavailable
+    case wristNotTracked, knuckleNotTracked, staleObservation, headUnavailable, invalidCoordinates, positionJump
+    var title: String {
+        switch self {
+        case .valid: "유효 관찰"
+        case .handUnavailable: "손 좌표 없음"
+        case .providerUnavailable: "손 추적 중단"
+        case .handNotTracked: "손 추적 누락"
+        case .skeletonUnavailable: "관절 정보 없음"
+        case .wristNotTracked: "손목 추적 누락"
+        case .knuckleNotTracked: "가운데손가락 시작 관절 누락"
+        case .staleObservation: "손 좌표 갱신 지연"
+        case .headUnavailable: "머리 좌표 누락"
+        case .invalidCoordinates: "유효하지 않은 좌표"
+        case .positionJump: "급격한 좌표 변화 제외"
+        }
+    }
+}
+struct TrackingFrame: Codable {
+    var time: Double
+    var route: ReachRoute
+    var accepted: Bool
+    var reason: TrackingLossReason
+    var state: HandTrackingState
+    var observationAge: Double?
+}
+struct TrackingGap: Codable, Identifiable {
+    var id = UUID()
+    var route: ReachRoute
+    var startTime: Double
+    var endTime: Double
+    var duration: Double
+    var reasons: [TrackingLossReason]
+    var closedBy: String? = nil
+}
+struct ReachSample: Codable, Identifiable {
+    var id = UUID()
+    var time: Double
+    var route: ReachRoute
+    var position: Position3D
+    var target: Position3D
+    var targetDistance: Float
+    var environmentConflict: Bool = false
+    var headPosition: Position3D? = nil
+    var positionReference: String? = nil
+    var trackingState: HandTrackingState? = nil
+}
+struct SessionEvent: Codable { var time: Double; var kind: String }
+enum RouteEndReason: String, Codable {
+    case automaticRoundTrip, pathExplored, followingNotConfirmed, observationPaused, returnedByUser, timeLimit, userConfirmed, interrupted
+    var title: String {
+        switch self {
+        case .automaticRoundTrip: "왕복 패턴 감지 · 자동 전환"
+        case .pathExplored: "확장 안내 완료"
+        case .followingNotConfirmed: "공과 간격 유지 · 관찰 종료"
+        case .observationPaused: "움직임 잠시 유지 · 관찰 종료"
+        case .returnedByUser: "손 복귀 · 관찰 종료"
+        case .timeLimit: "관찰 시간 종료"
+        case .userConfirmed: "동작 기록 완료"
+        case .interrupted: "진행 중 종료"
+        }
+    }
+}
+struct RouteObservation: Codable, Identifiable {
+    var route: ReachRoute
+    var endReason: RouteEndReason
+    var exploredFraction: Double?
+    var sampleCount: Int
+    var observedDistance: Float
+    var nearTargetFraction: Double?
+    var id: String { route.rawValue }
+}
+struct PersonalGuideSnapshot: Codable {
+    var route: ReachRoute
+    var bounds: SweepLevels
+    var sourceSampleCount: Int
+}
+struct ReachReport: Codable {
+    var schemaVersion = 16
+    var guidePolicy = "selected-hand horizontal, frontal and sagittal sweeps in that order, adapted from Herrera et al. Fig.4/7; unitless teaching sketch with automatic 3-second preparation before each task; no fixed world endpoint, shoulder angle or adult-sized guide; observed hand paths only; no ellipsoid fitting"
+    var completionPolicy = "initial hand-recognition gate once; automatic 3-second non-recording task introductions without hand reacquisition gates; short stable start averaging; supported excursion outside the return region by 2cm and observed return plus 0.6s dwell advances automatically; adaptive 5–8cm return radius (20% of peak) and minimum 3s observation are unvalidated engineering thresholds; rest and missing data never complete a task; optional manual finish for insufficient motion/return; no clinical limit or full-path-success claim"
+    var environmentPolicy = "detected finite planes with clearance margin; unknown space blocks initial start; actual hand positions and consecutive segments are checked; in-session warnings flag samples without resetting measurement; no predicted freehand path or full-body collision avoidance"
+    var sweepLevels: SweepLevels = .preview
+    var guideHistory: [PersonalGuideSnapshot] = []
+    var environmentChecks: [EnvironmentCheck] = []
+    var measurementMode = "self-paced out-and-return three-plane observation; automatic preparation is not recorded; green marker follows actual hand, not an autonomous target; completion ends sampling before transition; outward and return observations are both retained; automatic observed round-trip heuristic with optional manual fallback; no clinical physical-return validation, endpoint success, imposed motion speed or time-limit completion"
+    var postureMonitoring = "companion observation; no automatic trunk compensation or tracking-error validation"
+    var sessionID = UUID()
+    var date = Date()
+    var hand: AffectedHand
+    var isDemo: Bool
+    var completed: Bool
+    var configuration: ReachConfiguration
+    var palmMethod = "ARKit wrist-middleFingerKnuckle midpoint; estimated palm center"
+    var coordinateSystem = "meters; position, target and headPosition are relative to explicitly captured initial head with frozen horizontal yaw axes; +x right, +y gravity-up, -z forward; initialHandWorld is metadata only, never the coordinate origin; world reconstruction uses baselineWorld == baselineHeadWorld"
+    var baselineHeadWorld: Position3D? = nil
+    var initialHandWorld: Position3D? = nil
+    var trackingFrames: [TrackingFrame]? = nil
+    var trackingGaps: [TrackingGap]? = nil
+    var trackingQualityPolicy: String? = nil
+    var regionEstimates: [ReachRegion]? = nil
+    var spaceEnvelope: ReachEnvelope? = nil
+    var baselineWorld: Position3D
+    var rightWorld: Position3D
+    var forwardWorld: Position3D
+    var samples: [ReachSample]
+    var events: [SessionEvent]
+    var routes: [RouteObservation] = []
+    var validTrackingSeconds: Double = 0
+    var missingTrackingSeconds: Double = 0
+}
+enum ReachGeometry {
+    /// Projection is visual guidance only; every valid hand point is still recorded off-path.
+    static func nearestProgress(to point: SIMD3<Float>, route: ReachRoute, hand: AffectedHand, sweeps: SweepLevels = .preview) -> Double {
+        if route.isRangeFinding { return 0 }
+        var nearest: Float = .infinity
+        var result = 0.0
+        for i in 0...200 {
+            let t = Float(i) / 200
+            let distance = simd_distance(point, route.offset(progress: t, hand: hand, sweeps: sweeps))
+            if distance < nearest { nearest = distance; result = Double(t) }
+        }
+        // Refine the nearest coarse interval so the marker does not jump in 1/200 steps.
+        var lower = max(0, Float(result) - 0.005)
+        var upper = min(1, Float(result) + 0.005)
+        for _ in 0..<12 {
+            let a = lower + (upper - lower) / 3
+            let b = upper - (upper - lower) / 3
+            let da = simd_distance_squared(point, route.offset(progress: a, hand: hand, sweeps: sweeps))
+            let db = simd_distance_squared(point, route.offset(progress: b, hand: hand, sweeps: sweeps))
+            if da < db { upper = b } else { lower = a }
+        }
+        return Double((lower + upper) / 2)
+    }
+    /// Display-only response; raw observations and reach calculations must bypass it.
+    static func displayBlend(deltaTime: Double) -> Float {
+        Float(1 - exp(-max(0, deltaTime) / 0.045))
+    }
+    static func percentile(_ values: [Float], fraction: Float = 0.95) -> Float {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted()
+        return sorted[Int(Float(sorted.count - 1) * min(max(fraction, 0), 1))]
+    }
+    static func supportedDistance(in samples: [ReachSample]) -> Float {
+        var distance: Float = 0
+        for i in samples.indices where i >= 2 {
+            let window = samples[(i-2)...i]
+            guard window.allSatisfy({ !$0.environmentConflict && $0.route == samples[i].route && $0.position.vector.allFinite }),
+                  samples[i].time > samples[i-2].time, samples[i].time-samples[i-2].time <= 0.4 else { continue }
+            distance = max(distance, window.map { simd_length($0.position.vector) }.min() ?? 0)
+        }
+        return distance
+    }
+    static func directionalDistance(_ route: ReachDirection, samples: [ReachSample], hand: AffectedHand) -> Float {
+        let bounds = SweepLevels.exploration(in: samples)
+        return switch route {
+        case .forward: bounds.depth
+        case .outward: hand == .right ? bounds.right : -bounds.left
+        case .inward: hand == .right ? -bounds.left : bounds.right
+        case .upward: bounds.high
+        case .downward: -bounds.low
+        }
+    }
+
+    static func isFresh(now: Double, timestamp: Double, maximumAge: Double) -> Bool {
+        now >= timestamp && now - timestamp <= maximumAge
+    }
+}
+
+/// Display-only projected envelopes. The interior is inferred, never placement evidence.
+struct ReachRegion: Codable {
+    var route: ReachRoute
+    var vertices: [Position3D]
+    static func plane(_ p: SIMD3<Float>, route: ReachRoute) -> SIMD2<Float> {
+        switch route {
+        case .horizontalSweep: [p.x, p.z]
+        case .frontalArc: [p.x, p.y]
+        default: [p.z, p.y]
+        }
+    }
+    static func estimate(_ samples: [ReachSample]) -> [ReachRegion] {
+        ReachRoute.allCases.compactMap { route in
+            let values = samples.filter { $0.route == route }
+            var points: [SIMD3<Float>] = []
+            if values.count >= 3 {
+                for i in 2..<values.count {
+                    let window = Array(values[(i-2)...i])
+                    guard window.allSatisfy({ !$0.environmentConflict && $0.headPosition != nil }),
+                          window[2].time > window[0].time, window[2].time-window[0].time <= 0.4 else { continue }
+                    points += window.compactMap(\.headPosition).map(\.vector).filter { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
+                }
+            }
+            guard points.count >= 9 else { return nil }
+            let projected: [SIMD2<Float>] = points.map { plane($0, route: route) }
+            let unique: Set<SIMD2<Float>> = Set(projected)
+            let sorted: [SIMD2<Float>] = unique.sorted { a, b in
+                if a.x == b.x { return a.y < b.y }
+                return a.x < b.x
+            }
+            guard sorted.count >= 3 else { return nil }
+            func cross(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>) -> Float {
+                (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)
+            }
+            func half(_ input: [SIMD2<Float>]) -> [SIMD2<Float>] {
+                var result: [SIMD2<Float>] = []
+                for p in input {
+                    while result.count >= 2 && cross(result[result.count-2], result.last!, p) <= 0 { result.removeLast() }
+                    result.append(p)
+                }
+                return result
+            }
+            var lower = half(sorted), upper = half(Array(sorted.reversed()))
+            lower.removeLast(); upper.removeLast()
+            let hull = lower + upper
+            guard hull.count >= 3 else { return nil }
+            let area = abs(hull.indices.reduce(Float(0)) { value, i in
+                let a = hull[i], b = hull[(i+1)%hull.count]
+                return value + a.x*b.y-b.x*a.y
+            })/2
+            guard area >= 0.0025 else { return nil } // display degeneracy threshold, not clinical
+            let groups = Dictionary(grouping: points) { plane($0, route: route) }
+            return ReachRegion(route: route, vertices: hull.compactMap { p in
+                guard let originals = groups[p] else { return nil }
+                // The selected vertex is always an actual supported observation.
+                let sorted = originals.sorted {
+                    let a = route == .horizontalSweep ? $0.y : (route == .frontalArc ? $0.z : $0.x)
+                    let b = route == .horizontalSweep ? $1.y : (route == .frontalArc ? $1.z : $1.x)
+                    return a < b
+                }
+                return Position3D(sorted[sorted.count/2])
+            })
+        }
+    }
+}
+
+
+struct ObservedCell: Hashable {
+    var x: Int; var y: Int; var z: Int
+    static let size: Float = 0.04
+    var minimum: SIMD3<Float> { SIMD3<Float>(Float(x),Float(y),Float(z))*Self.size }
+    static func supported(in samples: [ReachSample]) -> [ObservedCell] {
+        var cells = Set<ObservedCell>()
+        for i in samples.indices where i >= 2 {
+            let window = samples[(i-2)...i]
+            guard window.allSatisfy({ !$0.environmentConflict && $0.route == samples[i].route && $0.headPosition != nil }),
+                  samples[i].time > samples[i-2].time, samples[i].time-samples[i-2].time <= 0.4 else { continue }
+            for sample in window {
+                guard let p = sample.headPosition?.vector, p.x.isFinite, p.y.isFinite, p.z.isFinite else { continue }
+                cells.insert(ObservedCell(x: Int(floor(p.x/Self.size)),y: Int(floor(p.y/Self.size)),z: Int(floor(p.z/Self.size))))
+            }
+        }
+        return cells.sorted { a,b in a.x != b.x ? a.x < b.x : (a.y != b.y ? a.y < b.y : a.z < b.z) }
+    }
+}
+
+
+/// Convex display envelope through supported observations. Interiors are inferred,
+/// not validated reachable, safe or collision-free space. Never a hold-placement input.
+struct ReachEnvelope: Codable {
+    var vertices: [Position3D]
+    var triangles: [[Int]]
+    static func estimate(_ samples: [ReachSample]) -> ReachEnvelope? {
+        var bins: [String: SIMD3<Float>] = [:]
+        for i in samples.indices where i >= 2 {
+            let window = samples[(i-2)...i]
+            guard window.allSatisfy({ s in
+                guard !s.environmentConflict, s.route == samples[i].route, let p = s.headPosition?.vector else { return false }
+                return p.x.isFinite && p.y.isFinite && p.z.isFinite
+            }), samples[i].time > samples[i-2].time, samples[i].time-samples[i-2].time <= 0.4 else { continue }
+            for sample in window {
+                let p = sample.headPosition!.vector
+                let q = p/0.015
+                let key = "\(Int(floor(q.x))):\(Int(floor(q.y))):\(Int(floor(q.z)))"
+                if bins[key] == nil { bins[key] = p }
+            }
+        }
+        let points = bins.values.sorted { a,b in a.x != b.x ? a.x < b.x : (a.y != b.y ? a.y < b.y : a.z < b.z) }
+        guard points.count >= 4 else { return nil }
+        let a = 0
+        guard let b = points.indices.max(by: { simd_distance_squared(points[$0],points[a]) < simd_distance_squared(points[$1],points[a]) }),
+              simd_distance(points[a],points[b]) >= 0.02 else { return nil }
+        let line = points[b]-points[a]
+        guard let c = points.indices.max(by: { simd_length_squared(simd_cross(points[$0]-points[a],line)) < simd_length_squared(simd_cross(points[$1]-points[a],line)) }) else { return nil }
+        let normal = simd_cross(points[b]-points[a],points[c]-points[a])
+        guard simd_length(normal) > 0.0001 else { return nil }
+        let unit = simd_normalize(normal)
+        guard let d = points.indices.max(by: { abs(simd_dot(points[$0]-points[a],unit)) < abs(simd_dot(points[$1]-points[a],unit)) }),
+              abs(simd_dot(points[d]-points[a],unit)) >= 0.015 else { return nil }
+        let inside = (points[a]+points[b]+points[c]+points[d])/4
+        func oriented(_ indices: [Int]) -> [Int] {
+            let x = points[indices[0]], y = points[indices[1]], z = points[indices[2]]
+            return simd_dot(simd_cross(y-x,z-x),inside-x) <= 0 ? indices : [indices[0],indices[2],indices[1]]
+        }
+        var faces = [[a,b,c],[a,d,b],[a,c,d],[b,d,c]].map(oriented)
+        for i in points.indices where ![a,b,c,d].contains(i) {
+            let visible = faces.indices.filter { f in
+                let face = faces[f], x = points[face[0]]
+                let n = simd_cross(points[face[1]]-x,points[face[2]]-x)
+                return simd_dot(n,points[i]-x) > 0.00001*simd_length(n)
+            }
+            if visible.isEmpty { continue }
+            var edges: [String: (Int,Int,Int)] = [:]
+            for f in visible {
+                let face = faces[f]
+                for j in 0..<3 {
+                    let u = face[j], v = face[(j+1)%3]
+                    let key = "\(min(u,v)):\(max(u,v))"
+                    let count = edges[key]?.2 ?? 0
+                    edges[key] = (u,v,count+1)
+                }
+            }
+            let removed = Set(visible)
+            faces = faces.enumerated().filter { !removed.contains($0.offset) }.map(\.element)
+            for edge in edges.values where edge.2 == 1 { faces.append(oriented([edge.0,edge.1,i])) }
+        }
+        let used = Array(Set(faces.flatMap { $0 })).sorted()
+        let map = Dictionary(uniqueKeysWithValues: used.enumerated().map { ($0.element,$0.offset) })
+        return ReachEnvelope(vertices: used.map { Position3D(points[$0]) },triangles: faces.map { $0.map { map[$0]! } })
+    }
+}
+
+
+/// Automatic interaction heuristic, not a clinical movement/maximum-reach test.
+struct RoundTripDetector {
+    private(set) var start: SIMD3<Float>?
+    private var began: Double = 0
+    private var initial: [(SIMD3<Float>, Double)] = []
+    private var last: (Double, Float)?
+    private var distances: [Float] = []
+    private var peak: Float = 0
+    private var returnTravel: Float = 0
+    private(set) var returnObserved = false
+    private(set) var dwell: Double = 0
+    var returnRadius: Float { min(0.08, max(0.05, peak * 0.2)) }
+    var hasExcursion: Bool { peak >= returnRadius + 0.02 }
+    mutating func invalidateContinuity() {
+        last = nil; distances = []; returnTravel = 0; returnObserved = false; dwell = 0
+        if start == nil { initial = [] }
+    }
+    mutating func observe(_ p: SIMD3<Float>, time: Double) -> Bool {
+        guard p.x.isFinite && p.y.isFinite && p.z.isFinite else { invalidateContinuity(); return false }
+        guard let start else {
+            if let previous = initial.last, time <= previous.1 || time - previous.1 > 0.4 { initial = [] }
+            initial.append((p,time))
+            guard initial.count >= 3 else { return false }
+            let mean = initial.reduce(SIMD3<Float>.zero) { $0 + $1.0 } / Float(initial.count)
+            // Average a short stable observation; do not chase a hand that already started moving.
+            self.start = initial.allSatisfy { simd_distance($0.0,mean) <= 0.025 } ? mean : initial[0].0
+            began = initial[0].1; last = nil; initial = []
+            return false
+        }
+        if let last, time <= last.0 || time-last.0 > 0.4 { invalidateContinuity() }
+        let distance = simd_distance(p,start)
+        let step = last.map { min(max(time-$0.0,0),0.4) } ?? 0
+        if let last { returnTravel += max(0,last.1-distance) }
+        last = (time,distance)
+        distances.append(distance); if distances.count > 3 { distances.removeFirst() }
+        guard distances.count == 3 else { return false }
+        let supported = distances.min()!
+        if supported > peak { peak = supported; returnTravel = 0; returnObserved = false }
+        guard hasExcursion else { return false }
+        if returnTravel >= min(0.025,peak*0.3), distance < peak*0.7 { returnObserved = true }
+        if returnObserved && distances.max()! <= returnRadius { dwell += step } else { dwell = 0 }
+        return time-began >= 3 && dwell >= 0.6
+    }
+}

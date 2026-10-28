@@ -349,7 +349,7 @@ public static class ReachMeasurementVerification
         Check(!calculate().overall.hasBounds, "Different movements fabricated continuous support");
         Check(!ReachObservedRange.Calculate(null, true).overall.hasBounds, "Null input invented bounds");
 
-        // Typed consumer and exporter share one detached snapshot; no JSON read required.
+        // Typed consumer and Inspector share one detached snapshot; no JSON read required.
         p.ClearRecording(); p.useThreeMovementFlow = false;
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var liveSamples = (System.Collections.Generic.List<ReachMeasurementPreview.Sample>)typeof(ReachMeasurementPreview).GetField("samples", flags).GetValue(p);
@@ -371,20 +371,11 @@ public static class ReachMeasurementVerification
         var fresh = p.BuildMeasurementData();
         Check(fresh.samples[0].position.x == 0 && fresh.trackingGaps[0].reasons[0] == "unknownUnavailable" && fresh.userRests[0].duration == 1 &&
             fresh.rangeSummary.overall.axes[0].maximum < 1, "Consumer mutated live recorder via snapshot");
-        p.SaveJson();
-        Check(System.IO.File.Exists(p.LastSavedPath), "JSON export file missing");
-        var decoded = JsonUtility.FromJson<ReachMeasurementPreview.Report>(System.IO.File.ReadAllText(p.LastSavedPath));
-        Check(decoded.schemaVersion == 5 && decoded.rangeSummary.overall.hasBounds && decoded.rangeSummary.overall.axes[0].maximum == fresh.rangeSummary.overall.axes[0].maximum &&
-            decoded.samples.Count == fresh.samples.Count && decoded.samples[0].recordingPhase == "freeTrajectory" && decoded.samples[0].segment == 1 &&
-            decoded.hand == fresh.hand && decoded.coordinateReference.originWorld == fresh.coordinateReference.originWorld &&
-            decoded.environmentCheck.status == "notPerformed" && decoded.trackingGaps.Count == 1 && decoded.userRests.Count == 1,
-            "Saved JSON differs from typed input contract");
-        System.IO.File.Delete(p.LastSavedPath); // Only this test's just-created export.
         p.ClearRecording();
         var empty = JsonUtility.FromJson<ReachMeasurementPreview.Report>(JsonUtility.ToJson(p.BuildMeasurementData()));
         Check(empty.rangeSummary.overall.status == "noData" && empty.rangeSummary.overall.axes.Count == 0 && !empty.isFinalized,
             "Empty JSON fabricated measured bounds");
-        Debug.Log("[ReachObservedRange] VERIFIED: signed bounds/span, movements, empty/insufficient/stationary, phase/finite/time/segment gates, detached typed snapshots, actual JSON file and metadata; environment notPerformed.");
+        Debug.Log("[ReachObservedRange] VERIFIED: signed bounds/span, movements, empty/insufficient/stationary, phase/finite/time/segment gates, detached typed snapshots, typed in-memory data and metadata; environment notPerformed.");
     }
     static void VerifyFollower() {
         var go = new GameObject("Follower midpoint check");

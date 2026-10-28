@@ -46,7 +46,7 @@ public static class ReachMeasurementSetup
         preview.markerMaterial = material;
         EditorSceneManager.SaveScene(scene, ScenePath);
         Selection.activeGameObject = go;
-        Debug.Log("[ReachMeasurement] Preview ready. Press Play, select controller, Space=start/stop, N=complete movement, WASDQE=hand, T=loss, Enter=save, Backspace=clear, Tab=hand.");
+        Debug.Log("[ReachMeasurement] Preview ready. Press Play, select controller, Space=start/stop, N=complete movement, WASDQE=hand, T=loss, Backspace=clear, Tab=hand.");
     }
     // Run with -batchmode -executeMethod ReachMeasurementSetup.VerifyBatch -quit.
     public static void VerifyBatch() {
@@ -110,7 +110,6 @@ public sealed class ReachMeasurementPreviewInspector : Editor
         if (GUILayout.Button("Right hand")) preview.SelectHand(true);
         if (GUILayout.Button("Start / freeze head reference")) preview.StartRecording();
         if (GUILayout.Button("Stop")) preview.StopRecording();
-        if (GUILayout.Button("Save JSON")) preview.SaveJson();
         if (GUILayout.Button("Clear / recalibrate")) preview.ClearRecording();
         if (GUILayout.Button("관찰된 손의 도달 범위 요약 갱신")) summarySnapshot = preview.BuildMeasurementData();
         if (!preview.origin.IsCaptured && summarySnapshot != null && summarySnapshot.samples.Count > 0) summarySnapshot = null;
@@ -121,7 +120,6 @@ public sealed class ReachMeasurementPreviewInspector : Editor
             DrawRange(summarySnapshot.rangeSummary.overall, "전체");
             foreach (var range in summarySnapshot.rangeSummary.perMovement) DrawRange(range, range.movementId);
         }
-        if (!string.IsNullOrEmpty(preview.LastSavedPath)) EditorGUILayout.SelectableLabel(preview.LastSavedPath);
         Repaint();
     }
 }

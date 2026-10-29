@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='C6-ReachParity-') as folder:
     temp = Path(folder)
     session = (source/'ReachSession.swift').read_text().replace('private func tick(', 'func tick(')
     (temp/'ReachSession.swift').write_text(session)
-    shared = [str(source/'ReachGeometry.swift'), str(source/'ReachEnvironment.swift')]
+    shared = [str(source/'ReachGeometry.swift'), str(source/'ReachEnvironment.swift'), str(source/'ReachWorkspace.swift'), str(source/'AssumedReachRegion.swift')]
     for name, files in [('session', [str(temp/'ReachSession.swift'), str(repo/'Tests/ReachMeasureReference/SessionChecks.swift')]),
                         ('geometry', [str(repo/'Tests/ReachMeasureReference/GeometryChecks.swift')])]:
         binary = temp/name

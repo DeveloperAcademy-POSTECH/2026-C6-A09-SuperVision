@@ -13,7 +13,7 @@ private struct UnityDisplayFrame: Encodable {
     private let coordinator = ReachUnityCoordinator.shared
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     var body: some View {
-        ContentView().environment(coordinator.session).preferredColorScheme(.dark)
+        ContentView().environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
             .onAppear { coordinator.activate { await dismissSpace() } }
     }
 }
@@ -23,6 +23,7 @@ private struct UnityDisplayFrame: Encodable {
 @MainActor private final class ReachUnityCoordinator {
     static let shared = ReachUnityCoordinator()
     let session = ReachSession()
+    lazy var measurement = ReachMeasurementCoordinator(session:session)
     private var lifecycle: Task<Void,Never>?
     private var runner: Task<Void,Never>?
     private var dismiss: (() async -> Void)?
@@ -30,10 +31,15 @@ private struct UnityDisplayFrame: Encodable {
     private var sawSystemSpace = false
     func activate(dismiss: @escaping () async -> Void) {
         self.dismiss = dismiss
+        if !session.spaceIsOpen { ReachMeasurementImmersion.setMeasuring(false) }
         guard lifecycle == nil else { return }
         lifecycle = Task {
             while !Task.isCancelled {
                 if session.spaceIsOpen {
+                    if measurement.needsRunnerRestart {
+                        runner?.cancel(); if let runner { await runner.value }; runner = nil
+                        measurement.needsRunnerRestart = false
+                    }
                     let (data, received) = ReachUnityTransport.readSensors()
                     let frame = try? JSONDecoder().decode(UnitySensorFrame.self,from: data)
                     let fresh = CACurrentMediaTime()-received < 0.25
@@ -52,14 +58,20 @@ private struct UnityDisplayFrame: Encodable {
                     } else if session.active && runner == nil {
                         runner = Task { await session.run() }
                     }
+                    measurement.periodicCheckpoint()
                     if session.phase == .completed || session.phase == .failed {
-                        await self.dismiss?(); session.spaceIsOpen = false
+                        runner?.cancel()
+                        if let runner { await runner.value }; runner = nil
+                        if !measurement.completeArmOrSession() {
+                            await self.dismiss?(); session.spaceIsOpen = false
+                        }
                     }
                 }
                 if !session.spaceIsOpen {
                     runner?.cancel()
                     if let runner { await runner.value }
                     runner = nil; sawSpace = false; sawSystemSpace = false
+                    if !session.isOpening { ReachMeasurementImmersion.setMeasuring(false) }
                 }
                 publishDisplay()
                 try? await Task.sleep(for: .milliseconds(33))
@@ -75,9 +87,9 @@ private struct UnityDisplayFrame: Encodable {
         let guidesVisible = !session.guideObstructed && !route.isThreePlane && !route.isRangeFinding &&
             session.sweeps.hasObservedRange && [.measuring,.returning].contains(session.phase)
         let packet = UnityDisplayFrame(hasTarget: targetVisible, hasPalm: session.palmWorld != nil,
-            hasStart: session.phase == .measuring && session.movementStartWorld != nil, target: targetVisible ? UnityVector(session.targetWorld) : nil,
+            hasStart: [.movementPreview,.measuring].contains(session.phase) && session.movementStartWorld != nil, target: targetVisible ? UnityVector(session.targetWorld) : nil,
             palm: session.palmWorld.map(UnityVector.init),
-            start: session.phase == .measuring ? session.movementStartWorld.map(UnityVector.init) : nil,
+            start: [.movementPreview,.measuring].contains(session.phase) ? session.movementStartWorld.map(UnityVector.init) : nil,
             radius: session.movementReturnRadius,
             trail: session.active ? trail.map { UnityVector(session.worldPosition($0.position.vector)) } : [],
             guides: guidesVisible ? (0..<48).map { UnityVector(session.worldPosition(route.offset(progress: Float($0)/47,hand:session.hand,sweeps:session.sweeps))) } : [],

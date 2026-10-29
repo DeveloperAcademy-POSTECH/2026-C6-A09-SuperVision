@@ -1,0 +1,14 @@
+from pathlib import Path
+import subprocess
+import tempfile
+import os
+repo=Path(__file__).resolve().parents[1]
+source=repo/'Native/AppUI/ReachMeasure'
+with tempfile.TemporaryDirectory(prefix='C6-Assumed-') as folder:
+    temp=Path(folder)
+    output=Path(os.environ.get('C6_ASSUMED_FIXTURE',str(temp)))
+    output.mkdir(parents=True,exist_ok=True)
+    files=[source/name for name in ['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift']]
+    binary=temp/'checks'
+    subprocess.run(['xcrun','swiftc','-module-cache-path','/private/tmp/C6-ReachSwift/cache-macos',*map(str,files),str(repo/'Tests/AssumedRegionChecks.swift'),'-o',str(binary)],check=True)
+    subprocess.run([str(binary),str(output)],check=True)

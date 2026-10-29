@@ -72,7 +72,7 @@ public static class ReachUnityParityChecks
             apply.Invoke(null,new object[]{fixture});
             var info=new PlistDocument();info.ReadFromFile(Path.Combine(fixture,"Info.plist"));
             Require(info.root.values.ContainsKey("NSWorldSensingUsageDescription"),"Environment permission description");
-            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("= .mixed"),"Mixed immersion");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("= .full"),"Full app default; measurement uses dynamic mixed selection");
             Require(Directory.Exists(Path.Combine(fixture,"SuperVision/ReachMeasure.xcassets/ReachInk.colorset")),"Original theme resources");
             var project=new PBXProject();string projectPath=Path.Combine(fixture,"Unity-VisionOS.xcodeproj/project.pbxproj");project.ReadFromFile(projectPath);
             string guid=project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift");

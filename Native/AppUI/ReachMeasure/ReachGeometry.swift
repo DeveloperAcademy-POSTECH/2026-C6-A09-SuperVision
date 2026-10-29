@@ -178,7 +178,7 @@ struct SweepLevels: Codable {
     }
 }
 
-private extension SIMD3 where Scalar == Float {
+extension SIMD3 where Scalar == Float {
     var allFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
 }
 
@@ -566,6 +566,9 @@ struct RoundTripDetector {
     private(set) var dwell: Double = 0
     var returnRadius: Float { min(0.08, max(0.05, peak * 0.2)) }
     var hasExcursion: Bool { peak >= returnRadius + 0.02 }
+    // Prime a pre-measurement stable start, but begin the minimum-duration clock
+    // only with the first actual measurement observation (preparation does not count).
+    mutating func prime(start: SIMD3<Float>) { self = Self(); self.start = start; began = .nan }
     mutating func invalidateContinuity() {
         last = nil; distances = []; returnTravel = 0; returnObserved = false; dwell = 0
         if start == nil { initial = [] }
@@ -582,6 +585,7 @@ struct RoundTripDetector {
             began = initial[0].1; last = nil; initial = []
             return false
         }
+        if began.isNaN { began = time }
         if let last, time <= last.0 || time-last.0 > 0.4 { invalidateContinuity() }
         let distance = simd_distance(p,start)
         let step = last.map { min(max(time-$0.0,0),0.4) } ?? 0

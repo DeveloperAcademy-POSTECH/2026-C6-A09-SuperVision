@@ -1,0 +1,441 @@
+{
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "sessionID": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attemptID": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "affectedSide": {
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "isSynthetic": {
+      "type": "boolean"
+    },
+    "workflowStatus": {
+      "enum": [
+        "notStarted",
+        "inProgress",
+        "completed",
+        "interrupted",
+        "recalibrated",
+        "failed"
+      ]
+    },
+    "frame": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/frame"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "arms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hand": {
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "workflowStatus": {
+            "enum": [
+              "notStarted",
+              "inProgress",
+              "completed",
+              "interrupted",
+              "recalibrated",
+              "failed"
+            ]
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "time": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sourceTimeKnown": {
+                  "type": "boolean"
+                },
+                "sourceTime": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "hand": {
+                  "enum": [
+                    "left",
+                    "right"
+                  ]
+                },
+                "route": {
+                  "type": "string"
+                },
+                "phase": {
+                  "type": "string"
+                },
+                "frameID": {
+                  "type": "string"
+                },
+                "segmentID": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "position": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/position"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "jointMethod": {
+                  "const": "wrist-middleFingerKnuckle midpoint"
+                },
+                "tracking": {
+                  "type": "object",
+                  "properties": {
+                    "providerRunning": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "handTracked": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "skeletonAvailable": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "wristTracked": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "middleFingerKnuckleTracked": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "trackingFlags": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "known": {
+                        "type": "boolean"
+                      },
+                      "value": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "known",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 5,
+                  "maxItems": 5
+                },
+                "inclusion": {
+                  "enum": [
+                    "observed",
+                    "excluded"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "boundaryContext": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "protocolID": {
+                          "const": "maximumExtensionSweep-v1"
+                        },
+                        "startPosition": {
+                          "$ref": "#/$defs/position"
+                        },
+                        "excursionConfirmed": {
+                          "type": "boolean"
+                        },
+                        "returnObserved": {
+                          "type": "boolean"
+                        },
+                        "returnRadius": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "maximumExtensionVerified": {
+                          "const": false
+                        }
+                      },
+                      "required": [
+                        "protocolID",
+                        "startPosition",
+                        "excursionConfirmed",
+                        "returnObserved",
+                        "returnRadius",
+                        "maximumExtensionVerified"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "sequence",
+                "time",
+                "sourceTimeKnown",
+                "hand",
+                "route",
+                "phase",
+                "frameID",
+                "segmentID",
+                "jointMethod",
+                "tracking",
+                "trackingFlags",
+                "inclusion",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "number"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "time",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "report": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "schemaVersion": {
+                    "const": 16
+                  },
+                  "hand": {
+                    "enum": [
+                      "left",
+                      "right"
+                    ]
+                  },
+                  "completed": {
+                    "type": "boolean"
+                  },
+                  "samples": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "required": [
+                  "schemaVersion",
+                  "hand",
+                  "completed",
+                  "samples",
+                  "events"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "hand",
+          "workflowStatus",
+          "observations",
+          "events"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "sessionID",
+    "attemptID",
+    "affectedSide",
+    "createdAt",
+    "isSynthetic",
+    "workflowStatus",
+    "updatedAt",
+    "arms"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:supervision:reach-raw:1",
+  "title": "ReachRawRecord v1",
+  "$defs": {
+    "position": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "frame": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "worldEpochID": {
+          "type": "string"
+        },
+        "origin": {
+          "const": "initialHead"
+        },
+        "units": {
+          "const": "m"
+        },
+        "axes": {
+          "type": "string"
+        },
+        "matrixLayout": {
+          "const": "column-major"
+        },
+        "canonicalWorldFromMeasurement": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 16,
+          "maxItems": 16
+        },
+        "requiresRegistrationOnLoad": {
+          "const": true
+        }
+      },
+      "required": [
+        "id",
+        "worldEpochID",
+        "origin",
+        "units",
+        "axes",
+        "matrixLayout",
+        "canonicalWorldFromMeasurement",
+        "requiresRegistrationOnLoad"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

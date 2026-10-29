@@ -23,14 +23,28 @@ import simd
         func prepared() -> ReachSession {
             let s = ReachSession(); s.prepare(demo: false)
             frame(s,nil); s.confirmSeatReference()
-            for _ in 0..<155 { frame(s,palm) }
+            for _ in 0..<205 { frame(s,palm) }
+            precondition(s.phase == .calibrating && s.samples.isEmpty, "Watching instructions never auto-starts measurement")
+            s.confirmMovementStart()
             precondition(s.phase == .movementPreview && s.samples.isEmpty)
             return s
         }
         func startAfterPreparation(_ s: ReachSession) {
-            for _ in 0..<94 { frame(s,palm) }
+            if s.phase == .calibrating { for _ in 0..<20 { frame(s,palm) }; s.confirmMovementStart() }
+            for _ in 0..<140 { frame(s,palm) }
             precondition(s.phase == .measuring)
         }
+        let jitter = prepared()
+        let chosenStart = jitter.movementStartWorld
+        for i in 0..<20 { frame(jitter,palm+[Float(i)*0.005,0,0]) }
+        precondition(jitter.phase == .movementPreview && jitter.preparationNeedsReturn && jitter.movementStartWorld == chosenStart && jitter.samples.isEmpty, "Preparation drift pauses rather than recalibrating or recording")
+        frame(jitter,nil); jitter.confirmMovementStart()
+        precondition(jitter.movementStartWorld == chosenStart, "Missing hands cannot set a start")
+        let newStart = palm+SIMD3<Float>(0.09,0,0)
+        frame(jitter,newStart); jitter.confirmMovementStart()
+        precondition(jitter.movementStartWorld == newStart && !jitter.preparationNeedsReturn)
+        for _ in 0..<100 { frame(jitter,newStart) }
+        precondition(jitter.phase == .measuring, "Explicit recenter allows countdown without a stillness gate")
         let stableUI = prepared(); startAfterPreparation(stableUI)
         let uiCount = stableUI.samples.count
         for _ in 0..<5 { frame(stableUI,nil) }
@@ -82,10 +96,11 @@ import simd
         precondition(still.phase == .measuring && still.palmWorld != nil)
         let beforeNext = still.samples.count
         still.requestDirectionComplete()
-        precondition(still.phase == .movementPreview && still.currentRoute == .frontalArc, "One next action transitions directly without acknowledgement")
+        precondition(still.phase == .calibrating && still.currentRoute == .frontalArc, "One next action transitions directly without acknowledgement")
         for _ in 0..<60 { frame(still,palm) }
         precondition(still.samples.count == beforeNext, "Preparation movements are not recorded")
-        for _ in 0..<45 { frame(still,palm) }
+        still.confirmMovementStart()
+        for _ in 0..<100 { frame(still,palm) }
         precondition(still.phase == .measuring, "Next movement starts automatically")
         let otherRest = ReachSession(); otherRest.prepare(demo: false)
         frame(otherRest,nil); otherRest.confirmSeatReference()
@@ -109,8 +124,9 @@ import simd
         let missingCount = missing.samples.count
         missing.requestDirectionComplete()
         for _ in 0..<200 { frame(missing,nil) }
-        precondition(missing.phase == .measuring && missing.routeIndex == 1 && missing.samples.count == missingCount, "Later introductions advance without repeating hand recognition, but never invent positions")
-        frame(missing,palm)
+        precondition(missing.phase == .calibrating && missing.routeIndex == 1 && missing.samples.count == missingCount, "Later introductions advance without repeating hand recognition, but never invent positions")
+        for _ in 0..<20 { frame(missing,palm) }; missing.confirmMovementStart()
+        for _ in 0..<160 { frame(missing,palm) }
         precondition(missing.phase == .measuring && missing.palmWorld != nil)
         missing.finish(completed: false)
         let automatic = prepared(); startAfterPreparation(automatic)
@@ -120,7 +136,7 @@ import simd
             for i in 0..<110 { frame(automatic,palm+[0.25*(1-Float(i)/110),0,0]) }
             for _ in 0..<32 { frame(automatic,palm) }
             if route < 2 {
-                precondition(automatic.phase == .movementPreview && automatic.routeIndex == route+1, "Round trips advance without a Next action")
+                precondition(automatic.phase == .calibrating && automatic.routeIndex == route+1, "Round trips advance without a Next action")
                 startAfterPreparation(automatic)
             }
         }
@@ -165,6 +181,6 @@ import simd
         let unknown = ReachSession(); unknown.prepare(demo: false); frame(unknown,nil); unknown.confirmSeatReference()
         for _ in 0..<300 { frame(unknown,palm,environment: EnvironmentSnapshot(isRunning: true, surfaces: [])) }
         precondition(unknown.phase == .spaceChecking && unknown.samples.isEmpty)
-        print("Passed canonical frozen head coordinates, initial-hand independence, automatic preparation, single-action transitions, rest/resume, hand readiness/recovery and environment checks")
+        print("Passed canonical frozen head coordinates, initial-hand independence, explicit readiness, paused countdown/recenter, single-action transitions, rest/resume, hand readiness/recovery and environment checks")
     }
 }

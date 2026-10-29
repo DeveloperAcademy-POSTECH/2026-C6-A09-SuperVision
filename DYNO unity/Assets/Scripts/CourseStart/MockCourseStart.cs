@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -16,9 +16,23 @@ namespace SuperVision.CourseStart
         public int Touched { get; private set; }
         public string Message { get; private set; } = "모의 측정 데이터 · 개발용";
         public int HoldCount => generated == null ? 0 : generated.transform.childCount - 1;
+        public TextAsset simulatorFixture;
+        public Material previewMaterial;
+        public bool autoStartPreview;
+        TextMesh statusText;
         GameObject generated;
         Coroutine run;
 
+        void Start()
+        {
+            if (!autoStartPreview) return;
+            var status = new GameObject("SIMULATED preview status");
+            statusText = status.AddComponent<TextMesh>(); statusText.anchor = TextAnchor.MiddleCenter;
+            statusText.characterSize = .04f; statusText.fontSize = 48;
+            status.transform.position = new Vector3(0, 0.25f, 1.4f);
+            Begin();
+        }
+        void Update() { if (statusText != null) statusText.text = "SIMULATED - DEVELOPMENT\n" + (CurrentPhase == Phase.Countdown ? "START IN " + Countdown : CurrentPhase.ToString().ToUpperInvariant()); }
         public void Begin() { if (CurrentPhase != Phase.Choose && CurrentPhase != Phase.Error) return; run = StartCoroutine(Prepare()); }
         IEnumerator Prepare()
         {
@@ -32,7 +46,10 @@ namespace SuperVision.CourseStart
         }
         void Generate()
         {
-            var fixture = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Editor/CourseStart/Fixtures/SyntheticWorkspace.json");
+            var fixture = simulatorFixture;
+#if UNITY_EDITOR
+            if (fixture == null) fixture = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Editor/CourseStart/Fixtures/SyntheticWorkspace.json");
+#endif
             if (fixture == null) throw new InvalidOperationException("개발용 측정 데이터를 찾지 못했어요");
             Result result = ReachWorkspaceReader.Read(fixture.text);
             if (!result.isSynthetic || result.arms == null) throw new InvalidOperationException("모의 데이터만 사용할 수 있어요");
@@ -49,12 +66,16 @@ namespace SuperVision.CourseStart
             if (generated != null) Destroy(generated);
             generated = new GameObject("MOCK course");
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube); wall.name = "Development wall";
+            if (previewMaterial != null) { wall.GetComponent<Renderer>().material = previewMaterial; wall.GetComponent<Renderer>().material.color = Color.gray; }
             wall.transform.SetParent(generated.transform); wall.transform.position = new Vector3(0, 1.1f, 2); wall.transform.localScale = new Vector3(2, 2, .05f);
+            if (autoStartPreview) wall.transform.position = new Vector3(0, 0, 2);
             for (int i = 0; i < 5; i++)
             {
                 Vector3 p = candidates[(candidates.Count - 1) * i / 4];
                 var hold = GameObject.CreatePrimitive(PrimitiveType.Sphere); hold.name = "Mock hold " + (i + 1);
+                if (previewMaterial != null) { hold.GetComponent<Renderer>().material = previewMaterial; hold.GetComponent<Renderer>().material.color = Color.blue; }
                 hold.AddComponent<MockHold>().owner = this; hold.transform.SetParent(generated.transform); hold.transform.position = new Vector3(Mathf.Clamp(p.x, -.8f, .8f), Mathf.Clamp(1.1f + p.y, .25f, 1.9f), 1.93f); hold.transform.localScale = Vector3.one * .10f;
+                if (autoStartPreview) hold.transform.position = new Vector3(-.6f + i * .3f, -.2f + (i % 2) * .4f, 1.9f);
             }
         }
         public void Touch(MockHold hold)

@@ -1,6 +1,7 @@
 
 using System.Collections;
 using UnityEngine;
+using SuperVision.Climbing;
 
 public class ClimbingPresentationController : MonoBehaviour
 {
@@ -116,7 +117,7 @@ public class ClimbingPresentationController : MonoBehaviour
         {
             case PresentationMode.FadeSections:
 
-                int completedCount = completedIndex + 1;
+                int completedCount = course.CompletedHoldCount;
 
                 if (holdsPerSection <= 0)
                 {
@@ -251,6 +252,14 @@ public class ClimbingPresentationController : MonoBehaviour
 
         foreach (Renderer rend in renderers)
         {
+            HoldFeedbackController feedback =
+                rend.GetComponentInParent<HoldFeedbackController>();
+            if (feedback != null && feedback.OwnsVisualRenderer(rend))
+            {
+                feedback.SetPresentationAlpha(alpha);
+                continue;
+            }
+
             Material material = rend.material;
 
             if (!material.HasProperty("_BaseColor"))

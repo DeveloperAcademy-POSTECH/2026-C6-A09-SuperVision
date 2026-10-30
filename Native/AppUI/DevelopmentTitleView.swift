@@ -155,10 +155,10 @@ struct DevelopmentPausePanel: View {
                 .accessibilityLabel("일시정지")
                 .frame(width: 96, height: 96)
                 .glassBackgroundEffect()
-                .offset(x: 130, y: 70)
             }
         }
-        .frame(width: 360, height: 240)
+        // Keep both the button and its menu in the same lower-right area.
+        .frame(width: 720, height: 480, alignment: .bottomTrailing)
         .onReceive(clock) { _ in phase = UserDefaults.standard.integer(forKey: "DYNO.Development.phase") }
         .onDisappear { if phase == 6 && !returning { send(3) } }
     }

@@ -13,6 +13,7 @@ public class HandPoseFollower : MonoBehaviour
     [SerializeField] private float editorMoveSpeed = 0.4f;
 
     public bool IsTracked { get; private set; }
+    public bool UsesRightHand => useRightHand;
 
     private XRHandSubsystem handSubsystem;
     private Renderer handRenderer;
@@ -39,6 +40,21 @@ public class HandPoseFollower : MonoBehaviour
                 Vector3.up * 0.12f;
         }
 #endif
+    }
+
+    /// <summary>
+    /// Changes the tracked hand for the climbing course. Tracking is reset for
+    /// one frame so the previous hand pose cannot complete a newly selected
+    /// left/right hold.
+    /// </summary>
+    public void SelectHand(bool selectRightHand)
+    {
+        if (useRightHand == selectRightHand)
+            return;
+
+        useRightHand = selectRightHand;
+        lastTrackingStatus = null;
+        SetTracking(false);
     }
 
     private void Update()

@@ -29,12 +29,16 @@ public static class MockSimulatorExport
             preview.simulatorFixture = AssetDatabase.LoadAssetAtPath<TextAsset>(folder + "/fixture.json");
             preview.previewMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
             if (preview.previewMaterial == null) throw new Exception("Preview material missing");
-            preview.autoStartPreview = true;
+            preview.autoStartPreview = false;
+            preview.simulatorWorkflow = true;
             string scenePath = folder + "/Preview.unity"; EditorSceneManager.SaveScene(scene, scenePath);
             PlayerSettings.VisionOS.sdkVersion = VisionOSSdkVersion.Simulator;
             BuildProfile.SetActiveBuildProfile(null);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] {scenePath}, target = BuildTarget.VisionOS, locationPathName = Environment.GetEnvironmentVariable("MOCK_SIM_EXPORT"), options = BuildOptions.Development });
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Export failed: " + report.summary.result);
+            var plist = new UnityEditor.iOS.Xcode.PlistDocument();
+            string plistPath = Path.Combine(Environment.GetEnvironmentVariable("MOCK_SIM_EXPORT"), "Info.plist");
+            plist.ReadFromFile(plistPath); plist.root.SetBoolean("CourseStartPreview", true); plist.WriteToFile(plistPath);
             Debug.Log("MOCK_SIM_EXPORT_PASSED");
             result = 0;
         }

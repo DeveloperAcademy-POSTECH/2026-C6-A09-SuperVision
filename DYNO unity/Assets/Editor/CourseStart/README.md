@@ -1,11 +1,17 @@
-# Mock course-start preview
+# Course-start development workflow
 
-Unity 6000.3.27f1: choose **Tools > SuperVision > Open Mock Course Start**, then press Play. In the Game view, select Start and wait for 3-2-1. Afterward, mouse-click the spheres. Reset returns to the beginning. This creates a temporary scene; opening it asks before discarding an existing modified scene.
+Unity 6000.3.27f1. The dedicated simulator export opens a SwiftUI window with these steps:
 
-The JSON is the synthetic bilateral example copied from `Docs/ReachWorkspaceExamples/bilateral/workspace.json` on the #15 branch. The reader validates it; the preview projects selected sample coordinates onto a demonstration wall. This is not a reachability calculation, personalized route, coordinate registration, clinical assessment, actual hand tracking, or pull-mode gameplay. The fixture and menu are Editor-only. The preview component is compiled in the Editor and Development builds; the simulator export uses a separate temporary scene and fixture. There is no production bypass or patient data storage.
+1. Select the synthetic bilateral measurement example.
+2. Review the prepared measurement summary.
+3. Press Game Start; Unity generates the demonstration wall and five placeholder holds.
+4. Wait for 3-2-1; interaction is locked until Playing.
+5. Use the explicitly labelled test-hold button; return to the selection screen to restart.
 
-The static editor check can be run in batch mode with `-executeMethod MockCourseChecks.Run`. It checks the generated object count, state order, countdown and interaction lock. It advances the coroutine manually and does not verify wall-clock timing, the rendered UI, or a headset.
+Export: launch Unity with `-buildTarget VisionOS -executeMethod MockSimulatorExport.Run` and set `MOCK_SIM_EXPORT` to a fresh output folder. It creates a temporary scene, exports a Development build for the simulator, and marks only this export with `CourseStartPreview=true` in Info.plist. Build the generated Unity-VisionOS Xcode scheme for xrsimulator. Ordinary measurement and climbing scenes remain separate.
 
-A separate batch-mode Play-mode smoke test is `-executeMethod MockCoursePlayChecks.Run` (without `-quit`); it checks real elapsed countdown time, touch after start, and reset. It does not render or test a headset.
+The fixture is the synthetic example from `Docs/ReachWorkspaceExamples/bilateral/workspace.json`. No patient records are read or written. The visible holds are fixed placeholders, not personalized reachability outputs. The test completion button does not validate hand tracking or pulling. Connecting actual K measurement completion and production holds belongs to the integration work.
 
-`MockSimulatorExport.Run` exports a separate temporary visionOS Development scene using the simulator SDK. Set `MOCK_SIM_EXPORT` to a new output directory and launch Unity with `-buildTarget VisionOS`. The test scene auto-starts and uses fixed visible hold positions; it is not connected to the application start flow or real input.
+For repeatable simulator flow verification, launch the app with `--course-preview-test`. The window labels the run as automatic; it invokes the same command handlers used by the buttons, progresses through selection/start/completion/reset, and does not claim manual input testing.
+
+Editor checks: `MockCourseChecks.Run` checks generated objects and input gating. `MockCoursePlayChecks.Run` (without `-quit`) exercises real coroutine timing, selection, start, touch and reset. Unity Play-mode elapsed countdown on 2026-10-30: 2.98 seconds. VisionOS 27 simulator and Xcode Debug build succeeded; automated window flow was recorded. Device Hub mouse activation was inconclusive, so manual button interaction remains unverified.

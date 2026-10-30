@@ -40,6 +40,8 @@ public static class MockCoursePlayChecks
             {
                 course = UnityEngine.Object.FindFirstObjectByType<MockCourseStart>();
                 if (course == null) return;
+                course.SelectMock();
+                if (course.CurrentPhase != MockCourseStart.Phase.Ready) throw new Exception("Mock selection failed");
                 course.Begin(); stage = 1;
             }
             else if (stage == 1 && course.CurrentPhase == MockCourseStart.Phase.Error) throw new Exception(course.Message);

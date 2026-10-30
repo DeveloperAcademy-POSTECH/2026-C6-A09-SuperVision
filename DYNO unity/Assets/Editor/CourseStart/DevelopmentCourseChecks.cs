@@ -19,6 +19,8 @@ public static class DevelopmentCourseChecks
     public static void Run()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var camera = new GameObject("Test camera").AddComponent<Camera>();
+        camera.tag = "MainCamera"; camera.backgroundColor = Color.magenta;
         var root = new GameObject("Development flow test");
         var view = root.AddComponent<PlaceholderCourseView>();
         view.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
@@ -42,17 +44,25 @@ public static class DevelopmentCourseChecks
                 Check(!controller.courseView.IsPrepared, "Missing data must not generate a course");
                 controller.ReturnToTitle();
                 string repo = Directory.GetParent(Application.dataPath).Parent.FullName;
+                controller.syntheticInput = new TextAsset(File.ReadAllText(Path.Combine(repo, "Docs/ReachWorkspaceExamples/partial/workspace.json")));
+                controller.Begin(); stage = 6;
+            }
+            else if (stage == 6 && controller.CurrentPhase == DevelopmentCourseController.Phase.Error)
+            {
+                Check(!controller.courseView.IsPrepared, "Incomplete bilateral data must not generate a course");
+                controller.ReturnToTitle();
+                string repo = Directory.GetParent(Application.dataPath).Parent.FullName;
                 controller.syntheticInput = new TextAsset(File.ReadAllText(Path.Combine(repo, "Docs/ReachWorkspaceExamples/bilateral/workspace.json")));
                 controller.Begin(); controller.Begin(); stage = 2;
             }
             else if (stage == 2 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
             {
-                Check(controller.Countdown == 3 && controller.courseView.IsPrepared, "Preparation before countdown");
+                Check(Camera.main.backgroundColor == Color.black && controller.Countdown == 3 && controller.courseView.IsPrepared && controller.courseView.RevealProgress == 1, "Preparation before countdown");
                 controller.ReturnToTitle(); stage = 3;
             }
             else if (stage == 3)
             {
-                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cancel/reset");
+                Check(Camera.main.backgroundColor == Color.magenta && controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cancel/reset");
                 controller.Begin(); stage = 4;
             }
             else if (stage == 4 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)

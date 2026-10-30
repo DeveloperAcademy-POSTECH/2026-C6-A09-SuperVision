@@ -198,9 +198,11 @@ Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, Swift
 | C ABI | 전달 내용 |
 |---|---|
 | `RC_DevelopmentPopCommand() -> Int32` | 명령 1: 합성 입력으로 시작, 2: 타이틀 복귀/취소. 한 번 읽고 소비. |
-| `RC_DevelopmentPublish(Int32 phase, Int32 countdown)` | 상태 0: 타이틀, 1: 준비, 2: 카운트다운, 3: 시작, 4: 오류. |
+| `RC_DevelopmentPublish(Int32 phase, Int32 countdown)` | 상태 0: 타이틀, 1: 준비, 2: 카운트다운, 3: 시작, 4: 오류, 5: 디졸브. |
 
-SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdown` UserDefaults 키로 전달한다.
+SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdown` UserDefaults 키로 전달한다. `updatedAt`은 상태가 실제 갱신된 시각이며 UI는 오래된 상태를 게임 실행 중으로 표시하지 않는다.
 환자 데이터·좌표·관절 프레임은 이 경로로 전달하지 않는다. `DevelopmentCourseController`는
 합성 결과 형식 검사 후 표현 준비를 요청하고, 준비가 끝난 뒤 카운트다운한다.
 시작 전 취소와 중복 시작을 처리하며, 공유 UI에 자동 완료·녹화 전용 입력은 없다.
+
+게임 진입은 기존 공간을 닫고 full 설정으로 다시 연 뒤, 그 이후 수신된 새 immersiveReady 프레임을 기다린다(최대 8초). 게임 장면은 검은 배경에서 약 0.8초 페이드인한 다음 카운트다운한다. 현실 패스스루 자체의 전환은 시스템에 맡긴다. 몰입 공간 종료 시 Unity 진행도 타이틀로 초기화하며, 재진입 명령은 이전 코스를 정리하고 새로 시작한다.

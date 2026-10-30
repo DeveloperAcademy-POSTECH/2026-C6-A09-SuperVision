@@ -18,6 +18,7 @@ public func developmentPopCommand() -> Int32 {
 @_cdecl("RC_DevelopmentPublish")
 public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     guard developmentLauncherEnabled else { return }
+    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "DYNO.Development.updatedAt")
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
 }

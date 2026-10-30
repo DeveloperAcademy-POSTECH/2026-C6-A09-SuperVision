@@ -2,9 +2,11 @@ import SwiftUI
 import Combine
 import QuartzCore
 import UnityFramework
+import UIKit
 
 // A single development entry point. Measurement implementation remains owned by ReachMeasure.
 struct DevelopmentTitleView: View {
+    @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var measuring = false
@@ -34,17 +36,19 @@ struct DevelopmentTitleView: View {
                         Toggle("게임 중 디버그 창 표시", isOn: $showDebug)
                     case 1:
                         ProgressView("코스 준비 중")
+                    case 5:
+                        ProgressView("게임 공간으로 전환 중")
                     case 2:
                         Text("곧 시작해요")
                         Text("\(countdown)").font(.system(size: 80, weight: .bold)).monospacedDigit()
                     case 3:
                         Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
-                        Button("타이틀로") { send(2) }.disabled(pending)
+                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                         Button("창 닫기") { dismissWindow(id: "rehab-settings") }
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
                         Text("측정 결과 형식과 개발용 입력 연결을 확인해 주세요.").font(.footnote)
-                        Button("타이틀로") { send(2) }.disabled(pending)
+                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                     }
                 }.padding(30).frame(width: 540, height: 380)
             }
@@ -53,8 +57,14 @@ struct DevelopmentTitleView: View {
             if value == 3 && !showDebug { dismissWindow(id: "rehab-settings") }
         }
         .onReceive(clock) { _ in
+            guard !opening else { return }
             let defaults = UserDefaults.standard
-            phase = defaults.integer(forKey: "DYNO.Development.phase")
+            let published = defaults.double(forKey: "DYNO.Development.updatedAt")
+            let current = defaults.integer(forKey: "DYNO.Development.phase")
+            let spaceConnected = UIApplication.shared.connectedScenes.contains {
+                $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" && $0.activationState != .unattached
+            }
+            phase = Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
             countdown = defaults.integer(forKey: "DYNO.Development.countdown")
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
@@ -63,19 +73,40 @@ struct DevelopmentTitleView: View {
         guard !opening && !pending else { return }
         opening = true; launchError = nil
         defer { opening = false }
+        // A ready sensor packet does not prove that the requested full space is visible.
+        // Always perform a deliberate space transition, including after measurement or re-entry.
+        send(2)
+        await dismissSpace()
         ReachMeasurementImmersion.setMeasuring(false)
-        let (data, received) = ReachUnityTransport.readSensors()
-        if CACurrentMediaTime() - received < 0.25,
-           let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady {
-            send(1); return
-        }
         switch await openSpace(id: "CompositorSpace") {
-        case .opened: send(1)
+        case .opened:
+            let openedAt = CACurrentMediaTime()
+            let deadline = openedAt + 8
+            while CACurrentMediaTime() < deadline {
+                if Task.isCancelled { await dismissSpace(); return }
+                let (data, received) = ReachUnityTransport.readSensors()
+                if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
+                   let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady {
+                    send(1); return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            launchError = "게임 공간 준비가 늦어지고 있어요. 다시 시도해 주세요."
+            await dismissSpace()
         case .userCancelled: launchError = "공간 열기를 취소했어요. 다시 시도할 수 있어요."
         case .error: launchError = "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
         @unknown default: launchError = "게임 공간 상태를 확인하지 못했어요."
         }
     }
+    @MainActor private func returnToTitle() async {
+        guard !opening else { return }
+        opening = true
+        send(2)
+        await dismissSpace()
+        UserDefaults.standard.removeObject(forKey: "DYNO.Development.command")
+        phase = 0; pending = false; opening = false
+    }
+
     private func send(_ command: Int) {
         pending = true
         UserDefaults.standard.set(command, forKey: "DYNO.Development.command")

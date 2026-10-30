@@ -32,7 +32,7 @@ public static class MockSimulatorExport
             preview.autoStartPreview = false;
             preview.simulatorWorkflow = true;
             string scenePath = folder + "/Preview.unity"; EditorSceneManager.SaveScene(scene, scenePath);
-            PlayerSettings.VisionOS.sdkVersion = VisionOSSdkVersion.Simulator;
+            PlayerSettings.VisionOS.sdkVersion = Environment.GetEnvironmentVariable("MOCK_PREVIEW_SDK") == "device" ? VisionOSSdkVersion.Device : VisionOSSdkVersion.Simulator;
             BuildProfile.SetActiveBuildProfile(null);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] {scenePath}, target = BuildTarget.VisionOS, locationPathName = Environment.GetEnvironmentVariable("MOCK_SIM_EXPORT"), options = BuildOptions.Development });
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Export failed: " + report.summary.result);

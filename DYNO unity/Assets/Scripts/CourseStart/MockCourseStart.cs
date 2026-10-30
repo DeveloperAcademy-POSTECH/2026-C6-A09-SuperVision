@@ -108,6 +108,12 @@ namespace SuperVision.CourseStart
                 hold.AddComponent<MockHold>().owner = this; hold.transform.SetParent(generated.transform); hold.transform.position = new Vector3(Mathf.Clamp(p.x, -.8f, .8f), Mathf.Clamp(1.1f + p.y, .25f, 1.9f), 1.93f); hold.transform.localScale = Vector3.one * .10f;
                 if (autoStartPreview || simulatorWorkflow) hold.transform.position = new Vector3(-.6f + i * .3f, -.2f + (i % 2) * .4f, 1.9f);
             }
+            if (simulatorWorkflow && Camera.main != null)
+            {
+                var head = Camera.main.transform;
+                var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+                if (forward.sqrMagnitude > .01f) generated.transform.SetPositionAndRotation(head.position, Quaternion.LookRotation(forward));
+            }
         }
         public void Touch(MockHold hold)
         { if (CurrentPhase != Phase.Playing || hold.touched) return; hold.touched = true; Touched++; Message = "연습 · " + Touched + "/5 · 모의 데이터"; }

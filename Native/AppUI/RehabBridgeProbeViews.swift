@@ -21,7 +21,6 @@ struct RehabSettingsBridgePOCView: View {
     @State private var isOpening = false
 
     var body: some View {
-#if targetEnvironment(simulator)
         if Bundle.main.object(forInfoDictionaryKey: "CourseStartPreview") as? Bool == true {
             CourseStartPreviewView()
         } else if measurementActive {
@@ -29,13 +28,6 @@ struct RehabSettingsBridgePOCView: View {
         } else {
             climbingBody
         }
-#else
-        if measurementActive {
-            ReachUnityRootView()
-        } else {
-            climbingBody
-        }
-#endif
     }
 
     private var climbingBody: some View {

@@ -1,0 +1,823 @@
+{
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "sessionID": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attemptID": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "affectedSide": {
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "isSynthetic": {
+      "type": "boolean"
+    },
+    "workflowStatus": {
+      "enum": [
+        "notStarted",
+        "inProgress",
+        "completed",
+        "interrupted",
+        "recalibrated",
+        "failed"
+      ]
+    },
+    "frame": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/frame"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "rawRecordRef": {
+      "const": "raw.json"
+    },
+    "arms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hand": {
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "workflowStatus": {
+            "enum": [
+              "notStarted",
+              "inProgress",
+              "completed",
+              "interrupted",
+              "recalibrated",
+              "failed"
+            ]
+          },
+          "completionReasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "route": {
+                  "type": "string"
+                },
+                "endReason": {
+                  "type": "string"
+                },
+                "sampleCount": {
+                  "type": "integer"
+                },
+                "observedDistance": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "route",
+                "endReason",
+                "sampleCount",
+                "observedDistance"
+              ]
+            }
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "algorithm": {
+                    "const": "ObservedTrajectoryGraph"
+                  },
+                  "algorithmVersion": {
+                    "const": 1
+                  },
+                  "hand": {
+                    "enum": [
+                      "left",
+                      "right"
+                    ]
+                  },
+                  "frameID": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "empty",
+                      "trajectoryOnly",
+                      "localInterpolation"
+                    ]
+                  },
+                  "fullVolumeReconstructed": {
+                    "const": false
+                  },
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "cellSize": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "maxTimeGap": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "maxLinkDistance": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "minimumSupport": {
+                        "type": "integer",
+                        "minimum": 3
+                      },
+                      "queryTolerance": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "cellSize",
+                      "maxTimeGap",
+                      "maxLinkDistance",
+                      "minimumSupport",
+                      "queryTolerance"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "observationID": {
+                          "type": "string"
+                        },
+                        "sequence": {
+                          "type": "integer"
+                        },
+                        "segmentID": {
+                          "type": "integer"
+                        },
+                        "route": {
+                          "type": "string"
+                        },
+                        "position": {
+                          "$ref": "#/$defs/position"
+                        }
+                      },
+                      "required": [
+                        "observationID",
+                        "sequence",
+                        "segmentID",
+                        "route",
+                        "position"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fromID": {
+                          "type": "string"
+                        },
+                        "toID": {
+                          "type": "string"
+                        },
+                        "supportIDs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 3
+                        }
+                      },
+                      "required": [
+                        "fromID",
+                        "toID",
+                        "supportIDs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "integer"
+                        },
+                        "y": {
+                          "type": "integer"
+                        },
+                        "z": {
+                          "type": "integer"
+                        },
+                        "pointIndices": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "z",
+                        "pointIndices"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "excluded": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "observationID": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "position": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/position"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "observationID",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "directions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "direction": {
+                          "enum": [
+                            "right",
+                            "left",
+                            "up",
+                            "down",
+                            "forward",
+                            "back"
+                          ]
+                        },
+                        "status": {
+                          "enum": [
+                            "observed",
+                            "unknown"
+                          ]
+                        },
+                        "maxDistance": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "observationIDs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "direction",
+                        "status",
+                        "observationIDs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 6,
+                    "maxItems": 6
+                  },
+                  "hasBounds": {
+                    "type": "boolean"
+                  },
+                  "minimumHeight": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maximumHeight": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "minimumDepth": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maximumDepth": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "caution": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "algorithm",
+                  "algorithmVersion",
+                  "hand",
+                  "frameID",
+                  "status",
+                  "fullVolumeReconstructed",
+                  "parameters",
+                  "points",
+                  "links",
+                  "cells",
+                  "excluded",
+                  "directions",
+                  "hasBounds",
+                  "caution"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assumedRegion": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/assumedRegion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "hand",
+          "workflowStatus",
+          "completionReasons"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "sessionID",
+    "attemptID",
+    "affectedSide",
+    "createdAt",
+    "isSynthetic",
+    "workflowStatus",
+    "generatedAt",
+    "rawRecordRef",
+    "arms"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:supervision:reach-workspace:1",
+  "title": "ReachWorkspaceResult v1",
+  "$defs": {
+    "position": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false
+    },
+    "frame": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "worldEpochID": {
+          "type": "string"
+        },
+        "origin": {
+          "const": "initialHead"
+        },
+        "units": {
+          "const": "m"
+        },
+        "axes": {
+          "type": "string"
+        },
+        "matrixLayout": {
+          "const": "column-major"
+        },
+        "canonicalWorldFromMeasurement": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 16,
+          "maxItems": 16
+        },
+        "requiresRegistrationOnLoad": {
+          "const": true
+        }
+      },
+      "required": [
+        "id",
+        "worldEpochID",
+        "origin",
+        "units",
+        "axes",
+        "matrixLayout",
+        "canonicalWorldFromMeasurement",
+        "requiresRegistrationOnLoad"
+      ],
+      "additionalProperties": false
+    },
+    "assumedRegion": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "const": "LimitedAngularRadialPatches"
+        },
+        "modelVersion": {
+          "const": 1
+        },
+        "hand": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "frameID": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "partialCandidate",
+            "insufficient"
+          ]
+        },
+        "insufficiencyReasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "center": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/position"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "centerMethod": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "inwardMargin": {
+              "type": "number",
+              "minimum": 0
+            },
+            "boundaryTolerance": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 0.01
+            },
+            "spatialBinSize": {
+              "type": "number",
+              "minimum": 0.001
+            },
+            "angularBinDegrees": {
+              "type": "number",
+              "minimum": 2,
+              "maximum": 30
+            },
+            "maximumAngularGapDegrees": {
+              "type": "number",
+              "minimum": 2,
+              "maximum": 90
+            },
+            "maxTimeGap": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "maxSupportStep": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minimumSpatialSpan": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "maximumCenterExtrapolationFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "startExclusionMargin": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minimumNodeRadius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minimumBoundarySamples": {
+              "type": "integer",
+              "minimum": 12
+            },
+            "minimumSamplesPerRoute": {
+              "type": "integer",
+              "minimum": 3
+            },
+            "maximumNodes": {
+              "type": "integer",
+              "minimum": 12,
+              "maximum": 256
+            },
+            "centerPivotTolerance": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 0.1
+            }
+          },
+          "required": [
+            "inwardMargin",
+            "boundaryTolerance",
+            "spatialBinSize",
+            "angularBinDegrees",
+            "maximumAngularGapDegrees",
+            "maxTimeGap",
+            "maxSupportStep",
+            "minimumSpatialSpan",
+            "maximumCenterExtrapolationFraction",
+            "startExclusionMargin",
+            "minimumNodeRadius",
+            "minimumBoundarySamples",
+            "minimumSamplesPerRoute",
+            "maximumNodes",
+            "centerPivotTolerance"
+          ],
+          "additionalProperties": false
+        },
+        "boundarySamples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "observationID": {
+                "type": "string"
+              },
+              "supportIDs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 3
+              },
+              "route": {
+                "type": "string"
+              },
+              "segmentID": {
+                "type": "integer"
+              },
+              "time": {
+                "type": "number"
+              },
+              "position": {
+                "$ref": "#/$defs/position"
+              },
+              "startPosition": {
+                "$ref": "#/$defs/position"
+              },
+              "selection": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "observationID",
+              "supportIDs",
+              "route",
+              "segmentID",
+              "time",
+              "position",
+              "startPosition",
+              "selection"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "$ref": "#/$defs/position"
+              },
+              "radius": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "observationID": {
+                "type": "string"
+              },
+              "supportIDs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 3
+              },
+              "route": {
+                "type": "string"
+              },
+              "evidence": {
+                "const": "observedBoundaryProxy"
+              }
+            },
+            "required": [
+              "position",
+              "radius",
+              "observationID",
+              "supportIDs",
+              "route",
+              "evidence"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "triangles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "indices": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "indices"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "fitDiagnostics": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "supportedDirections": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unknownDirections": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maximumAbsoluteRadialDifference": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "meanAbsoluteRadialDifference": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "supportedDirections",
+                "unknownDirections"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maximumExtensionVerified": {
+          "const": false
+        },
+        "fullDirectionalCoverage": {
+          "const": false
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 4
+        }
+      },
+      "required": [
+        "model",
+        "modelVersion",
+        "hand",
+        "frameID",
+        "status",
+        "insufficiencyReasons",
+        "centerMethod",
+        "parameters",
+        "boundarySamples",
+        "nodes",
+        "triangles",
+        "maximumExtensionVerified",
+        "fullDirectionalCoverage",
+        "assumptions"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

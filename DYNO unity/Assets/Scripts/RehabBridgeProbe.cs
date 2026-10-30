@@ -38,6 +38,7 @@ public sealed class RehabBridgeProbe : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Boot()
     {
+        if (UnityEngine.Object.FindFirstObjectByType<ReachMeasurementPreview>() != null) return;
         if (instance != null) return;
         GameObject go = new GameObject("RehabBridgeProbe");
         DontDestroyOnLoad(go);

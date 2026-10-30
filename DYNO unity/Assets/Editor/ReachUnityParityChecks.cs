@@ -1,0 +1,112 @@
+#if UNITY_EDITOR
+using System;
+using UnityEditor;
+using UnityEditor.Build.Profile;
+using UnityEditor.iOS.Xcode;
+using System.IO;
+using System.Reflection;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+public static class ReachUnityParityChecks
+{
+    const string Key="ReachUnity.ParityChecks";
+    static double entered;
+    public static void VerifyBatch() {
+        ReachMeasurementSetup.OpenPreview();
+        SessionState.SetBool(Key,true); EditorApplication.isPlaying=true;
+    }
+    [InitializeOnLoadMethod] static void Resume() {
+        if(!SessionState.GetBool(Key,false)) return;
+        entered=EditorApplication.timeSinceStartup; EditorApplication.update+=Check;
+    }
+    static void Check() {
+        if(!EditorApplication.isPlaying || EditorApplication.timeSinceStartup-entered<2) return;
+        EditorApplication.update-=Check; SessionState.SetBool(Key,false);
+        try {
+            var old=UnityEngine.Object.FindFirstObjectByType<ReachMeasurementPreview>();
+            Require(old!=null && old.head!=null && old.origin!=null && old.source.trackingSpace!=null,"Scene references");
+            var profile=AssetDatabase.LoadAssetAtPath<BuildProfile>("Assets/Settings/Build Profiles/ReachMeasure-visionOS.asset");
+            Require(profile!=null && profile.overrideGlobalScenes && profile.scenes.Length==1 && profile.scenes[0].enabled && profile.scenes[0].path==ReachMeasurementSetup.ScenePath,"Dedicated measurement profile");
+            var matrix=Matrix4x4.TRS(new Vector3(1,2,3),Quaternion.Euler(0,90,0),Vector3.one);
+            var canonical=ReachUnityPlatformBridge.CanonicalMatrix(matrix);
+            Require(canonical.Length==16 && canonical[12]==1 && canonical[13]==2 && canonical[14]==-3,"Handedness/translation");
+            var front=matrix.MultiplyPoint3x4(Vector3.forward);
+            var converted=new Vector3(canonical[12]-canonical[8],canonical[13]-canonical[9],canonical[14]-canonical[10]);
+            Require(Vector3.Distance(converted,new Vector3(front.x,front.y,-front.z))<.00001f,"Rotation reflection");
+            var bridge=old.gameObject.AddComponent<ReachUnityPlatformBridge>();
+            Require(!old.enabled && !old.source.enabled,"Legacy recorder isolation");
+            var native=typeof(ReachUnityPlatformBridge).GetMethod("NativeHand",BindingFlags.Instance|BindingFlags.NonPublic);
+            var rawFlags=new[]{1,1,1,1,0,0,0,0};
+            var rawPositions=new[]{.1f,1.2f,-.5f,.1f,1.28f,-.5f,0,0,0,0,0,0,.06f,0};
+            var observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,0});
+            var expected=old.source.trackingSpace.TransformPoint(new Vector3(.1f,1.2f,.5f));
+            Require(observed.tracked && observed.skeletonKnown && observed.skeletonAvailable && observed.wristValid && observed.knuckleValid,"Native skeleton flags");
+            Require(Vector3.Distance(new Vector3(observed.wrist.x,observed.wrist.y,observed.wrist.z),new Vector3(expected.x,expected.y,-expected.z))<.00001f,"Native raw anchor coordinates");
+            Require(Mathf.Abs(observed.sourceAge-.06f)<.00001f,"Native source age preserved");
+            rawFlags[2]=0;
+            observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,0});
+            Require(!observed.wristValid && observed.knuckleValid,"Occluded native joint must not become estimated valid pose");
+            var point=new ReachUnityPlatformBridge.Point(new Vector3(.2f,1.1f,.4f));
+            var packet=new ReachUnityPlatformBridge.Display { hasTarget=true,hasPalm=true,hasStart=true,target=point,palm=point,start=point,
+                radius=.07f,trail=new[]{point},guides=Array.Empty<ReachUnityPlatformBridge.Point>() };
+            string json=JsonUtility.ToJson(packet);
+            bridge.Render(JsonUtility.FromJson<ReachUnityPlatformBridge.Display>(json));
+            var start=old.transform.Find("Movement start");
+            Require(start!=null && start.gameObject.activeSelf && Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f,"Return marker mapping");
+            Require(Mathf.Abs(old.transform.Find("Return region").localScale.x-.14f)<.00001f,"Return radius");
+            bridge.Render(new ReachUnityPlatformBridge.Display());
+            Require(!start.gameObject.activeSelf && !old.transform.Find("Observed palm").gameObject.activeSelf,"Loss hides visuals");
+            Debug.Log("[ReachUnity] PARITY ADAPTER PLAY VERIFIED: scene, legacy isolation, handedness, rotation, native skeleton/joint validity, native coordinates/age, packets, return region, loss visibility. Synthetic inputs only.");
+            EditorApplication.Exit(0);
+        } catch(Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }
+    }
+    static void Require(bool condition,string title) { if(!condition) throw new Exception(title); }
+    public static void VerifyExportBatch() {
+        try {
+            string fixture=Environment.GetEnvironmentVariable("C6_EXPORT_FIXTURE");
+            Require(!string.IsNullOrEmpty(fixture),"Missing fixture path");
+            BuildProfile.SetActiveBuildProfile(null);
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath,true)};
+            var apply=typeof(SuperVisionVisionOSPostprocessor).GetMethod("Apply",BindingFlags.Static|BindingFlags.NonPublic);
+            apply.Invoke(null,new object[]{fixture});
+            var info=new PlistDocument();info.ReadFromFile(Path.Combine(fixture,"Info.plist"));
+            Require(info.root.values.ContainsKey("NSWorldSensingUsageDescription"),"Environment permission description");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("= .full"),"Full app default; measurement uses dynamic mixed selection");
+            Require(Directory.Exists(Path.Combine(fixture,"SuperVision/ReachMeasure.xcassets/ReachInk.colorset")),"Original theme resources");
+            var project=new PBXProject();string projectPath=Path.Combine(fixture,"Unity-VisionOS.xcodeproj/project.pbxproj");project.ReadFromFile(projectPath);
+            string guid=project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift");
+            Require(!string.IsNullOrEmpty(guid),"Original session registered");
+            apply.Invoke(null,new object[]{fixture});project.ReadFromFile(projectPath);
+            Require(project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift")==guid,"Idempotent registration");
+            File.Delete(Path.Combine(fixture,"Il2CppOutputProject/Source/il2cppOutput/fixture.cpp"));
+            bool refused=false;
+            try { apply.Invoke(null,new object[]{fixture}); }
+            catch(TargetInvocationException error) { refused=error.InnerException is InvalidOperationException; }
+            Require(refused,"Stale IL2CPP export must be refused");
+            Debug.Log("[ReachUnity] POSTPROCESS FIXTURE VERIFIED: source/resources, permissions, mixed mode, idempotency, stale export refusal. Not a player build.");
+            Debug.Log("[ReachUnity] VISIONOS_BUILD_SUPPORT="+BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.VisionOS,BuildTarget.VisionOS));
+            EditorApplication.Exit(0);
+        } catch(Exception error) { Debug.LogException(error);EditorApplication.Exit(1); }
+    }
+    public static void ExportParityBatch() {
+        try {
+            string output=Environment.GetEnvironmentVariable("C6_PARITY_EXPORT");
+            PlayerSettings.VisionOS.sdkVersion=VisionOSSdkVersion.Device;
+            Require(EditorUserBuildSettings.activeBuildTarget==BuildTarget.VisionOS,"Launch Unity with -buildTarget VisionOS; the visionOS package postprocessor is compiled only for the active platform.");
+            Require(!string.IsNullOrEmpty(output) && !Directory.Exists(output),"Export requires a fresh output folder");
+            BuildProfile.SetActiveBuildProfile(null);
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath,true)};
+            var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes=new[]{ReachMeasurementSetup.ScenePath},target=BuildTarget.VisionOS,
+                locationPathName=output,options=BuildOptions.None });
+            Require(report.summary.result==BuildResult.Succeeded,"visionOS export failed: "+report.summary.result);
+            Require(File.Exists(Path.Combine(output,"ReachMeasureIntegration.json")),"Full measurement postprocess did not finish");
+            Require(File.Exists(Path.Combine(output,"SuperVision/AppUI/ReachMeasure/ReachSession.swift")),"Original session missing from export");
+            Require(File.ReadAllText(Path.Combine(output,"ReachMeasureIntegration.json")).Contains("ARKit-native"),"Native skeleton validity integration missing");
+            Debug.Log("[ReachUnity] FRESH VISIONOS EXPORT SUCCEEDED: "+output);
+            EditorApplication.Exit(0);
+        } catch(Exception error) { Debug.LogException(error);EditorApplication.Exit(1); }
+    }
+}
+#endif

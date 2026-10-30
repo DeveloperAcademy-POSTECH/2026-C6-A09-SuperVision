@@ -4,13 +4,13 @@
 
 ## 1. 책임과 좌표계
 
-- **Unity (`HandPoseFollower`)**: XR Hands 관절에서 손 좌표와 유효성을 수집합니다. 기본은 오른손 `IndexTip`이며, Editor에서는 키보드로 가상 손을 움직입니다.
+- **Unity (`HandPoseFollower`)**: XR Hands 관절에서 손 좌표와 유효성을 수집합니다. 기본은 오른손 `SingleJoint`/`IndexTip`이며, 선택형 `PalmMidpoint`는 Wrist와 MiddleProximal의 중간점을 사용합니다. 두 관절이 모두 유효하고 입력이 신선할 때만 사용하며, Editor에서는 키보드로 가상 손을 움직입니다.
 - **Unity (`SwiftReachCourse`)**: 손 `transform.position`, 목표 홀드 `position`, 반경, 체류 시간, 프레임 시간을 전달합니다.
 - **Swift (`GestureReachPlugin.swift`)**: `RC_EvaluateReach`에서 거리와 체류 시간을 평가합니다.
 - **Unity**: Swift 결과에 따라 홀드 진행 및 시각적 연출 이벤트를 발생시킵니다.
 - **SwiftUI**: 저빈도 코스 명령과 결과 Window를 표시합니다.
 
-현재 손/홀드 좌표는 동일한 **Unity 월드 좌표계**, 길이는 **미터**, 시간은 **초**를 사용합니다. Unity의 좌표계를 Swift의 다른 공간 좌표계로 임의 변환해서는 안 됩니다. 앞으로 기능적 Reach 측정을 추가할 때는 기준 좌표계(시작 자세 기준, 머리 이동 등)를 별도 합의해야 합니다.
+현재 손/홀드 좌표는 동일한 **Unity 월드 좌표계**, 길이는 **미터**, 시간은 **초**를 사용합니다. Unity의 좌표계를 Swift의 다른 공간 좌표계로 임의 변환해서는 안 됩니다. 별도 측정 Scene의 저장 좌표는 아래 측정 계약을 사용합니다. 클라이밍 판정에 전달하는 world 좌표와 혼동하지 마세요.
 
 ## 2. 현재 C ABI (실제 Swift 파일과 호출 코드 기준)
 
@@ -94,3 +94,98 @@ SwiftUI는 `RC.Probe.pendingMode`에 요청을 기록하고 Unity의 `RehabBridg
 **아직 계약이 확정되지 않은 제안 이름:** `StartCalibration`, `SubmitHandSample`, `CalibrationResult`, `ChooseDifficulty`, `ExerciseCompleted`. 현재 사용 중인 `RC_...` 심볼을 이 이름으로 무작정 바꾸지 마세요.
 
 새 인터페이스 PR에는 다음을 명시합니다: 입력 좌표계/단위, 프레임 주기, 추적 실패 처리, ABI 타입/소유권, 동시 호출 및 스레드, 오류 코드, 모의 데이터 표기, 동일 입력 단위 테스트.
+
+
+## 6. 측정 1번·2번의 현재 계약
+
+측정 Scene은 Unity에서 손 좌표·기록·고정 기준을 처리하며 SwiftUI는 버튼과 상태를 표시합니다. 관찰점 범위 요약은 C#에서 계산하며 후보 계산용 Swift API는 연결하지 않았습니다.
+
+### 손과 좌표
+
+- 측정 Scene: `ReachPalmSource`가 선택한 손의 `Wrist`, `MiddleProximal` pose를 읽습니다. 두 관절이 유효하지 않거나 입력 갱신이 0.25초 이상 없으면 측정에 사용하지 않습니다.
+- 기존 클라이밍: `HandPoseFollower`의 `PalmMidpoint` 모드는 선택 사항입니다. `SingleJoint` 기본 동작을 보존합니다. 위치는 중간점, 회전은 손목 회전이며 손바닥 방향을 추정한 회전이 아닙니다.
+- 관절 pose는 Camera Offset 기준에서 Unity world로 변환합니다. Follower는 Camera Offset 바로 아래라는 기존 계층 전제를 유지합니다.
+- 측정 기록은 시작 머리 위치·수평 yaw를 고정한 기준, 단위 m, +X 오른쪽/+Y 위/−Z 앞입니다. Unity 기준 local Z를 뒤집으며 역변환으로 world 위치를 복원합니다.
+- 시간은 기록 시작 후 초입니다. 누락 구간 전후는 다른 segment이며, 보간하지 않습니다.
+- JSON은 `kind=palm-trajectory-preview`, `schemaVersion=5`이고 기존 ReachMeasure 전체 보고서 schema와 별개입니다. 세 동작 수동 모드의 현재 schema 5는 아래 7~9절 계약을 사용합니다(이전 schema 2의 확장). `simulated`와 저장 폴더로 모의/실제 기록을 구분합니다.
+
+### 추가 C ABI — 모두 Current
+
+구현은 `ReachMeasurementPlugin.swift`, C# 호출은 `ReachMeasurementPreview.cs`입니다. `Int32`는 C# `int`에 대응합니다.
+
+| 심볼 | 입력 → 반환 | 기능 |
+|---|---|---|
+| `RC_MeasurementSetActive` | `Int32 active` → void | 1이면 측정 UI, 그 외 해제; 대기 명령 삭제 |
+| `RC_MeasurementPopCommand` | 없음 → `Int32` | 명령 1회 소비, 유효 명령 없으면 0 |
+| `RC_MeasurementPublish` | `Int32 state, count, tracked, simulated` → void | 저빈도 측정 상태 전달 |
+| `RC_MeasurementPublishMessage` | `const char* text, Int32 right` → void | UTF-8 문구·선택 손 전달; 문자열은 호출 중 복사하고 포인터를 보관하지 않음 |
+
+`state`: 0=시작 전, 1=세션 진행 중(인식·준비 포함), 2=종료/중단. 실제 관찰점 기록 여부는 추가 phase=3으로 판단합니다. 자유 궤적 모드의 기존 state 의미는 유지합니다. `tracked`, `simulated`, `right`는 1/0입니다. `right=1`이면 오른손입니다.
+
+| 명령 | 동작 |
+|---:|---|
+| 1 / 2 | 왼손 / 오른손 선택 |
+| 3 / 4 | 기록 시작 / 종료 |
+| 5 / 6 | 기록 초기화 / JSON 저장 |
+| 7 | 현재 동작 수동 완료 (Measuring에서만 소비 효과 있음) |
+
+Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, SwiftUI는 약 0.2초마다 상태를 읽습니다. 단일 대기 명령 슬롯이며 큐가 아닙니다. SwiftUI는 명령 대기 중 중복 조작을 막습니다. 세 동작 시작은 머리 기준을 고정한 뒤 손 인식 2초를 진행합니다. 손 선택은 시작 전/초기화 후에만 가능합니다. 저장은 전체 완료·중단 후 가능하며, 관찰점 0개인 동작도 조작 사실대로 보존합니다. 자유 궤적 모드는 유효한 손으로 시작하고 비어 있지 않은 종료 기록을 저장합니다.
+
+### 측정 UserDefaults 키
+
+| 키 | 의미 |
+|---|---|
+| `RC.Measurement.active` | 측정 UI 활성 여부 |
+| `RC.Measurement.command` | 대기 중인 명령 1개 |
+| `RC.Measurement.state` | 0/1/2 측정 상태 |
+| `RC.Measurement.count` | 관찰점 수 |
+| `RC.Measurement.tracked` | 현재 유효 손 입력 여부 |
+| `RC.Measurement.simulated` | 모의 입력 여부 |
+| `RC.Measurement.message` | 상태·오류 문구 |
+| `RC.Measurement.right` | 선택 손 |
+
+손 좌표는 이 키로 보내지 않습니다. SwiftUI와 UnityFramework가 공유하는 동일 프로세스의 기본 UserDefaults를 사용하며, 새 WindowGroup이나 별도 ARKitSession은 추가하지 않았습니다. 코드·Editor 검사 완료와 Vision Pro 실측 검증 완료는 구분합니다.
+
+
+## 7. 세 동작 수동 플로우 추가 계약 — Current
+
+- 새 심볼 `RC_MeasurementPublishFlow(Int32 phase, Int32 movement, Int32 remaining, const char* title, const char* guidance) -> void`를 추가했습니다. 문자열은 호출 중 UTF-8로 복사하며 포인터를 보관하지 않습니다.
+- UserDefaults 키: `RC.Measurement.phase`, `.movement`, `.remaining`, `.title`, `.guidance`. 모두 `RC.Measurement` 접두사이며 상태 게시 시 Unity가 갱신합니다.
+- phase: -1=기존 자유 궤적 모드, 0=Ready, 1=Recognizing, 2=Preparing, 3=Measuring, 4=Completed, 5=Interrupted.
+- movement: 0=horizontalSweep, 1=frontalArc, 2=sagittalArc. remaining은 인식/준비의 남은 초를 올림한 값입니다.
+- 명령 7은 현재 동작을 수동 완료합니다. 마지막이면 Completed, 그 외 다음 동작 Preparing입니다. 준비 중·전체 종료 후의 명령 7은 무시합니다.
+- 인식 2초·준비 3초는 유효한 손/머리 입력일 때만 진행하며, 무효 입력에서 다시 시작합니다. 측정 중 누락은 phase/index를 바꾸지 않고 좌표만 제외합니다.
+- schema 5 (이전 schema 2/3/4 확장) / kind `reach-three-movement`: 샘플의 movementIndex/movementId와 segment, 동작별 movements 배열(startedAt/endedAt/sampleCount/manuallyCompleted), 전체 completed와 flowState를 저장합니다.
+- `completed=true`는 자동 또는 수동으로 세 동작을 마쳤다는 뜻입니다. 전체 공간 도달·정확도·환경 안전이나 모든 동작이 자동 판정으로 끝났다는 뜻은 아닙니다. 연속 왕복 자동 완료는 9절 계약을 사용하며, 공간 검사·홀드 후보 계산·추정 영역·홀드 배치는 미구현입니다.
+
+
+## 8. 휴식·재개와 품질 계약 — Current
+
+- 명령 **8=PauseMeasurement, 9=ResumeMeasurement**. toggle 명령이 아니므로 같은 명령이 중복되어도 휴식과 재개가 뒤집히지 않습니다. 세 동작 Measuring에서만 유효합니다.
+- phase는 계속 3(Measuring)이며 `paused=true`일 때 좌표/품질 관측을 중단합니다. state는 세션 진행 중인 1을 유지합니다. 명령 7(수동 완료)은 휴식 중 무시합니다. 전체 종료는 가능합니다.
+- 새 심볼 `RC_MeasurementPublishQuality(Int32 paused, Int32 gaps, Float missingSeconds, Float restSeconds) -> void`. C# int/int/float/float에 대응합니다. 현재 동작의 저빈도 요약만 게시합니다.
+- 추가 키: `RC.Measurement.paused`(bool), `.gapCount`(int), `.missingSeconds`(double), `.restSeconds`(double). 원래와 같이 모든 키에 `RC.Measurement` 접두사를 붙입니다.
+- 세 동작 보고서는 **schemaVersion=5** (기존 schema 3 품질 기록 확장)입니다. `trackingGaps`는 동작·첫/마지막 무효 관측 시각·지속 시간·원인 목록·닫힌 이유, `userRests`는 동작·조작 시각의 휴식 구간을 저장합니다. movements에 trackingGapCount/missingTrackingSeconds/userRestSeconds를 추가합니다.
+- gap은 첫~마지막 무효 앱 관측 범위입니다. 복구/휴식/종료 시각까지 추정 연장하지 않습니다. 1회 무효 관측의 duration=0도 유효한 기록입니다. 인식/준비/사용자 휴식은 제외합니다.
+- 원인은 입력으로 확인한 상태만 사용합니다. 합쳐진 bool로는 손/손목/가운데손가락 관절 중 무엇이 실패했는지 알 수 없어 handOrRequiredJointUnavailable로 남깁니다. 모의 입력은 simulatedUnavailable로 표시합니다. 조명/가림/신체 상태 등 물리적 원인은 추정하지 않습니다.
+- 자유 궤적 모드는 휴식 UI 대상이 아니며 새 저장분은 schema 5입니다. 기존 전체 측정 보고서와 schema 5의 호환을 가정하지 마세요.
+
+
+## 9. 왕복 자동 완료 — Current
+
+새 C ABI·UserDefaults 명령은 없습니다. Unity가 기존 유효 입력/궤적 기록 경로에서 직접 감지하고 기존 PublishFlow/PublishMessage로 단계와 안내를 보냅니다. 명령 7은 계속 수동 완료이며 휴식 중 무효입니다. 자동 모드를 끄면 안내 문구도 수동 모드로 표시합니다.
+
+- schemaVersion=5, kind=reach-three-movement.
+- movements.completionReason: automaticRoundTrip / manual / interrupted.
+- movements.manuallyCompleted는 manual일 때만 true, automaticallyCompleted는 automaticRoundTrip일 때만 true입니다. interrupted는 둘 다 false입니다.
+- 보고서의 automaticCompletionEnabled와 roundTripPolicy는 활성 설정과 원본 수치/강화된 초기화 정책을 기록합니다. 자유 궤적 schema 5는 자동 완료를 사용하지 않습니다.
+- 동작 전환 전에 마지막 유효 관측을 이전 동작에 포함합니다. Completed는 마지막 동작 종료 상태이며 센서 정확도·ROM·환경 안전 검증을 의미하지 않습니다.
+- 원본과 달리 중단 후 출발점/최대 거리/시작 시각까지 초기화합니다. 새로운 연속 왕복 없이 중단 전 이동과 복구 후 복귀를 합쳐 완료할 수 없습니다.
+
+
+관찰된 도달 범위의 데이터 계약·자료 부족 기준·Inspector 사용법은 [관찰 범위 요약](OBSERVED-REACH-RANGE-KO.md)을 참고하세요. 새 저장분은 두 모드 모두 schemaVersion=5 / inputContractVersion=1이며, 이전 JSON을 읽어 계산하지 않습니다.
+
+
+## 10. 관찰 범위 요약의 C# 입력 계약
+
+`BuildMeasurementData()` → `Report`가 내부 전달과 SaveJson의 단일 출발점입니다. 네이티브 함수/명령 번호/UserDefaults 키는 추가하지 않았습니다. `rangeSummary`는 `ReachObservedRange`의 전체 및 모든 동작 요약이며, `coordinateReference`·`sampleTimeReference`·`palmMethod`·실제 samples/segment·품질 기록을 함께 보존합니다. `environmentCheck.status=notPerformed`, `obstacleClearanceVerified=false`입니다. 자료 부족이면 hasBounds=false/axes=[]입니다. JSON은 schemaVersion=5, inputContractVersion=1이며 이전 JSON importer는 없습니다. 자세한 상태와 해석 제한은 [입력 계약](OBSERVED-REACH-RANGE-KO.md)을 따릅니다.

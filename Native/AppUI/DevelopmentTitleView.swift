@@ -155,6 +155,7 @@ struct DevelopmentPausePanel: View {
                 .accessibilityLabel("일시정지")
                 .frame(width: 96, height: 96)
                 .glassBackgroundEffect()
+                .offset(x: 130, y: 70)
             }
         }
         .frame(width: 360, height: 240)

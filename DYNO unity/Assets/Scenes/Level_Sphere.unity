@@ -262,8 +262,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_UsePipelineSettings: 1
   m_AdditionalLightsShadowResolutionTier: 2
   m_CustomShadowLayers: 0
@@ -290,7 +290,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 580986785}
-  - component: {fileID: 580986784}
   - component: {fileID: 580986786}
   - component: {fileID: 580986787}
   - component: {fileID: 580986788}
@@ -301,25 +300,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &580986784
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 580986783}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 046f2ef6ba8424dd98f2d7ce5d05603a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HoldCourse
-  holds:
-  - {fileID: 1362757914}
-  - {fileID: 2096502378}
-  - {fileID: 1411023675}
-  activeHand: {fileID: 0}
-  reachRadius: 0.18
-  dwellTime: 0.4
 --- !u!4 &580986785
 Transform:
   m_ObjectHideFlags: 0
@@ -345,15 +325,13 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b32baa5a0b59345ffbbf774d5f28d03c, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::SwiftReachCourse
   handTarget: {fileID: 0}
   holds:
   - {fileID: 1362757914}
   - {fileID: 2096502378}
   - {fileID: 1411023675}
-  reachRadius: 0.14
-  dwellSeconds: 0.4
 --- !u!114 &580986787
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -364,7 +342,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a767f33d99e42472597ffc648e81a0e0, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::ClimbingPresentationController
   course: {fileID: 0}
   mode: 2
@@ -385,7 +363,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 18812209a59c04f1e943e943241238a3, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::NextSceneOnComplete
   course: {fileID: 0}
   nextSceneName: Level_Fade
@@ -417,8 +395,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_IsGlobal: 1
   priority: 0
   blendDistance: 0
@@ -449,6 +427,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1224258658}
   - component: {fileID: 1224258659}
+  - component: {fileID: 1224258660}
   m_Layer: 0
   m_Name: ClimbingWall
   m_TagString: Untagged
@@ -482,11 +461,25 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 32d03c613376d4798a196d5b977d67ba, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::WallPlacement
   head: {fileID: 0}
   distance: 0.65
   heightOffset: -0.12
+--- !u!114 &1224258660
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1224258657}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0eabccf58dc164ce4b4f6ba1647cbdb6, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SuperVision.Climbing.ClimbingHold
+  holdId: S01_H01
+  requiredHand: 1
 --- !u!1 &1337827492
 GameObject:
   m_ObjectHideFlags: 0

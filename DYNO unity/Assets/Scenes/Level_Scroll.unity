@@ -403,7 +403,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 580986785}
-  - component: {fileID: 580986784}
   - component: {fileID: 580986786}
   - component: {fileID: 580986787}
   - component: {fileID: 580986788}
@@ -414,25 +413,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &580986784
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 580986783}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 046f2ef6ba8424dd98f2d7ce5d05603a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HoldCourse
-  holds:
-  - {fileID: 1362757914}
-  - {fileID: 2096502378}
-  - {fileID: 1411023675}
-  activeHand: {fileID: 0}
-  reachRadius: 0.18
-  dwellTime: 0.4
 --- !u!4 &580986785
 Transform:
   m_ObjectHideFlags: 0
@@ -467,8 +447,6 @@ MonoBehaviour:
   - {fileID: 1411023675}
   - {fileID: 118609989}
   - {fileID: 619541237}
-  reachRadius: 0.14
-  dwellSeconds: 0.4
 --- !u!114 &580986787
 MonoBehaviour:
   m_ObjectHideFlags: 0

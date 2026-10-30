@@ -21,6 +21,7 @@ public class HandPoseFollower : MonoBehaviour
     [SerializeField] private float editorMoveSpeed = 0.4f;
 
     public bool IsTracked { get; private set; }
+    public bool UsesRightHand => useRightHand;
 
     private XRHandSubsystem handSubsystem;
     private Renderer handRenderer;
@@ -195,8 +196,12 @@ public class HandPoseFollower : MonoBehaviour
 
     public void SelectHand(bool right)
     {
+        if (useRightHand == right)
+            return;
+
         useRightHand = right;
         lastJointsUpdate = double.NegativeInfinity;
+        lastTrackingStatus = null;
         SetTracking(false);
     }
 

@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3ba7b34ccd294162a027fcd74b8ff3d2, type: 3}
+  m_Name: HoldStyle_Default
+  m_EditorClassIdentifier: Assembly-CSharp::SuperVision.Climbing.HoldVisualProfile
+  surfaceMaterials:
+  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  contactDustTexture: {fileID: 2800000, guid: 28f1949f2ae949b58c58af5e9cf3c8da, type: 3}
+  contactDustMaterial: {fileID: 2100000, guid: e823cd5b5d27c0f4b8256e7c12ee3e6d, type: 2}
+  chalkContactTexture: {fileID: 2800000, guid: a45c31fe5b6340e5b2eafbc7608464d1, type: 3}
+  idleColor: {r: 0.38, g: 0.45, b: 0.55, a: 1}
+  targetColor: {r: 1, g: 0.72, b: 0.28, a: 1}
+  holdingColor: {r: 0.5, g: 0.9, b: 1, a: 1}
+  completedColor: {r: 0.25, g: 0.78, b: 0.64, a: 1}

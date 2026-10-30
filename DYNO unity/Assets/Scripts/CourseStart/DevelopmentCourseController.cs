@@ -68,17 +68,17 @@ namespace SuperVision.CourseStart
             controls = gameObject.AddComponent<SpatialGameControls>(); controls.Initialize(this, courseView.material);
             CurrentPhase = Phase.Countdown;
             for (int i = 3; i > 0; i--) { Countdown = i; controls.ShowCountdown(i); yield return new WaitForSecondsRealtime(1); }
-            Countdown = 0; controls.BeginPlaying(); CurrentPhase = Phase.Playing; preparation = null;
+            Countdown = 0; controls.BeginPlaying(); courseView.SetPaused(false); CurrentPhase = Phase.Playing; preparation = null;
         }
         public void Pause()
         {
             if (CurrentPhase != Phase.Playing) return;
-            CurrentPhase = Phase.Paused;
+            courseView.SetPaused(true); CurrentPhase = Phase.Paused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
-        public void Resume() { if (CurrentPhase == Phase.Paused) CurrentPhase = Phase.Playing; }
+        public void Resume() { if (CurrentPhase == Phase.Paused) { courseView.SetPaused(false); CurrentPhase = Phase.Playing; } }
         public void ReturnToTitle()
         {
             if (preparation != null) StopCoroutine(preparation);

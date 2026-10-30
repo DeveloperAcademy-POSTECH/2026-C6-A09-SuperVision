@@ -3,16 +3,18 @@ import Combine
 
 // Separate synthetic-data workflow; enabled only in the dedicated simulator export.
 struct CourseStartPreviewView: View {
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var showDebug = false
     @State private var phase = 0
     @State private var countdown = 0
     @State private var count = 0
     @State private var pending = false
     private let timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     var body: some View {
-        VStack(spacing: 22) {
-            Text("코스 시작").font(.largeTitle.bold())
+        VStack(spacing: phase == 3 ? 8 : 22) {
+            if phase != 3 { Text("코스 시작").font(.largeTitle.bold()) }
             Label("모의 측정 데이터 · 개발용", systemImage: "testtube.2").foregroundStyle(.orange)
-            if ProcessInfo.processInfo.arguments.contains("--course-preview-test") { Text("자동 흐름 검증 실행 중").font(.caption) }
+            if ProcessInfo.processInfo.arguments.contains("--course-preview-test") || ProcessInfo.processInfo.arguments.contains("--course-preview-windowless-test") { Text("자동 흐름 검증 실행 중").font(.caption) }
             switch phase {
             case 0:
                 Text("측정 결과를 선택하세요")
@@ -22,6 +24,7 @@ struct CourseStartPreviewView: View {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 48)).foregroundStyle(.green)
                 Text("측정 결과 준비 완료").font(.title2)
                 Text("양팔 · 합성 측정 결과\n실제 사용자 측정값이 아닙니다.").multilineTextAlignment(.center)
+                Toggle("시작 후 디버그 창 표시", isOn: $showDebug)
                 Button("게임 시작") { send(2) }.buttonStyle(.borderedProminent).disabled(pending)
                 Button("다시 선택") { send(4) }.disabled(pending)
             case 1:
@@ -30,7 +33,7 @@ struct CourseStartPreviewView: View {
                 Text("곧 시작해요").font(.title2)
                 Text("\(countdown)").font(.system(size: 90, weight: .bold)).monospacedDigit()
             case 3:
-                Text("시작!").font(.largeTitle.bold())
+                Text("DEBUG · 진행 상태").font(.headline)
                 Text("임시 홀드 \(count)/5 완료")
                 Button("테스트 · 다음 홀드 확인") { send(3) }.disabled(pending || count >= 5)
                 if count >= 5 { Text("연습 완료").foregroundStyle(.green) }
@@ -40,13 +43,20 @@ struct CourseStartPreviewView: View {
                 Button("다시 선택") { send(4) }.disabled(pending)
             }
         }
-        .padding(36).frame(width: 560, height: 430)
+        .padding(phase == 3 ? 16 : 36)
+        .frame(width: phase == 3 ? 320 : 560, height: phase == 3 ? 300 : 460)
+        .onChange(of: phase) { _, newPhase in
+            if newPhase == 3 && !showDebug { dismissWindow(id: "rehab-settings") }
+        }
         .task {
-            guard ProcessInfo.processInfo.arguments.contains("--course-preview-test") else { return }
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("--course-preview-test") || args.contains("--course-preview-windowless-test") else { return }
+            showDebug = args.contains("--course-preview-test")
             try? await Task.sleep(for: .seconds(3))
             send(1)
             try? await Task.sleep(for: .seconds(3))
             if phase == 5 { send(2) }
+            if args.contains("--course-preview-windowless-test") { return }
             try? await Task.sleep(for: .seconds(6))
             if phase == 3 {
                 for _ in 0..<5 { send(3); try? await Task.sleep(for: .seconds(1)) }

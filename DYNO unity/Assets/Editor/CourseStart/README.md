@@ -15,3 +15,5 @@ The fixture is the synthetic example from `Docs/ReachWorkspaceExamples/bilateral
 For repeatable simulator flow verification, launch the app with `--course-preview-test`. The window labels the run as automatic; it invokes the same command handlers used by the buttons, progresses through selection/start/completion/reset, and does not claim manual input testing.
 
 Editor checks: `MockCourseChecks.Run` checks generated objects and input gating. `MockCoursePlayChecks.Run` (without `-quit`) exercises real coroutine timing, selection, start, touch and reset. Unity Play-mode elapsed countdown on 2026-10-30: 2.98 seconds. VisionOS 27 simulator and Xcode Debug build succeeded; automated window flow was recorded. Device Hub mouse activation was inconclusive, so manual button interaction remains unverified.
+
+After the countdown reaches Playing, the settings window closes by default. Select the optional debug-window toggle on the ready screen to retain a compact progress panel. `--course-preview-windowless-test` automatically selects mock data and starts the course, then leaves the running course visible without a window.

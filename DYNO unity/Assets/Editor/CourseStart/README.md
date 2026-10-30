@@ -1,21 +1,37 @@
-# Course-start development workflow
+# 개발용 공통 진입점
 
-Unity 6000.3.27f1. The dedicated simulator export opens a SwiftUI window with these steps:
+`DevelopmentTitleView`는 **측정하러 가기**와 **바로 게임하러 가기**를 제공한다.
+측정은 기존 `ReachUnityRootView`로 이동한다. 기존 측정 절차·결과 계산·저장은 변경하지 않는다.
+측정 공간이 닫혀 있을 때만 타이틀 복귀 버튼이 표시된다.
 
-1. Select the synthetic bilateral measurement example.
-2. Review the prepared measurement summary.
-3. Press Game Start; Unity generates the demonstration wall and five placeholder holds.
-4. Wait for 3-2-1; interaction is locked until Playing.
-5. Use the explicitly labelled test-hold button; return to the selection screen to restart.
+바로 게임은 K의 합성 bilateral 결과를 읽어 검증한 뒤 임시 코스를 준비하고 3초 후 시작한다.
+개인화 코스·손 상호작용은 이 작업의 범위가 아니다. 시작하면 기본적으로 창을 닫고,
+선택한 경우에만 디버그 창을 유지한다. 게임 공간을 열지 못하면 재시도 안내를 표시한다.
 
-Export: launch Unity with `-buildTarget VisionOS -executeMethod MockSimulatorExport.Run` and set `MOCK_SIM_EXPORT` to a fresh output folder. It creates a temporary scene, exports a Development build for the simulator, and marks only this export with `CourseStartPreview=true` in Info.plist. Build the generated Unity-VisionOS Xcode scheme for xrsimulator. Ordinary measurement and climbing scenes remain separate.
+## 책임
 
-The fixture is the synthetic example from `Docs/ReachWorkspaceExamples/bilateral/workspace.json`. No patient records are read or written. The visible holds are fixed placeholders, not personalized reachability outputs. The test completion button does not validate hand tracking or pulling. Connecting actual K measurement completion and production holds belongs to the integration work.
+- `Native/AppUI/DevelopmentTitleView.swift`: 타이틀, 화면 분기, 몰입 공간 진입.
+- `DevelopmentCourseController.cs`: 입력 검증, 준비 상태, 카운트다운, 초기화.
+- `PlaceholderCourseView.cs`: 교체할 임시 벽·공 표현. 측정·코스 계산·성공 판정 없음.
+- `DevelopmentLauncherPlugin.swift`: 전용 개발 빌드의 저빈도 명령·상태 전달.
+- `DevelopmentLauncherExport.Run`: 기존 측정 장면을 임시 장면에 복사해 개발 진입점을 추가.
+  원본 장면과 측정 리소스 통합을 재사용하고 SDK·프로필·장면 목록을 복원한다.
 
-For repeatable simulator flow verification, launch the app with `--course-preview-test`. The window labels the run as automatic; it invokes the same command handlers used by the buttons, progresses through selection/start/completion/reset, and does not claim manual input testing.
+## 실행과 검증
 
-Editor checks: `MockCourseChecks.Run` checks generated objects and input gating. `MockCoursePlayChecks.Run` (without `-quit`) exercises real coroutine timing, selection, start, touch and reset. Unity Play-mode elapsed countdown on 2026-10-30: 2.98 seconds. VisionOS 27 simulator and Xcode Debug build succeeded; automated window flow was recorded. Device Hub mouse activation was inconclusive, so manual button interaction remains unverified.
+Unity 6000.3.27f1에서 `-batchmode -buildTarget VisionOS -executeMethod DevelopmentLauncherExport.Run`.
+`DYNO_LAUNCHER_EXPORT`는 새 출력 폴더. 기본 SDK는 Simulator이며 `DYNO_LAUNCHER_SDK=device`로 실기기용을 생성한다.
+전용 출력에만 Info.plist `DevelopmentLauncher=true`를 넣는다. 일반 팀 빌드의 측정·POC 진입은 유지된다.
+합성 데이터는 `Docs/ReachWorkspaceExamples/bilateral/workspace.json`을 참조하며 중복된 공유 사본은 두지 않는다.
 
-After the countdown reaches Playing, the settings window closes by default. Select the optional debug-window toggle on the ready screen to retain a compact progress panel. `--course-preview-windowless-test` automatically selects mock data and starts the course, then leaves the running course visible without a window.
+`DevelopmentCourseChecks.Run`은 Play 모드에서 누락 입력 오류, 중복 시작 차단,
+카운트다운 도중 취소, 다시 시작, 실제 시간 카운트다운과 표현 정리를 확인한다.
+공유 코드에는 녹화용 자동 화면 진행 인자가 없다. 개인 녹화·보고서·빌드는 `.local-work`에 보관한다.
 
-Device preview: set `MOCK_PREVIEW_SDK=device` when exporting. The same dedicated preview flag enables the workflow on a device; ordinary builds do not set it. Placeholder placement is aligned with the current head yaw and position when generated. The native preview bridge ignores commands unless the dedicated Info.plist flag is present. A signed Debug-xros build succeeded on 2026-10-30; device installation was attempted but the paired headset was unavailable. Device execution remains unverified.
+## 제거한 이전 미리보기
+
+`CourseStartPreviewView`, `MockCourseStart`, `MockHold`, 별도 Editor 미리보기 메뉴와
+기존 자동 진행·테스트 홀드 완료 경로를 제거했다. 이들은 공통 타이틀과 역할이 겹치거나
+실제 홀드 상호작용으로 오인할 여지가 있었다. 과거 커밋은 이력으로 보존한다.
+
+검증(2026-10-30): Unity 6000.3.27f1 Play 검사 통과(카운트다운 3.00초), visionOS 27 Simulator Debug/Release Xcode 빌드 성공. 로컬 녹화 자동 경로로 타이틀 → 측정 첫 화면 → 타이틀 → 게임 준비·카운트다운 → 창 닫힘 확인. 공유 코드에 녹화 자동 조작은 포함하지 않는다. 전체 측정 종료 후 재진입·수동 UI 입력·실기기는 별도 검증 대상이다.

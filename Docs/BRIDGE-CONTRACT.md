@@ -189,3 +189,18 @@ Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, Swift
 ## 10. 관찰 범위 요약의 C# 입력 계약
 
 `BuildMeasurementData()` → `Report`가 내부 전달과 SaveJson의 단일 출발점입니다. 네이티브 함수/명령 번호/UserDefaults 키는 추가하지 않았습니다. `rangeSummary`는 `ReachObservedRange`의 전체 및 모든 동작 요약이며, `coordinateReference`·`sampleTimeReference`·`palmMethod`·실제 samples/segment·품질 기록을 함께 보존합니다. `environmentCheck.status=notPerformed`, `obstacleClearanceVerified=false`입니다. 자료 부족이면 hasBounds=false/axes=[]입니다. JSON은 schemaVersion=5, inputContractVersion=1이며 이전 JSON importer는 없습니다. 자세한 상태와 해석 제한은 [입력 계약](OBSERVED-REACH-RANGE-KO.md)을 따릅니다.
+
+## 개발용 공통 타이틀
+
+전용 개발 출력의 Info.plist `DevelopmentLauncher=true`일 때만 타이틀과 아래 브리지를 활성화한다.
+기존 측정·클라이밍 브리지와 저장 키를 재사용하지 않는다. 측정 결과 전달·개인화 API가 아니다.
+
+| C ABI | 전달 내용 |
+|---|---|
+| `RC_DevelopmentPopCommand() -> Int32` | 명령 1: 합성 입력으로 시작, 2: 타이틀 복귀/취소. 한 번 읽고 소비. |
+| `RC_DevelopmentPublish(Int32 phase, Int32 countdown)` | 상태 0: 타이틀, 1: 준비, 2: 카운트다운, 3: 시작, 4: 오류. |
+
+SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdown` UserDefaults 키로 전달한다.
+환자 데이터·좌표·관절 프레임은 이 경로로 전달하지 않는다. `DevelopmentCourseController`는
+합성 결과 형식 검사 후 표현 준비를 요청하고, 준비가 끝난 뒤 카운트다운한다.
+시작 전 취소와 중복 시작을 처리하며, 공유 UI에 자동 완료·녹화 전용 입력은 없다.

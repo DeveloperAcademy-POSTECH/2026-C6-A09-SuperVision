@@ -1,0 +1,72 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using SuperVision.CourseStart;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+[InitializeOnLoad]
+public static class DevelopmentCourseChecks
+{
+    const string Key = "DYNO.DevelopmentCourseChecks";
+    static DevelopmentCourseController controller;
+    static Stopwatch timeout, countdown;
+    static int stage;
+    static DevelopmentCourseChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
+    static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
+    public static void Run()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var root = new GameObject("Development flow test");
+        var view = root.AddComponent<PlaceholderCourseView>();
+        view.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
+        root.AddComponent<DevelopmentCourseController>().courseView = view;
+        SessionState.SetBool(Key, true); Attach(); EditorApplication.isPlaying = true;
+    }
+    static void Tick()
+    {
+        try
+        {
+            if (timeout.Elapsed.TotalSeconds > 30) throw new Exception("Timeout at stage " + stage);
+            if (!EditorApplication.isPlaying) return;
+            if (stage == 0)
+            {
+                controller = UnityEngine.Object.FindFirstObjectByType<DevelopmentCourseController>();
+                if (controller == null) return;
+                controller.Begin(); stage = 1;
+            }
+            else if (stage == 1 && controller.CurrentPhase == DevelopmentCourseController.Phase.Error)
+            {
+                Check(!controller.courseView.IsPrepared, "Missing data must not generate a course");
+                controller.ReturnToTitle();
+                string repo = Directory.GetParent(Application.dataPath).Parent.FullName;
+                controller.syntheticInput = new TextAsset(File.ReadAllText(Path.Combine(repo, "Docs/ReachWorkspaceExamples/bilateral/workspace.json")));
+                controller.Begin(); controller.Begin(); stage = 2;
+            }
+            else if (stage == 2 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
+            {
+                Check(controller.Countdown == 3 && controller.courseView.IsPrepared, "Preparation before countdown");
+                controller.ReturnToTitle(); stage = 3;
+            }
+            else if (stage == 3)
+            {
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cancel/reset");
+                controller.Begin(); stage = 4;
+            }
+            else if (stage == 4 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
+            { countdown = Stopwatch.StartNew(); stage = 5; }
+            else if (stage == 5 && controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
+            {
+                Check(countdown.Elapsed.TotalSeconds >= 2.9 && countdown.Elapsed.TotalSeconds < 6, "Realtime countdown");
+                controller.ReturnToTitle();
+                Check(!controller.courseView.IsPrepared, "Cleanup after game");
+                Debug.Log("DEVELOPMENT_COURSE_CHECKS_PASSED seconds=" + countdown.Elapsed.TotalSeconds.ToString("F2")); Finish(0);
+            }
+        }
+        catch (Exception error) { Debug.LogException(error); Finish(1); }
+    }
+    static void Check(bool condition, string reason) { if (!condition) throw new Exception(reason); }
+    static void Finish(int code) { SessionState.EraseBool(Key); EditorApplication.update -= Tick; EditorApplication.Exit(code); }
+}

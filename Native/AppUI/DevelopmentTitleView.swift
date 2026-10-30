@@ -1,0 +1,83 @@
+import SwiftUI
+import Combine
+import QuartzCore
+import UnityFramework
+
+// A single development entry point. Measurement implementation remains owned by ReachMeasure.
+struct DevelopmentTitleView: View {
+    @Environment(\.openImmersiveSpace) private var openSpace
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var measuring = false
+    @State private var phase = 0
+    @State private var countdown = 0
+    @State private var showDebug = false
+    @State private var pending = false
+    @State private var opening = false
+    @State private var launchError: String?
+    private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Group {
+            if measuring {
+                ReachUnityRootView(onReturnToTitle: { measuring = false })
+            } else {
+                VStack(spacing: 20) {
+                    Text(phase == 3 ? "DYNO · DEBUG" : "DYNO").font(.largeTitle.bold())
+                    switch phase {
+                    case 0:
+                        Text("개발용 시작 화면").foregroundStyle(.secondary)
+                        Button("측정하러 가기") { measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
+                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { Task { await startGame() } }.disabled(pending || opening)
+                        if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
+                        Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
+                            .font(.footnote).foregroundStyle(.orange)
+                        Toggle("게임 중 디버그 창 표시", isOn: $showDebug)
+                    case 1:
+                        ProgressView("코스 준비 중")
+                    case 2:
+                        Text("곧 시작해요")
+                        Text("\(countdown)").font(.system(size: 80, weight: .bold)).monospacedDigit()
+                    case 3:
+                        Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
+                        Button("타이틀로") { send(2) }.disabled(pending)
+                        Button("창 닫기") { dismissWindow(id: "rehab-settings") }
+                    default:
+                        Text("코스 준비에 실패했어요").foregroundStyle(.red)
+                        Text("측정 결과 형식과 개발용 입력 연결을 확인해 주세요.").font(.footnote)
+                        Button("타이틀로") { send(2) }.disabled(pending)
+                    }
+                }.padding(30).frame(width: 540, height: 380)
+            }
+        }
+        .onChange(of: phase) { _, value in
+            if value == 3 && !showDebug { dismissWindow(id: "rehab-settings") }
+        }
+        .onReceive(clock) { _ in
+            let defaults = UserDefaults.standard
+            phase = defaults.integer(forKey: "DYNO.Development.phase")
+            countdown = defaults.integer(forKey: "DYNO.Development.countdown")
+            pending = defaults.object(forKey: "DYNO.Development.command") != nil
+        }
+    }
+    @MainActor private func startGame() async {
+        guard !opening && !pending else { return }
+        opening = true; launchError = nil
+        defer { opening = false }
+        ReachMeasurementImmersion.setMeasuring(false)
+        let (data, received) = ReachUnityTransport.readSensors()
+        if CACurrentMediaTime() - received < 0.25,
+           let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady {
+            send(1); return
+        }
+        switch await openSpace(id: "CompositorSpace") {
+        case .opened: send(1)
+        case .userCancelled: launchError = "공간 열기를 취소했어요. 다시 시도할 수 있어요."
+        case .error: launchError = "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
+        @unknown default: launchError = "게임 공간 상태를 확인하지 못했어요."
+        }
+    }
+    private func send(_ command: Int) {
+        pending = true
+        UserDefaults.standard.set(command, forKey: "DYNO.Development.command")
+    }
+}

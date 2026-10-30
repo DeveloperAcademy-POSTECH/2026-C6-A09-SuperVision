@@ -31,9 +31,14 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
     if phase != developmentPreviousPhase {
+        let previousPhase = developmentPreviousPhase
         developmentPreviousPhase = phase
         DispatchQueue.main.async {
-            if phase == 3 { EnvironmentValues().openWindow(id: "development-pause") }
+            if phase == 3 {
+                if previousPhase != 6 || !UserDefaults.standard.bool(forKey: "DYNO.Development.panelVisible") {
+                    EnvironmentValues().openWindow(id: "development-pause")
+                }
+            }
             else if phase != 6 { EnvironmentValues().dismissWindow(id: "development-pause") }
         }
     }

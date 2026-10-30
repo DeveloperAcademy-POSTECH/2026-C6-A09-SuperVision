@@ -160,7 +160,11 @@ struct DevelopmentPausePanel: View {
         // Keep both the button and its menu in the same lower-right area.
         .frame(width: 720, height: 480, alignment: .bottomTrailing)
         .onReceive(clock) { _ in phase = UserDefaults.standard.integer(forKey: "DYNO.Development.phase") }
-        .onDisappear { if phase == 6 && !returning { send(3) } }
+        .onAppear { UserDefaults.standard.set(true, forKey: "DYNO.Development.panelVisible") }
+        .onDisappear {
+            UserDefaults.standard.set(false, forKey: "DYNO.Development.panelVisible")
+            if phase == 6 && !returning { send(3) }
+        }
     }
     private func send(_ command: Int) {
         UserDefaults.standard.set(command, forKey: "DYNO.Development.command")

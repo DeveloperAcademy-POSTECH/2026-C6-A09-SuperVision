@@ -70,8 +70,14 @@ public static class DevelopmentCourseChecks
             else if (stage == 5 && controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
             {
                 Check(countdown.Elapsed.TotalSeconds >= 2.9 && countdown.Elapsed.TotalSeconds < 6, "Realtime countdown");
-                controller.ReturnToTitle();
-                Check(!controller.courseView.IsPrepared, "Cleanup after game");
+                Check(GameObject.Find("Countdown") == null, "Countdown disappears after start");
+                Check(GameObject.Find("Pause button") != null, "Pause button shown during play");
+                controller.Pause();
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused, "Pause state");
+                controller.Resume();
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing, "Resume state");
+                controller.Pause(); controller.ReturnToTitle();
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cleanup after paused game");
                 Debug.Log("DEVELOPMENT_COURSE_CHECKS_PASSED seconds=" + countdown.Elapsed.TotalSeconds.ToString("F2")); Finish(0);
             }
         }

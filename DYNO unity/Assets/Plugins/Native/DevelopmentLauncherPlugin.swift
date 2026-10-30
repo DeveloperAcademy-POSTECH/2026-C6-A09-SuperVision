@@ -22,3 +22,9 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
 }
+
+@_cdecl("RC_DevelopmentOpenPause")
+public func developmentOpenPause() {
+    guard developmentLauncherEnabled else { return }
+    DispatchQueue.main.async { EnvironmentValues().openWindow(id: "rehab-settings") }
+}

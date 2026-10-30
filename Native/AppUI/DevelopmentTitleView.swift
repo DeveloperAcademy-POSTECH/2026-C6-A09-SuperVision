@@ -12,7 +12,6 @@ struct DevelopmentTitleView: View {
     @State private var measuring = false
     @State private var phase = 0
     @State private var countdown = 0
-    @State private var showDebug = false
     @State private var pending = false
     @State private var opening = false
     @State private var launchError: String?
@@ -33,14 +32,16 @@ struct DevelopmentTitleView: View {
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
-                        Toggle("게임 중 디버그 창 표시", isOn: $showDebug)
                     case 1:
                         ProgressView("코스 준비 중")
                     case 5:
                         ProgressView("게임 공간으로 전환 중")
                     case 2:
-                        Text("곧 시작해요")
-                        Text("\(countdown)").font(.system(size: 80, weight: .bold)).monospacedDigit()
+                        EmptyView()
+                    case 6:
+                        Text("일시정지").font(.title.bold())
+                        Button("계속하기") { send(3); dismissWindow(id: "rehab-settings") }.buttonStyle(.borderedProminent)
+                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                     case 3:
                         Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
                         Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
@@ -54,7 +55,10 @@ struct DevelopmentTitleView: View {
             }
         }
         .onChange(of: phase) { _, value in
-            if value == 3 && !showDebug { dismissWindow(id: "rehab-settings") }
+            if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
+        }
+        .onDisappear {
+            if phase == 6 && !opening && !pending { send(3) }
         }
         .onReceive(clock) { _ in
             guard !opening else { return }

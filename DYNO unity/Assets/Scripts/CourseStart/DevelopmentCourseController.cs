@@ -8,13 +8,15 @@ namespace SuperVision.CourseStart
     // Coordinates preparation and countdown; visuals and measurement are separate dependencies.
     public sealed class DevelopmentCourseController : MonoBehaviour
     {
-        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving }
+        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused }
         public Phase CurrentPhase { get; private set; }
         public int Countdown { get; private set; }
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
         Coroutine preparation;
+        SpatialGameControls controls;
 #if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentOpenPause();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
         void Start() { RC_DevelopmentPublish(0, 0); RC_DevelopmentPopCommand(); }
@@ -25,6 +27,7 @@ namespace SuperVision.CourseStart
             int command = RC_DevelopmentPopCommand();
             if (command == 1) { ReturnToTitle(); Begin(); }
             if (command == 2) ReturnToTitle();
+            if (command == 3) Resume();
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
         }
 #endif
@@ -62,14 +65,25 @@ namespace SuperVision.CourseStart
                 yield return null;
             }
             courseView.SetReveal(1);
+            controls = gameObject.AddComponent<SpatialGameControls>(); controls.Initialize(this, courseView.material);
             CurrentPhase = Phase.Countdown;
-            for (int i = 3; i > 0; i--) { Countdown = i; yield return new WaitForSecondsRealtime(1); }
-            Countdown = 0; CurrentPhase = Phase.Playing; preparation = null;
+            for (int i = 3; i > 0; i--) { Countdown = i; controls.ShowCountdown(i); yield return new WaitForSecondsRealtime(1); }
+            Countdown = 0; controls.BeginPlaying(); CurrentPhase = Phase.Playing; preparation = null;
         }
+        public void Pause()
+        {
+            if (CurrentPhase != Phase.Playing) return;
+            CurrentPhase = Phase.Paused;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_DevelopmentPublish((int)CurrentPhase, Countdown);
+            RC_DevelopmentOpenPause();
+#endif
+        }
+        public void Resume() { if (CurrentPhase == Phase.Paused) CurrentPhase = Phase.Playing; }
         public void ReturnToTitle()
         {
             if (preparation != null) StopCoroutine(preparation);
-            preparation = null; courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;
+            preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;
         }
     }
 }

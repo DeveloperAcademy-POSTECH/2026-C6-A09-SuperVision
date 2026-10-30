@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Callbacks;
+using UnityEditor.Build.Profile;
 using UnityEditor.iOS.Xcode;
 using UnityEngine;
 
@@ -32,11 +33,12 @@ public static class SuperVisionVisionOSPostprocessor
         public string TargetGuid;
     }
 
-    [PostProcessBuild(1000)]
+    [PostProcessBuild(11000)]
     public static void OnPostprocessBuild(BuildTarget target, string pathToBuiltProject)
     {
         if (target != BuildTarget.VisionOS) return;
-        Apply(pathToBuiltProject);
+        try { Apply(pathToBuiltProject); }
+        catch (Exception error) { Debug.LogException(error); throw new UnityEditor.Build.BuildFailedException("ReachMeasure/SwiftUI integration failed: " + error.Message); }
     }
 
     [MenuItem("Tools/SuperVision/Apply SwiftUI to Existing visionOS Export...")]
@@ -57,6 +59,29 @@ public static class SuperVisionVisionOSPostprocessor
             Debug.LogError("[SuperVisionPostprocess] " + ex);
             EditorUtility.DisplayDialog("SuperVision — Integration failed", ex.Message, "OK");
         }
+    }
+
+    // Refresh Swift, resources and compositor settings without rebuilding unchanged IL2CPP.
+    public static void SyncMeasurementExportBatch()
+    {
+        var previousProfile = BuildProfile.GetActiveBuildProfile();
+        var previousScenes = EditorBuildSettings.scenes;
+        try
+        {
+            string path = Environment.GetEnvironmentVariable("C6_MEASUREMENT_EXPORT");
+            if (string.IsNullOrEmpty(path)) throw new InvalidOperationException("Missing C6_MEASUREMENT_EXPORT");
+            BuildProfile.SetActiveBuildProfile(null);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath, true) };
+            Apply(path);
+            Apply(path); // Also verify idempotent registration on the real export.
+        }
+        catch (Exception error) { Debug.LogException(error); EditorApplication.Exit(1); return; }
+        finally
+        {
+            EditorBuildSettings.scenes = previousScenes;
+            BuildProfile.SetActiveBuildProfile(previousProfile);
+        }
+        EditorApplication.Exit(0);
     }
 
     private static void Apply(string buildPath)
@@ -88,6 +113,26 @@ public static class SuperVisionVisionOSPostprocessor
         if (!File.Exists(pbxPath))
             throw new FileNotFoundException("Missing project.pbxproj", pbxPath);
 
+        // Scope mixed immersion and environment permission to the measurement export.
+        // The climbing profile retains its original rendering mode and permissions.
+        var profile = BuildProfile.GetActiveBuildProfile();
+        var scenes = profile != null && profile.overrideGlobalScenes ? profile.scenes : EditorBuildSettings.scenes;
+        bool measurementOnly = scenes.Where(scene => scene.enabled).Select(scene => scene.path)
+            .SequenceEqual(new[] { ReachMeasurementSetup.ScenePath });
+        if (measurementOnly)
+        {
+            string cppRoot = Path.Combine(exportRoot, "Il2CppOutputProject/Source/il2cppOutput");
+            bool containsBridge = Directory.Exists(cppRoot) && Directory.EnumerateFiles(cppRoot, "*.cpp")
+                .Any(file => File.ReadAllText(file).Contains("ReachUnityPlatformBridge"));
+            bool containsNativeAccess = Directory.Exists(cppRoot) && Directory.EnumerateFiles(cppRoot, "*.cpp")
+                .Any(file => File.ReadAllText(file).Contains("ReachVisionOSNativeAccess"));
+            if (!containsBridge || !containsNativeAccess) throw new InvalidOperationException(
+                "This export does not contain the full ReachMeasure Unity adapter. Export the updated Unity measurement Scene again; copying Swift files alone cannot update IL2CPP code.");
+            ConfigureMeasurementExport(exportRoot);
+        }
+
+        ConfigureMeasurementImmersionSelection(exportRoot);
+
         string[] entrypoints = Directory.GetFiles(
             exportRoot, "UnityMetalMainApp.swift", SearchOption.AllDirectories);
         if (entrypoints.Length != 1)
@@ -107,6 +152,11 @@ public static class SuperVisionVisionOSPostprocessor
         // Validate App entrypoint before mutating project or copying anything.
         string oldEntry = File.ReadAllText(entrypoints[0]);
         string newEntry = AddWindowGroups(oldEntry);
+        if (measurementOnly)
+        {
+            newEntry = newEntry.Replace(".defaultSize(width: 600, height: 360)", ".defaultSize(width: 880, height: 750)")
+                .Replace("RehabSettingsBridgePOCView()", "ReachUnityRootView()");
+        }
 
         var sources = new List<SwiftSource>();
         AddSources(project, appFolder, "SuperVision/AppUI", appTarget, sources);
@@ -151,8 +201,43 @@ public static class SuperVisionVisionOSPostprocessor
             else coreCount++;
         }
 
+        bool addedCatalog = false;
+        bool addedVideos = false;
+        if (measurementOnly)
+        {
+            string videoSource = Path.Combine(repoRoot, "Native/Assets/ReachInstructionVideos");
+            string[] requiredVideos = { "horizontal-left", "horizontal-right", "frontal-left", "frontal-right", "sagittal-left", "sagittal-right" };
+            const string videoPath = "SuperVision/ReachInstructionVideos";
+            Directory.CreateDirectory(Path.Combine(exportRoot, videoPath));
+            foreach (string name in requiredVideos)
+            {
+                string file = Path.Combine(videoSource, name + ".mp4");
+                if (!File.Exists(file)) throw new FileNotFoundException("Missing movement instruction video", file);
+                File.Copy(file, Path.Combine(exportRoot, videoPath, name + ".mp4"), true);
+            }
+            if (!project.ContainsFileByProjectPath(videoPath))
+            {
+                string guid = project.AddFolderReference(videoPath, videoPath, PBXSourceTree.Source);
+                project.AddFileToBuild(appTarget, guid); addedVideos = true;
+            }
+            string catalogSource = Path.Combine(repoRoot, "Native/Assets/ReachMeasure.xcassets");
+            if (!Directory.Exists(catalogSource)) throw new DirectoryNotFoundException(catalogSource);
+            const string catalogPath = "SuperVision/ReachMeasure.xcassets";
+            foreach (string file in Directory.GetFiles(catalogSource, "*", SearchOption.AllDirectories))
+            {
+                string relative = file.Substring(catalogSource.Length).TrimStart(Path.DirectorySeparatorChar);
+                string output = Path.Combine(exportRoot, catalogPath, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(output)); File.Copy(file, output, true);
+            }
+            if (!project.ContainsFileByProjectPath(catalogPath))
+            {
+                string guid = project.AddFile(catalogPath, catalogPath, PBXSourceTree.Source);
+                project.AddFileToBuild(appTarget, guid); addedCatalog = true;
+            }
+        }
+
         // Write Xcode project once, after registration. Keep generated Unity @main intact.
-        if (newReferences > 0) project.WriteToFile(pbxPath);
+        if (newReferences > 0 || addedCatalog || addedVideos) project.WriteToFile(pbxPath);
         if (newEntry != oldEntry) File.WriteAllText(entrypoints[0], newEntry);
 
         // Do not double-register Swift native plugins imported by Unity.
@@ -162,6 +247,12 @@ public static class SuperVisionVisionOSPostprocessor
         {
             Debug.LogWarning("[SuperVisionPostprocess] Check Unity native plugins in UnityFramework. " +
                 "GestureReachPlugin.swift or RehabBridgeProbePlugin.swift not found in pbxproj.");
+        }
+
+        if (measurementOnly)
+        {
+            File.WriteAllText(Path.Combine(exportRoot, "ReachMeasureIntegration.json"),
+                "{\"flow\":\"ReachMeasure-measurement-results\",\"reportSchema\":16,\"handValidity\":\"ARKit-native\",\"renderer\":\"Unity\",\"ui\":\"original-SwiftUI\"}");
         }
 
         Debug.Log("[SuperVisionPostprocess] OK: AppUI=" + appCount +
@@ -194,6 +285,54 @@ public static class SuperVisionVisionOSPostprocessor
                 ProjectPath = destination,
                 TargetGuid = targetGuid
             });
+        }
+    }
+
+    private static void ConfigureMeasurementExport(string root)
+    {
+        string infoPath = Path.Combine(root, "Info.plist");
+        var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
+        plist.root.SetString("NSWorldSensingUsageDescription", "주변 면을 인식해 측정 경로와 홀드 후보가 물체와 겹치는지 확인합니다.");
+        plist.root.SetString("NSHandsTrackingUsageDescription", "손목과 손가락 관절을 추적해 실제 손의 도달 위치를 측정합니다.");
+        var manifest = plist.root["UIApplicationSceneManifest"].AsDict();
+        manifest.SetString("UIApplicationPreferredDefaultSceneSessionRole", "UIWindowSceneSessionRoleApplication");
+        var configurations = manifest["UISceneConfigurations"].AsDict();
+        if (!configurations.values.ContainsKey("CPSceneSessionRoleImmersiveSpaceApplication"))
+            throw new InvalidOperationException("Unity visionOS package postprocessing did not create an immersive scene. Activate visionOS / Metal with Compositor before exporting; for batch runs use -buildTarget VisionOS.");
+        var immersive = configurations["CPSceneSessionRoleImmersiveSpaceApplication"].AsArray();
+        foreach (var item in immersive.values) item.AsDict().SetString("UISceneInitialImmersionStyle", "UIImmersionStyleFull");
+        // visionOS 3.2 leaves its XML writer open after flushing. Atomically replace
+        // the completed plist instead of opening that same inode for another writer.
+        string temporaryInfo = infoPath + ".reachmeasure.tmp";
+        File.WriteAllText(temporaryInfo, plist.WriteToString());
+        File.Replace(temporaryInfo, infoPath, null);
+        foreach (string path in Directory.GetFiles(root, "VisionOSSettings.swift", SearchOption.AllDirectories))
+        {
+            string code = File.ReadAllText(path);
+            code = Regex.Replace(code, @"(var VisionOSImmersionStyle: ImmersionStyle = )\.\w+", "$1.full");
+            File.WriteAllText(path, code);
+        }
+    }
+
+    private static void ConfigureMeasurementImmersionSelection(string root)
+    {
+        foreach (string path in Directory.GetFiles(root, "UnityCompositorSpace.swift", SearchOption.AllDirectories))
+        {
+            string code = File.ReadAllText(path);
+            if (code.Contains("// SUPERVISION MEASUREMENT IMMERSION")) continue;
+            const string declaration = "@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene {";
+            const string selection = ".immersionStyle(selection: .constant(VisionOSImmersionStyle), in: VisionOSImmersionStyle)";
+            if (!code.Contains(declaration) || !code.Contains(selection))
+                throw new InvalidOperationException("Unity compositor Scene changed; review mixed/full integration before exporting.");
+            code = code.Replace(declaration,
+                "// SUPERVISION MEASUREMENT IMMERSION\n" +
+                "struct ReachUnityCompositorScene: Scene {\n" +
+                "    @AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false\n" +
+                "    @SceneBuilder var body: some Scene {");
+            code = code.Replace(selection,
+                ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)");
+            code += "\n}\n\n@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }\n";
+            File.WriteAllText(path, code);
         }
     }
 

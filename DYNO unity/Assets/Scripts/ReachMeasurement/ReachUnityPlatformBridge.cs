@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using UnityEngine;
+using UnityEngine.XR;
+using UnityEngine.XR.Hands;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
+using UnityEngine.XR.VisionOS;
+using UnityEngine.XR.Management;
+
+// Only attached to the measurement scene. Existing climbing scenes and their tracker are unchanged.
+[DefaultExecutionOrder(-10000)]
+public sealed class ReachUnityPlatformBridge : MonoBehaviour
+{
+    [Serializable] public class Point { public float x,y,z; public Point(Vector3 p) { x=p.x; y=p.y; z=-p.z; } }
+    [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
+    [Serializable] public class Surface { public string id,kind; public float[] matrix; public float width,depth; }
+    [Serializable] public class Sensors {
+        public bool immersiveReady,providerRunning,headValid,planesRunning;
+        public float[] head; public Hand left=new Hand(),right=new Hand();
+        public Surface[] planes=Array.Empty<Surface>(); public int handPermission,worldPermission; public string error="";
+    }
+    [Serializable] public class Display {
+        public bool hasTarget,hasPalm,hasStart;
+        public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo;
+    }
+    readonly List<XRHandSubsystem> handSystems=new List<XRHandSubsystem>();
+    VisionOSLoader loader; bool originalHandsRunning; int lastControl=-1;
+    XRHandSubsystem hands; Camera headCamera; Transform trackingSpace; ARPlaneManager planes;
+    double handsAt=double.NegativeInfinity; Hand left=new Hand(),right=new Hand();
+    int handPermission,worldPermission; float publishAt,planeAt; Surface[] surfaces=Array.Empty<Surface>();
+    byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
+    GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
+    Material markerMaterial,transparentMaterial; int route=-1;
+    bool previousBackground,demoInitialized; Matrix4x4 demoAnchor;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+    [DllImport("__Internal")] static extern void RC_ReachPublishSensors([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
+    [DllImport("__Internal")] static extern int RC_ReachReadControl();
+    [DllImport("__Internal")] static extern int RC_ReachReadHands(IntPtr provider,[Out] int[] flags,[Out] float[] positions);
+    [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
+    [DllImport("__Internal")] static extern int RC_ReachPlaneExtent(IntPtr anchor,[Out] float[] matrix,out float width,out float height);
+    [DllImport("__Internal")] static extern int RC_ReachCopyRender([Out] byte[] bytes,int capacity);
+    [DllImport("__Internal")] static extern void RC_MeasurementSetActive(int active);
+    [DllImport("__Internal")] static extern void RC_OpenRehabSettings();
+#endif
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Install() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        var old=UnityEngine.Object.FindFirstObjectByType<ReachMeasurementPreview>();
+        if(old!=null && old.GetComponent<ReachUnityPlatformBridge>()==null) old.gameObject.AddComponent<ReachUnityPlatformBridge>();
+        else if(old==null) RC_MeasurementSetActive(0);
+#endif
+    }
+    void Awake() {
+        var old=GetComponent<ReachMeasurementPreview>();
+        if(old!=null) { markerMaterial=old.markerMaterial; old.enabled=false; if(old.source!=null) old.source.enabled=false; }
+        previousBackground=Application.runInBackground; Application.runInBackground=true;
+        headCamera=Camera.main;
+        if(headCamera!=null) { headCamera.clearFlags=CameraClearFlags.SolidColor; headCamera.backgroundColor=Color.clear; }
+        if(headCamera!=null) trackingSpace=headCamera.transform.parent;
+        VisionOS.AuthorizationChanged+=AuthorizationChanged;
+        var shader=markerMaterial!=null ? markerMaterial.shader : Shader.Find("Universal Render Pipeline/Unlit");
+        if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
+        markerMaterial=new Material(shader); markerMaterial.color=Color.white;
+        target=Dot("Reach target",0.024f,new Color(.514f,.89f,.804f));
+        palm=Dot("Observed palm",0.016f,Color.white);
+        start=Dot("Movement start",0.024f,Color.blue);
+        region=Dot("Return region",1, new Color(0,.3f,1,.14f));
+        transparentMaterial=region.GetComponent<Renderer>().material;
+        transparentMaterial.SetFloat("_Surface",1); transparentMaterial.SetFloat("_ZWrite",0);
+        transparentMaterial.SetFloat("_SrcBlend",(float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        transparentMaterial.SetFloat("_DstBlend",(float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        transparentMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); transparentMaterial.renderQueue=3000;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        RC_MeasurementSetActive(1);
+        loader=XRGeneralSettings.Instance?.Manager?.activeLoader as VisionOSLoader;
+        originalHandsRunning=loader!=null && loader.handSubsystem!=null && loader.handSubsystem.running;
+        if((RC_ReachReadControl()&1)==0 && loader!=null) loader.StopHandSubsystem();
+#endif
+        Debug.Log("[ReachUnity] Full ReachMeasure platform bridge ready");
+    }
+    void AuthorizationChanged(VisionOSAuthorizationEventArgs args) {
+        if(args.type==VisionOSAuthorizationType.HandTracking) handPermission=(int)args.status;
+        if(args.type==VisionOSAuthorizationType.WorldSensing) worldPermission=(int)args.status;
+        Debug.Log("[ReachUnity] Authorization "+args.type+" = "+args.status);
+    }
+    public static float[] CanonicalMatrix(Matrix4x4 unity) {
+        var flip=Matrix4x4.Scale(new Vector3(1,1,-1)); var value=flip*unity*flip;
+        var output=new float[16]; for(int c=0;c<4;c++) for(int r=0;r<4;r++) output[c*4+r]=value[r,c]; return output;
+    }
+    static Vector3 UnityPoint(Point p) { return new Vector3(p.x,p.y,-p.z); }
+    Hand ReadHand(XRHand hand, bool jointsUpdated) {
+        var result=new Hand { tracked=hand.isTracked, skeletonKnown=true, skeletonAvailable=hand.isTracked && jointsUpdated };
+        Pose wrist,knuckle;
+        result.wristValid=jointsUpdated && hand.isTracked && trackingSpace!=null && hand.GetJoint(XRHandJointID.Wrist).TryGetPose(out wrist);
+        if(result.wristValid && hand.GetJoint(XRHandJointID.Wrist).TryGetPose(out wrist)) result.wrist=new Point(trackingSpace.TransformPoint(wrist.position));
+        result.knuckleValid=jointsUpdated && hand.isTracked && trackingSpace!=null && hand.GetJoint(XRHandJointID.MiddleProximal).TryGetPose(out knuckle);
+        if(result.knuckleValid && hand.GetJoint(XRHandJointID.MiddleProximal).TryGetPose(out knuckle)) result.knuckle=new Point(trackingSpace.TransformPoint(knuckle.position));
+        return result;
+    }
+    void OnHands(XRHandSubsystem source,XRHandSubsystem.UpdateSuccessFlags flags,XRHandSubsystem.UpdateType type) {
+        if(type!=XRHandSubsystem.UpdateType.Dynamic) return;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        return; // Read the coherent raw native snapshot below, including skeleton validity.
+#else
+        handsAt=Time.realtimeSinceStartupAsDouble;
+        left=ReadHand(source.leftHand,(flags&XRHandSubsystem.UpdateSuccessFlags.LeftHandJoints)!=0);
+        right=ReadHand(source.rightHand,(flags&XRHandSubsystem.UpdateSuccessFlags.RightHandJoints)!=0);
+#endif
+    }
+    void Update() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        int control=RC_ReachReadControl();
+        if(control!=lastControl && loader!=null) {
+            if((control&1)!=0) {
+                if(loader.handSubsystem==null) loader.CreateHandSubsystem();
+                loader.StartHandSubsystem();
+            } else loader.StopHandSubsystem();
+            lastControl=control;
+        }
+#endif
+        if(hands==null || !hands.running) {
+            if(hands!=null) hands.updatedHands-=OnHands;
+            hands=null; handSystems.Clear(); SubsystemManager.GetSubsystems(handSystems);
+            foreach(var item in handSystems) if(item.running) { hands=item; hands.updatedHands+=OnHands; break; }
+        }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        if((control&1)!=0 && planes==null && trackingSpace!=null && trackingSpace.parent!=null) {
+            var rig=trackingSpace.parent.gameObject;
+            planes=rig.GetComponent<ARPlaneManager>() ?? rig.AddComponent<ARPlaneManager>();
+            planes.requestedDetectionMode=PlaneDetectionMode.Horizontal|PlaneDetectionMode.Vertical|PlaneDetectionMode.NotAxisAligned;
+        }
+        if(planes!=null) planes.enabled=(control&1)!=0;
+        if(Time.unscaledTime>=publishAt) {
+            publishAt=Time.unscaledTime+1f/30f;
+            RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
+            int size=RC_ReachCopyRender(displayBytes,displayBytes.Length);
+            if(size<0) { displayBytes=new byte[Math.Max(displayBytes.Length*2,-size)]; size=RC_ReachCopyRender(displayBytes,displayBytes.Length); }
+            if(size>0) {
+                string json=Encoding.UTF8.GetString(displayBytes,0,size);
+                if(json!=lastDisplay) { lastDisplay=json; display=JsonUtility.FromJson<Display>(json); }
+            }
+        }
+#endif
+        if(display!=null) Render(display);
+    }
+    Hand NativeHand(int[] flags,float[] positions,int hand) {
+        int f=hand*4,p=hand*6;
+        var result=new Hand { tracked=flags[f]!=0,skeletonKnown=true,skeletonAvailable=flags[f+1]!=0,
+            wristValid=flags[f+2]!=0,knuckleValid=flags[f+3]!=0,sourceAge=positions[12+hand] };
+        if(trackingSpace==null) { result.wristValid=false;result.knuckleValid=false;return result; }
+        result.wrist=new Point(trackingSpace.TransformPoint(new Vector3(positions[p],positions[p+1],-positions[p+2])));
+        result.knuckle=new Point(trackingSpace.TransformPoint(new Vector3(positions[p+3],positions[p+4],-positions[p+5])));
+        return result;
+    }
+    Sensors Snapshot() {
+        string nativeError="";
+        bool nativeHandsRunning=hands!=null && hands.running;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        if((RC_ReachReadControl()&1)!=0) {
+            foreach(var provider in ReachVisionOSNativeAccess.ActiveProviders())
+                if(RC_ReachProviderState(provider)==3) nativeError="공간 추적이 중단됐어요. 측정을 종료하고 다시 시작해주세요.";
+            var flags=new int[8];var positions=new float[14];
+            nativeHandsRunning=RC_ReachProviderState(ReachVisionOSNativeAccess.HandProvider)==1;
+            if(RC_ReachReadHands(ReachVisionOSNativeAccess.HandProvider,flags,positions)!=0) {
+                left=NativeHand(flags,positions,0);right=NativeHand(flags,positions,1);handsAt=Time.realtimeSinceStartupAsDouble;
+            } else { left=new Hand();right=new Hand(); }
+        }
+#endif
+        bool headTracked=false;
+        var headDevice=InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        headDevice.TryGetFeatureValue(CommonUsages.isTracked,out headTracked);
+        if(Time.unscaledTime>=planeAt) {
+            planeAt=Time.unscaledTime+.2f; var list=new List<Surface>();
+            if(planes!=null && planes.enabled) foreach(var plane in planes.trackables) {
+                if(plane.trackingState!=TrackingState.Tracking || plane.subsumedBy!=null) continue;
+                var classification=plane.classifications;
+                string kind=(classification&PlaneClassifications.Table)!=0 ? "책상·테이블" :
+                    (classification&PlaneClassifications.SeatOfAnyType)!=0 ? "의자" :
+                    (classification&PlaneClassifications.WallFace)!=0 ? "벽" :
+                    (classification&PlaneClassifications.Floor)!=0 ? "바닥" :
+                    (classification&PlaneClassifications.DoorFrame)!=0 ? "문" :
+                    (classification&PlaneClassifications.WindowFrame)!=0 ? "창" :
+                    (classification&PlaneClassifications.Ceiling)!=0 ? "천장" : "주변 물체";
+                var matrix=Matrix4x4.TRS(plane.center,plane.transform.rotation,Vector3.one);
+                float width=plane.size.x,depth=plane.size.y;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                var extentValues=new float[16];
+                if(RC_ReachPlaneExtent(plane.nativePtr,extentValues,out width,out depth)==0) continue;
+                var extent=Matrix4x4.identity;
+                for(int c=0;c<4;c++) for(int r=0;r<4;r++) extent[r,c]=extentValues[c*4+r];
+                var flip=Matrix4x4.Scale(new Vector3(1,1,-1));
+                matrix=plane.transform.localToWorldMatrix*flip*extent*flip;
+#endif
+                list.Add(new Surface { id=plane.trackableId.ToString(),kind=kind,matrix=CanonicalMatrix(matrix),width=width,depth=depth });
+            }
+            surfaces=list.ToArray();
+        }
+        bool fresh=Time.realtimeSinceStartupAsDouble-handsAt<.25;
+        return new Sensors { immersiveReady=VisionOS.IsImmersiveSpaceReady(),providerRunning=nativeHandsRunning,
+            headValid=headTracked && headCamera!=null,head=CanonicalMatrix(headCamera!=null ? headCamera.transform.localToWorldMatrix : Matrix4x4.identity),
+            left=fresh ? left : new Hand(),right=fresh ? right : new Hand(),
+            planesRunning=planes!=null && planes.enabled && planes.subsystem!=null && planes.subsystem.running,
+            planes=surfaces,handPermission=handPermission,worldPermission=worldPermission,
+            error=!string.IsNullOrEmpty(nativeError) ? nativeError : ARSession.state==ARSessionState.Unsupported ? "이 기기에서 공간 추적을 사용할 수 없어요" : "" };
+    }
+    GameObject Dot(string title,float diameter,Color color) {
+        var obj=GameObject.CreatePrimitive(PrimitiveType.Sphere); obj.name=title; obj.transform.SetParent(transform,false);
+        obj.transform.localScale=Vector3.one*diameter; Destroy(obj.GetComponent<Collider>());
+        var mat=new Material(markerMaterial); mat.color=color; obj.GetComponent<Renderer>().sharedMaterial=mat;
+        obj.SetActive(false); return obj;
+    }
+    void Place(GameObject obj,Point point,bool visible,float diameter) {
+        visible=visible && point!=null; bool appeared=visible && !obj.activeSelf; obj.SetActive(visible);
+        if(!visible) return;
+        var desired=UnityPoint(point);
+        if(display.demo && demoInitialized) desired=demoAnchor.MultiplyPoint3x4(desired);
+        // Match the original display-only 45ms smoothing; raw samples are untouched.
+        obj.transform.position=obj==target && !appeared && route==display.route ?
+            Vector3.Lerp(obj.transform.position,desired,1-Mathf.Exp(-Time.unscaledDeltaTime/.045f)) : desired;
+        obj.transform.localScale=Vector3.one*diameter;
+    }
+    void Pool(List<GameObject> objects,Point[] points,float size,Color color,string title) {
+        int count=points==null ? 0 : points.Length;
+        while(objects.Count<count) objects.Add(Dot(title,size,color));
+        for(int i=0;i<objects.Count;i++) Place(objects[i],i<count ? points[i] : null,i<count,size);
+    }
+    public void Render(Display frame) {
+        display=frame;
+        if(frame.demo && !demoInitialized && headCamera!=null) {
+            demoAnchor=Matrix4x4.TRS(headCamera.transform.position,headCamera.transform.rotation,Vector3.one)*Matrix4x4.Translate(Vector3.down*1.35f); demoInitialized=true;
+        }
+        if(!frame.demo) demoInitialized=false;
+        Place(target,frame.target,frame.hasTarget,.024f); Place(palm,frame.palm,frame.hasPalm,.016f);
+        Place(start,frame.start,frame.hasStart,.024f); Place(region,frame.start,frame.hasStart,frame.radius*2);
+        Pool(trail,frame.trail,.005f,Color.white,"Observed trail");
+        Pool(guides,frame.guides,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
+    }
+    void OnApplicationPause(bool paused) {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        if(paused) RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
+#endif
+    }
+    void OnDestroy() {
+        Application.runInBackground=previousBackground;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        if(originalHandsRunning && loader!=null) loader.StartHandSubsystem();
+#endif
+        if(hands!=null) hands.updatedHands-=OnHands;
+        VisionOS.AuthorizationChanged-=AuthorizationChanged;
+        foreach(var renderer in GetComponentsInChildren<Renderer>(true)) Destroy(renderer.sharedMaterial);
+        if(markerMaterial!=null) Destroy(markerMaterial);
+    }
+}

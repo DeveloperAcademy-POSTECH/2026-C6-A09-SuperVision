@@ -173,3 +173,6 @@ test-results/
 /.vscode/
 /.vs/
 /.idea/
+
+# Local Unity/Xcode exports and verification logs
+/Builds/

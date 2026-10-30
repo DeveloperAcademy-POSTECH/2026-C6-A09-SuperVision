@@ -1,0 +1,37 @@
+import Foundation
+import QuartzCore
+
+// Shared by the app and UnityFramework. Sensor frames and render packets live in memory,
+// never UserDefaults. A lock makes Unity's thread and SwiftUI's main actor independent.
+public enum ReachUnityTransport {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var sensor = Data()
+    nonisolated(unsafe) private static var received = 0.0
+    nonisolated(unsafe) private static var display = Data()
+    nonisolated(unsafe) private static var controls: Int32 = 0
+    public static func readSensors() -> (Data, Double) {
+        lock.lock(); defer { lock.unlock() }; return (sensor, received)
+    }
+    public static func configure(right: Bool, running: Bool) {
+        lock.lock(); defer { lock.unlock() }; controls = running ? (1 | (right ? 2 : 0)) : 0
+    }
+    public static func render(_ data: Data) {
+        lock.lock(); defer { lock.unlock() }; display = data
+    }
+    static func publish(_ pointer: UnsafePointer<CChar>?) {
+        guard let pointer else { return }
+        let data = Data(bytes: pointer, count: strlen(pointer))
+        lock.lock(); defer { lock.unlock() }; sensor = data; received = CACurrentMediaTime()
+    }
+    static func control() -> Int32 { lock.lock(); defer { lock.unlock() }; return controls }
+    static func copyRender(_ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+        lock.lock(); defer { lock.unlock() }
+        guard let output, capacity >= display.count else { return -Int32(display.count) }
+        display.copyBytes(to: output, count: display.count); return Int32(display.count)
+    }
+}
+@_cdecl("RC_ReachPublishSensors") public func rcReachPublishSensors(_ json: UnsafePointer<CChar>?) { ReachUnityTransport.publish(json) }
+@_cdecl("RC_ReachReadControl") public func rcReachReadControl() -> Int32 { ReachUnityTransport.control() }
+@_cdecl("RC_ReachCopyRender") public func rcReachCopyRender(_ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+    ReachUnityTransport.copyRender(output, capacity)
+}

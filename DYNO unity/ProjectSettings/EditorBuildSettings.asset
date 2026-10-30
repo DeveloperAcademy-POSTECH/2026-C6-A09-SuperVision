@@ -6,8 +6,14 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/Level_Fade.unity
+    guid: e3585630f0a0e45bab3d463bec1f4968
+  - enabled: 1
+    path: Assets/Scenes/Level_Scroll.unity
+    guid: 00aa82e08c0e140ae890fc2a5825b4bf
+  - enabled: 1
+    path: Assets/Scenes/Level_Sphere.unity
+    guid: 95c012bcd98a446d2aa7ce0a729bfc36
   m_configObjects:
     UnityEditor.XR.VisionOS.VisionOSSettings: {fileID: 11400000, guid: 661f19655e05d49838fa4321db3b1d06, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

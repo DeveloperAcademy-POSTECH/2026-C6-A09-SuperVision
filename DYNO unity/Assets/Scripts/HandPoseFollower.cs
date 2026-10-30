@@ -50,21 +50,6 @@ public class HandPoseFollower : MonoBehaviour
 #endif
     }
 
-    /// <summary>
-    /// Changes the tracked hand for the climbing course. Tracking is reset for
-    /// one frame so the previous hand pose cannot complete a newly selected
-    /// left/right hold.
-    /// </summary>
-    public void SelectHand(bool selectRightHand)
-    {
-        if (useRightHand == selectRightHand)
-            return;
-
-        useRightHand = selectRightHand;
-        lastTrackingStatus = null;
-        SetTracking(false);
-    }
-
     private void Update()
     {
 #if UNITY_EDITOR
@@ -211,8 +196,12 @@ public class HandPoseFollower : MonoBehaviour
 
     public void SelectHand(bool right)
     {
+        if (useRightHand == right)
+            return;
+
         useRightHand = right;
         lastJointsUpdate = double.NegativeInfinity;
+        lastTrackingStatus = null;
         SetTracking(false);
     }
 

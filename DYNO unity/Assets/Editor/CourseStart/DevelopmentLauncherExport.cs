@@ -50,7 +50,16 @@ public static class DevelopmentLauncherExport
             if (entries.Length != 1) throw new InvalidOperationException("Unexpected app entry point");
             string entry = File.ReadAllText(entries[0]);
             if (!entry.Contains("ReachUnityRootView()")) throw new InvalidOperationException("Measurement entry point missing");
-            File.WriteAllText(entries[0], entry.Replace("ReachUnityRootView()", "RehabSettingsBridgePOCView()"));
+            entry = entry.Replace("ReachUnityRootView()", "RehabSettingsBridgePOCView()");
+            const string anchor = ".defaultSize(width: 520, height: 300)";
+            int sceneIndex = entry.IndexOf(anchor, StringComparison.Ordinal);
+            if (sceneIndex < 0 || entry.IndexOf(anchor, sceneIndex + anchor.Length, StringComparison.Ordinal) >= 0)
+                throw new InvalidOperationException("Unexpected results window declaration");
+            string pauseScene = "\n        WindowGroup(id: \"development-pause\") { DevelopmentPausePanel() }" +
+                "\n            .windowStyle(.plain)\n            .windowResizability(.contentSize)" +
+                "\n";
+            entry = entry.Insert(sceneIndex + anchor.Length, pauseScene);
+            File.WriteAllText(entries[0], entry);
             var plist = new PlistDocument(); string info = Path.Combine(output, "Info.plist");
             plist.ReadFromFile(info); plist.root.SetBoolean("DevelopmentLauncher", true); plist.WriteToFile(info);
             Debug.Log("DEVELOPMENT_LAUNCHER_EXPORT_PASSED"); exit = 0;

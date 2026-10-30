@@ -71,7 +71,7 @@ public static class DevelopmentCourseChecks
             {
                 Check(countdown.Elapsed.TotalSeconds >= 2.9 && countdown.Elapsed.TotalSeconds < 6, "Realtime countdown");
                 Check(GameObject.Find("Countdown") == null, "Countdown disappears after start");
-                Check(GameObject.Find("Pause button") != null, "Pause button shown during play");
+                Check(GameObject.Find("Pause button") == null, "Unity pause fixture removed");
                 controller.Pause();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused, "Pause state");
                 controller.Resume();

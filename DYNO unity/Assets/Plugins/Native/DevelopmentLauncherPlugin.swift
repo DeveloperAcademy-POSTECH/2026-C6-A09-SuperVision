@@ -1,3 +1,10 @@
+//
+//  DevelopmentLauncherPlugin.swift
+//  SuperVision
+//
+//  Created by Minjae Kwon on 10/30/26.
+//
+
 import Foundation
 import SwiftUI
 
@@ -15,16 +22,19 @@ public func developmentPopCommand() -> Int32 {
     return Int32(command)
 }
 
+private var developmentPreviousPhase: Int32 = -1
+
 @_cdecl("RC_DevelopmentPublish")
 public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     guard developmentLauncherEnabled else { return }
     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "DYNO.Development.updatedAt")
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
-}
-
-@_cdecl("RC_DevelopmentOpenPause")
-public func developmentOpenPause() {
-    guard developmentLauncherEnabled else { return }
-    DispatchQueue.main.async { EnvironmentValues().openWindow(id: "rehab-settings") }
+    if phase != developmentPreviousPhase {
+        developmentPreviousPhase = phase
+        DispatchQueue.main.async {
+            if phase == 3 { EnvironmentValues().openWindow(id: "development-pause") }
+            else if phase != 6 { EnvironmentValues().dismissWindow(id: "development-pause") }
+        }
+    }
 }

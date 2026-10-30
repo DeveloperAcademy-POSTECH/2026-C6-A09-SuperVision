@@ -206,3 +206,7 @@ SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdow
 시작 전 취소와 중복 시작을 처리하며, 공유 UI에 자동 완료·녹화 전용 입력은 없다.
 
 게임 진입은 기존 공간을 닫고 full 설정으로 다시 연 뒤, 그 이후 수신된 새 immersiveReady 프레임을 기다린다(최대 8초). 게임 장면은 검은 배경에서 약 0.8초 페이드인한 다음 카운트다운한다. 현실 패스스루 자체의 전환은 시스템에 맡긴다. 몰입 공간 종료 시 Unity 진행도 타이틀로 초기화하며, 재진입 명령은 이전 코스를 정리하고 새로 시작한다.
+
+## 개발용 게임 시작 흐름
+
+개발용 출력에서만 `development-pause` SwiftUI WindowGroup을 등록한다. `RC_DevelopmentPublish`의 게임 진행 상태(3)에 따라 패널을 열고 다른 상태에서는 닫는다. SwiftUI 패널의 일시정지 버튼은 UserDefaults `DYNO.Development.command`에 정수 4를 남기고 Unity가 저빈도로 소비해 일시정지 상태로 전환한다. 계속하기는 3, 타이틀은 2다. 이 경로는 손 좌표를 전달하지 않으며 일반 팀 빌드에 개발용 패널을 등록하지 않는다.

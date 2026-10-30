@@ -1,3 +1,10 @@
+//
+//  DevelopmentTitleView.swift
+//  SuperVision
+//
+//  Created by Minjae Kwon on 10/30/26.
+//
+
 import SwiftUI
 import Combine
 import QuartzCore
@@ -113,6 +120,48 @@ struct DevelopmentTitleView: View {
 
     private func send(_ command: Int) {
         pending = true
+        UserDefaults.standard.set(command, forKey: "DYNO.Development.command")
+    }
+}
+
+// The same small system window expands into the pause menu.
+struct DevelopmentPausePanel: View {
+    @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    @Environment(\.openWindow) private var openWindow
+    @State private var phase = 3
+    @State private var returning = false
+    private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Group {
+            if phase == 6 {
+                VStack(spacing: 20) {
+                    Text("일시정지").font(.title.bold())
+                    Button("계속하기") { send(3) }.buttonStyle(.borderedProminent)
+                    Button("타이틀로") {
+                        returning = true
+                        send(2)
+                        Task { await dismissSpace(); openWindow(id: "rehab-settings") }
+                    }
+                }.padding(30).frame(width: 360, height: 240).glassBackgroundEffect()
+            } else {
+                Button { send(4) } label: {
+                    Image(systemName: "pause.fill")
+                        .font(.system(size: 28, weight: .semibold))
+                        .frame(width: 72, height: 72)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("일시정지")
+                .frame(width: 96, height: 96)
+                .glassBackgroundEffect()
+            }
+        }
+        .frame(width: 360, height: 240)
+        .onReceive(clock) { _ in phase = UserDefaults.standard.integer(forKey: "DYNO.Development.phase") }
+        .onDisappear { if phase == 6 && !returning { send(3) } }
+    }
+    private func send(_ command: Int) {
         UserDefaults.standard.set(command, forKey: "DYNO.Development.command")
     }
 }

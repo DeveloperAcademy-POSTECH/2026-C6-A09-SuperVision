@@ -16,7 +16,6 @@ namespace SuperVision.CourseStart
         Coroutine preparation;
         SpatialGameControls controls;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentOpenPause();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
         void Start() { RC_DevelopmentPublish(0, 0); RC_DevelopmentPopCommand(); }
@@ -28,6 +27,7 @@ namespace SuperVision.CourseStart
             if (command == 1) { ReturnToTitle(); Begin(); }
             if (command == 2) ReturnToTitle();
             if (command == 3) Resume();
+            if (command == 4) Pause();
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
         }
 #endif
@@ -76,7 +76,6 @@ namespace SuperVision.CourseStart
             CurrentPhase = Phase.Paused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
-            RC_DevelopmentOpenPause();
 #endif
         }
         public void Resume() { if (CurrentPhase == Phase.Paused) CurrentPhase = Phase.Playing; }

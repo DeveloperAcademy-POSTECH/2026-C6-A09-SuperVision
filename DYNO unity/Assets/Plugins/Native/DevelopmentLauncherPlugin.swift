@@ -23,6 +23,7 @@ public func developmentPopCommand() -> Int32 {
 }
 
 private var developmentPreviousPhase: Int32 = -1
+private var developmentOpenWindows = Set<String>()
 
 @_cdecl("RC_DevelopmentPublish")
 public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
@@ -31,15 +32,46 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
     if phase != developmentPreviousPhase {
-        let previousPhase = developmentPreviousPhase
         developmentPreviousPhase = phase
         DispatchQueue.main.async {
-            if phase == 3 {
-                if previousPhase != 6 || !UserDefaults.standard.bool(forKey: "DYNO.Development.panelVisible") {
-                    EnvironmentValues().openWindow(id: "development-pause")
-                }
+            // Keep scene sessions (and their placements) for the whole game visit.
+            // Preparing/Dissolving are also visited by Restart; they are not exits.
+            let inGame = [1, 2, 3, 5, 6, 7, 8, 9].contains(phase)
+            func openOnce(_ id: String) {
+                if developmentOpenWindows.insert(id).inserted { EnvironmentValues().openWindow(id: id) }
             }
-            else if phase != 6 { EnvironmentValues().dismissWindow(id: "development-pause") }
+            if inGame {
+                openOnce("development-cue")
+                // The cue must be connected before relative placement of the HUD.
+                if [2, 3, 6, 7, 8, 9].contains(phase) { openOnce("development-pause") }
+                if [6, 8].contains(phase) {
+                    if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
+                        developmentOpenWindows.remove("development-game-menu")
+                    }
+                    openOnce("development-game-menu")
+                }
+            } else {
+                for id in developmentOpenWindows { EnvironmentValues().dismissWindow(id: id) }
+                developmentOpenWindows.removeAll()
+            }
         }
     }
+}
+
+@_cdecl("RC_DevelopmentPublishSession")
+public func developmentPublishSession(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32) {
+    guard developmentLauncherEnabled else { return }
+    let d = UserDefaults.standard
+    d.set(remaining, forKey: "DYNO.Development.remaining")
+    d.set(Int(reason), forKey: "DYNO.Development.reason")
+    d.set(Int(completed), forKey: "DYNO.Development.completed")
+    d.set(Int(total), forKey: "DYNO.Development.total")
+    d.set(simulated == 1, forKey: "DYNO.Development.simulatedEnd")
+}
+
+@_cdecl("RC_DevelopmentVolume")
+public func developmentVolume(_ channel: Int32) -> Float {
+    let key = channel == 0 ? "DYNO.Development.musicVolume" : "DYNO.Development.effectsVolume"
+    guard let value = UserDefaults.standard.object(forKey: key) as? NSNumber else { return channel == 0 ? 0.7 : 0.8 }
+    return min(1, max(0, value.floatValue))
 }

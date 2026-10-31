@@ -8,9 +8,16 @@ namespace SuperVision.CourseStart
     // Coordinates preparation and countdown; visuals and measurement are separate dependencies.
     public sealed class DevelopmentCourseController : MonoBehaviour
     {
-        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused }
+        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused, Ending, Results, Starting }
         public Phase CurrentPhase { get; private set; }
         public int Countdown { get; private set; }
+        public float RemainingSeconds { get; private set; } = 180;
+        public int EndReason { get; private set; } // 1=quit, 2=timeout, 3=completed
+        public bool SimulatedEnd { get; private set; }
+        float endingSeconds;
+        [SerializeField] AudioClip backgroundMusic;
+        AudioSource music;
+        float effectsVolume = 1;
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
         Coroutine preparation;
@@ -18,8 +25,10 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSession(float remaining, int reason, int completed, int total, int simulated);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         void Start() { RC_DevelopmentPublish(0, 0); RC_DevelopmentPopCommand(); }
-        void Update()
+        void ReadNativeCommands()
         {
             if (CurrentPhase != Phase.Title && CurrentPhase != Phase.Error && !UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady())
                 ReturnToTitle();
@@ -28,12 +37,52 @@ namespace SuperVision.CourseStart
             if (command == 2) ReturnToTitle();
             if (command == 3) Resume();
             if (command == 4) Pause();
-            RC_DevelopmentPublish((int)CurrentPhase, Countdown);
+            if (command == 5) EndSession(1);
+            if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
+            if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
+            if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
+            effectsVolume = RC_DevelopmentVolume(1);
+            if (music != null) music.volume = RC_DevelopmentVolume(0);
         }
 #endif
+        void Update()
+        {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            ReadNativeCommands();
+#endif
+            AdvanceSession(Time.unscaledDeltaTime);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.HoldCourse?.CompletedHoldCount ?? 0,
+                courseView?.HoldCourse?.HoldCount ?? 0, SimulatedEnd ? 1 : 0);
+            RC_DevelopmentPublish((int)CurrentPhase, Countdown);
+#endif
+            if (courseView != null) foreach (var source in courseView.GetComponentsInChildren<AudioSource>())
+                if (source != music) source.volume = effectsVolume;
+        }
+        public void AdvanceSession(float delta)
+        {
+            if (CurrentPhase == Phase.Playing) {
+                RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
+                // A completed course wins if both terminal conditions arrive in this frame.
+                if (courseView.HoldCourse != null && courseView.HoldCourse.IsFinished) EndSession(3);
+                else if (RemainingSeconds <= 0) EndSession(2);
+            } else if (CurrentPhase == Phase.Ending) {
+                endingSeconds += Mathf.Max(0, delta);
+                if (endingSeconds >= 1.2f) CurrentPhase = Phase.Results;
+            }
+        }
+        public void EndSession(int reason, bool simulated = false)
+        {
+            if (CurrentPhase != Phase.Playing && CurrentPhase != Phase.Paused) return;
+            if (reason < 1 || reason > 3) return;
+            EndReason = reason; SimulatedEnd = simulated; endingSeconds = 0;
+            courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Ending;
+        }
+        void OnApplicationPause(bool paused) { if (paused) Pause(); }
         public void Begin()
         {
             if (CurrentPhase != Phase.Title) return;
+            RemainingSeconds = 180; EndReason = 0; SimulatedEnd = false;
             preparation = StartCoroutine(Prepare());
         }
         IEnumerator Prepare()
@@ -65,23 +114,30 @@ namespace SuperVision.CourseStart
                 yield return null;
             }
             courseView.SetReveal(1);
+            if (backgroundMusic != null) {
+                music = gameObject.AddComponent<AudioSource>(); music.clip = backgroundMusic;
+                music.loop = true; music.Play();
+            }
             controls = gameObject.AddComponent<SpatialGameControls>(); controls.Initialize(this, courseView.material);
             CurrentPhase = Phase.Countdown;
             for (int i = 3; i > 0; i--) { Countdown = i; controls.ShowCountdown(i); yield return new WaitForSecondsRealtime(1); }
-            Countdown = 0; controls.BeginPlaying(); courseView.SetPaused(false); CurrentPhase = Phase.Playing; preparation = null;
+            Countdown = 0; CurrentPhase = Phase.Starting;
+            yield return new WaitForSecondsRealtime(.6f);
+            controls.BeginPlaying(); courseView.SetPaused(false); CurrentPhase = Phase.Playing; preparation = null;
         }
         public void Pause()
         {
             if (CurrentPhase != Phase.Playing) return;
-            courseView.SetPaused(true); CurrentPhase = Phase.Paused;
+            courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Paused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
-        public void Resume() { if (CurrentPhase == Phase.Paused) { courseView.SetPaused(false); CurrentPhase = Phase.Playing; } }
+        public void Resume() { if (CurrentPhase == Phase.Paused) { courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; } }
         public void ReturnToTitle()
         {
             if (preparation != null) StopCoroutine(preparation);
+            if (music != null) { music.Stop(); Destroy(music); music = null; }
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;
         }
     }

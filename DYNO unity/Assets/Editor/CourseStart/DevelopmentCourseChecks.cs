@@ -75,7 +75,7 @@ public static class DevelopmentCourseChecks
             { countdown = Stopwatch.StartNew(); stage = 5; }
             else if (stage == 5 && controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
             {
-                Check(countdown.Elapsed.TotalSeconds >= 2.9 && countdown.Elapsed.TotalSeconds < 6, "Realtime countdown");
+                Check(countdown.Elapsed.TotalSeconds >= 3.5 && countdown.Elapsed.TotalSeconds < 6, "Realtime countdown");
                 Check(GameObject.Find("Countdown") == null, "Countdown disappears after start");
                 Check(GameObject.Find("Pause button") == null, "Unity pause fixture removed");
                 Check(controller.courseView.HoldCourse.enabled && controller.courseView.HoldCourse.ActiveHand != null, "Experimental course has a hand follower");
@@ -85,7 +85,25 @@ public static class DevelopmentCourseChecks
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.HoldCourse.PauseEvaluation, "Pause state");
                 controller.Resume();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing && !controller.courseView.HoldCourse.PauseEvaluation, "Resume state");
-                controller.Pause(); controller.ReturnToTitle();
+                float remaining = controller.RemainingSeconds;
+                controller.Pause(); controller.AdvanceSession(10);
+                Check(controller.RemainingSeconds == remaining, "Pause freezes clock");
+                controller.EndSession(1);
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Ending && controller.EndReason == 1, "Quit enters ending");
+                controller.EndSession(3);
+                Check(controller.EndReason == 1, "Terminal reason is immutable");
+                controller.AdvanceSession(1.3f);
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Results, "Ending enters results");
+                controller.ReturnToTitle(); controller.Begin(); stage = 7; return;
+            }
+            else if (stage == 7 && controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
+            {
+                Check(controller.RemainingSeconds > 179, "Restart resets clock");
+                controller.AdvanceSession(181);
+                Check(controller.EndReason == 2 && controller.RemainingSeconds == 0, "Real clock timeout");
+                controller.AdvanceSession(1.3f);
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Results, "Timeout results");
+                controller.ReturnToTitle();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cleanup after paused game");
                 Debug.Log("DEVELOPMENT_COURSE_CHECKS_PASSED seconds=" + countdown.Elapsed.TotalSeconds.ToString("F2")); Finish(0);
             }

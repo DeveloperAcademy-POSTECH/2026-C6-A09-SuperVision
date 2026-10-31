@@ -18,6 +18,8 @@ public static class DevelopmentCourseChecks
     static double replayTime;
     static float frozenHeight, frozenTime;
     static bool pauseChecked;
+    static Vector3 frozenMapPosition;
+    static Quaternion originalHeadRotation;
     static DevelopmentCourseChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
@@ -110,6 +112,10 @@ public static class DevelopmentCourseChecks
                 if (!pauseChecked && controller.courseView.ClimbRun.Motor.Height > .10f)
                 {
                     pauseChecked = true;
+                    var map = controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().MapRoot;
+                    Check(map != null && map.parent == null, "Minimap independent of head and moving cliff");
+                    frozenMapPosition = map.position; originalHeadRotation = Camera.main.transform.rotation;
+                    Camera.main.transform.rotation *= Quaternion.Euler(0, 30, 0);
                     frozenHeight = controller.courseView.ClimbRun.Motor.Height; frozenTime = controller.RemainingSeconds;
                     controller.HandleCommand(4); controller.AdvanceSession(10);
                     Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused, "Pause command accepted");
@@ -145,7 +151,9 @@ public static class DevelopmentCourseChecks
                 Check(controller.RemainingSeconds == frozenTime && controller.courseView.ClimbRun.Motor.Height == frozenHeight,
                     "Pause freezes both clock and climbing while input changes");
                 Check(Mathf.Abs(controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().Progress.height - frozenHeight) < .0001f, "Paused minimap stays fixed");
+                Check(Vector3.Distance(controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().MapRoot.position, frozenMapPosition) < .00001f, "Head rotation does not move mountain");
                 if (Time.realtimeSinceStartupAsDouble - replayTime < .5) return;
+                Camera.main.transform.rotation = originalHeadRotation;
                 controller.HandleCommand(3);
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing, "Resume command accepted");
                 controller.HandleCommand(6);

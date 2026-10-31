@@ -246,4 +246,4 @@ UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reaso
 
 ## 개발용 산 미니맵 (#29)
 
-Unity에서 만든 산/경로 도형과 인정된 등반 높이를 네이티브 일시정지 창의 3D 뷰에 표시합니다. 새 C ABI `RC_MinimapGeometry` / `RC_MinimapProgress`는 기존 측정·홀드 계약과 분리된 읽기 전용 표시 경로이며, 상세 타입·단위·초기화는 [미니맵 계약](MOUNTAIN-MINIMAP-KO.md)을 참고하세요. 도형은 코스 교체 시, 진행값은 최대 10Hz로 최신 메모리 상태에 복사합니다. 사용자 파일 저장이나 새로운 추적 세션은 없습니다.
+산/경로 도형과 인정된 등반 진행은 Unity 내부에서 직접 표시합니다. 창 안 모형에서 공간형 모형으로 전환하며 미니맵 전용 `RC_MinimapGeometry` / `RC_MinimapProgress`와 Swift 저장/표시 코드를 제거했습니다. 기존 측정·홀드·일시정지 통신은 변경하지 않습니다. [미니맵 구조](MOUNTAIN-MINIMAP-KO.md)를 참고하세요.

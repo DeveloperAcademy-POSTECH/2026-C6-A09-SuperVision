@@ -34,6 +34,7 @@ public static class DevelopmentCourseChecks
         var view = root.AddComponent<PlaceholderCourseView>();
         view.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
         view.holdPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab");
+        GloveEditorAssets.Configure(view);
         root.AddComponent<DevelopmentCourseController>().courseView = view;
         SessionState.SetBool(Key, true); Attach(); EditorApplication.isPlaying = true;
     }
@@ -73,15 +74,17 @@ public static class DevelopmentCourseChecks
                     var hold = controller.courseView.ClimbRun.Holds[i];
                     Check(hold != null && hold.HoldId == $"Climb_{controller.courseView.courseSeed}_{i + 1:00}" && hold.RequiredHand == SuperVision.Climbing.HoldHand.Either, "Hold ID and unrestricted hands");
                 }
+                VirtualGloveChecks.Verify(controller.courseView);
                 controller.ReturnToTitle(); stage = 3;
             }
             else if (stage == 3)
             {
                 Check(Camera.main.backgroundColor == Color.magenta && controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cancel/reset");
+                Check(UnityEngine.Object.FindObjectsByType<SuperVision.VirtualGloves.VirtualGloveRig>(FindObjectsSortMode.None).Length == 0, "Title disposes gloves");
                 controller.Begin(); stage = 4;
             }
             else if (stage == 4 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
-            { countdown = Stopwatch.StartNew(); stage = 5; }
+            { Check(UnityEngine.Object.FindObjectsByType<SuperVision.VirtualGloves.VirtualGloveRig>(FindObjectsSortMode.None).Length == 2, "Restart recreates exactly two gloves"); countdown = Stopwatch.StartNew(); stage = 5; }
             else if (stage == 5 && controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
             {
                 Check(countdown.Elapsed.TotalSeconds >= 3.5 && countdown.Elapsed.TotalSeconds < 6, "Realtime countdown");

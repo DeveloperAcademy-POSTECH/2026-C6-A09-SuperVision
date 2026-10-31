@@ -20,9 +20,7 @@ namespace SuperVision.ExperimentalClimb
         public bool IsPaused {get;private set;}=true;
         public bool UsedSimulatedInput {get;private set;}
         public event Action Completed;
-        public event Action TrackingRestRequested;
         ClimbHandFrame mockLeft,mockRight;
-        float missingTime;
         bool completionSent;
         public int Count=>Holds.Count;
         public int UsedHoldCount=>usedHolds.Count;
@@ -50,7 +48,7 @@ namespace SuperVision.ExperimentalClimb
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
         }
-        public void SetPaused(bool paused){IsPaused=paused;missingTime=0;Motor?.Suspend();RefreshFeedback();}
+        public void SetPaused(bool paused){IsPaused=paused;Motor?.Suspend();RefreshFeedback();}
         // Explicit development input adapter. Never enabled by ordinary app startup.
         public void SetSimulatedHands(ClimbHandFrame left,ClimbHandFrame right){UsedSimulatedInput=true;mockLeft=left;mockRight=right;}
         System.Collections.IEnumerator Start()
@@ -80,8 +78,6 @@ namespace SuperVision.ExperimentalClimb
             if(Motor==null || IsPaused || completionSent)return;
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
             double now=Time.realtimeSinceStartupAsDouble;
-            bool visible=(left.tracked && now-left.sourceTime<.12)||(right.tracked&&now-right.sourceTime<.12);
-            missingTime=visible?0:missingTime+Time.unscaledDeltaTime;
             float previousHeight=Motor.Height;
             Motor.Step(left,right,now);
             if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
@@ -91,7 +87,6 @@ namespace SuperVision.ExperimentalClimb
             {
                 completionSent=true;IsPaused=true;Debug.Log($"[ExperimentalClimb] Completed height={Motor.Height:F3} simulated={UsedSimulatedInput}");Completed?.Invoke();
             }
-            else if(missingTime>=1){SetPaused(true);TrackingRestRequested?.Invoke();}
         }
         void RefreshFeedback()
         {

@@ -147,7 +147,10 @@ public static class DevelopmentCourseChecks
             else if (stage == 9)
             {
                 Check(controller.courseView.ClimbRun.Motor.Height == frozenHeight, "Resume cannot reward stale paused input");
-                if (Time.realtimeSinceStartupAsDouble - replayTime < .1) return;
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing && !controller.courseView.ClimbRun.IsPaused,
+                    "Missing both hands must not automatically pause the game");
+                if (Time.realtimeSinceStartupAsDouble - replayTime < 1.5) return;
+                Check(controller.RemainingSeconds < frozenTime - 1, "Clock continues while hands are missing");
                 controller.HandleCommand(4); controller.HandleCommand(6); stage = 10;
             }
             else if ((stage == 10 || stage == 11 || stage == 12 || stage == 14) && controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)

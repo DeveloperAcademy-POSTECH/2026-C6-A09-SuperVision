@@ -108,7 +108,6 @@ namespace SuperVision.CourseStart
                     arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
                     throw new InvalidOperationException("Bilateral observation data required for this development fixture");
                 courseView.Prepare();
-                courseView.ClimbRun.TrackingRestRequested += Pause;
                 courseView.ClimbRun.Completed += () => EndSession(3);
             }
             catch (Exception error)

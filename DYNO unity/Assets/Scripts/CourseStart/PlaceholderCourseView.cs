@@ -4,13 +4,17 @@ using System.Collections.Generic;
 using System;
 using SuperVision.Climbing;
 using SuperVision.ExperimentalClimb;
+using SuperVision.VirtualGloves;
 namespace SuperVision.CourseStart
 {
     // Experimental course data, background and teammate-owned hold instances stay separate.
     public sealed class PlaceholderCourseView : MonoBehaviour
     {
         public Material material;
+        public Material gloveMaterial;
         public GameObject holdPrefab;
+        public GameObject leftGlovePrefab, rightGlovePrefab;
+        public VirtualGlovePresenter Gloves { get; private set; }
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
@@ -45,6 +49,11 @@ namespace SuperVision.CourseStart
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.Initialize(holdPrefab, scenery, layout);
             foreach(var hold in climbRun.Holds) { spawnedHolds.Add(hold.gameObject); hold.gameObject.SetActive(false); }
+            if (leftGlovePrefab != null && rightGlovePrefab != null)
+            {
+                Gloves = content.AddComponent<VirtualGlovePresenter>();
+                Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
+            }
             SetReveal(0);
             if (Camera.main != null)
             {
@@ -77,6 +86,7 @@ namespace SuperVision.CourseStart
             if (camera != null) { camera.clearFlags = previousFlags; camera.backgroundColor = previousBackground; camera = null; }
             foreach (var item in colors) if (item.material != null) Destroy(item.material);
             colors.Clear(); spawnedHolds.Clear(); if (climbRun != null) { climbRun.SetPaused(true); climbRun.enabled = false; climbRun = null; } RevealProgress = 0;
+            if (Gloves != null) { Gloves.enabled = false; Gloves = null; }
             Destroy(content); content = null; Backdrop = null;
         }
         void OnDestroy() { Clear(); }

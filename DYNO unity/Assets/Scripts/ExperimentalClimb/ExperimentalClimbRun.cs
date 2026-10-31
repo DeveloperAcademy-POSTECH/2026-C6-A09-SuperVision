@@ -25,6 +25,7 @@ namespace SuperVision.ExperimentalClimb
         float missingTime;
         bool completionSent;
         public int Count=>Holds.Count;
+        public int UsedHoldCount=>usedHolds.Count;
         public float Height(int hold)=>Layout[hold].position.y;
         public float Distance(int hold,Vector3 contact)=>Holds[hold].GetGrabSurfaceDistance(transform.TransformPoint(contact));
 #if UNITY_VISIONOS && !UNITY_EDITOR

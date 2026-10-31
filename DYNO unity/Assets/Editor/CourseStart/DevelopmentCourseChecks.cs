@@ -22,6 +22,7 @@ public static class DevelopmentCourseChecks
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
     {
+        MountainMapChecks.Verify();
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var camera = new GameObject("Test camera").AddComponent<Camera>();
         camera.tag = "MainCamera"; camera.backgroundColor = Color.magenta;
@@ -78,6 +79,7 @@ public static class DevelopmentCourseChecks
             {
                 Check(Camera.main.backgroundColor == Color.magenta && controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cancel/reset");
                 Check(UnityEngine.Object.FindObjectsByType<SuperVision.VirtualGloves.VirtualGloveRig>(FindObjectsSortMode.None).Length == 0, "Title disposes gloves");
+                Check(!controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().Progress.valid, "Title clears minimap progress");
                 controller.Begin(); stage = 4;
             }
             else if (stage == 4 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
@@ -116,6 +118,9 @@ public static class DevelopmentCourseChecks
                         sourceTime = Time.realtimeSinceStartupAsDouble }, default);
                     replayTime = Time.realtimeSinceStartupAsDouble; stage = 8; return;
                 }
+                var minimap = controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
+                Check(minimap.Progress.valid && Mathf.Abs(minimap.Progress.height - controller.courseView.ClimbRun.Motor.Height) < .05f,
+                    "Minimap observes actual motor progress");
                 double now = Time.realtimeSinceStartupAsDouble;
                 replay.Tick((float)(now - replayTime), now); replayTime = now;
                 var run = controller.courseView.ClimbRun;
@@ -139,6 +144,7 @@ public static class DevelopmentCourseChecks
             {
                 Check(controller.RemainingSeconds == frozenTime && controller.courseView.ClimbRun.Motor.Height == frozenHeight,
                     "Pause freezes both clock and climbing while input changes");
+                Check(Mathf.Abs(controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().Progress.height - frozenHeight) < .0001f, "Paused minimap stays fixed");
                 if (Time.realtimeSinceStartupAsDouble - replayTime < .5) return;
                 controller.HandleCommand(3);
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing, "Resume command accepted");

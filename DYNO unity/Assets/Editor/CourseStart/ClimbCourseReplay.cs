@@ -9,6 +9,8 @@ public sealed class ClimbCourseReplay
     readonly Vector3[] hands = { new Vector3(-.35f, -.5f, .2f), new Vector3(.35f, -.5f, .2f) };
     int state;
     float wait;
+    int reacquireAttempts;
+    bool counted;
     public int Target { get; private set; } = 1;
     public int Acquired { get; private set; }
     public Vector3 HandPosition(int hand) => hands[hand];
@@ -39,11 +41,13 @@ public sealed class ClimbCourseReplay
             else if (state == 1)
             {
                 wait += dt;
-                if (run.Motor.Grips.Held(hand) == Target && wait >= .15f) { Acquired++; state = 2; }
+                if (run.Motor.Grips.Held(hand) == Target && wait >= .15f) { if (!counted) { Acquired++; counted = true; } state = 2; }
+                if (wait > 1 && reacquireAttempts++ < 3) { state = 0; wait = 0; }
                 if (wait > 3) throw new Exception($"Replay did not acquire hold {Target}: held={run.Motor.Grips.Held(hand)}, release={run.Motor.Grips.LastRelease(hand)}, distance={run.Distance(Target,hands[hand]):F4}, height={run.Motor.Height:F4}");
             }
             else if (state == 2)
             {
+                if (run.Motor.Grips.Held(hand) != Target && !run.Motor.Completed) { state = 0; return; }
                 float goal = Target == run.Count - 1 ? run.Motor.GoalHeight :
                     Mathf.Min(run.Motor.GoalHeight - .10f, run.Layout[Target].position.y - run.Layout[0].position.y + .12f);
                 if (Target != run.Count - 1 && run.Motor.Height >= goal) { state = 3; wait = 0; }
@@ -53,7 +57,7 @@ public sealed class ClimbCourseReplay
             {
                 var retreat = new Vector3(hands[hand].x, hands[hand].y, .12f);
                 hands[hand] = Vector3.MoveTowards(hands[hand], retreat, .65f * dt);
-                if (Vector3.Distance(hands[hand], retreat) < .001f && run.Motor.Grips.Held(hand) < 0) { Target++; state = 0; }
+                if (Vector3.Distance(hands[hand], retreat) < .001f && run.Motor.Grips.Held(hand) < 0) { Target++; state = 0; counted = false; reacquireAttempts = 0; }
             }
         }
         run.SetSimulatedHands(Frame(0, now), Frame(1, now));

@@ -39,6 +39,7 @@ namespace SuperVision.CourseStart
             if (music != null) music.volume = RC_DevelopmentVolume(0);
         }
 #endif
+        void Awake() { gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>(); }
         void Update()
         {
 #if UNITY_VISIONOS && !UNITY_EDITOR

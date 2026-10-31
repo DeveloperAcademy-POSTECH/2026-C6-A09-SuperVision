@@ -67,7 +67,7 @@ public static class DevelopmentLauncherExport
                 "            .windowResizability(.contentSize)\n" +
                 "            .defaultWindowPlacement { _, context in\n" +
                 "                if let cue = context.windows.first(where: { $0.id == \"development-cue\" }) {\n" +
-                "                    return WindowPlacement(.trailing(cue), size: CGSize(width: 188, height: 240))\n" +
+                "                    return WindowPlacement(.trailing(cue), size: CGSize(width: 188, height: 500))\n" +
                 "                }\n" +
                 "                return WindowPlacement()\n" +
                 "            }\n" +

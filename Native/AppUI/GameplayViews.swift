@@ -73,6 +73,7 @@ struct DevelopmentPausePanel: View {
                 Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
             }.buttonStyle(.plain).glassBackgroundEffect(in: .capsule)
                 .disabled(![3, 6, 8].contains(game.phase))
+            MountainMinimapView().padding(.top, 8)
         }.foregroundStyle(.white).frame(width: 188)
             .opacity([1, 5].contains(game.phase) ? 0 : game.phase == 3 ? 1 : 0.45)
             .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)

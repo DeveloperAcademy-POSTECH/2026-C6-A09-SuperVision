@@ -126,6 +126,7 @@ fileprivate struct DevelopmentGameMenu: View {
     @State private var pending = false
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
+    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
     var body: some View {
         ZStack {
         Group {
@@ -140,7 +141,8 @@ fileprivate struct DevelopmentGameMenu: View {
             } else if game.phase == 7 {
                 Text(game.ending).font(.system(size: 54, weight: .semibold))
             } else if game.phase == 6 && !cuesOnly {
-                VStack(spacing: 20) {
+                ScrollView {
+                VStack(spacing: 12) {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
                     action("그만하기", "stop.fill", 5)
@@ -148,13 +150,23 @@ fileprivate struct DevelopmentGameMenu: View {
                     Divider().padding(.vertical, 16)
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
+                    VStack(spacing: 5) {
+                        HStack {
+                            Text("절벽 표시").font(.headline)
+                            Slider(value: $cliffOpacity, in: 0...1, step: 0.05).tint(.white).accessibilityLabel("절벽 표시량")
+                            Text("\(Int((cliffOpacity * 100).rounded()))%").monospacedDigit().frame(width: 48)
+                        }
+                        Text("0% 윤곽선 · 50% 반투명 · 100% 전체").font(.caption).foregroundStyle(.secondary)
+                    }
+
 #if targetEnvironment(simulator)
                     DisclosureGroup("개발용 종료 UI 확인") {
                         Button("완등 성공 표시 (모의)") { send(7) }
                         Button("시간 종료 표시 (모의)") { send(8) }
                     }.font(.footnote).padding(.top, 8)
 #endif
-                }.padding(28).frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
+                }.padding(28)
+                }.frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
                     .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             } else if game.phase == 8 && !cuesOnly {
                 VStack(spacing: 24) {

@@ -82,3 +82,9 @@ public func developmentGripMode() -> Int32 {
     guard developmentLauncherEnabled else { return 0 }
     return Int32(UserDefaults.standard.integer(forKey: "DYNO.Development.gripMode"))
 }
+
+@_cdecl("RC_DevelopmentCliffOpacity")
+public func developmentCliffOpacity() -> Float {
+    let value = UserDefaults.standard.object(forKey: "DYNO.Development.cliffOpacity") as? NSNumber
+    return min(1, max(0, value?.floatValue ?? 1))
+}

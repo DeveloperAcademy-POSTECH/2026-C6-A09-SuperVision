@@ -36,6 +36,8 @@ public static class DevelopmentLauncherExport
             if (view.material == null) throw new InvalidOperationException("Preview material missing");
             view.holdPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab");
             if (view.holdPrefab == null) throw new InvalidOperationException("Team hold prefab missing");
+            view.environmentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Environment/ClimbEnvironment.prefab");
+            view.cliffStyle.summitRock = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ThirdParty/KenneyNature/rock_largeA.fbx");
             var controller = root.AddComponent<DevelopmentCourseController>();
             controller.syntheticInput = AssetDatabase.LoadAssetAtPath<TextAsset>(folder + "/fixture.json");
             controller.courseView = view;

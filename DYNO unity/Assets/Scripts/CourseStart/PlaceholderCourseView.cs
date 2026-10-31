@@ -14,7 +14,11 @@ namespace SuperVision.CourseStart
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
+        public CliffStyle cliffStyle = new CliffStyle();
         public ClimbBackdropView Backdrop { get; private set; }
+        public GameObject environmentPrefab;
+        public Transform EnvironmentRoot { get; private set; }
+        MountainBackdrop mountainBackdrop;
         ExperimentalClimbRun climbRun;
         readonly List<GameObject> spawnedHolds = new List<GameObject>();
         public ExperimentalClimbRun ClimbRun => climbRun;
@@ -39,11 +43,15 @@ namespace SuperVision.CourseStart
             var layout = new SeededClimbLayout(courseSeed, courseSettings);
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
-            var wall = Add(PrimitiveType.Cube, scenery, Color.gray);
+            var wall = new GameObject("Procedural cliff");
+            wall.transform.SetParent(scenery, false);
             Backdrop = wall.AddComponent<ClimbBackdropView>();
-            Backdrop.Configure(layout, ExperimentalClimbRun.HoldVisualSize, showDevelopmentWall);
             climbRun = content.AddComponent<ExperimentalClimbRun>();
-            climbRun.Initialize(holdPrefab, scenery, layout);
+            climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
+            var environment=environmentPrefab!=null?Instantiate(environmentPrefab,content.transform):new GameObject("Temporary mountain environment");
+            environment.transform.SetParent(content.transform,false);EnvironmentRoot=environment.transform;
+            if(environmentPrefab==null){mountainBackdrop=environment.AddComponent<MountainBackdrop>();mountainBackdrop.Build(courseSeed);}
+            Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall);
             foreach(var hold in climbRun.Holds) { spawnedHolds.Add(hold.gameObject); hold.gameObject.SetActive(false); }
             SetReveal(0);
             if (Camera.main != null)
@@ -67,6 +75,8 @@ namespace SuperVision.CourseStart
         public void SetReveal(float value)
         {
             RevealProgress = Mathf.Clamp01(value);
+            Backdrop?.SetReveal(RevealProgress);
+            mountainBackdrop?.SetReveal(RevealProgress);
             foreach (var item in colors) if (item.material != null) item.material.color = Color.Lerp(Color.black, item.color, RevealProgress);
             foreach (var hold in spawnedHolds) if (hold != null && hold.activeSelf != (RevealProgress >= 1f)) hold.SetActive(RevealProgress >= 1f);
         }
@@ -77,7 +87,7 @@ namespace SuperVision.CourseStart
             if (camera != null) { camera.clearFlags = previousFlags; camera.backgroundColor = previousBackground; camera = null; }
             foreach (var item in colors) if (item.material != null) Destroy(item.material);
             colors.Clear(); spawnedHolds.Clear(); if (climbRun != null) { climbRun.SetPaused(true); climbRun.enabled = false; climbRun = null; } RevealProgress = 0;
-            Destroy(content); content = null; Backdrop = null;
+            Destroy(content); content = null; Backdrop = null; mountainBackdrop=null;EnvironmentRoot=null;
         }
         void OnDestroy() { Clear(); }
     }

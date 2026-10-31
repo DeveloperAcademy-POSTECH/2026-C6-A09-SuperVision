@@ -10,8 +10,11 @@ namespace SuperVision.ExperimentalClimb
     {
         public const float HoldVisualSize=.12f;
         public SeededClimbLayout Layout {get;private set;}
+        public bool VisualsFitted {get;private set;}
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
+        readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
+        float mountOverlap;
         readonly HashSet<int> usedHolds=new HashSet<int>();
 
         Transform movingRoot;
@@ -25,14 +28,14 @@ namespace SuperVision.ExperimentalClimb
         public int Count=>Holds.Count;
         public int UsedHoldCount=>usedHolds.Count;
         public float Height(int hold)=>Layout[hold].position.y;
-        public float Distance(int hold,Vector3 contact)=>Holds[hold].GetGrabSurfaceDistance(transform.TransformPoint(contact));
+        public float Distance(int hold,Vector3 contact)=>contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
-        public void Initialize(GameObject prefab,Transform scenery,SeededClimbLayout layout)
+        public void Initialize(GameObject prefab,Transform scenery,SeededClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
-            movingRoot=scenery;
+            movingRoot=scenery;mountOverlap=overlap;
             for(int i=0;i<Layout.Count;i++)
             {
                 var placement=Layout[i];
@@ -72,6 +75,12 @@ namespace SuperVision.ExperimentalClimb
                     hold.transform.localScale*=HoldVisualSize/size;
                 }
             }
+            for(int i=0;i<Holds.Count;i++) {
+                var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
+                contact.Fit();contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);contacts.Add(contact);
+            }
+            Physics.SyncTransforms();
+            VisualsFitted = true;
         }
         void LateUpdate()
         {

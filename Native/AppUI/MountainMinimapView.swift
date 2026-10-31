@@ -101,7 +101,7 @@ struct MountainMinimapView: View {
                 faces[band].positions = MeshBuffers.Positions(vertices)
                 faces[band].primitives = .triangles((0..<vertices.count).map { UInt32($0) })
                 let mesh = try MeshResource.generate(from: [faces[band]])
-                root.addChild(ModelEntity(mesh: mesh, materials: [SimpleMaterial(color: palette[band], roughness: 0.9, isMetallic: false)]))
+                root.addChild(ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: palette[band])]))
             }
         } catch { root.children.removeAll(); return false }
         route = map.route.map(\.vector)
@@ -124,9 +124,11 @@ struct MountainMinimapView: View {
         return true
     }
     func place(in bounds: BoundingBox) {
-        let scale = min(bounds.extents.x / 2.1, bounds.extents.y / 2.05)
+        let scale = 0.8 * min(bounds.extents.x / 2.1, bounds.extents.y / 2.05)
         root.scale = .init(repeating: scale)
-        root.position = bounds.center + [0, -0.77 * scale, 0]
+        // RealityView already places its scene origin at its own center.
+        // Applying the enclosing SwiftUI frame center again double-offsets the model.
+        root.position = [0, -0.77 * scale, 0]
     }
     func showProgress(_ progress: Float) {
         guard route.count >= 2 else { return }

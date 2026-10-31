@@ -8,8 +8,8 @@ namespace SuperVision.ExperimentalClimb
     // Adapts the teammate-owned prefab/surface/feedback APIs. No SwiftReachCourse or legacy binder.
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
-        public static readonly Vector3[] FixturePositions={new Vector3(-.17f,-.25f,.48f),new Vector3(.17f,-.07f,.48f),new Vector3(-.17f,.11f,.48f),new Vector3(.17f,.29f,.48f),new Vector3(-.12f,.47f,.48f)};
-        public const float FixtureGoal=.72f;
+        public const float HoldVisualSize=.12f;
+        public SeededClimbLayout Layout {get;private set;}
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
         readonly HashSet<int> usedHolds=new HashSet<int>();
@@ -25,18 +25,19 @@ namespace SuperVision.ExperimentalClimb
         float missingTime;
         bool completionSent;
         public int Count=>Holds.Count;
-        public float Height(int hold)=>FixturePositions[hold].y;
+        public float Height(int hold)=>Layout[hold].position.y;
         public float Distance(int hold,Vector3 contact)=>Holds[hold].GetGrabSurfaceDistance(transform.TransformPoint(contact));
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
-        public void Initialize(GameObject prefab,Transform wall,Material material)
+        public void Initialize(GameObject prefab,Transform scenery,SeededClimbLayout layout)
         {
-            movingRoot=new GameObject("Climb moving scenery").transform;movingRoot.SetParent(transform,false);
-            wall.SetParent(movingRoot,false);wall.localPosition=new Vector3(0,.8f,.58f);wall.localScale=new Vector3(1.8f,3,.05f);
-            for(int i=0;i<FixturePositions.Length;i++)
+            Layout=layout??throw new ArgumentNullException(nameof(layout));
+            movingRoot=scenery;
+            for(int i=0;i<Layout.Count;i++)
             {
-                var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,FixturePositions[i],Quaternion.identity,Vector3.one,$"ClimbFixture_{i+1:00}",HoldHand.Either);
+                var placement=Layout[i];
+                var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",HoldHand.Either);
                 if(hold==null)throw new InvalidOperationException("Team hold spawn failed");
                 Holds.Add(hold);feedback.Add(hold.GetComponent<HoldFeedbackController>());
             }
@@ -44,7 +45,7 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
             settings.autoGrab=RC_DevelopmentGripMode()==0;
 #endif
-            Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,FixtureGoal);
+            Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
         }
@@ -60,15 +61,16 @@ namespace SuperVision.ExperimentalClimb
             foreach(var hold in Holds)
             {
                 bool found=false;Bounds bounds=default;
-                foreach(var renderer in hold.GetComponentsInChildren<Renderer>(true))
+                var visual=hold.transform.Find("Visual")??hold.transform;
+                foreach(var renderer in visual.GetComponentsInChildren<Renderer>(true))
                 {
-                    if(!renderer.enabled)continue;
+                    if(!renderer.enabled || renderer is ParticleSystemRenderer)continue;
                     if(!found){bounds=renderer.bounds;found=true;}else bounds.Encapsulate(renderer.bounds);
                 }
                 if(found && bounds.size.magnitude>.001f)
                 {
                     float size=Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
-                    hold.transform.localScale*=.12f/size;
+                    hold.transform.localScale*=HoldVisualSize/size;
                 }
             }
         }

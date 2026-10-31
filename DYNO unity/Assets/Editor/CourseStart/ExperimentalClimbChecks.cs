@@ -26,6 +26,7 @@ public static class ExperimentalClimbChecks
     {
         try
         {
+            SeededClimbLayoutChecks.Verify();
             var settings=new ClimbPrototypeSettings{stableSeconds=0};var c=new Contacts();
             var motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),c,1,.1f);
             double t=1;float y=0;

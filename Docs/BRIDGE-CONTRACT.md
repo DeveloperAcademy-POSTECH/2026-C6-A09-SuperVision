@@ -210,3 +210,18 @@ SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdow
 ## 개발용 게임 시작 흐름
 
 개발용 출력에서만 `development-pause` SwiftUI WindowGroup을 등록한다. `RC_DevelopmentPublish`의 게임 진행 상태(3)에 따라 패널을 열고 다른 상태에서는 닫는다. SwiftUI 패널의 일시정지 버튼은 UserDefaults `DYNO.Development.command`에 정수 4를 남기고 Unity가 저빈도로 소비해 일시정지 상태로 전환한다. 계속하기는 3, 타이틀은 2다. 이 경로는 손 좌표를 전달하지 않으며 일반 팀 빌드에 개발용 패널을 등록하지 않는다.
+
+## 11. #22 개발 진입점 게임 UI
+
+`DevelopmentLauncher=true`인 출력만 사용한다. 기존 명령 1=시작, 2=타이틀, 3=재개, 4=휴식과 Phase 0–6은 보존한다. 추가 명령 5=그만하기, 6=같은 합성 코스 재시작(휴식/결과에서만), 7=모의 완등, 8=모의 시간 종료다. UI의 모의 버튼은 개발 진입점 Simulator에서만 표시한다. 실제 홀드 판정/측정 데이터 경로는 변경하지 않는다.
+
+추가 Phase 7=종료 표시(1.2초), 8=결과, 9=시작 표시(0.6초). Unity가 플레이 중에만 180초를 감소시키며 휴식/준비 시간은 제외한다. 종료 이유 1=그만하기, 2=시간 종료, 3=완등. 같은 프레임의 완등/0초는 완등 우선이며 종료 후 중복 요청은 무시한다.
+
+| C ABI | 타입/단위 | 설명 |
+|---|---|---|
+| `RC_DevelopmentPublishSession` | Float remaining(초), Int32 reason/completed/total/simulated | Unity의 읽기 전용 UI 스냅샷. 기존 phase/countdown 게시와 함께 사용 |
+| `RC_DevelopmentVolume` | Int32 channel → Float 0…1 | 0=배경음, 1=효과음. UserDefaults의 musicVolume/effectsVolume 설정을 읽음 |
+
+UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reason`, `completed`, `total`, `simulatedEnd`, `musicVolume`, `effectsVolume`이다. 손 좌표는 이 경로로 보내지 않는다. 새 상태는 기존 명령을 소비한 뒤 Unity Update에서 게시한다. `development-pause`는 폭188의 타이머 창이며 시스템 손잡이를 숨긴다. `development-game-menu`는 520×600 고정 크기의 중앙 휴식/결과 창으로 패널 바로 아래 손잡이를 표시한다. `development-cue`는 손잡이 없는 시작/종료 자막이며 입력을 받지 않는다. 세 창은 개발 Export가 등록한다. 자막 창을 먼저 연결한 뒤 타이머를 자막의 오른쪽, 메뉴를 타이머의 왼쪽에 초기 배치 요청하며 실제 위치는 OS/사용자 이동에 따른다. 게임 방문 동안 창 세션을 유지한다(재시작의 Preparing/Dissolving 포함). 메뉴는 디졸브로 숨기고 입력과 시스템 손잡이를 비활성화하며 타이틀/오류에서만 전체 창을 닫는다. `menuPresent`는 숨김 여부가 아닌 메뉴 창의 실제 생명주기 표기이며 사용자가 메뉴를 닫으면 타이머 버튼으로 다시 열 수 있다. 창이 사라지는 이벤트만으로 자동 재개하지 않는다.
+
+결과는 실제 제공되는 시간/홀드 수만 표시하며 항상 합성 측정 코스임을 표기한다. 모의 종료는 별도 표기한다. 재시작은 측정 원본을 수정하지 않고 동일 합성 입력에서 임시 코스를 재구성한다. 장기 진행 저장은 추가하지 않았다. 배경음은 Controller의 선택형 AudioClip 연결 지점만 제공하며 기본 Export에는 음원이 없다. 효과음은 기존 코스 하위 AudioSource의 volume을 조절한다.

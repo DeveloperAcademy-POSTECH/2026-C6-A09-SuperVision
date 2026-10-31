@@ -16,6 +16,7 @@ struct DevelopmentTitleView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissWindow) private var dismissWindow
+    @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @State private var measuring = false
     @State private var phase = 0
     @State private var countdown = 0
@@ -35,6 +36,10 @@ struct DevelopmentTitleView: View {
                     case 0:
                         Text("개발용 시작 화면").foregroundStyle(.secondary)
                         Button("측정하러 가기") { measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
+                        Picker("개발용 잡기 방식", selection: $gripMode) {
+                            Text("터치로 잡기").tag(0)
+                            Text("주먹으로 잡기").tag(1)
+                        }.pickerStyle(.segmented).disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
@@ -46,8 +51,11 @@ struct DevelopmentTitleView: View {
                     case 2:
                         EmptyView()
                     case 6:
-                        Text("일시정지").font(.title.bold())
+                        Text(phase == 7 ? "구간 완료" : "일시정지").font(.title.bold())
                         Button("계속하기") { send(3); dismissWindow(id: "rehab-settings") }.buttonStyle(.borderedProminent)
+                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
+                    case 7:
+                        Text("구간 완료").font(.title.bold())
                         Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                     case 3:
                         Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
@@ -87,6 +95,7 @@ struct DevelopmentTitleView: View {
         // A ready sensor packet does not prove that the requested full space is visible.
         // Always perform a deliberate space transition, including after measurement or re-entry.
         send(2)
+        ReachUnityTransport.configure(right: true, running: false)
         await dismissSpace()
         ReachMeasurementImmersion.setMeasuring(false)
         switch await openSpace(id: "CompositorSpace") {
@@ -98,6 +107,7 @@ struct DevelopmentTitleView: View {
                 let (data, received) = ReachUnityTransport.readSensors()
                 if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
                    let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady {
+                    ReachUnityTransport.configure(right: true, running: true)
                     send(1); return
                 }
                 try? await Task.sleep(for: .milliseconds(50))
@@ -113,6 +123,7 @@ struct DevelopmentTitleView: View {
         guard !opening else { return }
         opening = true
         send(2)
+        ReachUnityTransport.configure(right: true, running: false)
         await dismissSpace()
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.command")
         phase = 0; pending = false; opening = false
@@ -134,10 +145,10 @@ struct DevelopmentPausePanel: View {
 
     var body: some View {
         Group {
-            if phase == 6 {
+            if phase == 6 || phase == 7 {
                 VStack(spacing: 20) {
-                    Text("일시정지").font(.title.bold())
-                    Button("계속하기") { send(3) }.buttonStyle(.borderedProminent)
+                    Text(phase == 7 ? "구간 완료" : "일시정지").font(.title.bold())
+                    if phase != 7 { Button("계속하기") { send(3) }.buttonStyle(.borderedProminent) }
                     Button("타이틀로") {
                         returning = true
                         send(2)

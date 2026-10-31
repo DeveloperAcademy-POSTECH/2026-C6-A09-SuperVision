@@ -59,10 +59,10 @@ public static class DevelopmentCourseChecks
             else if (stage == 2 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
             {
                 Check(Camera.main.backgroundColor == Color.black && controller.Countdown == 3 && controller.courseView.IsPrepared && controller.courseView.RevealProgress == 1, "Preparation before countdown");
-                Check(controller.courseView.HoldCourse != null && controller.courseView.HoldCourse.HoldCount == 5 && controller.courseView.HoldCourse.PauseEvaluation, "Team holds registered and paused during countdown");
+                Check(controller.courseView.ClimbRun != null && controller.courseView.ClimbRun.Count == 5 && controller.courseView.ClimbRun.IsPaused, "Team holds registered and paused during countdown");
                 for (int i = 0; i < 5; i++) {
-                    var hold = controller.courseView.HoldCourse.GetHoldTransform(i).GetComponent<SuperVision.Climbing.ClimbingHold>();
-                    Check(hold != null && hold.HoldId == $"Fixture_{i + 1:00}" && hold.RequiredHand == (i % 2 == 0 ? SuperVision.Climbing.HoldHand.Right : SuperVision.Climbing.HoldHand.Left), "Hold ID and alternating hands");
+                    var hold = controller.courseView.ClimbRun.Holds[i];
+                    Check(hold != null && hold.HoldId == $"ClimbFixture_{i + 1:00}" && hold.RequiredHand == SuperVision.Climbing.HoldHand.Either, "Hold ID and unrestricted hands");
                 }
                 controller.ReturnToTitle(); stage = 3;
             }
@@ -78,13 +78,13 @@ public static class DevelopmentCourseChecks
                 Check(countdown.Elapsed.TotalSeconds >= 2.9 && countdown.Elapsed.TotalSeconds < 6, "Realtime countdown");
                 Check(GameObject.Find("Countdown") == null, "Countdown disappears after start");
                 Check(GameObject.Find("Pause button") == null, "Unity pause fixture removed");
-                Check(controller.courseView.HoldCourse.enabled && controller.courseView.HoldCourse.ActiveHand != null, "Experimental course has a hand follower");
+                Check(controller.courseView.ClimbRun.enabled && controller.courseView.ClimbRun.Motor != null, "Experimental course has a hand follower");
                 for (int i = 0; i < 5; i++)
-                    Check(controller.courseView.HoldCourse.GetHoldTransform(i).GetComponentInChildren<Renderer>() != null, "Team hold model rendered");
+                    Check(controller.courseView.ClimbRun.Holds[i].GetComponentInChildren<Renderer>() != null, "Team hold model rendered");
                 controller.Pause();
-                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.HoldCourse.PauseEvaluation, "Pause state");
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.ClimbRun.IsPaused, "Pause state");
                 controller.Resume();
-                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing && !controller.courseView.HoldCourse.PauseEvaluation, "Resume state");
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing && !controller.courseView.ClimbRun.IsPaused, "Resume state");
                 controller.Pause(); controller.ReturnToTitle();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cleanup after paused game");
                 Debug.Log("DEVELOPMENT_COURSE_CHECKS_PASSED seconds=" + countdown.Elapsed.TotalSeconds.ToString("F2")); Finish(0);

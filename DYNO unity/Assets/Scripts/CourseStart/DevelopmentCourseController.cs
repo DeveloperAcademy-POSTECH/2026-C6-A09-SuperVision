@@ -8,7 +8,7 @@ namespace SuperVision.CourseStart
     // Coordinates preparation and countdown; visuals and measurement are separate dependencies.
     public sealed class DevelopmentCourseController : MonoBehaviour
     {
-        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused }
+        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused, Completed }
         public Phase CurrentPhase { get; private set; }
         public int Countdown { get; private set; }
         public TextAsset syntheticInput;
@@ -49,6 +49,8 @@ namespace SuperVision.CourseStart
                     arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
                     throw new InvalidOperationException("Bilateral observation data required for this development fixture");
                 courseView.Prepare();
+                courseView.ClimbRun.TrackingRestRequested += Pause;
+                courseView.ClimbRun.Completed += Complete;
             }
             catch (Exception error)
             {
@@ -69,6 +71,11 @@ namespace SuperVision.CourseStart
             CurrentPhase = Phase.Countdown;
             for (int i = 3; i > 0; i--) { Countdown = i; controls.ShowCountdown(i); yield return new WaitForSecondsRealtime(1); }
             Countdown = 0; controls.BeginPlaying(); courseView.SetPaused(false); CurrentPhase = Phase.Playing; preparation = null;
+        }
+        void Complete()
+        {
+            if(CurrentPhase != Phase.Playing)return;
+            CurrentPhase=Phase.Completed;
         }
         public void Pause()
         {

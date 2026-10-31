@@ -210,3 +210,13 @@ SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdow
 ## 개발용 게임 시작 흐름
 
 개발용 출력에서만 `development-pause` SwiftUI WindowGroup을 등록한다. `RC_DevelopmentPublish`의 게임 진행 상태(3)에 따라 패널을 열고 다른 상태에서는 닫는다. SwiftUI 패널의 일시정지 버튼은 UserDefaults `DYNO.Development.command`에 정수 4를 남기고 Unity가 저빈도로 소비해 일시정지 상태로 전환한다. 계속하기는 3, 타이틀은 2다. 이 경로는 손 좌표를 전달하지 않으며 일반 팀 빌드에 개발용 패널을 등록하지 않는다.
+
+## 개발용 수직 등반 연결 (#23)
+
+전용 DevelopmentLauncher에서만 `RC_DevelopmentGripMode() -> Int32`를 추가합니다. 앱의 개발용 선택값 `DYNO.Development.gripMode`(0 터치 자동 잡기, 1 주먹 잡기)를 코스 시작 때 읽습니다. 기존 phase 0–6은 유지하고 구간 완료에 7을 추가합니다. 완료 시 상승은 중지하고 기존 패널에서 타이틀 복귀를 제공합니다.
+
+개발용 새 코스에서는 `SwiftReachCourse`/`RC_EvaluateReach` 대신 별도 `IClimbGripProvider`와 `VerticalClimbMotor`를 사용합니다. 기존 팀 장면의 판정은 변경하지 않습니다. 이 문서 앞부분의 기존 코스 설명은 이 새 개발 경로에 적용하지 않습니다.
+
+실시간 게임 입력은 기존 Unity XR Hands subsystem을 읽습니다. 게임 시작 시 기존 `ReachUnityTransport.configure`로 추적을 활성화하고 타이틀 명령 2에서 비활성화합니다. 새 ARKit 세션은 생성하지 않습니다. 손목 이동과 중지 접점은 XR tracking space → Unity world → 고정 game frame으로 변환하며 미터·원본 표본 시간을 사용합니다. 증폭은 적용하지 않습니다. 벽·홀드만 상승량 반대 방향으로 이동합니다.
+
+측정의 workspace 파일을 개인화에 사용하지 않으며 현재 합성 데이터는 시작 형식 확인용입니다. 구체 설정과 교체 경계는 [개발용 등반 연결](EXPERIMENTAL-CLIMB-KO.md)을 참고합니다.

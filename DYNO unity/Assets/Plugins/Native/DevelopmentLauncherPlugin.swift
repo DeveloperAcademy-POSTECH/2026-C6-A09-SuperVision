@@ -19,6 +19,7 @@ public func developmentPopCommand() -> Int32 {
     let defaults = UserDefaults.standard
     let command = defaults.integer(forKey: "DYNO.Development.command")
     defaults.removeObject(forKey: "DYNO.Development.command")
+    if command == 2 { ReachUnityTransport.configure(right: true, running: false) }
     return Int32(command)
 }
 
@@ -34,12 +35,18 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
         let previousPhase = developmentPreviousPhase
         developmentPreviousPhase = phase
         DispatchQueue.main.async {
-            if phase == 3 {
-                if previousPhase != 6 || !UserDefaults.standard.bool(forKey: "DYNO.Development.panelVisible") {
+            if phase == 3 || phase == 7 {
+                if (phase == 3 && previousPhase != 6) || !UserDefaults.standard.bool(forKey: "DYNO.Development.panelVisible") {
                     EnvironmentValues().openWindow(id: "development-pause")
                 }
             }
             else if phase != 6 { EnvironmentValues().dismissWindow(id: "development-pause") }
         }
     }
+}
+
+@_cdecl("RC_DevelopmentGripMode")
+public func developmentGripMode() -> Int32 {
+    guard developmentLauncherEnabled else { return 0 }
+    return Int32(UserDefaults.standard.integer(forKey: "DYNO.Development.gripMode"))
 }

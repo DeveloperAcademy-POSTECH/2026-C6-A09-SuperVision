@@ -29,6 +29,15 @@
 - 일반 `edges2-normal-export` Simulator Debug/Release 빌드 성공. 해당 이름의 `.local-work/*-Debug.log`, `*-Release.log`에 결과가 있다. 일반 출력에 `CliffEdgeReview`/`cliffReview`가 없음을 확인하고 일반 앱을 다시 설치/실행했다.
 - 시뮬레이터에서 좌우 옆면·정상 연결과 100%→50%→0% 전환을 확인했다. `.local-work/cliff-edges-review.mp4`는 32초 외형 확인 영상이며 원본은 `edges2-raw.mp4`다. 촬영용 출력에서 절벽을 멀리 배치하고 좌우로 회전시켰으며, 실제 플레이 시점이나 실제 손 입력 검증이 아니다. 먼 촬영 거리에서는 2mm 선이 가늘게 보이므로 실기기 시인성은 별도 확인 대상이다. 이 촬영 배치는 일반 플레이에 포함하지 않는다.
 
+## 2026-11-01 가상 글로브 PR #28 통합
+
+- `feat/#25-procedural-cliff`에 PR #28의 `6a19553`을 병합했다. Export의 산 배경/정상 바위 설정과 글로브 설정을 모두 유지하고, 타이틀 복귀 시 글로브와 배경 참조를 함께 정리했다.
+- 통합 소스의 `DevelopmentCourseChecks.Run`이 종료 코드 0으로 끝났다. `.local-work/hands28-play.log`에서 100개 시드, 글로브 1:1 좌표/매핑/추적 유실·복구/이동 절벽과의 분리, 31개 홀드 당기기·5.292m 완등, 전체 게임 흐름, 10개 절벽 메시 검사를 모두 통과했다.
+- 일반 `hands28-normal-export`의 Xcode Simulator Debug/Release 빌드가 모두 성공했다. 로그: `.local-work/hands28-normal-export-Debug.log`, `.local-work/hands28-normal-export-Release.log`. 일반 IL2CPP/Swift 출력에는 촬영용 `GloveRecordingPilot`, `RecordingCourseReplay`, `handsCliffReview`가 없다.
+- 통합 화면/녹화 확인은 미완료다. 여러 visionOS Simulator가 열린 환경에서 `recordVideo`가 `Host recording is already in progress`를 반환했고, 설치가 성공한 앱의 실행은 `SFBSystemService NotFound (Launch Transaction error)`로 두 차례 거부됐다. Device Hub에서 대상 기기 선택·재설치·직접 실행을 시도했으나 게임 화면에 도달하지 못했다. 다른 검증 작업의 녹화/기기는 종료하지 않았다. `.local-work/hands28-record.log`에 녹화 실패가 남아 있으며 사용할 수 있는 통합 영상은 생성되지 않았다.
+- 촬영용 앱을 자동 입력 없는 `hands28-normal-app/DYNOtest.app`으로 다시 설치했다(설치 종료 코드 0). 설치 성공은 실행 화면 검증 성공을 뜻하지 않는다.
+- 기존 Editor QuickSearch 인덱싱 예외는 이번에도 관찰됐으며, 위 제품 검사 통과와 구분한다. 실제 손 입력·실기기 정렬과 지연은 이 자동 검사에 포함되지 않는다.
+
 ## 수동 확인 절차
 
 1. 개발 게임 진입 후 일시정지 → ‘절벽 표시’를 100%, 50%, 0%로 변경한다.

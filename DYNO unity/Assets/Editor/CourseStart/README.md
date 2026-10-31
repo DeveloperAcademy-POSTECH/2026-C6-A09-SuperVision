@@ -46,3 +46,5 @@ Unity 6000.3.27f1에서 `-batchmode -buildTarget VisionOS -executeMethod Develop
 후속 변경: Unity의 일시정지 사각형과 입력 판정을 제거하고 SwiftUI `development-pause` 패널로 교체했다. 같은 패널이 일시정지 메뉴로 바뀌며, 일반 팀 출력에는 추가하지 않는다. Simulator에서 로컬 자동 명령으로 패널·메뉴 표시를 확인했다. 실제 클릭·손 입력과 실기기는 미검증이다.
 
 #17 실험: 팀의 `Hold_Base`와 `HoldRuntimeSpawner.SpawnAndRegister`를 사용해 고정 좌표 5개를 오른손·왼손 교대로 등록한다. 측정 미리보기 장면에는 게임 손 추적기가 없어 실험 객체에 별도 `HandPoseFollower`를 추가한다. 팀 홀드 소스와 측정 원본 장면은 변경하지 않는다. Unity Play 검사는 ID·양손 지정·모델 생성·손 추적기 연결·일시정지 상태를 확인했으며 실제 손의 추적·잡기 성공이나 개인화 코스 생성은 검증하지 않았다.
+
+#23에서 위 5개 고정 배치를 32개 시드 기반 3D 코스로 대체했습니다. 접촉/상승은 교체 가능한 임시 코어를 사용하고 손 교대는 강제하지 않습니다. 코스 좌표·팀 홀드 인스턴스·개발용 평면 배경을 분리했습니다. 현재 설정과 검증 범위는 [개발용 등반 연결](../../../../Docs/EXPERIMENTAL-CLIMB-KO.md)을 참고하세요.

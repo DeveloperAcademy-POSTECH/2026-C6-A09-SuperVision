@@ -13,7 +13,7 @@ namespace SuperVision.ExperimentalClimb
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
         readonly HashSet<int> usedHolds=new HashSet<int>();
-        
+
         Transform movingRoot;
         ClimbXRInput input;
         public VerticalClimbMotor Motor {get;private set;}

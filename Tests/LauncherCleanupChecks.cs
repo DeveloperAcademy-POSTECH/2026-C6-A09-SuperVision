@@ -76,7 +76,8 @@ namespace UnityEngine
 }
 namespace SuperVision.CourseStart
 {
-    public class PlaceholderCourseView { public UnityEngine.Material material; public UnityEngine.GameObject holdPrefab; }
+    public class PlaceholderCourseView { public UnityEngine.Material material; public UnityEngine.GameObject holdPrefab, environmentPrefab; public CliffStyle cliffStyle = new CliffStyle(); }
+    public class CliffStyle { public UnityEngine.GameObject summitRock; }
     public class DevelopmentCourseController { public UnityEngine.TextAsset syntheticInput; public PlaceholderCourseView courseView; }
 }
 public static class ReachMeasurementSetup { public const string ScenePath = "original-scene"; }
@@ -156,3 +157,5 @@ namespace UnityEditor.iOS.Xcode
     }
     public class PlistElement { public void SetBoolean(string key, bool value) {} }
 }
+
+public static class GloveEditorAssets { public static void Configure(SuperVision.CourseStart.PlaceholderCourseView view) {} }

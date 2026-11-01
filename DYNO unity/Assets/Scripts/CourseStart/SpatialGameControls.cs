@@ -2,28 +2,42 @@
 using UnityEngine;
 namespace SuperVision.CourseStart
 {
-    // Temporary spatial countdown only. The pause control is provided by SwiftUI.
+    // SwiftUI displays labels. This camera-relative overlay dims Unity content only.
     public sealed class SpatialGameControls : MonoBehaviour
     {
         GameObject root;
-        TextMesh number;
+        Material dimMaterial;
+        float opacity, targetOpacity;
+        const float FadeSeconds = .25f;
         public void Initialize(DevelopmentCourseController controller, Material material)
         {
-            root = new GameObject("Spatial game controls");
+            root = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            root.name = "Gameplay dimming";
+            Destroy(root.GetComponent<Collider>());
             if (Camera.main != null) {
-                var head = Camera.main.transform;
-                var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-                root.transform.SetPositionAndRotation(head.position, forward.sqrMagnitude > .01f ? Quaternion.LookRotation(forward) : Quaternion.identity);
+                root.transform.SetParent(Camera.main.transform, false);
+                root.transform.localPosition = new Vector3(0, 0, Mathf.Max(.3f, Camera.main.nearClipPlane + .1f));
+                root.transform.localScale = Vector3.one * 20;
             }
-            var label = new GameObject("Countdown"); label.transform.SetParent(root.transform, false);
-            label.transform.localPosition = new Vector3(0, .05f, 1.25f);
-            number = label.AddComponent<TextMesh>(); number.anchor = TextAnchor.MiddleCenter;
-            number.alignment = TextAlignment.Center; number.fontSize = 96; number.characterSize = .05f; number.color = Color.white;
+            dimMaterial = new Material(Resources.Load<Shader>("GameplayDim"));
+            root.GetComponent<Renderer>().sharedMaterial = dimMaterial;
+            dimMaterial.SetFloat("_Opacity", 0);
         }
-        public void ShowCountdown(int count) { number.gameObject.SetActive(true); number.text = count.ToString(); }
-        public void BeginPlaying() { number.gameObject.SetActive(false); }
-        public void Dispose() { if (root != null) Destroy(root); root = null; }
-        void OnDestroy() { if (root != null) Dispose(); }
+        public void ShowCountdown(int count) { SetDimmed(true); }
+        public void BeginPlaying() { SetDimmed(false); }
+        public void SetDimmed(bool dimmed) { targetOpacity = dimmed ? .4f : 0; }
+        void Update()
+        {
+            if (dimMaterial == null) return;
+            opacity = Mathf.MoveTowards(opacity, targetOpacity, .4f * Time.unscaledDeltaTime / FadeSeconds);
+            dimMaterial.SetFloat("_Opacity", opacity);
+        }
+        public void Dispose() {
+            if (root != null) Destroy(root);
+            if (dimMaterial != null) Destroy(dimMaterial);
+            root = null; dimMaterial = null;
+        }
+        void OnDestroy() { Dispose(); }
     }
 }
 #endif

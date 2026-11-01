@@ -6,34 +6,107 @@ using UnityEngine;
 namespace SuperVision.CourseStart
 {
     // Coordinates preparation and countdown; visuals and measurement are separate dependencies.
+    [DefaultExecutionOrder(100)]
     public sealed class DevelopmentCourseController : MonoBehaviour
     {
-        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused }
+        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused, Ending, Results, Starting }
         public Phase CurrentPhase { get; private set; }
         public int Countdown { get; private set; }
+        public float RemainingSeconds { get; private set; } = 180;
+        public int EndReason { get; private set; } // 1=quit, 2=timeout, 3=completed
+        public bool SimulatedEnd { get; private set; }
+        float endingSeconds;
+        [SerializeField] AudioClip backgroundMusic;
+        AudioSource music;
+        float effectsVolume = 1;
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
         Coroutine preparation;
         SpatialGameControls controls;
+        Action titleReturnAcknowledgment;
+        int titleReturnFrame;
+        UnityEngine.Object[] titleReturnObjects;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
-        void Start() { RC_DevelopmentPublish(0, 0); RC_DevelopmentPopCommand(); }
-        void Update()
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSession(float remaining, int reason, int completed, int total, int simulated);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
+        void Start() { RC_DevelopmentPublish(0, 0); }
+        void ReadNativeCommands()
         {
             if (CurrentPhase != Phase.Title && CurrentPhase != Phase.Error && !UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady())
                 ReturnToTitle();
             int command = RC_DevelopmentPopCommand();
-            if (command == 1) { ReturnToTitle(); Begin(); }
-            if (command == 2) ReturnToTitle();
-            if (command == 3) Resume();
-            if (command == 4) Pause();
-            RC_DevelopmentPublish((int)CurrentPhase, Countdown);
+            if (command == 2) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn);
+            else HandleCommand(command);
+            effectsVolume = RC_DevelopmentVolume(1);
+            if (music != null) music.volume = RC_DevelopmentVolume(0);
         }
 #endif
+        void Awake() { gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>(); }
+        void Update()
+        {
+            // Deferred Destroy has finished. Complete the consumed request before reading another.
+            if (titleReturnAcknowledgment != null && Time.frameCount > titleReturnFrame &&
+                Array.TrueForAll(titleReturnObjects, item => item == null)) {
+                var acknowledgment = titleReturnAcknowledgment;
+                titleReturnAcknowledgment = null;
+                titleReturnObjects = null;
+                acknowledgment();
+            }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            if (titleReturnAcknowledgment == null) ReadNativeCommands();
+#endif
+            if (courseView != null) foreach (var source in courseView.GetComponentsInChildren<AudioSource>())
+                if (source != music) source.volume = effectsVolume;
+        }
+        // Run after the climb motor so a final pull and timeout in one frame have a stable order.
+        void LateUpdate()
+        {
+            AdvanceSession(Time.unscaledDeltaTime);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.UsedHoldCount ?? 0,
+                courseView?.ClimbRun?.Count ?? 0, SimulatedEnd ? 1 : 0);
+            RC_DevelopmentPublish((int)CurrentPhase, Countdown);
+#endif
+        }
+        // The same command path is used by SwiftUI and the development flow checks.
+        public void HandleCommand(int command)
+        {
+            if (command == 1) { ReturnToTitle(); Begin(); }
+            else if (command == 2) ReturnToTitle();
+            else if (command == 3) Resume();
+            else if (command == 4) Pause();
+            else if (command == 5) EndSession(1);
+            else if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
+            else if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
+            else if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
+        }
+        public void AdvanceSession(float delta)
+        {
+            if (CurrentPhase == Phase.Playing) {
+                RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
+                // A completed course wins if both terminal conditions arrive in this frame.
+                if (courseView.ClimbRun != null && courseView.ClimbRun.Motor.Completed) EndSession(3);
+                else if (RemainingSeconds <= 0) EndSession(2);
+            } else if (CurrentPhase == Phase.Ending) {
+                endingSeconds += Mathf.Max(0, delta);
+                if (endingSeconds >= 1.2f) CurrentPhase = Phase.Results;
+            }
+        }
+        public void EndSession(int reason, bool simulated = false)
+        {
+            if (CurrentPhase != Phase.Playing && CurrentPhase != Phase.Paused) return;
+            if (reason < 1 || reason > 3) return;
+            EndReason = reason; SimulatedEnd = simulated || (courseView?.ClimbRun?.UsedSimulatedInput ?? false); endingSeconds = 0;
+            courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Ending;
+        }
+        void OnApplicationPause(bool paused) { if (paused) Pause(); }
         public void Begin()
         {
             if (CurrentPhase != Phase.Title) return;
+            RemainingSeconds = 180; EndReason = 0; SimulatedEnd = false;
             preparation = StartCoroutine(Prepare());
         }
         IEnumerator Prepare()
@@ -49,6 +122,7 @@ namespace SuperVision.CourseStart
                     arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
                     throw new InvalidOperationException("Bilateral observation data required for this development fixture");
                 courseView.Prepare();
+                courseView.ClimbRun.Completed += () => EndSession(3);
             }
             catch (Exception error)
             {
@@ -65,23 +139,37 @@ namespace SuperVision.CourseStart
                 yield return null;
             }
             courseView.SetReveal(1);
+            if (backgroundMusic != null) {
+                music = gameObject.AddComponent<AudioSource>(); music.clip = backgroundMusic;
+                music.loop = true; music.Play();
+            }
             controls = gameObject.AddComponent<SpatialGameControls>(); controls.Initialize(this, courseView.material);
             CurrentPhase = Phase.Countdown;
             for (int i = 3; i > 0; i--) { Countdown = i; controls.ShowCountdown(i); yield return new WaitForSecondsRealtime(1); }
-            Countdown = 0; controls.BeginPlaying(); courseView.SetPaused(false); CurrentPhase = Phase.Playing; preparation = null;
+            Countdown = 0; CurrentPhase = Phase.Starting;
+            yield return new WaitForSecondsRealtime(.6f);
+            controls.BeginPlaying(); courseView.SetPaused(false); CurrentPhase = Phase.Playing; preparation = null;
         }
         public void Pause()
         {
             if (CurrentPhase != Phase.Playing) return;
-            courseView.SetPaused(true); CurrentPhase = Phase.Paused;
+            courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Paused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
-        public void Resume() { if (CurrentPhase == Phase.Paused) { courseView.SetPaused(false); CurrentPhase = Phase.Playing; } }
+        public void Resume() { if (CurrentPhase == Phase.Paused) { courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; } }
+        public void RequestReturnToTitle(Action acknowledgment)
+        {
+            titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls, music };
+            ReturnToTitle();
+            titleReturnAcknowledgment = acknowledgment;
+            titleReturnFrame = Time.frameCount;
+        }
         public void ReturnToTitle()
         {
             if (preparation != null) StopCoroutine(preparation);
+            if (music != null) { music.Stop(); Destroy(music); music = null; }
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;
         }
     }

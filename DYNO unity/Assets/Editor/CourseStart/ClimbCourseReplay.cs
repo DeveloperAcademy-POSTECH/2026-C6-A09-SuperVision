@@ -1,0 +1,83 @@
+using System;
+using UnityEngine;
+using SuperVision.ExperimentalClimb;
+
+// Test input only: drives the public input adapter, never writes height or success.
+public sealed class ClimbCourseReplay
+{
+    readonly ExperimentalClimbRun run;
+    readonly Vector3[] hands = { new Vector3(-.35f, -.5f, .2f), new Vector3(.35f, -.5f, .2f) };
+    int state;
+    float wait;
+    int reacquireAttempts;
+    bool counted;
+    public int Target { get; private set; } = 1;
+    public int Acquired { get; private set; }
+    public Vector3 HandPosition(int hand) => hands[hand];
+    public ClimbCourseReplay(ExperimentalClimbRun run) { this.run = run; }
+
+    public void Tick(float deltaTime, double now)
+    {
+        float dt = Mathf.Min(deltaTime, .04f);
+        // Reuse the same hand three times, then switch; alternation must not be enforced.
+        int hand = (Target / 3) % 2;
+        int other = 1 - hand;
+        hands[other] = new Vector3(other == 0 ? -.35f : .35f, -.5f, .2f);
+        if (!run.IsPaused && Target < run.Count)
+        {
+            if (state == 0)
+            {
+                var to = ContactPoint(Target);
+                to.z = .12f; // Move clear of the old surface before approaching the next depth.
+                hands[hand] = Vector3.MoveTowards(hands[hand], to, .65f * dt);
+                if (Vector3.Distance(hands[hand], to) < .001f) state = 4;
+            }
+            else if (state == 4)
+            {
+                var to = ContactPoint(Target);
+                hands[hand] = Vector3.MoveTowards(hands[hand], to, .65f * dt);
+                if (Vector3.Distance(hands[hand], to) < .001f) { state = 1; wait = 0; }
+            }
+            else if (state == 1)
+            {
+                wait += dt;
+                if (run.Motor.Grips.Held(hand) == Target && wait >= .15f) { if (!counted) { Acquired++; counted = true; } state = 2; }
+                if (wait > 1 && reacquireAttempts++ < 3) { state = 0; wait = 0; }
+                if (wait > 3) throw new Exception($"Replay did not acquire hold {Target}: held={run.Motor.Grips.Held(hand)}, release={run.Motor.Grips.LastRelease(hand)}, distance={run.Distance(Target,hands[hand]):F4}, height={run.Motor.Height:F4}");
+            }
+            else if (state == 2)
+            {
+                if (run.Motor.Grips.Held(hand) != Target && !run.Motor.Completed) { state = 0; return; }
+                float goal = Target == run.Count - 1 ? run.Motor.GoalHeight :
+                    Mathf.Min(run.Motor.GoalHeight - .10f, run.Layout[Target].position.y - run.Layout[0].position.y + .12f);
+                if (Target != run.Count - 1 && run.Motor.Height >= goal) { state = 3; wait = 0; }
+                else hands[hand] += Vector3.down * .35f * dt;
+            }
+            else
+            {
+                var retreat = new Vector3(hands[hand].x, hands[hand].y, .12f);
+                hands[hand] = Vector3.MoveTowards(hands[hand], retreat, .65f * dt);
+                if (Vector3.Distance(hands[hand], retreat) < .001f && run.Motor.Grips.Held(hand) < 0) { Target++; state = 0; counted = false; reacquireAttempts = 0; }
+            }
+        }
+        run.SetSimulatedHands(Frame(0, now), Frame(1, now));
+    }
+
+    ClimbHandFrame Frame(int hand, double now) => new ClimbHandFrame
+    {
+        wrist = hands[hand] - Vector3.up * .08f, contact = hands[hand],
+        tracked = true, gripKnown = true, squeezed = true, sourceTime = now
+    };
+
+    Vector3 ContactPoint(int id)
+    {
+        bool found = false; Bounds bounds = default;
+        var visual = run.Holds[id].transform.Find("Visual") ?? run.Holds[id].transform;
+        foreach (var renderer in visual.GetComponentsInChildren<Renderer>())
+        {
+            if (!renderer.enabled || renderer is ParticleSystemRenderer) continue;
+            if (!found) { bounds = renderer.bounds; found = true; } else bounds.Encapsulate(renderer.bounds);
+        }
+        return run.transform.InverseTransformPoint(found ? bounds.center : run.Holds[id].transform.position);
+    }
+}

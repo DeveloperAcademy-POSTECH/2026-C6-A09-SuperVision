@@ -209,4 +209,52 @@ SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdow
 
 ## 개발용 게임 시작 흐름
 
-개발용 출력에서만 `development-pause` SwiftUI WindowGroup을 등록한다. `RC_DevelopmentPublish`의 게임 진행 상태(3)에 따라 패널을 열고 다른 상태에서는 닫는다. SwiftUI 패널의 일시정지 버튼은 UserDefaults `DYNO.Development.command`에 정수 4를 남기고 Unity가 저빈도로 소비해 일시정지 상태로 전환한다. 계속하기는 3, 타이틀은 2다. 이 경로는 손 좌표를 전달하지 않으며 일반 팀 빌드에 개발용 패널을 등록하지 않는다.
+개발용 출력에서만 타이머(`development-pause`)·메뉴·자막 SwiftUI 창을 등록합니다. 일시정지 버튼은 UserDefaults `DYNO.Development.command`에 정수 4를 남기고 Unity가 소비합니다. 계속하기는 3, 타이틀은 2입니다. 창의 유지/닫기 및 결과 전환은 아래 #22 계약을 따릅니다. 이 경로로 손 좌표를 전달하지 않으며 일반 팀 빌드에 개발용 창을 등록하지 않습니다.
+
+## 개발용 수직 등반 연결 (#23)
+
+전용 DevelopmentLauncher에서만 `RC_DevelopmentGripMode() -> Int32`를 추가합니다. 앱의 개발용 선택값 `DYNO.Development.gripMode`(0 터치 자동 잡기, 1 주먹 잡기)를 코스 시작 때 읽습니다. PR #24 연결 후 phase는 아래 #22 계약을 따릅니다. 완등은 7=종료 표시 → 8=결과로 전달하며 기존 #23의 7=완료 전용 상태는 사용하지 않습니다.
+
+개발용 새 코스에서는 `SwiftReachCourse`/`RC_EvaluateReach` 대신 별도 `IClimbGripProvider`와 `VerticalClimbMotor`를 사용합니다. 기존 팀 장면의 판정은 변경하지 않습니다. 이 문서 앞부분의 기존 코스 설명은 이 새 개발 경로에 적용하지 않습니다.
+
+실시간 게임 입력은 기존 Unity XR Hands subsystem을 읽습니다. 게임 시작 시 기존 `ReachUnityTransport.configure`로 추적을 활성화하고 타이틀 명령 2에서 비활성화합니다. 새 ARKit 세션은 생성하지 않습니다. 손목 이동과 중지 접점은 XR tracking space → Unity world → 고정 game frame으로 변환하며 미터·원본 표본 시간을 사용합니다. 증폭은 적용하지 않습니다. 벽·홀드만 상승량 반대 방향으로 이동합니다.
+
+측정의 workspace 파일을 개인화에 사용하지 않으며 현재 합성 데이터는 시작 형식 확인용입니다. 구체 설정과 교체 경계는 [개발용 등반 연결](EXPERIMENTAL-CLIMB-KO.md)을 참고합니다.
+
+## 11. #22 개발 진입점 게임 UI
+
+#25 환경 표시 추가: SwiftUI가 `DYNO.Development.cliffOpacity`(0–1, 기본 1)를 저장하고 Unity의 `RC_DevelopmentCliffOpacity() -> Float`가 읽는다. 메뉴에서 바꾸면 정지 중에도 약 0.25초로 보간하며 재시작/앱 재실행에도 유지한다. 0은 면 숨김+얇은 윤곽선, 0.5는 반투명+윤곽선, 1은 전체 면이다. 홀드 입력·판정·시간 상태를 변경하지 않는다. 상세: [절벽 설정](PROCEDURAL-CLIFF-KO.md).
+
+`DevelopmentLauncher=true`인 출력만 사용한다. 기존 명령 1=시작, 2=타이틀, 3=재개, 4=휴식과 Phase 0–6은 보존한다. 추가 명령 5=그만하기, 6=같은 합성 코스 재시작(휴식/결과에서만), 7=모의 완등, 8=모의 시간 종료다. UI의 모의 버튼은 개발 진입점 Simulator에서만 표시한다. 실제 홀드 판정/측정 데이터 경로는 변경하지 않는다.
+
+추가 Phase 7=종료 표시(1.2초), 8=결과, 9=시작 표시(0.6초). Unity가 플레이 중에만 180초를 감소시키며 휴식/준비 시간은 제외한다. 종료 이유 1=그만하기, 2=시간 종료, 3=완등. 같은 프레임의 완등/0초는 완등 우선이며 종료 후 중복 요청은 무시한다.
+
+| C ABI | 타입/단위 | 설명 |
+|---|---|---|
+| `RC_DevelopmentPublishSession` | Float remaining(초), Int32 reason/completed/total/simulated | Unity의 읽기 전용 UI 스냅샷. 기존 phase/countdown 게시와 함께 사용 |
+| `RC_DevelopmentVolume` | Int32 channel → Float 0…1 | 0=배경음, 1=효과음. UserDefaults의 musicVolume/effectsVolume 설정을 읽음 |
+
+UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reason`, `completed`, `total`, `simulatedEnd`, `musicVolume`, `effectsVolume`이다. 손 좌표는 이 경로로 보내지 않는다. 새 상태는 기존 명령을 소비한 뒤 등반 모터 처리 뒤 Unity LateUpdate에서 게시한다. `development-pause`는 폭188의 타이머 창이며 시스템 손잡이를 숨긴다. `development-game-menu`는 520×600 고정 크기의 중앙 휴식/결과 창으로 패널 바로 아래 손잡이를 표시한다. `development-cue`는 손잡이 없는 시작/종료 자막이며 입력을 받지 않는다. 세 창은 개발 Export가 등록한다. 자막 창을 먼저 연결한 뒤 타이머를 자막의 오른쪽, 메뉴를 타이머의 왼쪽에 초기 배치 요청하며 실제 위치는 OS/사용자 이동에 따른다. 게임 방문 동안 창 세션을 유지한다(재시작의 Preparing/Dissolving 포함). 메뉴는 디졸브로 숨기고 입력과 시스템 손잡이를 비활성화하며 타이틀/오류에서만 전체 창을 닫는다. `menuPresent`는 숨김 여부가 아닌 메뉴 창의 실제 생명주기 표기이며 사용자가 메뉴를 닫으면 타이머 버튼으로 다시 열 수 있다. 창이 사라지는 이벤트만으로 자동 재개하지 않는다.
+
+결과는 실제 제공되는 시간/홀드 수만 표시하며 항상 합성 측정 코스임을 표기한다. 모의 종료는 별도 표기한다. 재시작은 측정 원본을 수정하지 않고 동일 합성 입력에서 임시 코스를 재구성한다. 장기 진행 저장은 추가하지 않았다. 배경음은 Controller의 선택형 AudioClip 연결 지점만 제공하며 기본 Export에는 음원이 없다. 효과음은 기존 코스 하위 AudioSource의 volume을 조절한다.
+
+### #23 등반 어댑터와 #22 UI 연결
+
+32개 시드 코스의 `VerticalClimbMotor.Completed`를 종료 이유 3으로 연결합니다. 시간 종료·그만하기·사용자 일시정지는 같은 코스의 이동과 잡기를 멈춥니다. 추적 유실은 자동 휴식 조건이 아니며 유효하지 않은 손 입력만 상승 계산에서 제외합니다. 재시작은 같은 시드를 사용하되 코어·높이·사용 홀드·타이머·모의 입력 상태를 새로 만듭니다. 손 교대는 강제하지 않습니다.
+
+기존 ABI의 `completed` 필드는 이 코스에서 실제 상승에 기여한 고유 홀드 수(`UsedHoldCount`)입니다. UI는 ‘당긴 홀드’로 표시하며, 머무르기 판정 완료 수나 모든 홀드 사용 의무를 뜻하지 않습니다. 모의 손 입력이 한 번이라도 사용됐으면 종료 방식과 관계없이 `simulatedEnd`로 표시합니다.
+
+결과의 타이틀 버튼은 아래 UUID 정리 응답 계약을 사용합니다. #23은 `HoldCourse` 대신 `ClimbRun`이 붙은 content GameObject의 실제 파괴를 기다립니다. 개발 타이틀에서 측정/게임 공간을 바꾸기 전 사용하는 기존 `prepareDevelopmentReturnToTitle`은 명령 2와 phase 0의 1초 대기 경로로 남아 있으며 결과 버튼에서는 호출하지 않습니다. 케빈의 측정 원본과 헨젤의 홀드 구현은 변경하지 않습니다.
+
+
+### 결과 → 타이틀 정리 확인
+
+결과 창은 `DevelopmentTitleReturn`에서 `DYNO.Development.titleReturnRequest`에 새 UUID 문자열 하나를 게시한다. `RC_DevelopmentPopCommand()`는 새 UUID를 한 번만 소비·보관하고 명령 2를 반환한다. 새 UUID 요청과 기존 명령 2 모두 UnityFramework의 `ReachUnityTransport.configure(right: true, running: false)`를 호출한 뒤 Unity에 명령 2를 전달한다. 결과 경로는 기존 AppUI helper의 phase 대기를 재사용하지 않지만 같은 transport 중지 처리를 보존한다. Unity `RequestReturnToTitle`은 준비 작업·코스·음악·표현을 정리하고, 지연된 `Destroy` 대상의 제거를 확인한 후속 Update에서 **`RC_DevelopmentAcknowledgeTitleReturn(void) → void`**를 호출한다. 플러그인은 소비했던 UUID를 `DYNO.Development.titleReturnAcknowledged`에 게시한다. 현재 요청 키를 다시 읽어 응답 ID로 사용하지 않는다. 정리 응답이 대기 중이면 다음 명령을 소비하지 않는다.
+
+앱은 요청 UUID와 응답 UUID가 일치할 때만 세 게임 창을 닫고 몰입 공간을 종료한 뒤 타이틀을 연다. 저장된 phase=0이나 이전 요청의 응답은 완료 근거가 아니다. 요청 중 결과 버튼의 중복 입력을 막으며, 5초 동안 응답이 없으면 공간·결과 창을 유지하고 안내와 타이틀 재시도를 제공한다. 재시도는 새 UUID를 사용하므로 이전 요청의 늦은 응답으로 닫히지 않는다. 소비된 정리 요청 이후 phase=0의 창 닫기는 앱이 소유하며, 다음 게임이 시작되면 기존 Unity 창 정책으로 돌아간다.
+
+새 AppUI 파일은 앱 타깃, `Native/SwiftCore/DevelopmentTitleMailbox.swift`는 UnityFramework 타깃에 기존 자동 등록기로 포함된다. 새 C ABI와 C# 변경이 있으므로 기존 Export의 UI 파일만 복사하지 말고 Unity 새 Export와 Debug/Release 빌드로 확인한다. 이 계약은 결과 창 복귀 경로의 변경이며 측정 화면의 공간 전환 계약은 변경하지 않는다.
+
+## 개발용 산 미니맵 (#29)
+
+산/경로 도형과 인정된 등반 진행은 Unity 내부에서 직접 표시합니다. 창 안 모형에서 공간형 모형으로 전환하며 미니맵 전용 `RC_MinimapGeometry` / `RC_MinimapProgress`와 Swift 저장/표시 코드를 제거했습니다. 기존 측정·홀드·일시정지 통신은 변경하지 않습니다. [미니맵 구조](MOUNTAIN-MINIMAP-KO.md)를 참고하세요.

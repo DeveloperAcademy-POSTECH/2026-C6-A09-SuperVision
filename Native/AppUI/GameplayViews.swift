@@ -1,0 +1,221 @@
+//
+//  GameplayViews.swift
+//  SuperVision
+//
+//  Created by Minjae Kwon on 10/31/26.
+//
+import SwiftUI
+import Combine
+import UnityFramework
+
+fileprivate struct GameSnapshot {
+    let phase: Int
+    let countdown: Int
+    let remaining: Double
+    let reason: Int
+    let completed: Int
+    let total: Int
+    let simulated: Bool
+    init() {
+        let d = UserDefaults.standard
+        phase = d.integer(forKey: "DYNO.Development.phase")
+        countdown = d.integer(forKey: "DYNO.Development.countdown")
+        remaining = d.object(forKey: "DYNO.Development.remaining") == nil ? 180 : d.double(forKey: "DYNO.Development.remaining")
+        reason = d.integer(forKey: "DYNO.Development.reason")
+        completed = d.integer(forKey: "DYNO.Development.completed")
+        total = d.integer(forKey: "DYNO.Development.total")
+        simulated = d.bool(forKey: "DYNO.Development.simulatedEnd")
+    }
+    var time: String { let t = max(0, Int(ceil(remaining))); return String(format: "%d:%02d", t / 60, t % 60) }
+    var ending: String { reason == 3 ? "완등 성공!" : reason == 2 ? "시간 종료!" : "등반 종료" }
+}
+private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey: "DYNO.Development.command") }
+// Let Unity consume the exit while its immersive update loop is still running.
+@MainActor func prepareDevelopmentReturnToTitle() async {
+    gameCommand(2)
+    let defaults = UserDefaults.standard
+    let deadline = Date().addingTimeInterval(1)
+    while defaults.integer(forKey: "DYNO.Development.phase") != 0 && Date() < deadline {
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+    ReachUnityTransport.configure(right: true, running: false)
+    if defaults.integer(forKey: "DYNO.Development.command") == 2 {
+        defaults.removeObject(forKey: "DYNO.Development.command")
+    }
+}
+private let gameClock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+private let olive = Color(red: 0.36, green: 0.42, blue: 0.20)
+
+struct DevelopmentPausePanel: View {
+    @Environment(\.openWindow) private var openWindow
+    @State private var game = GameSnapshot()
+    @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(.white.opacity(0.18), lineWidth: 3)
+                Circle().trim(from: 0, to: min(1, max(0, game.remaining / 180)))
+                    .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.1), value: game.remaining)
+                Text(game.time).font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.12), value: game.time)
+            }.frame(width: 116, height: 116).padding(36)
+                .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
+                .glassBackgroundEffect(in: .rect(cornerRadius: 30))
+            Button {
+                if game.phase == 3 { gameCommand(4) }
+                else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
+                    openWindow(id: "development-game-menu")
+                }
+            } label: {
+                Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
+            }.buttonStyle(.plain).glassBackgroundEffect(in: .capsule)
+                .disabled(![3, 6, 8].contains(game.phase))
+        }.foregroundStyle(.white).frame(width: 188)
+            .opacity([1, 5].contains(game.phase) ? 0 : game.phase == 3 ? 1 : 0.45)
+            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
+            .opacity(appeared ? 1 : 0)
+            .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
+            .persistentSystemOverlays(.hidden)
+            .onReceive(gameClock) { _ in game = GameSnapshot() }
+
+    }
+}
+
+// Independent compact window: retain outgoing content until its dissolve completes.
+struct DevelopmentGameMenuWindow: View {
+    @State private var game = GameSnapshot()
+    @State private var visible = false
+    var body: some View {
+        DevelopmentGameMenu(game: game)
+            .frame(width: 520, height: 600)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .animation(.easeInOut(duration: 0.25), value: visible)
+            .persistentSystemOverlays(visible ? .visible : .hidden)
+            .onAppear { UserDefaults.standard.set(true, forKey: "DYNO.Development.menuPresent"); refresh() }
+            .onDisappear { UserDefaults.standard.set(false, forKey: "DYNO.Development.menuPresent") }
+            .onReceive(gameClock) { _ in refresh() }
+    }
+    private func refresh() {
+        let next = GameSnapshot()
+        if [6, 8].contains(next.phase) { game = next; visible = true }
+        else if next.phase != 0 { visible = false } // Title cleanup closes this window after its acknowledgment.
+    }
+}
+
+struct DevelopmentGameCueWindow: View {
+    @State private var game = GameSnapshot()
+    var body: some View {
+        DevelopmentGameMenu(game: game, cuesOnly: true)
+            .frame(width: 520, height: 180)
+            .allowsHitTesting(false)
+            .persistentSystemOverlays(.hidden)
+            .onReceive(gameClock) { _ in game = GameSnapshot() }
+    }
+}
+
+fileprivate struct DevelopmentGameMenu: View {
+    @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
+    fileprivate let game: GameSnapshot
+    var cuesOnly = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pending = false
+    @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
+    @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
+    @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
+    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
+    var body: some View {
+        ZStack {
+        Group {
+            if game.phase == 2 || game.phase == 9 {
+                VStack(spacing: 12) {
+                    if game.phase == 2 { Text("시작까지").font(.system(size: 36, weight: .semibold)) }
+                    Text(game.phase == 9 ? "시작!" : "\(game.countdown)")
+                        .font(.system(size: 60, weight: .semibold))
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: 0.18), value: game.countdown)
+                }.accessibilityElement(children: .combine)
+            } else if game.phase == 7 {
+                Text(game.ending).font(.system(size: 54, weight: .semibold))
+            } else if game.phase == 6 && !cuesOnly {
+                ScrollView {
+                VStack(spacing: 12) {
+                    Text("일시정지").font(.title.bold()).padding(.bottom, 20)
+                    action("이어하기", "play.fill", 3)
+                    action("그만하기", "stop.fill", 5)
+                    action("처음부터", "arrow.trianglehead.counterclockwise", 6)
+                    Divider().padding(.vertical, 16)
+                    volume("배경음", value: $music)
+                    volume("효과음", value: $effects)
+                    VStack(spacing: 5) {
+                        HStack {
+                            Text("절벽 표시").font(.headline)
+                            Slider(value: $cliffOpacity, in: 0...1, step: 0.05).tint(.white).accessibilityLabel("절벽 표시량")
+                            Text("\(Int((cliffOpacity * 100).rounded()))%").monospacedDigit().frame(width: 48)
+                        }
+                        Text("0% 윤곽선 · 50% 반투명 · 100% 전체").font(.caption).foregroundStyle(.secondary)
+                    }
+
+#if targetEnvironment(simulator)
+                    DisclosureGroup("개발용 종료 UI 확인") {
+                        Button("완등 성공 표시 (모의)") { send(7) }
+                        Button("시간 종료 표시 (모의)") { send(8) }
+                    }.font(.footnote).padding(.top, 8)
+#endif
+                }.padding(28)
+                }.frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
+                    .glassBackgroundEffect(in: .rect(cornerRadius: 30))
+            } else if game.phase == 8 && !cuesOnly {
+                VStack(spacing: 24) {
+                    Text(game.ending).font(.largeTitle.bold())
+                    Text("플레이 시간 \(Int(max(0, 180 - game.remaining)))초").font(.title3)
+                    Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
+                    Text(game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
+                    action("다시하기", "arrow.trianglehead.counterclockwise", 6)
+                        .disabled(titleReturn.errorMessage != nil)
+                    Button("타이틀로") {
+                        Task {
+                            await titleReturn.perform {
+                                for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
+                                await dismissSpace()
+                                openWindow(id: "rehab-settings")
+                            }
+                        }
+                    }.buttonStyle(.bordered).disabled(pending || titleReturn.isPending)
+                    if titleReturn.isPending { ProgressView("종료 확인 중…") }
+                    if let message = titleReturn.errorMessage {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }.padding(32).frame(width: 520, height: 600).glassBackgroundEffect(in: .rect(cornerRadius: 30))
+            }
+        }
+        .id(game.phase)
+        .transition(.opacity)
+        }
+        .foregroundStyle(.white)
+        .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
+        .onChange(of: game.phase) { _, _ in pending = false }
+        .onReceive(gameClock) { _ in
+            // The hidden menu retains its last frame for the outgoing fade.
+            if GameSnapshot().phase != game.phase { pending = false }
+        }
+    }
+    private func send(_ value: Int) { guard !pending && !titleReturn.isPending else { return }; pending = true; gameCommand(value) }
+    private func action(_ title: String, _ symbol: String, _ command: Int) -> some View {
+        Button { send(command) } label: {
+            Label(title, systemImage: symbol).font(.system(size: 19, weight: .bold))
+                .frame(maxWidth: .infinity).padding(.vertical, 14)
+        }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending || titleReturn.isPending)
+    }
+    private func volume(_ title: String, value: Binding<Double>) -> some View {
+        HStack(spacing: 20) {
+            Text(title).font(.headline).frame(width: 60, alignment: .leading)
+            Slider(value: value, in: 0...1).tint(.white).accessibilityLabel(title)
+        }
+    }
+}

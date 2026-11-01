@@ -16,6 +16,7 @@ struct DevelopmentTitleView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissWindow) private var dismissWindow
+    @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @State private var measuring = false
     @State private var phase = 0
     @State private var countdown = 0
@@ -35,6 +36,10 @@ struct DevelopmentTitleView: View {
                     case 0:
                         Text("개발용 시작 화면").foregroundStyle(.secondary)
                         Button("측정하러 가기") { measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
+                        Picker("개발용 잡기 방식", selection: $gripMode) {
+                            Text("터치로 잡기").tag(0)
+                            Text("주먹으로 잡기").tag(1)
+                        }.pickerStyle(.segmented).disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
@@ -43,12 +48,8 @@ struct DevelopmentTitleView: View {
                         ProgressView("코스 준비 중")
                     case 5:
                         ProgressView("게임 공간으로 전환 중")
-                    case 2:
+                    case 2, 6, 7, 8, 9:
                         EmptyView()
-                    case 6:
-                        Text("일시정지").font(.title.bold())
-                        Button("계속하기") { send(3); dismissWindow(id: "rehab-settings") }.buttonStyle(.borderedProminent)
-                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                     case 3:
                         Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
                         Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
@@ -65,7 +66,7 @@ struct DevelopmentTitleView: View {
             if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
         }
         .onDisappear {
-            if phase == 6 && !opening && !pending { send(3) }
+            // Window transitions do not resume a paused game.
         }
         .onReceive(clock) { _ in
             guard !opening else { return }
@@ -86,7 +87,7 @@ struct DevelopmentTitleView: View {
         defer { opening = false }
         // A ready sensor packet does not prove that the requested full space is visible.
         // Always perform a deliberate space transition, including after measurement or re-entry.
-        send(2)
+        await prepareDevelopmentReturnToTitle()
         await dismissSpace()
         ReachMeasurementImmersion.setMeasuring(false)
         switch await openSpace(id: "CompositorSpace") {
@@ -98,6 +99,7 @@ struct DevelopmentTitleView: View {
                 let (data, received) = ReachUnityTransport.readSensors()
                 if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
                    let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady {
+                    ReachUnityTransport.configure(right: true, running: true)
                     send(1); return
                 }
                 try? await Task.sleep(for: .milliseconds(50))
@@ -112,7 +114,7 @@ struct DevelopmentTitleView: View {
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
         opening = true
-        send(2)
+        await prepareDevelopmentReturnToTitle()
         await dismissSpace()
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.command")
         phase = 0; pending = false; opening = false
@@ -120,53 +122,6 @@ struct DevelopmentTitleView: View {
 
     private func send(_ command: Int) {
         pending = true
-        UserDefaults.standard.set(command, forKey: "DYNO.Development.command")
-    }
-}
-
-// The same small system window expands into the pause menu.
-struct DevelopmentPausePanel: View {
-    @Environment(\.dismissImmersiveSpace) private var dismissSpace
-    @Environment(\.openWindow) private var openWindow
-    @State private var phase = 3
-    @State private var returning = false
-    private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
-
-    var body: some View {
-        Group {
-            if phase == 6 {
-                VStack(spacing: 20) {
-                    Text("일시정지").font(.title.bold())
-                    Button("계속하기") { send(3) }.buttonStyle(.borderedProminent)
-                    Button("타이틀로") {
-                        returning = true
-                        send(2)
-                        Task { await dismissSpace(); openWindow(id: "rehab-settings") }
-                    }
-                }.padding(30).frame(width: 360, height: 240).glassBackgroundEffect()
-            } else {
-                Button { send(4) } label: {
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 28, weight: .semibold))
-                        .frame(width: 72, height: 72)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("일시정지")
-                .frame(width: 96, height: 96)
-                .glassBackgroundEffect()
-            }
-        }
-        // Keep both the button and its menu in the same lower-right area.
-        .frame(width: 720, height: 480, alignment: .bottomTrailing)
-        .onReceive(clock) { _ in phase = UserDefaults.standard.integer(forKey: "DYNO.Development.phase") }
-        .onAppear { UserDefaults.standard.set(true, forKey: "DYNO.Development.panelVisible") }
-        .onDisappear {
-            UserDefaults.standard.set(false, forKey: "DYNO.Development.panelVisible")
-            if phase == 6 && !returning { send(3) }
-        }
-    }
-    private func send(_ command: Int) {
         UserDefaults.standard.set(command, forKey: "DYNO.Development.command")
     }
 }

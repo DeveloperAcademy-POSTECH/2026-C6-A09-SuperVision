@@ -62,3 +62,13 @@
 - `.local-work/upstream-climb-checks.log`: 등반 검사 44개와 100개 시드 통과, exit 0. `.local-work/upstream-integration-checks.log`: 가상 손 좌표/유실/복구, 전체 모의 등반 32홀드/5.292m, 휴식/재시작/종료/결과/타이틀 응답, 10개 절벽 메시 검사 통과, exit 0. 기존 Editor SearchDatabase 인덱싱 예외는 별도 환경 경고로 남아 있다.
 - 실제 `ReachUnityTransport`를 포함한 Swift UUID/기존 명령/추적 중지 검사와 임시 폴더 보호 8개 검사 통과. 새 Unity 출력 `.local-work/upstream-normal-export` 생성 성공 및 원본 Swift 사본 일치 확인.
 - 통합된 새 출력의 visionOS 27 Simulator SDK Debug/Release 모두 `BUILD SUCCEEDED` 및 exit 0. 로그는 `.local-work/upstream-Debug.log`, `.local-work/upstream-Release.log`이며 원본과 일치하는 일반 출력으로 빌드했다. 이번 통합에서는 새 Simulator 화면 실행·녹화·실손·실기기 검증을 수행하지 않았다. 이전 영상은 통합 전 시각 검증 기록이다.
+
+
+## 2026-11-01 최신 통합 화면과 Draft PR #33
+
+- 통합 커밋 `de0d687`에서 별도 촬영 앱을 새로 출력·빌드하고 visionOS 27 Simulator에서 실행했다. 일반 제품 소스에는 촬영 자동화를 포함하지 않았다. 촬영 앱은 모의 손 입력과 자동 UI 명령, 한 번만 적용하는 아래쪽 25° 카메라 기울기를 사용한다.
+- 100%→50%→0%→100% 절벽 표시, 휴식/재개, 가상 글로브 등반, 정상 지형과 완등 결과, 타이틀 복귀를 화면에서 확인했다. 실행 로그의 완료 높이는 5.292m이며 높이/완료값을 직접 주입하지 않았다. 실제 시선/핀치·실손 검증은 아니다.
+- 원본 `fresh-raw.mp4`에서 타이틀 복귀가 104초와 110초 프레임에 보인다. 보조 자동화의 `TITLE_RETURNED`/`DONE` 로그는 남지 않아 캡처 대기를 수동 중단했다(wrapper exit 130). 녹화 프로세스 자체는 `RECORD_EXIT 0`으로 정상 마무리됐으며, 화면 성공과 보조 스크립트 종료 상태를 구분한다.
+- 편집본 `.local-work/cliff-pr33-review.mp4`: 69.87초, 1920×1080, 30fps, 8,988,921 bytes. 전체 디코딩과 주요 프레임을 확인했다. UI/결과는 1배속, 중간 등반은 4배속이며 모의 입력·카메라 설정·배속을 영상에 표시했다.
+- [GitHub 영상](https://github.com/user-attachments/assets/2d753c79-f549-4b81-9fc7-2afe23304e60)을 [Draft PR #33](https://github.com/DeveloperAcademy-POSTECH/2026-C6-A09-SuperVision/pull/33)에 첨부했다. Development에 이슈 #25를 연결했다. 현재 base는 선행 가상 손 브랜치이며 기본 브랜치로 변경할 때 자동 종료 조건을 다시 확인한다.
+- 실제 Vision Pro의 손 정렬·양안 선 두께·성능·편안함은 미검증이다.

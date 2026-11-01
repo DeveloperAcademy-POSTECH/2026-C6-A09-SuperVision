@@ -17,10 +17,11 @@ final class ReachMeasurementCoordinator {
     var selectedResultHand: AffectedHand = .left
     var storageMessage = ""
     private(set) var storageState: StorageState = .idle
-    private(set) var canResumeSaved = false
-    private(set) var requiresReferenceRegistration = false
+    // Saved records are read-only history; never use them as a live measurement.
+    private(set) var isViewingSavedRecord = false
+    private(set) var savedRecordCommitVerified = true
     var needsRunnerRestart = false
-    var savedAttempts: [URL] = []
+    var savedAttempts: [ReachWorkspaceStore.Listing] = []
     private let store: ReachWorkspaceStore
     private var worker: Task<Void, Never>?
     private var pending: [SaveRequest] = []
@@ -31,7 +32,6 @@ final class ReachMeasurementCoordinator {
     private var latestSaveError: Error?
     private var completedRequests = Set<String>()
     private var worldEpochID = UUID().uuidString
-    private var recoveryFrame: ReachFrame?
     var canRetrySave: Bool { !failed.isEmpty && worker == nil }
     var hasUnsavedData: Bool { worker != nil || !pending.isEmpty || !failed.isEmpty }
 
@@ -49,11 +49,11 @@ final class ReachMeasurementCoordinator {
             createdAt: now, updatedAt: now, isSynthetic: demo, workflowStatus: "inProgress", frame: nil,
             arms: AffectedHand.allCases.map { .init(hand: $0, workflowStatus: $0 == .left ? "inProgress" : "notStarted", observations: [], events: [], report: nil) })
         result = nil; selectedResultHand = .left; storageState = .idle; storageMessage = ""
-        canResumeSaved = false; requiresReferenceRegistration = false; recoveryFrame = nil
+        isViewingSavedRecord = false; savedRecordCommitVerified = true
         session.hand = .left; session.prepare(demo: demo)
     }
     func capture() {
-        guard var raw = record, raw.workflowStatus == "inProgress" else { return }
+        guard !isViewingSavedRecord, var raw = record, raw.workflowStatus == "inProgress" else { return }
         if raw.frame == nil, let frame = session.measurementFrame(worldEpochID: worldEpochID) { raw.frame = frame }
         guard let index = raw.arms.firstIndex(where: { $0.hand == session.hand }) else { return }
         raw.arms[index].observations = session.rawObservations
@@ -65,7 +65,7 @@ final class ReachMeasurementCoordinator {
         record = raw
     }
     private func movementCompleted(_ route: ReachRoute) {
-        guard let raw = record, raw.workflowStatus == "inProgress" else { return }
+        guard !isViewingSavedRecord, let raw = record, raw.workflowStatus == "inProgress" else { return }
         let key = "\(raw.attemptID)/\(session.hand.rawValue)/\(route.rawValue)"
         guard completedRequests.insert(key).inserted else { return }
         movementSaveRequestCount += 1
@@ -78,16 +78,17 @@ final class ReachMeasurementCoordinator {
     // The sensor runner must be stopped before switching arms. Final persistence is awaited,
     // but the actor performs computation/IO off the main actor and the UI can show "saving".
     func completeArmOrSession() async -> Result<Bool, Error> {
+        guard !isViewingSavedRecord else { return .success(false) }
         guard record?.workflowStatus == "inProgress" || record?.workflowStatus == "completed" else { return .success(false) }
-        if session.hand == .left, session.report?.completed == true, let frame = record?.frame {
+        if session.spaceIsOpen, session.hand == .left, session.report?.completed == true, let frame = record?.frame {
             record?.arms[1].workflowStatus = "inProgress"
             let demo = session.isDemo
             session.hand = .right; session.prepare(demo: demo); session.useReference(frame)
             return .success(true)
         }
         if record?.workflowStatus == "inProgress" {
-            // An explicit stop/recalibration keeps diagnostic data, but recovery only
-            // reinstates completed routes. It does not compute a partial workspace.
+            // A closed space or explicit stop preserves diagnostic data as a checkpoint.
+            // This record is history only after restart; no partial workspace is built.
             capture()
             record?.workflowStatus = session.phase == .failed ? "failed" : "interrupted"
             if let raw = record { enqueue(raw, mode: .checkpoint) }
@@ -147,6 +148,7 @@ final class ReachMeasurementCoordinator {
         return await flush()
     }
     func recalibrate() {
+        guard !isViewingSavedRecord else { return }
         capture()
         if var raw = record {
             raw.workflowStatus = "recalibrated"
@@ -158,62 +160,38 @@ final class ReachMeasurementCoordinator {
         } else { session.prepare(demo: session.isDemo) }
     }
     func refreshSaved() async {
-        do { savedAttempts = try await store.list() }
+        do { savedAttempts = try await store.listEntries() }
         catch { storageMessage = "저장 목록 오류: \(error.localizedDescription)" }
     }
     func load(_ url: URL) async {
         guard !session.active, !session.spaceIsOpen, !hasUnsavedData else { return }
         do {
             let snapshot = try await store.loadSnapshot(url)
-            record = snapshot.raw; result = snapshot.result; affectedSide = snapshot.raw.affectedSide
+            record = snapshot.raw
+            // An intact revision without a trustworthy pointer may be an uncommitted orphan.
+            // Keep its raw/report for history, but do not publish it as a final Unity result.
+            result = snapshot.commitVerified ? snapshot.result : nil
+            affectedSide = snapshot.raw.affectedSide
             selectedResultHand = snapshot.raw.arms.first(where: { $0.report != nil })?.hand ?? .left
-            canResumeSaved = snapshot.mode == .checkpoint && snapshot.raw.frame != nil &&
-                snapshot.raw.arms.contains { ReachSession.completedRouteCount($0.report) < ReachRoute.allCases.count }
-            session.phase = .completed; storageState = .saved
-            storageMessage = snapshot.recoveredPrevious ? "직전 정상 저장본을 복원했어요." : "저장 데이터를 불러왔어요."
-            if canResumeSaved { storageMessage += " 완료한 동작은 보존하고 진행 중이던 동작은 다시 측정해요. 같은 자리와 자세에서 기준을 다시 확인해야 해요." }
+            isViewingSavedRecord = true; savedRecordCommitVerified = snapshot.commitVerified
+            session.reset(); session.phase = .completed
+            storageState = snapshot.commitVerified ? .saved : .idle
+            storageMessage = snapshot.commitVerified
+                ? (snapshot.recoveredPrevious ? "직전 정상 저장본을 불러왔어요." : "저장 데이터를 불러왔어요.")
+                : "파일은 확인했지만 저장 완료 여부를 확인할 수 없는 기록이에요. 최종 배치 결과로 사용하지 않아요."
+            if snapshot.mode == .checkpoint {
+                storageMessage += " 중간 기록은 조회만 가능해요. 새 측정은 처음부터 시작해요."
+            }
         } catch { storageState = .failed(error.localizedDescription); storageMessage = "불러오기 실패: \(error.localizedDescription)" }
     }
-    func prepareRecovery() throws {
-        guard canResumeSaved, var raw = record, let frame = raw.frame, !hasUnsavedData else { throw ReachDataError.registrationRequired }
-        // An interrupted diagnostic snapshot can contain an unfinished route. Never restore it.
-        for i in raw.arms.indices { raw.arms[i] = ReachSession.completedArm(raw.arms[i]) }
-        guard let arm = raw.arms.first(where: { ReachSession.completedRouteCount($0.report) < ReachRoute.allCases.count }) else { throw ReachDataError.invalid("no remaining movement") }
-        raw.workflowStatus = "inProgress"; record = raw; result = nil; recoveryFrame = frame
-        worldEpochID = UUID().uuidString; requiresReferenceRegistration = true; canResumeSaved = false
-        session.hand = arm.hand; session.restoreCompleted(arm, demo: raw.isSynthetic)
-        storageState = .idle
-        storageMessage = "복구 준비: 이전과 같은 자리·머리 방향을 확인한 뒤 기준을 고정해주세요. 위치를 맞출 수 없다면 처음부터 측정해주세요."
-    }
-    func recoveryOpeningFailed(_ message: String) {
-        canResumeSaved = true; session.phase = .completed; storageMessage = message
-    }
     private func referenceLocked() {
-        guard let fresh = session.measurementFrame(worldEpochID: worldEpochID) else { return }
-        if let old = recoveryFrame {
-            // Explicit manual re-registration only; never reuse an old world transform silently.
-            var registered = fresh; registered.id = old.id
-            record?.frame = registered
-            for index in record?.arms.indices ?? 0..<0 {
-                if var report = record?.arms[index].report {
-                    if let initial = report.initialHandWorld {
-                        let m = old.canonicalWorldFromMeasurement, d = initial.vector - SIMD3<Float>(m[12],m[13],m[14])
-                        let local = SIMD3<Float>(simd_dot(d,[m[0],m[1],m[2]]),d.y,simd_dot(d,[m[8],m[9],m[10]]))
-                        report.initialHandWorld = Position3D(session.worldPosition(local))
-                    }
-                    report.baselineWorld = Position3D(session.baseline); report.baselineHeadWorld = report.baselineWorld
-                    report.rightWorld = Position3D(session.right); report.forwardWorld = Position3D(session.forward)
-                    record?.arms[index].report = report
-                }
-            }
-            session.useRecoveryReference(registered, initialHand: record?.arms.first(where: { $0.hand == session.hand })?.report?.initialHandWorld)
-            requiresReferenceRegistration = false; recoveryFrame = nil
-        } else { record?.frame = fresh }
+        guard !isViewingSavedRecord, let fresh = session.measurementFrame(worldEpochID: worldEpochID) else { return }
+        record?.frame = fresh
     }
     var selectedReport: ReachReport? { record?.arms.first { $0.hand == selectedResultHand }?.report }
     func reset() {
         guard !hasUnsavedData else { storageMessage = "저장 중이거나 실패한 데이터가 있어요. 저장을 완료한 뒤 처음으로 돌아가주세요."; return }
-        record = nil; result = nil; canResumeSaved = false; requiresReferenceRegistration = false; recoveryFrame = nil
+        record = nil; result = nil; isViewingSavedRecord = false; savedRecordCommitVerified = true
         storageState = .idle; storageMessage = ""; session.reset()
     }
 }

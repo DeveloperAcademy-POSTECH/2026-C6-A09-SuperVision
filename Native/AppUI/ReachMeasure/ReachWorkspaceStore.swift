@@ -81,6 +81,19 @@ actor ReachWorkspaceStore {
         var result: ReachWorkspaceResult?
         var mode: SaveMode
         var recoveredPrevious: Bool = false
+        // Only an intact pointer (current or named previous) proves a published commit.
+        var commitVerified: Bool = true
+    }
+    struct Listing {
+        var folder: URL
+        var mode: SaveMode
+        var workflowStatus: String
+        var commitVerified: Bool
+        var label: String {
+            if !commitVerified { return "저장 완료 확인 불가 · 기록" }
+            if mode == .checkpoint { return "중간 기록 · 조회 전용" }
+            return workflowStatus == "completed" ? "완료 결과" : "일부 결과 · 조회 전용"
+        }
     }
     let root: URL
     private let beforeWrite: (@Sendable () throws -> Void)?
@@ -155,14 +168,23 @@ actor ReachWorkspaceStore {
             arms: raw.arms.map { .init(hand: $0.hand, workflowStatus: $0.workflowStatus,
                 completionReasons: $0.report?.routes ?? [], workspace: nil, assumedRegion: nil) })
     }
-    func list() throws -> [URL] {
+    // Use exactly the loader's validation/fallback rules. Invalid folders never become entries.
+    // Modern snapshots validate hashes without rebuilding geometry; no graph build per listing.
+    func listEntries() throws -> [Listing] {
         guard FileManager.default.fileExists(atPath: root.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-            .filter { UUID(uuidString: $0.lastPathComponent) != nil && FileManager.default.fileExists(atPath: $0.appendingPathComponent("current.json").path) }
+        let folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .filter { UUID(uuidString: $0.lastPathComponent) != nil }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return folders.compactMap { folder in
+            guard let snapshot = try? loadSnapshot(folder) else { return nil }
+            return Listing(folder: folder, mode: snapshot.mode, workflowStatus: snapshot.raw.workflowStatus,
+                           commitVerified: snapshot.commitVerified)
+        }
     }
+    func list() throws -> [URL] { try listEntries().map(\.folder) }
     func load(_ folder: URL) throws -> (ReachRawRecord, ReachWorkspaceResult) {
         let snapshot = try loadSnapshot(folder)
+        guard snapshot.commitVerified else { throw ReachDataError.invalid("snapshot commit cannot be verified; history only") }
         return (snapshot.raw, snapshot.result ?? Self.deferredResult(snapshot.raw))
     }
     func loadSnapshot(_ folder: URL) throws -> Snapshot {
@@ -177,7 +199,7 @@ actor ReachWorkspaceStore {
                 .sorted { ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) > ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) }
             for candidate in candidates {
                 if var restored = try? readRevision(folder, revision: candidate.lastPathComponent) {
-                    lastReadableRevision[folder.lastPathComponent] = candidate.lastPathComponent
+                    restored.commitVerified = false
                     restored.recoveredPrevious = true; return restored
                 }
             }
@@ -199,7 +221,8 @@ actor ReachWorkspaceStore {
             }
             for id in previous where UUID(uuidString: id) != nil {
                 if var restored = try? readRevision(folder, revision: id) {
-                    lastReadableRevision[folder.lastPathComponent] = id
+                    restored.commitVerified = pointer.previousRevision == id
+                    if restored.commitVerified { lastReadableRevision[folder.lastPathComponent] = id }
                     restored.recoveredPrevious = true; return restored
                 }
             }
@@ -221,6 +244,10 @@ actor ReachWorkspaceStore {
             if metadata.mode == .checkpoint {
                 guard try ReachWorkspaceIO.encoder().encode(result) == ReachWorkspaceIO.encoder().encode(Self.deferredResult(raw)) else { throw ReachDataError.invalid("checkpoint contains a derived workspace") }
                 return Snapshot(raw: raw, result: nil, mode: .checkpoint)
+            }
+            if metadata.mode == .final {
+                guard raw.workflowStatus == "completed", raw.arms.allSatisfy({ $0.workflowStatus == "completed" }),
+                      result.workflowStatus == "completed" else { throw ReachDataError.invalid("incomplete final snapshot") }
             }
             return Snapshot(raw: raw, result: result, mode: metadata.mode)
         }

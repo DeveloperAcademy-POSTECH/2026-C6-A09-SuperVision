@@ -90,7 +90,7 @@ final class DiskFault: @unchecked Sendable {
         // Await each boundary to prove one request/write per movement, with no derived work until six.
         let store = ReachWorkspaceStore(root: temp.appendingPathComponent("boundaries"))
         let session = ReachSession(), flow = ReachMeasurementCoordinator(session: session, store: store)
-        flow.affectedSide = .right; flow.begin(demo: false)
+        flow.affectedSide = .right; flow.begin(demo: false); session.spaceIsOpen = true
         var completed = 0
         for hand in AffectedHand.allCases {
             precondition(session.hand == hand)
@@ -132,26 +132,20 @@ final class DiskFault: @unchecked Sendable {
         precondition(first.rawObservations.contains { $0.route == .frontalArc })
         let recovered = ReachSession(), recoveredFlow = ReachMeasurementCoordinator(session: recovered, store: recoveryStore)
         await recoveredFlow.load(checkpointFolder)
-        precondition(recoveredFlow.canResumeSaved && recoveredFlow.result == nil)
-        try recoveredFlow.prepareRecovery()
-        precondition(recovered.phase == .positioning && recovered.routeIndex == 1 && recoveredFlow.requiresReferenceRegistration)
-        precondition(recovered.rawObservations.allSatisfy { $0.route == .horizontalSweep })
-        let retained = recovered.rawObservations
-        let originalEpoch = checkpoint.frame!.worldEpochID
-        // Re-registration is explicit. No old world transform is used for the new sensor session.
-        head.columns.3.x = 0.2
-        tick(recovered, palm); recovered.confirmSeatReference()
-        precondition(recoveredFlow.record?.frame?.worldEpochID != originalEpoch && recovered.frameID == checkpoint.frame?.id)
-        precondition(!recoveredFlow.requiresReferenceRegistration && recovered.rawObservations.count == retained.count)
-        ready(recovered); tick(recovered, palm)
-        precondition(recovered.rawObservations.last!.sequence > retained.last!.sequence && recovered.rawObservations.last!.segmentID > retained.last!.segmentID)
-        precondition(zip(retained, recovered.rawObservations).allSatisfy { $0.position == $1.position }, "Completed local coordinates survive registration")
-        head.columns.3.x = 0
-        // New snapshots use restored and new data together, without old partial-route data.
-        recovered.requestDirectionComplete(); try success(await recoveredFlow.flush())
+        precondition(recoveredFlow.isViewingSavedRecord && recoveredFlow.result == nil)
+        let viewed = try ReachWorkspaceIO.encoder().encode(recoveredFlow.record!)
+        let noAdvance = try await recoveredFlow.completeArmOrSession().get()
+        recoveredFlow.recalibrate(); recoveredFlow.capture()
+        let viewedAfter = try ReachWorkspaceIO.encoder().encode(recoveredFlow.record!)
+        precondition(!noAdvance && viewed == viewedAfter)
+        recoveredFlow.begin(demo: false)
+        precondition(recoveredFlow.record!.sessionID != checkpoint.sessionID && recoveredFlow.record!.attemptID != checkpoint.attemptID)
+        precondition(recovered.phase == .positioning && recovered.routeIndex == 0 && recovered.hand == .left && recovered.rawObservations.isEmpty && recoveredFlow.record?.frame == nil)
+        // Continue the still-live original process only (not the loaded history).
+        first.requestDirectionComplete(); try success(await firstFlow.flush())
         let afterResume = try await recoveryStore.loadSnapshot(checkpointFolder)
         precondition(ReachSession.completedRouteCount(afterResume.raw.arms[0].report) == 2)
-        print("PASS: abnormal-exit recovery retains completed route, restarts unfinished route, requires manual frame registration and breaks continuity")
+        print("PASS: loaded checkpoint is read-only, new measurement has fresh IDs/frame and no old raw; same live session still advances")
 
         // Corrupt latest revision: fall back to the previous committed snapshot, never .pending files.
         let pointer = try JSONDecoder().decode(ReachWorkspaceStore.Pointer.self, from: Data(contentsOf: checkpointFolder.appendingPathComponent("current.json")))
@@ -171,7 +165,7 @@ final class DiskFault: @unchecked Sendable {
         // Burst boundaries exercise the bounded queue. Only cumulative snapshots may supersede pending writes.
         let overlapStore = ReachWorkspaceStore(root: temp.appendingPathComponent("overlap"), beforeWrite: { Thread.sleep(forTimeInterval: 0.02) })
         let burst = ReachSession(), burstFlow = ReachMeasurementCoordinator(session: burst, store: overlapStore)
-        burstFlow.begin(demo: false)
+        burstFlow.begin(demo: false); burst.spaceIsOpen = true
         for hand in AffectedHand.allCases {
             for _ in ReachRoute.allCases { finishMovement(burst) }
             _ = try await burstFlow.completeArmOrSession().get()
@@ -188,7 +182,7 @@ final class DiskFault: @unchecked Sendable {
         let disk = DiskFault()
         let failureStore = ReachWorkspaceStore(root: temp.appendingPathComponent("failure"), beforeWrite: { try disk.write() })
         let failing = ReachSession(), failingFlow = ReachMeasurementCoordinator(session: failing, store: failureStore)
-        failingFlow.begin(demo: false)
+        failingFlow.begin(demo: false); failing.spaceIsOpen = true
         for _ in ReachRoute.allCases { finishMovement(failing); try success(await failingFlow.flush()) }
         _ = try await failingFlow.completeArmOrSession().get()
         for i in 0..<3 {
@@ -224,6 +218,22 @@ final class DiskFault: @unchecked Sendable {
         precondition(ReachSession.completedRouteCount(replacement.raw.arms[0].report) == 2 && !checkpointFlow.hasUnsavedData && checkpointBuilds == 0)
         print("PASS: a newer cumulative checkpoint preserves routes from a failed earlier save without doing derived work")
 
+        // Closing after left completion while the checkpoint fails must retain raw for retry.
+        let closedFault = DiskFault(); closedFault.set(true)
+        let closedStore = ReachWorkspaceStore(root: temp.appendingPathComponent("closed-failure"), beforeWrite: { try closedFault.write() })
+        let closedSession = ReachSession(), closedFlow = ReachMeasurementCoordinator(session: closedSession, store: closedStore)
+        closedFlow.begin(demo: false); closedSession.spaceIsOpen = true
+        for _ in ReachRoute.allCases { finishMovement(closedSession) }
+        closedSession.spaceClosed()
+        switch await closedFlow.completeArmOrSession() { case .success: preconditionFailure("Closed checkpoint failure swallowed"); case .failure: break }
+        let closedRaw = closedFlow.record!, closedCount = pointCount(closedRaw)
+        precondition(closedSession.hand == .left && closedRaw.workflowStatus == "interrupted" && closedRaw.arms[1].workflowStatus == "notStarted")
+        closedFlow.reset(); precondition(closedFlow.record?.attemptID == closedRaw.attemptID && closedFlow.hasUnsavedData)
+        closedFault.set(false); try success(await closedFlow.retrySave())
+        let closedSaved = try await closedStore.loadSnapshot(closedStore.root.appendingPathComponent(closedRaw.attemptID))
+        precondition(pointCount(closedSaved.raw) == closedCount && closedFlow.storageState == .saved)
+        print("PASS: space-close checkpoint failure keeps all left raw, blocks reset and retries without starting right arm")
+
         // Explicit cancellation keeps the legacy interrupted status, and only completed routes resume.
         let stoppedStore = ReachWorkspaceStore(root: temp.appendingPathComponent("explicit-stop"))
         let stopped = ReachSession(), stoppedFlow = ReachMeasurementCoordinator(session: stopped, store: stoppedStore)
@@ -232,9 +242,11 @@ final class DiskFault: @unchecked Sendable {
         stopped.finish(completed: false); _ = try await stoppedFlow.completeArmOrSession().get()
         let stoppedSnapshot = try await stoppedStore.loadSnapshot(stoppedStore.root.appendingPathComponent(stoppedFlow.record!.attemptID))
         precondition(stoppedSnapshot.raw.workflowStatus == "interrupted" && stoppedSnapshot.raw.arms[0].workflowStatus == "interrupted")
-        let completedOnly = ReachSession.completedArm(stoppedSnapshot.raw.arms[0])
-        precondition(completedOnly.observations.allSatisfy { $0.route == .horizontalSweep })
-        print("PASS: explicit stop retains interrupted statuses and discards only the unfinished route when preparing recovery")
+        precondition(stoppedSnapshot.raw.arms[0].observations.contains { $0.route == .frontalArc })
+        let history = ReachMeasurementCoordinator(session: ReachSession(), store: stoppedStore)
+        await history.load(stoppedStore.root.appendingPathComponent(stoppedFlow.record!.attemptID))
+        precondition(history.isViewingSavedRecord && history.record!.arms[0].observations.count == stoppedSnapshot.raw.arms[0].observations.count)
+        print("PASS: explicit stop preserves full interrupted history; no completed-only trimming or resumption")
 
         // Existing v1 files without state.json retain their original load/validation path.
         let legacyStore = ReachWorkspaceStore(root: temp.appendingPathComponent("legacy"))

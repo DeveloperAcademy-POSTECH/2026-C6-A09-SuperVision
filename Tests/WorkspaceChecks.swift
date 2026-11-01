@@ -29,7 +29,7 @@ import simd
             let s = ReachSession()
             // Use one shared session in the real coordinator.
             let flow = ReachMeasurementCoordinator(session:s,store:store)
-            flow.affectedSide=side; flow.begin(demo:false)
+            flow.affectedSide=side; flow.begin(demo:false); s.spaceIsOpen = true
             precondition(s.hand == .left)
             tick(s,palm); s.confirmSeatReference()
             let originalFrame = s.measurementFrame(worldEpochID:"test-world")!

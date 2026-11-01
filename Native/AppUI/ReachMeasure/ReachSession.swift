@@ -683,64 +683,6 @@ final class ReachSession {
         }
         return count
     }
-    static func completedArm(_ arm: ReachRawArm) -> ReachRawArm {
-        var arm = arm
-        let count = completedRouteCount(arm.report), routes = Set(ReachRoute.allCases.prefix(count))
-        arm.observations = arm.observations.filter { routes.contains($0.route) }
-        let lastRoute = ReachRoute.allCases.prefix(count).last
-        let end = arm.events.last(where: { $0.kind == "movement_completed_\(lastRoute?.rawValue ?? "")" })?.time ?? arm.observations.last?.time ?? 0
-        arm.events = arm.events.filter { $0.time <= end }
-        if var report = arm.report {
-            let oldCount = report.samples.count
-            report.samples = report.samples.filter { routes.contains($0.route) }
-            report.routes = report.routes.filter { routes.contains($0.route) && $0.endReason != .interrupted }
-            report.events = arm.events
-            report.guideHistory = report.guideHistory.filter { routes.contains($0.route) }
-            report.environmentChecks = report.environmentChecks.filter { $0.time <= end }
-            let frames = (report.trackingFrames ?? []).filter { routes.contains($0.route) }
-            report.trackingFrames = frames
-            report.trackingGaps = report.trackingGaps?.filter { routes.contains($0.route) }
-            if oldCount != report.samples.count {
-                var previous: Double?; var valid = 0.0, missing = 0.0
-                for frame in frames {
-                    let dt = min(0.06, max(0, previous.map { frame.time - $0 } ?? 0.033))
-                    if frame.accepted { valid += dt } else { missing += dt }
-                    previous = frame.time
-                }
-                report.validTrackingSeconds = valid; report.missingTrackingSeconds = missing
-                report.regionEstimates = nil; report.spaceEnvelope = nil
-            }
-            report.completed = count == ReachRoute.allCases.count
-            arm.report = report
-        }
-        arm.workflowStatus = count == ReachRoute.allCases.count ? "completed" : (count == 0 ? "notStarted" : "inProgress")
-        return arm
-    }
-    func restoreCompleted(_ source: ReachRawArm, demo: Bool) {
-        let arm = Self.completedArm(source)
-        prepare(demo: demo)
-        hand = arm.hand; rawObservations = arm.observations; events = arm.events
-        samples = arm.report?.samples ?? []; routeObservations = arm.report?.routes ?? []
-        trackingFrames = arm.report?.trackingFrames ?? []; trackingGaps = arm.report?.trackingGaps ?? []
-        validTrackingSeconds = arm.report?.validTrackingSeconds ?? 0
-        missingTrackingSeconds = arm.report?.missingTrackingSeconds ?? 0
-        guideHistory = arm.report?.guideHistory ?? []; environmentChecks = arm.report?.environmentChecks ?? []
-        configuration = arm.report?.configuration ?? configuration
-        initialHandWorld = arm.report?.initialHandWorld?.vector
-        restoredElapsed = max(rawObservations.last?.time ?? 0, events.last?.time ?? 0) + 0.033
-        lastTickTime = restoredElapsed
-        segmentID = (rawObservations.map(\.segmentID).max() ?? 0) + 1
-        routeIndex = Self.completedRouteCount(arm.report); sampleStartForRoute = samples.count
-        sweeps = SweepLevels.exploration(in: samples)
-        log("recovery_completed_movements_restored")
-        // A new world reference must be explicitly confirmed before tracking proceeds.
-        phase = .positioning
-    }
-    func useRecoveryReference(_ frame: ReachFrame, initialHand: Position3D?) {
-        initialHandWorld = initialHand?.vector
-        useReference(frame)
-        log("recovery_reference_manually_registered")
-    }
     func spaceClosed() {
         spaceIsOpen = false
         tracker.stop()

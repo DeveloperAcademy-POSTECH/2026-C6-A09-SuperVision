@@ -48,7 +48,14 @@ namespace SuperVision.ExperimentalClimb
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
         }
-        public void SetPaused(bool paused){IsPaused=paused;Motor?.Suspend();RefreshFeedback();}
+        public void SetPaused(bool paused)
+        {
+            if(IsPaused==paused)return;
+            IsPaused=paused;
+            // Reset history on both edges: no paused motion or stale velocity earns rise.
+            Motor?.Suspend();
+            RefreshFeedback();
+        }
         // Explicit development input adapter. Never enabled by ordinary app startup.
         public void SetSimulatedHands(ClimbHandFrame left,ClimbHandFrame right){UsedSimulatedInput=true;mockLeft=left;mockRight=right;}
         System.Collections.IEnumerator Start()

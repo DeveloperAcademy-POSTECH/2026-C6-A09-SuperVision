@@ -104,6 +104,12 @@ public static class DevelopmentCourseChecks
             {
                 if (!pauseChecked && controller.courseView.ClimbRun.Motor.Height > .10f)
                 {
+                    var activeRun = controller.courseView.ClimbRun;
+                    int ownerBeforeRepeat = activeRun.Motor.Owner;
+                    int heldBeforeRepeat = activeRun.Motor.Grips.Held(ownerBeforeRepeat);
+                    activeRun.SetPaused(false);
+                    Check(activeRun.Motor.Owner == ownerBeforeRepeat && activeRun.Motor.Grips.Held(ownerBeforeRepeat) == heldBeforeRepeat,
+                        "Repeated playing state does not reset active grip");
                     pauseChecked = true;
                     frozenHeight = controller.courseView.ClimbRun.Motor.Height; frozenTime = controller.RemainingSeconds;
                     controller.HandleCommand(4); controller.AdvanceSession(10);

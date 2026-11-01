@@ -15,7 +15,9 @@ namespace SuperVision.ExperimentalClimb
         public ClimbRelease LastRelease(int hand) => reasons[hand];
         public void Release(int hand, ClimbRelease cause)
         {
-            if(held[hand]>=0) blocked[hand].Add(held[hand]);
+            // Intentional pause releases ownership without requiring surface exit.
+            // Existing safety blocks (fast pull, tracking loss, etc.) remain intact.
+            if(held[hand]>=0 && cause!=ClimbRelease.Paused) blocked[hand].Add(held[hand]);
             held[hand]=-1; reasons[hand]=cause;
         }
         public void Suspend() { for(int h=0;h<2;h++) Release(h,ClimbRelease.Paused); }

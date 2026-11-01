@@ -34,9 +34,80 @@ struct FlowCase: Codable { var name:String; var status:String; var detail:String
             tick(s,start+(route.roundTripPoint(t,hand:s.hand)-first)*0.25,environment:environment)
         }
     }
+    @MainActor static func preparationChecks() {
+        func waiting() -> ReachSession {
+            let s=ReachSession();s.prepare(demo:false)
+            for _ in 0..<600 { if s.phase == .calibrating { return s };tick(s,palm);if s.phase == .positioning{s.confirmSeatReference()} }
+            fatalError("preparation entry")
+        }
+        func frames(_ s:ReachSession,_ count:Int,_ p:SIMD3<Float>? = palm) { for _ in 0..<count { tick(s,p) } }
+        let s=waiting();frames(s,90)
+        check("prep-video-gate",s.phase == .calibrating && s.movementStartWorld == nil,"stable hand alone cannot skip instruction")
+        let intro=s.instructionID;s.instructionPresented(id:intro);frames(s,25)
+        check("prep-automatic-fixed-start",s.phase == .movementPreview && s.movementStartWorld == palm,"fresh stable hand fixes start without a button")
+        for _ in 0..<130 { if s.phase == .measuring { break };tick(s,palm) }
+        check("prep-three-valid-seconds",s.phase == .measuring && s.samples.isEmpty,"three valid seconds lead to measurement; preparation is not raw")
+        roundtrip(s)
+        check("prep-next-intro-required",s.phase == .calibrating && s.currentRoute == .frontalArc && !s.instructionReady,"automatic completion opens the next instruction gate")
+        s.instructionPresented(id:intro);frames(s,60)
+        check("prep-old-media-event-ignored",s.phase == .calibrating && !s.instructionReady,"stale instruction identity cannot unlock next movement")
+        s.instructionPresented(id:s.instructionID);frames(s,150)
+        check("prep-next-automatic",s.phase == .measuring,"next movement prepares automatically after its own instruction")
+        let jitter=waiting();jitter.instructionPresented(id:jitter.instructionID)
+        for i in 0..<28 {tick(jitter,palm+[0.012*sin(Float(i)*0.6),0.01*cos(Float(i)*0.5),0])}
+        check("prep-tremor-tolerated",jitter.phase == .movementPreview && simd_distance(jitter.movementStartWorld!,palm)<0.02,"small tremor does not endlessly reset readiness")
+        let moving=waiting();moving.instructionPresented(id:moving.instructionID)
+        for i in 0..<240 {tick(moving,palm+[Float(i % 120)*0.006,0,0])}
+        check("prep-large-motion-waits",moving.phase == .calibrating,"moving hand is not captured as a ready start")
+        frames(moving,40)
+        check("prep-motion-settles",moving.phase == .movementPreview,"stationary fresh hand after motion can prepare")
+        let gap=waiting();gap.instructionPresented(id:gap.instructionID);frames(gap,10);frames(gap,30,nil);frames(gap,10)
+        check("prep-gap-breaks-candidate",gap.phase == .calibrating,"candidate observations do not bridge tracking loss")
+        frames(gap,35);let fixed=gap.movementStartWorld!;frames(gap,40);let remaining=gap.preparationRemaining
+        frames(gap,90,nil)
+        check("prep-loss-freezes-count",gap.phase == .movementPreview && gap.preparationRemaining == remaining && gap.movementStartWorld == fixed,"tracking loss preserves fixed point and pauses countdown")
+        frames(gap,10)
+        check("prep-reacquisition-settles",gap.phase == .movementPreview && gap.preparationRemaining == remaining,"reacquisition needs 0.35s before countdown resumes")
+        frames(gap,120)
+        check("prep-recovery-starts",gap.phase == .measuring,"fresh stable reacquisition resumes instead of restarting task")
+        let paused=waiting();paused.instructionPresented(id:paused.instructionID);frames(paused,25);frames(paused,40);let remain=paused.preparationRemaining
+        paused.toggleUserPause();frames(paused,240)
+        check("prep-rest-freezes",paused.phase == .movementPreview && paused.preparationRemaining == remain && paused.rawObservations.isEmpty,"deliberate rest cannot count as readiness or raw")
+        paused.toggleUserPause();frames(paused,130)
+        check("prep-rest-resumes",paused.phase == .measuring,"rest resumes via fresh observation gate")
+        let leave=waiting();leave.instructionPresented(id:leave.instructionID);frames(leave,25);let first=leave.movementStartWorld!
+        frames(leave,180,palm+[0.15,0,0])
+        check("prep-exit-keeps-start",leave.phase == .movementPreview && leave.preparationNeedsReturn && leave.movementStartWorld == first,"start does not chase a moved hand")
+        leave.confirmMovementStart();let replacement=leave.movementStartWorld;frames(leave,130,palm+[0.15,0,0])
+        check("prep-explicit-reset",replacement != first && leave.phase == .measuring,"manual reset chooses new start then preserves countdown rule")
+        let headLoss=waiting();headLoss.instructionPresented(id:headLoss.instructionID)
+        for _ in 0..<120 { tick(headLoss,palm,headValid:false) }
+        check("prep-head-required",headLoss.phase == .calibrating && headLoss.movementStartWorld == nil,"head loss cannot prepare")
+        let stale=waiting();stale.instructionPresented(id:stale.instructionID);let old=time
+        for _ in 0..<120 {time += 1.0/30;stale.tick(now:time,dt:1.0/30,palm:palm,device:head,environment:.demoClear,trackingState:good,sourceTime:old)}
+        check("prep-duplicate-stale-source",stale.phase == .calibrating && stale.movementStartWorld == nil,"repeated source observation is not fresh preparation time")
+        let text=waiting();text.instructionPresented(id:text.instructionID,unavailable:true);frames(text,80)
+        check("prep-text-time",text.phase == .calibrating,"failed video still allows time to read text")
+        frames(text,150)
+        check("prep-text-fallback",text.phase == .measuring,"text plus valid stable tracking cannot permanently block measurement")
+        let jumped=waiting();jumped.instructionPresented(id:jumped.instructionID);frames(jumped,10)
+        tick(jumped,palm+[0.3,0,0]);frames(jumped,10)
+        check("prep-coordinate-jump-rejected",jumped.phase == .calibrating && jumped.movementStartWorld == nil,"jump and return cannot complete the readiness window")
+        frames(jumped,40)
+        check("prep-jump-recovered",jumped.phase == .movementPreview,"fresh observations recover after an outlier without freezing readiness forever")
+        let restText=waiting();restText.instructionPresented(id:restText.instructionID,unavailable:true);restText.toggleUserPause();frames(restText,180)
+        check("prep-text-rest-paused",!restText.instructionReady && restText.phase == .calibrating,"deliberate rest does not consume text instruction time")
+        let manual=waiting();manual.confirmMovementStart();frames(manual,130)
+        check("prep-manual-fallback",manual.phase == .measuring,"explicit readiness remains available without automatic pose acceptance")
+        let start=ReachRoute.sagittalArc.roundTripPoint(0,hand:.left)
+        let high=ReachRoute.sagittalArc.roundTripPoint(0.25,hand:.left)
+        check("sagittal-low-forward-up",high.y>start.y && high.z<start.z && ReachRoute.sagittalArc.roundTripPoint(1,hand:.left)==start,"new example raises forward from low then returns")
+        check("protocol-distinguishable",manual.progressReport().guidePolicy.contains("three-plane-v2"),"existing guidePolicy identifies changed protocol without new JSON keys")
+    }
     @MainActor static func main() async throws {
         setbuf(stdout,nil)
         let output=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+        preparationChecks()
         let still=make();for _ in 0..<600{tick(still,palm)}
         check("stationary-no-completion",still.phase == .measuring,"20s valid stationary frames do not establish excursion")
         let tiny=make();for i in 0..<300{tick(tiny,palm+SIMD3<Float>(0.025*sin(Float(i)/20),0,0))}

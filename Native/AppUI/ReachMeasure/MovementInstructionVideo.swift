@@ -2,7 +2,7 @@ import SwiftUI
 import AVKit
 import Combine
 
-// Presentation only: no ReachSession/Coordinator callbacks or measurement timers.
+// Reports instruction presentation only; never completes a movement or saves data.
 @MainActor final class InstructionVideoPlayback: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var poster: UIImage?
@@ -10,6 +10,8 @@ import Combine
     @Published private(set) var videoFailed = false
     @Published private(set) var posterFailed = false
     @Published private(set) var ready = false
+    @Published private(set) var didPresentOnce = false
+    private var watchdog: Task<Void, Never>?
     private(set) var showsStillFrame = false
     private(set) var paused = false
     private var status: NSKeyValueObservation?
@@ -21,7 +23,7 @@ import Combine
 
     func load(url: URL?, previewStart: Double, showsStillFrame: Bool, paused: Bool) {
         stop()
-        poster = nil; posterActualTime = nil; videoFailed = false; posterFailed = false; ready = false
+        poster = nil; posterActualTime = nil; videoFailed = false; posterFailed = false; ready = false; didPresentOnce = false
         self.previewStart = previewStart; self.showsStillFrame = showsStillFrame; self.paused = paused
         guard let url else { videoFailed = true; posterFailed = true; return }
         let token = generation
@@ -42,12 +44,24 @@ import Combine
         ended = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.generation == token, !self.showsStillFrame, !self.paused else { return }
-                // A sagittal preview starts high, then continues through the original loop.
-                // Video looping never advances the measurement state.
-                self.seekAndPlay(0, token: token)
+                self.didPresentOnce = true
+                self.player.pause()
             }
         }
         player.replaceCurrentItem(with: item)
+        watchdog = Task { [weak self] in
+            var stagnant = 0.0, previous = -1.0
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                guard let self, self.generation == token else { return }
+                if self.videoFailed || self.didPresentOnce { return }
+                if self.paused || self.showsStillFrame { stagnant = 0; continue }
+                let time = self.player.currentTime().seconds
+                stagnant = time.isFinite && time > previous+0.01 ? 0 : stagnant+0.25
+                previous = time
+                if stagnant >= 8 { self.videoFailed = true; self.player.pause(); return }
+            }
+        }
         let imageGenerator = AVAssetImageGenerator(asset: asset)
         imageGenerator.appliesPreferredTrackTransform = true
         imageGenerator.requestedTimeToleranceBefore = .zero
@@ -69,10 +83,11 @@ import Combine
     func synchronize(showsStillFrame: Bool, paused: Bool) {
         self.showsStillFrame = showsStillFrame; self.paused = paused
         if showsStillFrame || paused || videoFailed { player.pause() }
-        else if ready { player.play() }
+        else if ready && !didPresentOnce { player.play() }
     }
     func replay() {
         guard !showsStillFrame, !paused, !videoFailed else { return }
+        didPresentOnce = false
         seekAndPlay(previewStart, token: generation)
     }
     private func seekAndPlay(_ seconds: Double, token: UUID) {
@@ -85,6 +100,7 @@ import Combine
     }
     func stop() {
         generation = UUID()
+        watchdog?.cancel(); watchdog = nil
         posterTask?.cancel(); posterTask = nil
         generator?.cancelAllCGImageGeneration(); generator = nil
         if let ended { NotificationCenter.default.removeObserver(ended) }; ended = nil
@@ -108,13 +124,14 @@ struct MovementInstructionVideo: View {
     var showsStillFrame = false
     var mediaHeight: CGFloat = 280
     var compact = false
+    var instructionReady: (Bool) -> Void = { _ in }
     @Environment(\.reachMissingInstructionMedia) private var missingMedia
     @StateObject private var playback = InstructionVideoPlayback()
     private var filename: String {
         let plane = route == .horizontalSweep ? "horizontal" : (route == .frontalArc ? "frontal" : "sagittal")
         return "\(plane)-\(hand.rawValue)"
     }
-    private var previewStart: Double { route == .sagittalArc ? 2.4 : 0 }
+    private var previewStart: Double { 0 }
     var body: some View {
         VStack(spacing: 10) {
             Group {
@@ -148,7 +165,7 @@ struct MovementInstructionVideo: View {
             .accessibilityLabel("\(hand.title) · \(route.title) · \(showsStillFrame ? "대표 정지 장면" : "동작 안내 영상")")
             if !compact {
                 if playback.videoFailed {
-                    Text("영상을 재생하지 못했어요. 동작 안내를 읽고 준비 버튼으로 진행할 수 있어요.")
+                    Text("영상을 재생하지 못했어요. 동작 안내를 읽고 손을 편하게 두면 자동으로 준비해요.")
                         .font(.caption).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
                 } else if !showsStillFrame {
                     Button("영상 다시 보기") { playback.replay() }.font(.callout).disabled(paused)
@@ -157,6 +174,8 @@ struct MovementInstructionVideo: View {
 
         }
         .onAppear { load() }
+        .onChange(of: playback.didPresentOnce) { _, done in if done { instructionReady(false) } }
+        .onChange(of: playback.videoFailed) { _, failed in if failed { instructionReady(true) } }
         .onChange(of: paused) { _, value in playback.synchronize(showsStillFrame: showsStillFrame, paused: value) }
         .onChange(of: showsStillFrame) { _, value in playback.synchronize(showsStillFrame: value, paused: paused) }
         .onChange(of: missingMedia) { _, _ in load() }

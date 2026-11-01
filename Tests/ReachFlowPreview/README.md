@@ -94,8 +94,13 @@ approximate keyframe extraction had initially made the left clips look stationar
 
 During measurement/preparation the UI renders a generated UIImage representative
 frame, not a playing VideoPlayer. Requested/actual poster time is checked for all clips. Playback, frame-generation failure and replay have
-no session completion/save callbacks. Sagittal previews start at 2.4s (high pose on
-the right clip); the existing high-to-low-and-return measurement definition stays.
+no movement completion/save callbacks. After one full playback (from 0s for all six
+clips), the UI reports instruction presentation to the session. Failed/stalled media
+uses a three-second text fallback. Fresh stable tracking, not this callback alone,
+fixes the start; a further three valid preparation seconds precede measurement.
+Sagittal clips already show low → forward/up → low, so originals remain unchanged.
+Manual preparation/reset remains under More. Report guidePolicy identifies protocol
+ReachMeasure/three-plane-v2 without adding JSON fields.
 
 Run the additional QA against a built Step 3 app:
 
@@ -127,7 +132,7 @@ into temporary compiler copies and records them in `ui-layout.json`.
 
 `run_window_ui.py` now captures 30 real SwiftUI screens, including guidance, preparation
 and measurement for all six movements. The suite retains the earlier 51 checks and adds
-6 native-video aspect checks plus 42 layout/accessibility-target assertions (99 total).
+6 native-video aspect checks plus 42 layout/accessibility-target assertions (99 layout/media checks, plus six one-playback completion checks).
 The captured media/heading/status/actions frames must match within 1pt across the three
 phases. Each measuring media box must preserve 16:9, exceed the old 330pt height cap,
 remain above actions, and retain a visible pause target at least 44pt tall. Window width

@@ -44,7 +44,7 @@ extension PreviewDriver {
         do {
             // Exercise the actual AVFoundation presentation object for all six bundled clips.
             for hand in AffectedHand.allCases {
-                for (plane,start) in [("horizontal",0.0),("frontal",0.0),("sagittal",2.4)] {
+                for (plane,start) in [("horizontal",0.0),("frontal",0.0),("sagittal",0.0)] {
                     let media=InstructionVideoPlayback()
                     let url=Bundle.main.url(forResource:plane+"-"+hand.rawValue,withExtension:"mp4",subdirectory:"ReachInstructionVideos")
                     let track = try await AVURLAsset(url: url!).loadTracks(withMediaType: .video).first!
@@ -66,6 +66,9 @@ extension PreviewDriver {
                     try require(media.player.rate == 0 && abs(media.player.currentTime().seconds-frozen)<0.05,"measurement-frozen-\(plane)-\(hand.rawValue)")
                     media.synchronize(showsStillFrame:false,paused:true)
                     try require(media.player.rate == 0,"rest-paused-\(plane)-\(hand.rawValue)")
+                    media.synchronize(showsStillFrame:false,paused:false)
+                    for _ in 0..<240 { if media.didPresentOnce { break };try await Task.sleep(for:.milliseconds(50)) }
+                    try require(media.didPresentOnce && media.player.rate == 0,"instruction-once-\(plane)-\(hand.rawValue)")
                     media.stop();try require(media.player.currentItem == nil,"media-released-\(plane)-\(hand.rawValue)")
                 }
             }

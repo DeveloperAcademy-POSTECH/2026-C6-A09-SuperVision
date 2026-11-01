@@ -134,7 +134,7 @@ struct ContentView: View {
             switch session.currentRoute {
             case .horizontalSweep: return "몸 앞에서 좌우로 크게 움직인 뒤, 같은 길로 출발 영역에 돌아와주세요."
             case .frontalArc: return "위로 가능한 만큼 큰 호를 그린 뒤, 같은 길로 돌아와주세요."
-            default: return "높은 곳에서 정면 아래로 내린 뒤, 다시 올려 출발 영역으로 돌아와주세요."
+            default: return "편한 낮은 위치에서 팔을 앞으로 올린 뒤 같은 출발 영역으로 내려주세요."
             }
         }
     }
@@ -146,13 +146,13 @@ struct ContentView: View {
         switch session.currentRoute {
         case .horizontalSweep: return "팔을 몸 앞에서 좌우로 크게 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요."
         case .frontalArc: return "팔을 위로 가능한 만큼 큰 호로 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요."
-        default: return "높은 곳에서 팔을 정면 아래로 내린 뒤,\n다시 올려 출발 영역으로 돌아와주세요."
+        default: return "편한 낮은 위치에서 팔을 앞으로 올린 뒤,\n같은 출발 영역으로 내려주세요."
         }
     }
     private var movementStatusHint: String {
         if session.isUserPaused { return "‘계속하기’를 누르면 같은 동작을 이어갑니다." }
         if needsHandRecovery { return "손목을 보이게 해주세요. 인식되면 같은 동작을 이어갑니다." }
-        if session.phase == .calibrating { return "동작을 확인한 뒤 ‘이 위치에서 준비’를 눌러주세요." }
+        if session.phase == .calibrating { return "영상 안내 후 손을 편한 출발 위치에 두면 자동으로 준비해요." }
         if session.phase == .movementPreview {
             return session.preparationNeedsReturn ? "파란 출발 영역으로 돌아와주세요. 필요하면 출발점을 다시 정할 수 있어요." : "\(session.preparationRemaining)초 후 시작 · 지금 출발 영역에서 준비해주세요."
         }
@@ -163,6 +163,7 @@ struct ContentView: View {
     }
     private func movementWindow(size: CGSize) -> some View {
         let layout = ReachMovementLayout(available: size)
+        let instruction = session.instructionID
         return VStack(spacing: ReachMovementLayout.spacing) {
             ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
                 .frame(height: ReachMovementLayout.progressHeight)
@@ -172,9 +173,11 @@ struct ContentView: View {
                 .accessibilityIdentifier("reach.movement-heading")
             MovementInstructionVideo(route: session.currentRoute, hand: session.hand,
                 paused: session.isUserPaused, showsStillFrame: session.phase != .calibrating,
-                mediaHeight: layout.mediaHeight, compact: true)
+                mediaHeight: layout.mediaHeight, compact: true, instructionReady: { unavailable in
+                    session.instructionPresented(id: instruction, unavailable: unavailable)
+                })
                 .frame(width: layout.mediaWidth)
-                .id("\(session.hand.rawValue)-\(session.currentRoute.rawValue)")
+                .id(instruction)
             VStack(spacing: 4) {
                 stateIndicator
                 Text(movementStatusHint).font(.caption).foregroundStyle(ReachTheme.muted)
@@ -271,14 +274,13 @@ struct ContentView: View {
     }
     private var movementActions: some View {
         HStack(spacing: 12) {
-            if session.phase == .calibrating || session.phase == .movementPreview {
-                Button(session.phase == .calibrating ? "이 위치에서 준비" : "출발점 다시 정하기") { session.confirmMovementStart() }
-                    .buttonStyle(ReachAuxiliaryButton()).disabled(!session.canConfirmMovementStart)
-            }
             Button { session.toggleUserPause() } label: {
                 Label(session.isUserPaused ? "계속하기" : "잠시 쉬기", systemImage: session.isUserPaused ? "play.fill" : "pause.fill")
             }.buttonStyle(ReachAuxiliaryButton()).accessibilityIdentifier("reach.pause")
             Menu {
+                if session.phase == .calibrating || session.phase == .movementPreview {
+                    Button(session.phase == .calibrating ? "수동으로 준비" : "출발점 다시 정하기") { session.confirmMovementStart() }.disabled(!session.canConfirmMovementStart)
+                }
                 Button("인식 상태 자세히", systemImage: "info.circle") { showsDiagnostics = true }
                 if session.phase == .measuring {
                     Button("돌아오기 어렵다면 · 이 동작 마치기") { session.requestDirectionComplete() }.disabled(session.isUserPaused)

@@ -566,6 +566,25 @@ struct RoundTripDetector {
     private(set) var dwell: Double = 0
     var returnRadius: Float { min(0.08, max(0.05, peak * 0.2)) }
     var hasExcursion: Bool { peak >= returnRadius + 0.02 }
+    // Read-only diagnostics. These values never enter measurement JSON or change thresholds.
+    struct Diagnostic: Encodable {
+        var start: Position3D?
+        var distance: Float?
+        var peak: Float
+        var returnRadius: Float
+        var hasExcursion: Bool
+        var returnTravel: Float
+        var returnObserved: Bool
+        var dwell: Double
+        var elapsed: Double?
+        var observationInterval: Double?
+    }
+    private var observationInterval: Double?
+    func diagnostic(at time: Double) -> Diagnostic {
+        Diagnostic(start:start.map(Position3D.init),distance:last?.1,peak:peak,returnRadius:returnRadius,
+            hasExcursion:hasExcursion,returnTravel:returnTravel,returnObserved:returnObserved,dwell:dwell,
+            elapsed:start != nil && began.isFinite ? max(0,time-began):nil,observationInterval:observationInterval)
+    }
     // Prime a pre-measurement stable start, but begin the minimum-duration clock
     // only with the first actual measurement observation (preparation does not count).
     mutating func prime(start: SIMD3<Float>) { self = Self(); self.start = start; began = .nan }
@@ -586,6 +605,7 @@ struct RoundTripDetector {
             return false
         }
         if began.isNaN { began = time }
+        observationInterval = last.map { time-$0.0 }
         if let last, time <= last.0 || time-last.0 > 0.4 { invalidateContinuity() }
         let distance = simd_distance(p,start)
         let step = last.map { min(max(time-$0.0,0),0.4) } ?? 0

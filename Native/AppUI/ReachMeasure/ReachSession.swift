@@ -70,6 +70,23 @@ final class ReachSession {
     private var restoredElapsed: Double = 0
     // Transient preparation input only. It never enters raw.json or the workspace.
     private var preparationPositions: [(position: SIMD3<Float>, time: Double)] = []
+    // Opt-in, rate-limited diagnostics; not persisted as patient raw/workspace data.
+    struct AutomaticCompletionDiagnostic: Encodable {
+        var time: Double
+        var frameID: String?
+        var isSynthetic: Bool
+        var hand: AffectedHand
+        var route: ReachRoute
+        var blocker: String
+        var tracking: HandTrackingState
+        var sourceAge: Double?
+        var tickInterval: Double?
+        var environmentHasObservation: Bool
+        var surfaceCount: Int
+        var detector: RoundTripDetector.Diagnostic
+    }
+    private(set) var automaticCompletionDiagnostic: AutomaticCompletionDiagnostic?
+    private var lastAutomaticDiagnosticLog = -Double.infinity
     private var lastRecord: Double = 0
     private var stableTime: Double = 0
     private var stablePalm: SIMD3<Float>?
@@ -203,6 +220,7 @@ final class ReachSession {
         startedAt = 0; lastTickTime = 0; restoredElapsed = 0; preparationPositions = []
         rawObservations = []; frameID = nil; segmentID = 0; lastSourceTime = nil
         roundTripDetector = RoundTripDetector(); movementStartWorld = nil; preparationNeedsReturn = false
+        automaticCompletionDiagnostic = nil; lastAutomaticDiagnosticLog = -Double.infinity
         showHandRecovery = false; missingDisplayTime = 0; recoveryDisplayTime = 0
         isDemo = demo
         trackingFrames = []; trackingGaps = []; openTrackingGap = nil
@@ -265,11 +283,8 @@ final class ReachSession {
                     palm = initialHandWorld ?? baseline
                     if phase == .measuring && routeElapsed > 4 { requestDirectionComplete() }
                 } else if phase == .measuring {
-                    // Synthetic self-paced hand for QA, independent of the visual guide.
-                    let teaching = currentRoute.roundTripPoint(Float(min(routeElapsed / 12, 1)), hand: hand)
-                    // Synthetic dimensions only for explicit simulator QA, never real guidance.
-                    let reference = SIMD3<Float>(teaching.x * 0.4, teaching.y * 0.45, teaching.z * 0.4)
-                    palm = (initialHandWorld ?? baseline) + right * reference.x + SIMD3<Float>(0,reference.y,0) - forward * reference.z
+                    // Use the same fixed blue start at both ends of the synthetic round trip.
+                    palm = demoPalmPosition(progress: Float(min(routeElapsed / 12, 1)))
 
                 } else { palm = initialHandWorld ?? baseline }
             } else {
@@ -297,7 +312,15 @@ final class ReachSession {
         }
     }
 
+    // Synthetic dimensions only. Real observations and movement definitions are untouched.
+    func demoPalmPosition(progress: Float) -> SIMD3<Float> {
+        let delta = currentRoute.roundTripPoint(progress, hand: hand) - currentRoute.roundTripPoint(0, hand: hand)
+        let offset = SIMD3<Float>(delta.x * 0.4, delta.y * 0.45, delta.z * 0.4)
+        return (movementStartWorld ?? initialHandWorld ?? baseline) + right * offset.x + SIMD3<Float>(0,offset.y,0) - forward * offset.z
+    }
+
     private func tick(now: Double, dt: Double, palm: SIMD3<Float>?, device: simd_float4x4?, environment: EnvironmentSnapshot? = nil, trackingState: HandTrackingState? = nil) {
+        let tickInterval = lastTickTime > 0 ? now-lastTickTime : nil
         lastTickTime = now
         observationRejection = nil
         let state = trackingState ?? (isDemo ? HandTrackingState(providerRunning: true, handTracked: palm != nil,
@@ -334,6 +357,9 @@ final class ReachSession {
                     }:nil))
                 lastSourceTime = source
                 if observing && !include { segmentID += 1 }
+            }
+            if observedPhase == .measuring {
+                updateAutomaticDiagnostic(now:now,tickInterval:tickInterval,accepted:accepted,reason:lossReason,state:state,completed:shouldAdvance)
             }
             if shouldAdvance { completeMovement(reason: .automaticRoundTrip) }
         }
@@ -432,6 +458,8 @@ final class ReachSession {
             let kinds = EnvironmentGeometry.handConflicts(from: previous, to: palm,
                 surfaces: latestEnvironment.surfaces, margin: configuration.obstacleMargin)
             guideObstructed = !environmentHasObservation || !kinds.isEmpty
+            // Every blocked sensor tick breaks continuity, including ticks between legacy samples.
+            if guideObstructed { roundTripDetector.invalidateContinuity() }
             environmentWarning = !environmentHasObservation ? "주변 면 인식이 갱신 중이에요. 동반자와 공간을 확인해주세요." :
                 (kinds.isEmpty ? "" : "손의 이동이 감지된 면과 가까워요. 물건을 치우거나 다른 쪽으로 움직여주세요.")
             let key = "advisory-\(routeIndex)-\(guideObstructed)-\(kinds)"
@@ -524,6 +552,7 @@ final class ReachSession {
         resetObservationProgress()
         lastRecord = 0; lastRaw = nil; lastSourceTime = nil; preparationPositions.removeAll(keepingCapacity: true)
         roundTripDetector = RoundTripDetector(); roundTripDetector.prime(start:start)
+        automaticCompletionDiagnostic = nil
         phase = .measuring
         guideHistory.append(PersonalGuideSnapshot(route: currentRoute, bounds: sweeps, sourceSampleCount: samples.count))
         log("three_plane_observation_started_\(currentRoute.rawValue)")
@@ -580,6 +609,36 @@ final class ReachSession {
         movementStartWorld = roundTripDetector.start
         return complete
     }
+    private func updateAutomaticDiagnostic(now: Double, tickInterval: Double?, accepted: Bool,
+        reason: TrackingLossReason, state: HandTrackingState, completed: Bool) {
+        let detector = roundTripDetector.diagnostic(at:now)
+        let blocker: String
+        if isUserPaused { blocker = "userPaused" }
+        else if !accepted { blocker = reason.rawValue }
+        else if !environmentHasObservation { blocker = "environmentUnobserved" }
+        else if guideObstructed { blocker = "environmentConflict" }
+        else if completed { blocker = "completed" }
+        else if !detector.hasExcursion { blocker = "insufficientExcursion" }
+        else if !detector.returnObserved { blocker = "returnNotObserved" }
+        else if (detector.distance ?? .infinity) > detector.returnRadius { blocker = "outsideReturnRegion" }
+        else if detector.dwell < 0.6 { blocker = "returnDwellPending" }
+        else if (detector.elapsed ?? 0) < 3 { blocker = "minimumDurationPending" }
+        else { blocker = "awaitingDetectorSample" }
+        let diagnostic = AutomaticCompletionDiagnostic(time:max(0,now-startedAt),frameID:frameID,isSynthetic:isDemo,hand:hand,route:currentRoute,
+            blocker:blocker,tracking:state,sourceAge:isDemo ? nil:tracker.latest.map { max(0,now-$0.time) },
+            tickInterval:tickInterval,environmentHasObservation:environmentHasObservation,surfaceCount:detectedSurfaceCount,detector:detector)
+        automaticCompletionDiagnostic = diagnostic
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--reach-auto-diagnostics"),
+           completed || now-lastAutomaticDiagnosticLog >= 1 {
+            lastAutomaticDiagnosticLog = now
+            if let data = try? JSONEncoder().encode(diagnostic) {
+                print("[ReachAuto] " + String(decoding:data,as:UTF8.self))
+            }
+        }
+        #endif
+    }
+
     private func updateRecoveryPresentation(dt: Double) {
         guard !isUserPaused, [.checking, .calibrating, .spaceChecking, .movementPreview, .measuring].contains(phase) else {
             showHandRecovery = false; missingDisplayTime = 0; recoveryDisplayTime = 0; return

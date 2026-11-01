@@ -1,0 +1,63 @@
+"""Build an isolated visionOS QA app from real ReachMeasure SwiftUI + session sources.
+
+Only temporary compiler copies get platform-import, tick visibility/clock and autoplay
+instrumentation. Production files are never rewritten. Synthetic data stays in this
+separate application's Documents/SyntheticPreviewRecords. Not a Unity player build.
+"""
+import argparse, hashlib, json, plistlib, shutil, subprocess
+from pathlib import Path
+
+
+def run(command):
+    subprocess.run(command,check=True)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--repo',type=Path,default=Path(__file__).resolve().parents[2])
+    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--ref',help='Optional Git commit/ref; fixes the source version without changing branches')
+    args=parser.parse_args()
+    repo=args.repo.resolve(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=False)
+    src=repo/'Native/AppUI/ReachMeasure'; build=output/'Sources';build.mkdir()
+    app=output/'ReachFlowPreview.app';app.mkdir()
+    names=['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachRegionView.swift','TrackingGapSummary.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
+    resolved=subprocess.check_output(['git','rev-parse',args.ref+'^{commit}'],cwd=repo,text=True).strip() if args.ref else None
+    hashes={}
+    for name in names:
+        data=subprocess.check_output(['git','show',resolved+':Native/AppUI/ReachMeasure/'+name],cwd=repo) if resolved else (src/name).read_bytes()
+        code=data.decode(); hashes[name]=hashlib.sha256(data).hexdigest()
+        if name=='ReachMeasurementCoordinator.swift' and 'movementSaveRequestCount' not in code:
+            raise RuntimeError('Issue #30 policy is missing from selected sources. Use --ref <policy commit>; no branch is changed by this tool.')
+        if name=='ReachSession.swift' and 'func demoPalmPosition' not in code:
+            raise RuntimeError('This QA driver requires the Issue #32 demo fix in the selected sources.')
+        code=code.replace('import UnityFramework','')
+        if name=='ReachSession.swift':
+            code=code.replace('private func tick(', 'func tick(')
+            code=code.replace('    private var startedAt: Double = 0','''    func previewResetClock(_ now: Double) { startedAt = now; previousTick = now; lastRecord = now; lastTickTime = now }
+    private var startedAt: Double = 0''')
+        if name=='ContentView.swift':
+            marker='            // Explicit opt-in for repeatable simulator QA; never enabled by default.'
+            assert marker in code
+            code=code.replace(marker,'''            if ProcessInfo.processInfo.arguments.contains("--flow-preview-autoplay"), session.phase == .welcome {
+                try? await Task.sleep(for:.seconds(2))
+                session.phase = .setup
+                try? await Task.sleep(for:.seconds(2))
+                chosenHand = .right
+                try? await Task.sleep(for:.seconds(2))
+                await start(demo:true)
+            }
+'''+marker)
+        (build/name).write_text(code)
+    sdk=subprocess.check_output(['xcrun','--sdk','xrsimulator','--show-sdk-path'],text=True).strip()
+    run(['xcrun','swiftc','-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*[str(build/name) for name in names],str(Path(__file__).with_name('PreviewApp.swift')),'-o',str(app/'ReachFlowPreview')])
+    info={'CFBundleIdentifier':'com.supervision.ReachFlowPreviewQA','CFBundleName':'ReachFlowPreview','CFBundleDisplayName':'Reach QA · 합성 입력','CFBundleExecutable':'ReachFlowPreview','CFBundlePackageType':'APPL','CFBundleVersion':'1','CFBundleShortVersionString':'1.0','MinimumOSVersion':'26.0','UIDeviceFamily':[7],'UIApplicationSceneManifest':{'UIApplicationSupportsMultipleScenes':True},'UISupportedInterfaceOrientations':['UIInterfaceOrientationLandscapeLeft'],'LSRequiresIPhoneOS':True}
+    with (app/'Info.plist').open('wb') as file:plistlib.dump(info,file)
+    run(['xcrun','actool',str(repo/'Native/Assets/ReachMeasure.xcassets'),'--compile',str(app),'--platform','xrsimulator','--minimum-deployment-target','26.0','--target-device','vision','--output-partial-info-plist',str(output/'assets.plist')])
+    shutil.copytree(repo/'Native/Assets/ReachInstructionVideos',app/'ReachInstructionVideos')
+    run(['codesign','--force','--sign','-',str(app)])
+    (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)']},indent=2))
+    print('QA app:',app)
+
+
+if __name__=='__main__':main()

@@ -1,0 +1,169 @@
+import Foundation
+import simd
+
+@MainActor final class HandTrackingService {
+    struct PalmObservation { var palm: SIMD3<Float>; var time: Double }
+    var statusMessage="synthetic test"; var trackingState=HandTrackingState()
+    var environmentSnapshot=EnvironmentSnapshot.demoClear
+    var latest: PalmObservation?; var deviceTransform: simd_float4x4?; var errorMessage:String?
+    func start(hand:AffectedHand) async throws {}
+    func stop() {}
+    func refreshDevice(at time:Double) {}
+}
+struct FlowCase: Codable { var name:String; var status:String; var detail:String }
+@main struct AutomaticCompletionChecks {
+    @MainActor static var time=0.0, rows:[FlowCase]=[]
+    static let palm=SIMD3<Float>(-0.12,1.1,-0.45)
+    static var head:simd_float4x4 { var h=matrix_identity_float4x4;h.columns.3=[0,1.35,0,1];return h }
+    static let good=HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
+    @MainActor static func check(_ name:String,_ value:Bool,_ detail:String) { let row=FlowCase(name:name,status:value ? "PASS":"FAIL",detail:detail);rows.append(row);print("\(row.status) \(name): \(detail)") }
+    @MainActor static func tick(_ s:ReachSession,_ p:SIMD3<Float>?,environment:EnvironmentSnapshot = .demoClear,dt:Double=1.0/30,headValid:Bool=true) {
+        time += dt;s.tick(now:time,dt:dt,palm:p,device:headValid ? head:nil,environment:environment,trackingState:p == nil ? HandTrackingState(handTracked:false):good)
+    }
+    @MainActor static func ready(_ s:ReachSession) {
+        for _ in 0..<600 { if s.phase == .measuring {return};tick(s,palm);if s.phase == .positioning{s.confirmSeatReference()};if s.phase == .calibrating{s.confirmMovementStart()} }
+        fatalError("measurement gate")
+    }
+    @MainActor static func make()->ReachSession { let s=ReachSession();s.prepare(demo:false);ready(s);return s }
+    // Hand-authored test input is anchored at both ends and never invokes completion itself.
+    @MainActor static func roundtrip(_ s:ReachSession,environment:EnvironmentSnapshot = .demoClear,seconds:Double=6) {
+        let route=s.currentRoute,start=s.movementStartWorld!,first=route.roundTripPoint(0,hand:s.hand)
+        for i in 0..<Int((seconds+1)*30) {
+            if s.phase != .measuring {return}
+            let t=Float(min(Double(i)/30/seconds,1))
+            tick(s,start+(route.roundTripPoint(t,hand:s.hand)-first)*0.25,environment:environment)
+        }
+    }
+    @MainActor static func main() async throws {
+        setbuf(stdout,nil)
+        let output=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+        let still=make();for _ in 0..<600{tick(still,palm)}
+        check("stationary-no-completion",still.phase == .measuring,"20s valid stationary frames do not establish excursion")
+        let tiny=make();for i in 0..<300{tick(tiny,palm+SIMD3<Float>(0.025*sin(Float(i)/20),0,0))}
+        check("insufficient-excursion",tiny.phase == .measuring,"2.5cm jitter stays below unchanged 5-8cm radius + 2cm excursion margin")
+        let noDwell=make();let start=noDwell.movementStartWorld!
+        for i in 0..<270 { let f=Float(i%90)/90;let d:Float=f<0.45 ? 0.22 : (f<0.55 ? 0:0.22);tick(noDwell,start+[d,0,0]) }
+        check("no-dwell-no-completion",noDwell.phase == .measuring,"brief returns and coordinate jumps do not satisfy 0.6s dwell")
+        let smoothNoDwell=make()
+        for i in 0..<600 {
+            let t=Double(i%60)/30
+            let d:Float=t<0.4 ? Float(t/0.4)*0.22 : (t<1.5 ? 0.22:(t<1.9 ? Float((1.9-t)/0.4)*0.22:0))
+            tick(smoothNoDwell,palm+[d,0,0])
+        }
+        check("smooth-return-short-dwell",smoothNoDwell.phase == .measuring && smoothNoDwell.rawObservations.allSatisfy{$0.reason != "positionJump"},"continuous valid round trips with <0.6s inside return region do not complete")
+        let slow=make()
+        for i in 0..<48 {
+            let t=Float(min(Double(i)/24,1)),delta=slow.currentRoute.roundTripPoint(t,hand:slow.hand)-slow.currentRoute.roundTripPoint(0,hand:slow.hand)
+            time += 0.5
+            slow.tick(now:time,dt:0.06,palm:slow.movementStartWorld!+delta*0.25,device:head,environment:.demoClear,trackingState:good)
+        }
+        check("slow-poll-breaks-continuity",slow.phase == .measuring,"0.5s observation spacing exceeds unchanged 0.4s continuity window; raw count alone does not prove detector timing")
+        let missing=make();roundtrip(missing,environment:EnvironmentSnapshot(isRunning:true,surfaces:[]))
+        check("no-planes-blocks-auto",missing.phase == .measuring && missing.guideObstructed && missing.rawObservations.allSatisfy{$0.inclusion == "excluded"},"real gating: environmentHasObservation=false invalidates detector despite valid palm round trip")
+        roundtrip(missing)
+        check("planes-recovered-fresh-roundtrip",missing.currentRoute == .frontalArc,"fresh supported round trip after plane recovery completes horizontal route")
+        let loss=make();for i in 0..<120{tick(loss,palm+[Float(i)/120*0.22,0,0])}
+        for _ in 0..<30{tick(loss,nil)}
+        for _ in 0..<90{tick(loss,palm)}
+        check("loss-return-not-completion",loss.phase == .measuring,"tracking loss breaks return travel/dwell; teleport back and wait cannot finish")
+        roundtrip(loss)
+        check("loss-then-fresh-roundtrip",loss.currentRoute == .frontalArc,"new observed excursion/return/dwell succeeds after tracking recovery")
+        let rest=make();for i in 0..<120{tick(rest,palm+[Float(i)/120*0.22,0,0])};rest.toggleUserPause()
+        let rawBefore=rest.rawObservations.count;for _ in 0..<120{tick(rest,palm)};rest.toggleUserPause()
+        for _ in 0..<90{tick(rest,palm)}
+        check("rest-breaks-return",rest.phase == .measuring && rawBefore+90 == rest.rawObservations.count,"pause does not record/dwell; resume at start alone cannot complete")
+        roundtrip(rest);check("rest-then-fresh-roundtrip",rest.currentRoute == .frontalArc,"unchanged rules permit fresh observed trip after rest")
+        let headLost=make();for _ in 0..<120{tick(headLost,palm,headValid:false)}
+        check("head-loss-excluded",headLost.phase == .measuring && headLost.rawObservations.allSatisfy{$0.inclusion == "excluded"},"invalid head transform excludes frames and prevents automatic completion")
+        // Exercise unchanged production detector directly at the minimum-clock boundary.
+        var detector=RoundTripDetector();detector.prime(start:.zero);var beforeMinimum=false,afterMinimum=false
+        for i in 0..<150 {
+            let t=Double(i)/30;let x:Float=t<0.6 ? Float(t/0.6)*0.2 : (t<1.2 ? Float((1.2-t)/0.6)*0.2:0)
+            let complete=detector.observe([x,0,0],time:t)
+            if t<3{beforeMinimum = beforeMinimum || complete}else{afterMinimum = afterMinimum || complete}
+        }
+        check("minimum-duration-unchanged",!beforeMinimum && afterMinimum,"minimum 3s gate remains; successful return may dwell while waiting for the minimum clock")
+        // Retain the historical bug fixture as a negative control; test the actual
+        // production helper separately, so a duplicated QA-only formula cannot hide regressions.
+        for hand in AffectedHand.allCases {
+            for routeIndex in 0..<3 {
+                let s=ReachSession();s.hand=hand;s.prepare(demo:false);ready(s)
+                for _ in 0..<routeIndex{s.requestDirectionComplete();ready(s)}
+                let route=s.currentRoute, fixed=s.movementStartWorld!
+                let first=s.demoPalmPosition(progress:0),last=s.demoPalmPosition(progress:1)
+                check("demo-endpoints-\(hand.rawValue)-\(route.rawValue)",simd_distance(first,fixed)<0.00001 && simd_distance(last,fixed)<0.00001,"production demo begins/ends at the fixed blue start")
+                let old=route.roundTripPoint(1,hand:hand)
+                check("legacy-offset-control-\(hand.rawValue)-\(route.rawValue)",simd_length(SIMD3<Float>(old.x*0.4,old.y*0.45,old.z*0.4))>0.3,"historical offset fixture retained as a negative control")
+                for i in 0..<450 {
+                    if s.phase != .measuring {break}
+                    tick(s,s.demoPalmPosition(progress:Float(min(Double(i)/30/12,1))))
+                }
+                check("production-demo-auto-\(hand.rawValue)-\(route.rawValue)",s.routeObservations.last?.endReason == .automaticRoundTrip,"actual production demo path completes without manual finish")
+            }
+        }
+        // A translated/yawed frame and a recaptured route start must use the new blue start.
+        let moved=ReachSession();moved.prepare(demo:false)
+        time += 1
+        var rotated=simd_float4x4(simd_quatf(angle:.pi/3,axis:[0,1,0]));rotated.columns.3=[1,1.35,2,1]
+        moved.tick(now:time,dt:1.0/30,palm:palm,device:rotated,environment:.demoClear,trackingState:good)
+        moved.confirmSeatReference();ready(moved);moved.requestDirectionComplete()
+        let newStart=palm+[0.1,0.1,0.1]
+        for _ in 0..<600 {
+            if moved.phase == .measuring {break}
+            tick(moved,newStart);if moved.phase == .calibrating{moved.confirmMovementStart()}
+        }
+        let fixed=moved.movementStartWorld!
+        let delta=moved.currentRoute.roundTripPoint(0.5,hand:moved.hand)-moved.currentRoute.roundTripPoint(0,hand:moved.hand)
+        let expected=fixed+moved.right*(delta.x*0.4)+SIMD3<Float>(0,delta.y*0.45,0)-moved.forward*(delta.z*0.4)
+        check("demo-recaptured-yawed-start",simd_distance(fixed,newStart)<0.00001 && simd_distance(moved.demoPalmPosition(progress:0),fixed)<0.00001 && simd_distance(moved.demoPalmPosition(progress:0.5),expected)<0.00001,"new route start and frozen rotated axes drive the production demo")
+        // A blocked sensor tick must break dwell even between the 0.09s legacy samples.
+        let transient=make()
+        for i in 0..<120 { tick(transient,palm+[Float(i)/120*0.22,0,0]) }
+        for i in 0..<30 { tick(transient,palm+[Float(30-i)/30*0.22,0,0]) }
+        while !transient.movementReturnInstruction.contains("잠깐") { tick(transient,palm) }
+        for _ in 0..<9 { tick(transient,palm) }
+        tick(transient,palm,environment:EnvironmentSnapshot(isRunning:true,surfaces:[]),dt:0.001)
+        tick(transient,palm,dt:0.001)
+        for _ in 0..<11 { tick(transient,palm) }
+        check("brief-environment-loss-clears-dwell",transient.phase == .measuring,"one blocked tick between legacy samples must not carry previous dwell into completion")
+        check("environment-diagnostic",missing.automaticCompletionDiagnostic?.blocker != nil,"diagnostic snapshot available without adding patient JSON fields")
+        roundtrip(transient)
+        check("brief-environment-loss-recovery",transient.currentRoute == .frontalArc,"a fresh observed round trip completes after the brief environment loss")
+        let diagnostic=make()
+        tick(diagnostic,palm,environment:EnvironmentSnapshot(isRunning:true,surfaces:[]))
+        check("diagnostic-missing-environment",diagnostic.automaticCompletionDiagnostic?.blocker == "environmentUnobserved","missing planes are not reported as a hand tracking failure")
+        var surface=matrix_identity_float4x4;surface.columns.3=SIMD4<Float>(palm,1)
+        tick(diagnostic,palm,environment:EnvironmentSnapshot(isRunning:true,surfaces:[DetectedSurface(kind:"test",worldFromSurface:surface,width:1,depth:1)]))
+        check("diagnostic-surface-conflict",diagnostic.automaticCompletionDiagnostic?.blocker == "environmentConflict","actual surface conflict distinguished from no observations")
+        tick(diagnostic,nil)
+        check("diagnostic-tracking-loss",diagnostic.automaticCompletionDiagnostic?.blocker == "handNotTracked","tracking loss distinguished from environment gating")
+        tick(diagnostic,palm,headValid:false)
+        check("diagnostic-head-loss",diagnostic.automaticCompletionDiagnostic?.blocker == "headUnavailable","head validity distinguished from hand availability")
+        diagnostic.toggleUserPause();tick(diagnostic,palm)
+        check("diagnostic-rest",diagnostic.automaticCompletionDiagnostic?.blocker == "userPaused","rest cannot contribute return dwell")
+        diagnostic.toggleUserPause();tick(diagnostic,palm,dt:0.5)
+        check("diagnostic-poll-gap",(diagnostic.automaticCompletionDiagnostic?.tickInterval ?? 0)>0.4,"unclamped sensor polling interval remains visible in diagnostics")
+        // All six movements must finish via automaticRoundTrip and use production storage callbacks.
+        let s=ReachSession(),store=ReachWorkspaceStore(root:output.appendingPathComponent("records")),flow=ReachMeasurementCoordinator(session:s,store:store)
+        flow.begin(demo:true);s.spaceIsOpen=true
+        for hand in AffectedHand.allCases {
+            check("hand-order-\(hand.rawValue)",s.hand == hand,"left then right, common frozen frame")
+            for route in ReachRoute.allCases {
+                ready(s)
+                for i in 0..<450 {
+                    if s.phase != .measuring {break}
+                    tick(s,s.demoPalmPosition(progress:Float(min(Double(i)/30/12,1))))
+                }
+                check("auto-\(hand.rawValue)-\(route.rawValue)",s.routeObservations.last?.endReason == .automaticRoundTrip,"no requestDirectionComplete called for six-task replay")
+                try await flow.flush().get()
+                let n=flow.movementSaveRequestCount,builds=await store.workspaceBuildCount
+                check("storage-boundary-\(n)",n>0 && builds == (n==6 ? 1:0),"callback requested checkpoint/final after raw final tick; final builds=\(builds)")
+            }
+            let next=try await flow.completeArmOrSession().get();check("arm-transition-\(hand.rawValue)",next == (hand == .left),"right arm only after all left routes")
+        }
+        check("six-auto-final",flow.record?.isSynthetic == true && flow.result?.workflowStatus == "completed" && flow.storageState == .saved && flow.movementSaveRequestCount == 6,"all six automatic reasons and synthetic final saved")
+        try JSONEncoder().encode(rows).write(to:output.appendingPathComponent("automatic-cases.json"))
+        print("AUTOMATIC CHECKS: \(rows.count), FAILURES: \(rows.filter{$0.status == "FAIL"}.count)")
+        if rows.contains(where:{$0.status == "FAIL"}){exit(1)}
+    }
+}

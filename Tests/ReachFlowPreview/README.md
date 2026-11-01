@@ -1,0 +1,85 @@
+# ReachMeasure flow QA (visionOS Simulator)
+
+This target compiles the **production ContentView, result views, ReachSession,
+ReachMeasurementCoordinator and ReachWorkspaceStore**. The sensor input and Unity
+transport are fake. It is **not the exported Unity player**, and it does not validate
+real hand tracking, camera/plane sensing, Unity world markers, permissions or device accuracy.
+A permanent QA/synthetic banner is visible. Production source files are never rewritten.
+
+Requirements: Apple Silicon Mac, Xcode, installed visionOS 26.x Simulator runtime.
+No packages are downloaded and no real device is required. The normal app is not replaced.
+The QA bundle ID is `com.supervision.ReachFlowPreviewQA`; its synthetic files go to
+its own `Documents/SyntheticPreviewRecords` container.
+
+From the repository root:
+
+```sh
+python3 Tests/ReachFlowPreview/check_automatic_completion.py --output "$TMPDIR/ReachAutomatic-new"
+python3 Tests/ReachFlowPreview/build_preview.py --output "$TMPDIR/ReachPreview-build-new"
+xcrun simctl list devices available
+```
+
+Boot an available visionOS simulator if necessary (`xcrun simctl boot <device-UDID>`),
+then wait with `xcrun simctl bootstatus <device-UDID> -b`. Run and record:
+
+```sh
+python3 Tests/ReachFlowPreview/run_preview.py \
+  --app-output "$TMPDIR/ReachPreview-build-new" \
+  --output "$TMPDIR/ReachPreview-recording-new" \
+  --device <visionOS-device-UDID> --record
+```
+
+Each output directory must be new. To open the Simulator UI, use the Simulator app.
+The runner waits up to 180 seconds and writes a screenshot/trace if the flow stalls.
+It uses `simctl io recordVideo`: the movie contains actual rendered Simulator frames,
+not an animation assembled from mock screenshots.
+
+The autoplay adds an opt-in task to a **temporary copy** of ContentView to show welcome,
+setup/affected-side selection, then call the existing `start(demo:true)` action.
+The production `ReachSession.run()` demo gates automatically lock the head and prepare the next movement.
+This is scripted QA, not a UI gesture automation or physical sensor test. The original
+completion detector, six-task order and checkpoint/final callbacks are unchanged.
+The QA driver now executes production `run()` and its fixed-blue-start demo generator, rather than a separate corrected trajectory.
+It does not use `--demo-still` or call manual completion for the six-task replay.
+
+The QA App has a transparent mixed `CompositorSpace` (RealityKit) so the production
+Window's original open-space action can execute. It has no Unity compositor or real
+sensor providers. Consequently a successful QA run is **not** evidence that hand tracking
+works in Shared Space or with ImmersiveSpace removed.
+
+Outputs: `preview-result.json`, `preview-trace.json`, `final-result.png`, and (with
+`--record`) `reach-flow-simulator.mp4`. Result assertions require six automaticRoundTrip
+reasons, six completion requests, final saved, and one final workspace build.
+Raw/schema-compatible files remain in the QA application's separate data container:
+
+```sh
+xcrun simctl get_app_container <device-UDID> com.supervision.ReachFlowPreviewQA data
+```
+
+To pin production sources without changing branches, use `--ref <commit>` on build
+and automatic checks. The selected revision must contain both #30 policy and the #32 `demoPalmPosition` fix; old `6bfcd28` is a historical pre-fix baseline, not a supported source for this QA version. The UI builder's
+media/color assets come from the working tree; `source-manifest.json` records all Swift
+source hashes and the pin. If #30 APIs are absent, the tools stop with a clear diagnostic.
+Do not silently run this flow against the older 2-second-save implementation.
+
+Optional inspection/compression of the actual recording:
+
+```sh
+xcrun swiftc -parse-as-library Tests/ReachFlowPreview/inspect_video.swift -o "$TMPDIR/reach-video-inspect"
+"$TMPDIR/reach-video-inspect" <recording.mp4> <new-output-directory>
+```
+
+`inspect_video.swift` extracts actual video frames/metadata and exports a 1080p copy.
+The automatic checks retain the old 40–45cm offset formula as a negative control,
+then require the actual production demo generator to start/end at the fixed blue
+start and complete all six tasks. Missing planes, short dwell, tracking/head loss,
+slow polling, and a one-tick environment interruption remain explicit regressions.
+The old window-flow report is historical evidence. Current changes and device checks
+are documented in `Docs/REACH-AUTO-COMPLETION-STEP1.md`.
+
+For a Debug device build, enable the launch argument `--reach-auto-diagnostics`.
+Filter Xcode console for `[ReachAuto]`. At most one periodic record per second
+(and a forced completion record) reports tracking validity/source age, actual tick
+interval, environment blocker, fixed world start and detector interval/peak/radius/
+return/dwell/elapsed. Diagnostics are bounded in memory and are not appended to
+patient JSON. No extra periodic disk checkpoint is introduced.

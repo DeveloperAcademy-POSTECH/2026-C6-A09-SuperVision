@@ -41,7 +41,10 @@ namespace SuperVision.ExperimentalClimb
                 var placement=Layout[i];
                 var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",HoldHand.Either);
                 if(hold==null)throw new InvalidOperationException("Team hold spawn failed");
-                Holds.Add(hold);feedback.Add(hold.GetComponent<HoldFeedbackController>());
+                Holds.Add(hold);
+                var reaction = hold.GetComponent<HoldFeedbackController>();
+                reaction.ConfigureDustFrame(movingRoot);
+                feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();
 #if UNITY_VISIONOS && !UNITY_EDITOR

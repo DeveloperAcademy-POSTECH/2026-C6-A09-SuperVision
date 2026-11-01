@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -87,6 +88,34 @@ namespace SuperVision.Climbing
         private ClimbingHold climbingHold;
         private bool chalkSurfaceShaderApplied;
         private float chalkResidueShownAt = -100f;
+        private Transform dustSimulationFrame;
+        private readonly List<ChalkAnchor> chalkAnchors = new List<ChalkAnchor>();
+        private readonly List<Material> chalkMaterials = new List<Material>();
+        private struct ChalkAnchor
+        {
+            public Renderer renderer;
+            public Vector3 center, width, height;
+        }
+
+        /// <summary>Optional unscaled moving course frame; legacy fixed courses use world space.</summary>
+        public void ConfigureDustFrame(Transform frame)
+        {
+            dustSimulationFrame = frame;
+            if (contactDustParticles == null) return;
+            contactDustParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = contactDustParticles.main;
+            main.customSimulationSpace = frame;
+            main.simulationSpace = frame != null ? ParticleSystemSimulationSpace.Custom : ParticleSystemSimulationSpace.World;
+        }
+
+        private void OnDisable() { ResetFeedback(); }
+        private void OnDestroy()
+        {
+            foreach (var material in chalkMaterials) if (material != null) Destroy(material);
+            if (contactDustMaterial != null) Destroy(contactDustMaterial);
+            if (proceduralGripClip != null) Destroy(proceduralGripClip);
+            if (proceduralCompletionClip != null) Destroy(proceduralCompletionClip);
+        }
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -126,6 +155,8 @@ namespace SuperVision.Climbing
             if (contactDustTexture == null && visualProfile != null)
                 contactDustTexture = visualProfile.ContactDustTexture;
 
+            HideChalkResidue();
+            chalkSurfaceShaderApplied = false;
             CacheVisualRenderers(true);
             ApplyVisualProfile();
             ApplyStateColor();
@@ -163,6 +194,7 @@ namespace SuperVision.Climbing
 
         private void OnEnable()
         {
+            chalkSurfaceShaderApplied = false;
             state = HoldFeedbackState.Idle;
             completedAt = -100f;
             presentationAlpha = 1f;
@@ -180,6 +212,8 @@ namespace SuperVision.Climbing
         [ContextMenu("Refresh Visual Model and Profile")]
         public void RefreshVisualModelAndProfile()
         {
+            HideChalkResidue();
+            chalkSurfaceShaderApplied = false;
             CacheVisualRenderers(true);
             ApplyVisualProfile();
             ApplyStateColor();
@@ -365,10 +399,11 @@ namespace SuperVision.Climbing
 
         private void LateUpdate()
         {
-            UpdateChalkResidue();
-
             if (!scaleIsValid || visualRoot == null)
+            {
+                UpdateChalkResidue();
                 return;
+            }
 
             float multiplier = 1f;
             switch (state)
@@ -389,6 +424,7 @@ namespace SuperVision.Climbing
 
             float k = 1f - Mathf.Exp(-scaleResponseSpeed * Time.deltaTime);
             visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, baseScale * multiplier, k);
+            UpdateChalkResidue();
         }
 
         private void ApplyStateColor()
@@ -479,7 +515,8 @@ namespace SuperVision.Climbing
             main.loop = false;
             main.playOnAwake = false;
             main.duration = 0.06f;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.customSimulationSpace = dustSimulationFrame;
+            main.simulationSpace = dustSimulationFrame != null ? ParticleSystemSimulationSpace.Custom : ParticleSystemSimulationSpace.World;
             // Holds are authored at a 0.09 scale. Hierarchy scaling therefore
             // shrinks a 10 cm fleck to around 1 cm, making the burst invisible.
             // Local keeps the particles at a consistent real-world size while
@@ -581,6 +618,11 @@ namespace SuperVision.Climbing
                     startSize = UnityEngine.Random.Range(0.004f, 0.011f),
                     startColor = new Color(1f, 0.98f, 0.93f, 0.70f)
                 };
+                if (dustSimulationFrame != null)
+                {
+                    dust.position = dustSimulationFrame.InverseTransformPoint(dust.position);
+                    dust.velocity = dustSimulationFrame.InverseTransformVector(dust.velocity);
+                }
                 contactDustParticles.Emit(dust, 1);
             }
         }
@@ -646,10 +688,17 @@ namespace SuperVision.Climbing
             tangent = rotation * tangent;
             bitangent = rotation * bitangent;
 
+            chalkAnchors.Clear();
             foreach (Renderer renderer in visualRenderers)
             {
-                if (renderer == null)
+                if (renderer == null || !renderer.enabled || renderer is ParticleSystemRenderer)
                     continue;
+                chalkAnchors.Add(new ChalkAnchor {
+                    renderer = renderer,
+                    center = renderer.transform.InverseTransformPoint(point),
+                    width = renderer.transform.InverseTransformVector(tangent * chalkSurfaceWidth),
+                    height = renderer.transform.InverseTransformVector(bitangent * chalkSurfaceHeight)
+                });
                 if (propertyBlock == null)
                     propertyBlock = new MaterialPropertyBlock();
                 renderer.GetPropertyBlock(propertyBlock);
@@ -672,19 +721,20 @@ namespace SuperVision.Climbing
             if (chalkSurfaceShaderApplied)
                 return true;
 
-            Shader shader = Shader.Find("SuperVision/Climbing/Hold Chalk Surface");
+            Shader shader = Resources.Load<Shader>("HoldChalkSurface");
             if (shader == null || visualRenderers == null || visualRenderers.Length == 0)
                 return false;
 
             foreach (Renderer renderer in visualRenderers)
             {
-                if (renderer == null)
+                if (renderer == null || renderer is ParticleSystemRenderer)
                     continue;
-                Material[] materials = renderer.materials;
+                Material[] materials = renderer.sharedMaterials;
                 for (int i = 0; i < materials.Length; i++)
                 {
-                    if (materials[i] != null)
-                        materials[i].shader = shader;
+                    if (materials[i] == null) continue;
+                    materials[i] = new Material(materials[i]) { shader = shader };
+                    chalkMaterials.Add(materials[i]);
                 }
                 renderer.materials = materials;
             }
@@ -774,9 +824,23 @@ namespace SuperVision.Climbing
 
         private void UpdateChalkResidue()
         {
-            if (!chalkSurfaceShaderApplied || chalkResidueShownAt < 0f || keepChalkResidueUntilReset)
-                return;
-
+            if (!chalkSurfaceShaderApplied || chalkResidueShownAt < 0f) return;
+            // Renderer-local anchors also follow model compression/bounce and parent rotation.
+            foreach (var anchor in chalkAnchors)
+            {
+                if (anchor.renderer == null) continue;
+                var frame = anchor.renderer.transform;
+                var width = frame.TransformVector(anchor.width);
+                var height = frame.TransformVector(anchor.height);
+                anchor.renderer.GetPropertyBlock(propertyBlock);
+                propertyBlock.SetVector(ChalkCenterWsId, frame.TransformPoint(anchor.center));
+                propertyBlock.SetVector(ChalkTangentWsId, width.normalized);
+                propertyBlock.SetVector(ChalkBitangentWsId, height.normalized);
+                propertyBlock.SetVector(ChalkNormalWsId, Vector3.Cross(width, height).normalized);
+                propertyBlock.SetVector(ChalkSizeId, new Vector4(width.magnitude, height.magnitude, 0, 0));
+                anchor.renderer.SetPropertyBlock(propertyBlock);
+            }
+            if (keepChalkResidueUntilReset) return;
             float elapsed = Time.time - chalkResidueShownAt;
             if (elapsed >= chalkResidueLifetime)
             {
@@ -794,6 +858,7 @@ namespace SuperVision.Climbing
         private void HideChalkResidue()
         {
             chalkResidueShownAt = -100f;
+            chalkAnchors.Clear();
             SetChalkSurfaceStrength(0f);
         }
 

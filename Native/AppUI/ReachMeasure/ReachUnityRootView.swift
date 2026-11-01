@@ -64,11 +64,14 @@ private struct UnityDisplayFrame: Encodable {
                     } else if session.active && runner == nil {
                         runner = Task { await session.run() }
                     }
-                    measurement.periodicCheckpoint()
                     if session.phase == .completed || session.phase == .failed {
                         runner?.cancel()
                         if let runner { await runner.value }; runner = nil
-                        if !measurement.completeArmOrSession() {
+                        let completion = await measurement.completeArmOrSession()
+                        switch completion {
+                        case .success(true): break // Next arm uses the same frozen reference.
+                        case .success(false), .failure:
+                            // A failure is already exposed to the UI; retain the snapshot for retry.
                             await self.dismiss?(); session.spaceIsOpen = false
                         }
                     }

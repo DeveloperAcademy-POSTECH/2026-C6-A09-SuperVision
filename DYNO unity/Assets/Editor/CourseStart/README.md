@@ -1,4 +1,4 @@
-# 개발용 공통 진입점
+# 공통 타이틀 진입점
 
 `DevelopmentTitleView`는 **측정하러 가기**와 **바로 게임하러 가기**를 제공한다.
 측정은 기존 `ReachUnityRootView`로 이동한다. 기존 측정 절차·결과 계산·저장은 변경하지 않는다.
@@ -14,7 +14,7 @@ SwiftUI 일시정지 패널만 별도로 표시한다. 게임 공간을 열지 �
 - `DevelopmentCourseController.cs`: 입력 검증, 준비 상태, 카운트다운, 초기화.
 - `PlaceholderCourseView.cs`: 임시 벽과 고정 좌표를 생성하고 팀의 HoldRuntimeSpawner로 홀드를 등록하는 실험 어댑터. 측정 기반 코스 계산은 없다.
 - `SpatialGameControls.cs`: 개발용 공간 카운트다운. 카메라 초기 위치에 고정된다.
-- `DevelopmentLauncherPlugin.swift`: 전용 개발 빌드의 저빈도 명령·상태 전달.
+- `DevelopmentLauncherPlugin.swift`: 타이틀/게임의 저빈도 명령·상태 전달.
 - `DevelopmentLauncherExport.Run`: 기존 측정 장면을 임시 장면에 복사해 개발 진입점을 추가.
   원본 장면과 측정 리소스 통합을 재사용하고 SDK·프로필·장면 목록을 복원한다.
 
@@ -23,8 +23,16 @@ SwiftUI 일시정지 패널만 별도로 표시한다. 게임 공간을 열지 �
 Unity 6000.3.27f1에서 `-batchmode -buildTarget VisionOS -executeMethod DevelopmentLauncherExport.Run`.
 `DYNO_LAUNCHER_EXPORT`는 새 출력 폴더. 기본 SDK는 Simulator이며 `DYNO_LAUNCHER_SDK=device`로 실기기용을 생성한다.
 임시 폴더가 이미 있으면 내용을 보존한 채 중단한다. 성공하거나 중간에 실패해도 이번 실행에서 새로 만든 임시 폴더만 정리한다.
-전용 출력에만 Info.plist `DevelopmentLauncher=true`를 넣는다. 일반 팀 빌드의 측정·POC 진입은 유지된다.
-합성 데이터는 `Docs/ReachWorkspaceExamples/bilateral/workspace.json`을 참조하며 중복된 공유 사본은 두지 않는다.
+#38 이후 일반 visionOS 측정 프로필(`ReachMeasurement_Preview` 단일 장면)도 같은 타이틀로 시작한다.
+`TitleSceneBuildProcessor`가 빌드 사본에만 게임 구성과 에셋 참조를 넣으며 원본 측정 장면은 저장하지 않는다.
+후처리가 `DevelopmentLauncher=true`와 게임 창 3개를 공통 등록한다. 이 키는 기존 호환 이름이며 Unity의 Development Build 옵션과 무관하다.
+기존 Fade/Scroll/Sphere POC 프로필은 변경하지 않는다. 오래된 Xcode 출력은 Swift만 재적용하지 말고 Unity에서 새로 내보내야 한다.
+바로 게임은 여전히 합성 측정 기반 임시 코스다. 빌드용 fixture `Assets/Scenes/LauncherSyntheticWorkspace.json`은
+`Docs/ReachWorkspaceExamples/bilateral/workspace.json`의 합성 예제 사본이며 환자 데이터나 새 측정 결과로 저장하지 않는다.
+
+일반 빌드 검증: `DYNO_TITLE_EXPORT=<새 출력 경로>`와 `-executeMethod TitleEntryBuildVerification.Run`.
+Development Build를 끈 측정 장면을 내보내고 구성/창 중복 방지와 두 번 재적용 후 타이틀 유지까지 확인한다.
+`DYNO_TITLE_SDK=device`로 기기 SDK 출력도 선택할 수 있다.
 
 `DevelopmentCourseChecks.Run`은 Play 모드에서 누락 입력 오류, 중복 시작 차단,
 카운트다운 도중 취소, 다시 시작, 실제 시간 카운트다운과 표현 정리를 확인한다.
@@ -44,7 +52,7 @@ Unity 6000.3.27f1에서 `-batchmode -buildTarget VisionOS -executeMethod Develop
 
 검증(2026-10-30): Unity Play 검사에서 3초 카운트다운 및 일시정지/재개/타이틀 상태 전환을 확인했고 visionOS 27 Simulator Debug 빌드가 성공했다. 시뮬레이터 화면은 로컬 자동 시작으로 공간 자막·버튼을 확인했다. 별도 로컬 모의 일시정지 신호로 SwiftUI 메뉴가 열리는 것을 확인했으나 사용자 입력으로 공간 버튼을 눌러 메뉴를 여는 경로와 실제 손·실기기는 미검증이다. 녹화용 모의 코드는 공유하지 않는다.
 
-후속 변경: Unity의 일시정지 사각형과 입력 판정을 제거하고 SwiftUI `development-pause` 패널로 교체했다. 같은 패널이 일시정지 메뉴로 바뀌며, 일반 팀 출력에는 추가하지 않는다. Simulator에서 로컬 자동 명령으로 패널·메뉴 표시를 확인했다. 실제 클릭·손 입력과 실기기는 미검증이다.
+후속 변경: Unity의 일시정지 사각형과 입력 판정을 제거하고 SwiftUI `development-pause` 패널로 교체했다. 같은 패널이 일시정지 메뉴로 바뀌었다. 아래 창 분리 후속 및 #38 공통 빌드 구성으로 대체되었다. Simulator에서 로컬 자동 명령으로 패널·메뉴 표시를 확인했다. 실제 클릭·손 입력과 실기기는 미검증이다.
 
 #17 실험: 팀의 `Hold_Base`와 `HoldRuntimeSpawner.SpawnAndRegister`를 사용해 고정 좌표 5개를 오른손·왼손 교대로 등록한다. 측정 미리보기 장면에는 게임 손 추적기가 없어 실험 객체에 별도 `HandPoseFollower`를 추가한다. 팀 홀드 소스와 측정 원본 장면은 변경하지 않는다. Unity Play 검사는 ID·양손 지정·모델 생성·손 추적기 연결·일시정지 상태를 확인했으며 실제 손의 추적·잡기 성공이나 개인화 코스 생성은 검증하지 않았다.
 

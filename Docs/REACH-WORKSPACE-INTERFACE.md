@@ -91,7 +91,7 @@ DTO는 공개 타입이다. Reader는 UI나 네이티브 추적을 시작하지 
 
 ## 저장·복원 및 호환성
 
-앱 Application Support의 `ReachMeasurements/v1/<attemptID>/current.json`이 최신 revision 폴더를 가리킨다. revision에는 raw.json와 workspace.json이 별도 저장된다. 임시 폴더에 두 파일을 완성한 뒤 폴더를 이동하고 current.json을 원자적으로 갱신한다. 직전 revision도 보존한다. 직렬 actor writer가 순서를 보장한다. 약 2초 checkpoint, 팔 종료, 전체 종료, 재보정 때 저장한다. 강제 종료 직전 최대 checkpoint 간격의 관측과 아직 처리 중인 쓰기는 유실 가능하다. 절전/OS 종료의 모든 상황에서 무손실을 보장하지 않는다.
+앱 Application Support의 `ReachMeasurements/v1/<attemptID>/current.json`이 최신 revision 폴더를 가리킨다. revision에는 raw.json와 workspace.json이 별도 저장된다. 임시 폴더에 두 파일을 완성한 뒤 폴더를 이동하고 current.json을 원자적으로 갱신한다. 직전 revision도 보존한다. 직렬 actor writer가 순서를 보장한다. 각 동작 완료 시 복구용 checkpoint를 저장하고, 양팔 여섯 동작 완료 시 최종 작업공간을 한 번 계산해 저장한다. 중간 workspace는 계산하지 않은 envelope이며 완료 결과로 사용하지 않는다. 명시적 종료·재보정은 진단용 checkpoint를 보존할 수 있다. 강제 종료 시 마지막 정상 저장 이후의 진행 중 동작과 아직 처리 중인 쓰기는 유실 가능하다. 저장 상태·재시도·복구·state.json 호환성은 [기록·저장 흐름](REACH-DATA-FLOW.md)을 참고한다. 절전/OS 종료의 모든 상황에서 무손실을 보장하지 않는다.
 
 시작 화면 ‘저장된 측정 결과’에서 목록을 새로고침하고 선택한다. 완료 보고서가 있는 팔은 기존 시각화로 확인하고, 보고서가 없는 미완료 팔의 원본은 JSON으로 접근한다. UI는 원본 데이터를 삭제하지 않는다. 네이티브 추적을 시작하지 않고 불러온다. 저장/읽기 오류를 화면에 표시한다. 손상/미지원 버전/행렬 오류/원본–파생 불일치 파일을 묵인하거나 덮어쓰지 않는다. 사용자 파일 삭제나 기존 파일 자동 마이그레이션은 수행하지 않는다.
 

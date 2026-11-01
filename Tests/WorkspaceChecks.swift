@@ -29,7 +29,7 @@ import simd
             let s = ReachSession()
             // Use one shared session in the real coordinator.
             let flow = ReachMeasurementCoordinator(session:s,store:store)
-            flow.affectedSide=side; flow.begin(demo:false)
+            flow.affectedSide=side; flow.begin(demo:false); s.spaceIsOpen = true
             precondition(s.hand == .left)
             tick(s,palm); s.confirmSeatReference()
             let originalFrame = s.measurementFrame(worldEpochID:"test-world")!
@@ -52,8 +52,8 @@ import simd
                     for _ in 0..<32 { tick(s,palm) }
                     precondition(s.routeObservations.last?.endReason == .automaticRoundTrip)
                 }
-                if hand == .left { precondition(flow.completeArmOrSession()); precondition(s.hand == .right && s.frameID == originalFrame.id && s.baseline == SIMD3<Float>(0,1.35,0)) }
-                else { precondition(!flow.completeArmOrSession()) }
+                if hand == .left { let next = try await flow.completeArmOrSession().get(); precondition(next); precondition(s.hand == .right && s.frameID == originalFrame.id && s.baseline == SIMD3<Float>(0,1.35,0)) }
+                else { let next = try await flow.completeArmOrSession().get(); precondition(!next) }
             }
             let raw = flow.record!, result=flow.result!
             precondition(raw.affectedSide==side && raw.workflowStatus=="completed" && raw.arms.count==2)

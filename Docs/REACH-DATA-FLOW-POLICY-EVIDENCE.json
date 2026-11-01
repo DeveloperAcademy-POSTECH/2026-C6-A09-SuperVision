@@ -1,0 +1,580 @@
+{
+  "environment": {
+    "executedAtUTC": "2026-11-01T08:01:53.671307+00:00",
+    "gitHead": "20c74f1049b5259b8a7e14fab6e1f157bc847441",
+    "branch": "refactor/#30-reach-measure-data-flow",
+    "platform": "macOS-26.7.1-arm64-arm-64bit",
+    "hardware": "Mac17,2",
+    "swift": "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)\nTarget: arm64-apple-macosx26.0",
+    "sourceSHA256": {
+      "ReachGeometry.swift": "9a2e7693634a6930f5259bd8200ebc0b5e910242711fcef182894dc6b0b67586",
+      "ReachEnvironment.swift": "70b8967caf64ea8d1fbdeea27c7a0d1ed3be2d30fa32208302a1ef0908069152",
+      "ReachWorkspace.swift": "478ff928ffc1f3db3707e3200184e9d856c781da47ccff579b127dd027a6f664",
+      "AssumedReachRegion.swift": "be8b5d853142e6c970957f01bab18879945ad5c453f397525b8fed4c63c4c65b",
+      "ReachWorkspaceStore.swift": "5afdb0d14fd6d11e152c47b0a70df9da87d10d6f55dd600ce72f502716e99f93",
+      "ReachMeasurementCoordinator.swift": "e48f03d7e27d0b7a7c98fdec5bfa3c540a88fdd1c944512c74abb5ca16327be4",
+      "ReachSession.swift": "33074f693f76ec87f7b870d128f2566bec4e59b95aafd848c45b4b16263c58c0",
+      "HandTrackingService.swift": "d78937e80a462ac553951bd08f9b602242866d5d30b7c8936927707059032d28"
+    },
+    "scope": "Mac synthetic 30 Hz; -O; no Vision Pro tracking/rendering/thermal measurement",
+    "crashScope": "macOS subprocess _exit(77) at injected observer boundaries, not visionOS OS termination"
+  },
+  "cases": [
+    {
+      "detail": "real run + real HandTrackingService: reads increased; nonmeasurement ledger flat",
+      "id": "sensor-positioning",
+      "status": "PASS"
+    },
+    {
+      "detail": "real run + real HandTrackingService: reads increased; nonmeasurement ledger flat",
+      "id": "sensor-calibrating",
+      "status": "PASS"
+    },
+    {
+      "detail": "real run + real HandTrackingService: reads increased; nonmeasurement ledger flat",
+      "id": "sensor-movementPreview",
+      "status": "PASS"
+    },
+    {
+      "detail": "paused measurement still polls actual adapter",
+      "id": "sensor-rest",
+      "status": "PASS"
+    },
+    {
+      "detail": "transition tick is preparation; next measuring tick recorded exactly once",
+      "id": "entry-boundary",
+      "status": "PASS"
+    },
+    {
+      "detail": "loss/recovery plus stationary dwell does not complete",
+      "id": "loss-no-false-completion",
+      "status": "PASS"
+    },
+    {
+      "detail": "callback sees last tick in ledger; time=23.366666666666987, completionTick=23.366666666666987",
+      "id": "auto-final-tick",
+      "status": "PASS"
+    },
+    {
+      "detail": "post-completion UI actions/introduction do not duplicate ledger",
+      "id": "exit-boundary",
+      "status": "PASS"
+    },
+    {
+      "detail": "unfinished loss-only route stays in diagnostic history with its own 90 frames/3s; never relabelled as completed-only",
+      "id": "quality-loss-only-preserved",
+      "status": "PASS"
+    },
+    {
+      "detail": "loaded record cannot advance/capture/recalibrate; raw, report and quality totals unchanged",
+      "id": "quality-no-resume-path",
+      "status": "PASS"
+    },
+    {
+      "detail": "full historical quality describes 100 valid + 90 missing frames, not a trimmed completed-only report",
+      "id": "quality-history-consistent",
+      "status": "PASS"
+    },
+    {
+      "detail": "direct load finds intact revision as unverified history",
+      "id": "missing-pointer-direct",
+      "status": "PASS"
+    },
+    {
+      "detail": "normal revision is discoverable, labelled unverified; not a committed final",
+      "id": "missing-pointer-discovery",
+      "status": "PASS"
+    },
+    {
+      "detail": "malformed pointer also exposes only validated, unverified history",
+      "id": "corrupt-pointer-discovery",
+      "status": "PASS"
+    },
+    {
+      "detail": "all revision files remain schema-valid but hash-mismatched: neither loader nor list trusts them",
+      "id": "valid-json-tamper-not-listed",
+      "status": "PASS"
+    },
+    {
+      "detail": "corrupt pointer without valid revision and pending-only directories excluded",
+      "id": "invalid-pending-not-listed",
+      "status": "PASS"
+    },
+    {
+      "detail": "new head pose starts fresh left route 0 with new IDs/frame and no old raw; old history stays separate",
+      "id": "registration-translation",
+      "status": "PASS"
+    },
+    {
+      "detail": "historical frame/origin/axes unchanged on disk",
+      "id": "registration-translation-metadata-preserved",
+      "status": "PASS"
+    },
+    {
+      "detail": "new head pose starts fresh left route 0 with new IDs/frame and no old raw; old history stays separate",
+      "id": "registration-yaw",
+      "status": "PASS"
+    },
+    {
+      "detail": "historical frame/origin/axes unchanged on disk",
+      "id": "registration-yaw-metadata-preserved",
+      "status": "PASS"
+    },
+    {
+      "detail": "actual ENOTDIR-like createDirectory error reaches caller, raw retained",
+      "id": "mkdir-error",
+      "status": "PASS"
+    },
+    {
+      "detail": "same snapshot successfully retried after filesystem repair",
+      "id": "mkdir-retry",
+      "status": "PASS"
+    },
+    {
+      "detail": "actual atomic file write to directory fails after revision move",
+      "id": "pointer-write-error",
+      "status": "PASS"
+    },
+    {
+      "detail": "retry restores valid pointer and cumulative 2-route raw",
+      "id": "pointer-write-retry",
+      "status": "PASS"
+    },
+    {
+      "detail": "nonfinite report scalar rejected via throws: EncodingError.invalidValue: nan (Double). Path: arms[0].report.validTrackingSeconds. Debug description: Unable to encode Double.nan directly in JSON.",
+      "id": "json-nonfinite",
+      "status": "PASS"
+    },
+    {
+      "detail": "cancelled task still commits: no cooperative Task.checkCancellation in synchronous save",
+      "id": "cancel-atomic",
+      "status": "PASS"
+    },
+    {
+      "detail": "blocked writer cannot report saved; MainActor remains available",
+      "id": "ui-saving-before-commit",
+      "status": "PASS"
+    },
+    {
+      "detail": "pending cumulative requests=1, active write=1",
+      "id": "same-attempt-pending-bound",
+      "status": "PASS"
+    },
+    {
+      "detail": "3 completion requests become 2 writes, latest cumulative snapshot wins",
+      "id": "coalesced-integrity",
+      "status": "PASS"
+    },
+    {
+      "detail": "20 recalibrations queue 20 distinct archival snapshots; no global cap, not a same-attempt coalescing failure",
+      "id": "cross-attempt-retention",
+      "status": "PASS"
+    },
+    {
+      "detail": "closed space archives left completion; right arm never starts; UIKit timing remains device-only",
+      "id": "closed-space-arm-switch",
+      "status": "PASS"
+    },
+    {
+      "detail": "six tasks, final flush and exactly one workspace calculation",
+      "id": "six-boundary-final",
+      "status": "PASS"
+    },
+    {
+      "detail": "committed historical final remains available to existing Unity result consumers",
+      "id": "final-history-readable",
+      "status": "PASS"
+    },
+    {
+      "detail": "pointerless final-shaped data remains history, never a published final result",
+      "id": "unverified-final-history-only",
+      "status": "PASS"
+    }
+  ],
+  "crashCases": [
+    {
+      "id": "one-after-raw",
+      "status": "PASS",
+      "expectedCompleted": 1,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 1 false",
+      "stderr": ""
+    },
+    {
+      "id": "one-after-workspace",
+      "status": "PASS",
+      "expectedCompleted": 1,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 1 false",
+      "stderr": ""
+    },
+    {
+      "id": "one-after-state",
+      "status": "PASS",
+      "expectedCompleted": 1,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 1 false",
+      "stderr": ""
+    },
+    {
+      "id": "one-after-move",
+      "status": "PASS",
+      "expectedCompleted": 1,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 1 false",
+      "stderr": ""
+    },
+    {
+      "id": "one-after-pointer",
+      "status": "PASS",
+      "expectedCompleted": 2,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 2 false",
+      "stderr": ""
+    },
+    {
+      "id": "five-after-raw",
+      "status": "PASS",
+      "expectedCompleted": 5,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 5 false",
+      "stderr": ""
+    },
+    {
+      "id": "five-after-workspace",
+      "status": "PASS",
+      "expectedCompleted": 5,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 5 false",
+      "stderr": ""
+    },
+    {
+      "id": "five-after-state",
+      "status": "PASS",
+      "expectedCompleted": 5,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 5 false",
+      "stderr": ""
+    },
+    {
+      "id": "five-after-move",
+      "status": "PASS",
+      "expectedCompleted": 5,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT checkpoint 5 false",
+      "stderr": ""
+    },
+    {
+      "id": "five-after-pointer",
+      "status": "PASS",
+      "expectedCompleted": 6,
+      "exitCode": 77,
+      "recovered": "SNAPSHOT final 6 false",
+      "stderr": ""
+    },
+    {
+      "id": "pointer-corrupt",
+      "status": "PASS",
+      "expected": 2,
+      "recovered": "SNAPSHOT checkpoint 2 true",
+      "exitCode": 0
+    },
+    {
+      "id": "latest-raw-corrupt",
+      "status": "PASS",
+      "expected": 1,
+      "recovered": "SNAPSHOT checkpoint 1 true",
+      "exitCode": 0
+    },
+    {
+      "id": "both-revisions-corrupt",
+      "status": "PASS",
+      "expected": "throws, no readable revision",
+      "recovered": "LOAD_ERROR DecodingError.keyNotFound: Key 'schemaVersion' not found in keyed decoding container. Debug description: No value associated with key CodingKeys(stringValue: \"schemaVersion\", intValue: nil) (\"schemaVersion\").",
+      "exitCode": 2
+    },
+    {
+      "id": "pointer-missing",
+      "status": "PASS",
+      "expected": 2,
+      "recovered": "SNAPSHOT checkpoint 2 true",
+      "exitCode": 0
+    }
+  ],
+  "metrics": [
+    {
+      "saveSeconds": 0.0024929166538640857,
+      "peakRSSBytes": 12156928,
+      "encodeSeconds": 0.0007345000049099326,
+      "finalSeconds": 6.845832103863358e-05,
+      "memoryCheckpoints": {
+        "baseline": 9404416,
+        "afterGeneration": 9650176,
+        "afterCheckpointSave": 11845632,
+        "beforeExtraEncode": 11894784,
+        "afterIsolatedEncode": 10534912,
+        "afterCapture": 9748480,
+        "afterIsolatedBuild": 11894784
+      },
+      "captureSeconds": 8.366664405912161e-05,
+      "listCount": 1,
+      "jsonBytes": 88704,
+      "listSeconds": 0.0010944583336822689,
+      "rawCount": 30,
+      "writes": 1,
+      "builds": 0,
+      "generationSeconds": 0.0003588750259950757,
+      "simulatedSeconds": 1,
+      "scenario": "moving",
+      "status": "PASS",
+      "subprocessWallSeconds": 0.009884208000002559
+    },
+    {
+      "generationSeconds": 0.0005630833329632878,
+      "memoryCheckpoints": {
+        "beforeExtraEncode": 14270464,
+        "afterIsolatedBuild": 14270464,
+        "afterIsolatedEncode": 12959744,
+        "afterGeneration": 9797632,
+        "afterCheckpointSave": 14172160,
+        "baseline": 9404416,
+        "afterCapture": 9846784
+      },
+      "captureSeconds": 0.0001124583650380373,
+      "listSeconds": 0.00301745836623013,
+      "encodeSeconds": 0.0027678333572112024,
+      "finalSeconds": 0.00023558334214612842,
+      "jsonBytes": 405345,
+      "builds": 0,
+      "saveSeconds": 0.0047796666622161865,
+      "writes": 1,
+      "rawCount": 150,
+      "peakRSSBytes": 14499840,
+      "simulatedSeconds": 5,
+      "scenario": "moving",
+      "listCount": 1,
+      "status": "PASS",
+      "subprocessWallSeconds": 0.01657470800000027
+    },
+    {
+      "rawCount": 300,
+      "listCount": 1,
+      "jsonBytes": 801367,
+      "finalSeconds": 0.0005018749507144094,
+      "listSeconds": 0.005422624992206693,
+      "encodeSeconds": 0.005396333348471671,
+      "writes": 1,
+      "saveSeconds": 0.007151541649363935,
+      "captureSeconds": 0.00015750003512948751,
+      "builds": 0,
+      "memoryCheckpoints": {
+        "afterCapture": 9977856,
+        "baseline": 9420800,
+        "afterIsolatedEncode": 15777792,
+        "afterIsolatedBuild": 17203200,
+        "afterGeneration": 9846784,
+        "beforeExtraEncode": 17203200,
+        "afterCheckpointSave": 17088512
+      },
+      "peakRSSBytes": 17481728,
+      "simulatedSeconds": 10,
+      "generationSeconds": 0.0008041666587814689,
+      "scenario": "moving",
+      "status": "PASS",
+      "subprocessWallSeconds": 0.024730209000001224
+    },
+    {
+      "generationSeconds": 0.0012860000133514404,
+      "jsonBytes": 1593372,
+      "encodeSeconds": 0.01074900000821799,
+      "finalSeconds": 0.001150208292528987,
+      "listCount": 1,
+      "saveSeconds": 0.012616208347026259,
+      "scenario": "moving",
+      "captureSeconds": 0.0002254582941532135,
+      "listSeconds": 0.010325000039301813,
+      "builds": 0,
+      "peakRSSBytes": 24018944,
+      "memoryCheckpoints": {
+        "afterIsolatedBuild": 23117824,
+        "afterCheckpointSave": 22904832,
+        "beforeExtraEncode": 23117824,
+        "baseline": 9404416,
+        "afterCapture": 10158080,
+        "afterIsolatedEncode": 21561344,
+        "afterGeneration": 10059776
+      },
+      "simulatedSeconds": 20,
+      "rawCount": 600,
+      "writes": 1,
+      "status": "PASS",
+      "subprocessWallSeconds": 0.04174695799999739
+    },
+    {
+      "rawCount": 180,
+      "jsonBytes": 506817,
+      "listCount": 1,
+      "captureSeconds": 0,
+      "finalSeconds": 0.00024995836429297924,
+      "simulatedSeconds": 6,
+      "generationSeconds": 0.0017166665638796985,
+      "builds": 1,
+      "encodeSeconds": 0.01209816662594676,
+      "scenario": "six",
+      "saveSeconds": 0.020681083435192704,
+      "listSeconds": 0.004459875053726137,
+      "memoryCheckpoints": {
+        "afterBoundary-2": 12468224,
+        "afterBoundary-1": 11796480,
+        "afterBoundary-3": 13238272,
+        "afterBoundary-4": 13762560,
+        "baseline": 9404416,
+        "afterBoundary-6": 15319040,
+        "beforeExtraEncode": 15319040,
+        "afterBoundary-5": 14581760
+      },
+      "peakRSSBytes": 15843328,
+      "writes": 6,
+      "status": "PASS",
+      "subprocessWallSeconds": 0.03513562499999878
+    },
+    {
+      "jsonBytes": 2402898,
+      "listSeconds": 0.018263500009197742,
+      "builds": 1,
+      "memoryCheckpoints": {
+        "afterBoundary-2": 17252352,
+        "afterBoundary-1": 14270464,
+        "afterBoundary-6": 30212096,
+        "afterBoundary-5": 25509888,
+        "beforeExtraEncode": 30212096,
+        "afterBoundary-4": 23478272,
+        "afterBoundary-3": 19726336,
+        "baseline": 9404416
+      },
+      "scenario": "six",
+      "captureSeconds": 0,
+      "generationSeconds": 0.003734708297997713,
+      "finalSeconds": 0.0015213749720714986,
+      "encodeSeconds": 0.05489200004376471,
+      "peakRSSBytes": 31358976,
+      "writes": 6,
+      "saveSeconds": 0.06801233335863799,
+      "rawCount": 900,
+      "listCount": 1,
+      "simulatedSeconds": 30,
+      "status": "PASS",
+      "subprocessWallSeconds": 0.11003954200000265
+    },
+    {
+      "memoryCheckpoints": {
+        "afterBoundary-3": 29212672,
+        "afterBoundary-5": 46268416,
+        "baseline": 9404416,
+        "afterBoundary-6": 56524800,
+        "afterBoundary-2": 23052288,
+        "afterBoundary-1": 17137664,
+        "beforeExtraEncode": 56524800,
+        "afterBoundary-4": 38879232
+      },
+      "saveSeconds": 0.1299948333762586,
+      "simulatedSeconds": 60,
+      "builds": 1,
+      "finalSeconds": 0.004211499996017665,
+      "captureSeconds": 0,
+      "generationSeconds": 0.006111208291258663,
+      "jsonBytes": 4772465,
+      "writes": 6,
+      "listCount": 1,
+      "scenario": "six",
+      "peakRSSBytes": 58277888,
+      "encodeSeconds": 0.10973308340180665,
+      "rawCount": 1800,
+      "listSeconds": 0.035622249997686595,
+      "status": "PASS",
+      "subprocessWallSeconds": 0.20728058399999938
+    },
+    {
+      "encodeSeconds": 0.21277729177381843,
+      "scenario": "six",
+      "jsonBytes": 9516183,
+      "generationSeconds": 0.010953666642308235,
+      "peakRSSBytes": 82149376,
+      "captureSeconds": 0,
+      "finalSeconds": 0.01272120833164081,
+      "writes": 6,
+      "memoryCheckpoints": {
+        "baseline": 9437184,
+        "afterBoundary-2": 36225024,
+        "beforeExtraEncode": 78315520,
+        "afterBoundary-4": 61014016,
+        "afterBoundary-6": 78315520,
+        "afterBoundary-1": 23003136,
+        "afterBoundary-3": 48218112,
+        "afterBoundary-5": 69189632
+      },
+      "listSeconds": 0.07023641670821235,
+      "simulatedSeconds": 120,
+      "rawCount": 3600,
+      "listCount": 1,
+      "saveSeconds": 0.25072850001743063,
+      "builds": 1,
+      "status": "PASS",
+      "subprocessWallSeconds": 0.39429629199999994
+    }
+  ],
+  "device": {
+    "status": "NOT TESTED",
+    "manualChecklistCount": 14
+  },
+  "stressThisTurn": {
+    "status": "NOT TESTED",
+    "reason": "Normal 1-20 second use cases prioritized; earlier 60-minute audit evidence retained separately"
+  },
+  "regressions": {
+    "dataFlowGroups": 10,
+    "status": "PASS",
+    "parity": "PASS; 1474 geometry checks plus original session checks",
+    "workspace": "PASS",
+    "assumedRegion": "PASS"
+  },
+  "build": {
+    "status": "PASS",
+    "type": "existing isolated Unity export + changed Native Swift; visionOS Release unsigned",
+    "deviceInstall": "NOT TESTED",
+    "newFullUnityExport": "NOT TESTED",
+    "warnings": "pre-existing SDK/deployment link, AppIntents metadata, script output warnings"
+  },
+  "unity": {
+    "status": "PASS",
+    "checks": 7,
+    "exitCode": 0,
+    "fixtureProvenance": "Actual Swift output from this task; same production source hashes as final audit run",
+    "messages": [
+      "AUDIT PASS checkpoint not final",
+      "AUDIT PASS checkpoint has no derived geometry",
+      "AUDIT PASS final contains six completed routes",
+      "AUDIT PASS final has both measured workspaces",
+      "AUDIT PASS truncated workspace rejected",
+      "AUDIT PASS invalid raw header rejected",
+      "AUDIT PASS cross-revision pair accepted independently (no pair-validation API)",
+      "AUDIT RISK: valid-looking data tampering/revision mixup requires native store hash validation; Reader alone does not validate state.json.",
+      "REACH DATA FLOW AUDIT READER COMPLETE: 7 checks, synthetic Swift-produced files; device NOT TESTED"
+    ]
+  },
+  "summary": {
+    "auditAssertions": 34,
+    "crashAndCorruptionCases": 14,
+    "normalDurationCases": 8,
+    "failed": 0,
+    "committed": false,
+    "pushed": false,
+    "combinedAuditAndUnityChecks": 63,
+    "knownHistoricalFailuresAddressed": [
+      "F1 resume-only trim path removed, full history preserved",
+      "F2 list uses loader validation with explicit commit provenance",
+      "F3 historical and new frames/raw separated",
+      "F4 next arm requires open measurement space"
+    ]
+  }
+}

@@ -136,3 +136,13 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 
 
 관찰된 도달 범위의 데이터 계약·자료 부족 기준·Inspector 사용법은 [관찰 범위 요약](OBSERVED-REACH-RANGE-KO.md)을 참고하세요. 새 저장분은 두 모드 모두 schemaVersion=5 / inputContractVersion=1이며, 이전 JSON을 읽어 계산하지 않습니다.
+
+## #38 일반 측정 프로필의 타이틀 시작
+
+`ReachMeasurement_Preview`만 활성화한 visionOS 프로필은 일반/Development Build 모두 타이틀로 시작한다. 타이틀에서 기존 측정 UI로 진입하거나, 합성 데이터 안내가 있는 임시 게임을 선택한다. 기존 3개 POC 장면 프로필은 유지한다.
+
+- `TitleSceneBuildProcessor`: 빌드 중인 측정 장면 사본에 게임 컨트롤러·홀드·글로브·절벽 참조 추가. 원본 장면 파일은 변경하지 않는다.
+- 공통 후처리: `rehab-settings` → `RehabSettingsBridgePOCView`, `DevelopmentLauncher=true` 및 `development-cue`/`development-pause`/`development-game-menu` 등록. 기존 키 이름은 호환성을 위해 유지한다.
+- 게임/글로브/미니맵 코드는 `UNITY_VISIONOS`에서도 컴파일하여 Development Build 해제 시 누락되지 않는다.
+- 기존 Unity 출력에 게임 컨트롤러가 없다면 Swift 재적용은 명시적으로 거부한다. **Unity에서 새 폴더로 Build한 뒤 Xcode를 빌드**해야 한다.
+- `TitleEntryBuildVerification.Run`은 일반 빌드와 두 번 재적용 후 동일한 시작 화면/창 선언을 검사한다. 새 C ABI나 창 ID는 추가하지 않았다.

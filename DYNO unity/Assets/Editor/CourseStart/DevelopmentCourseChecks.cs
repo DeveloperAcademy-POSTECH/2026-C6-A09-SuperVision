@@ -87,6 +87,7 @@ public static class DevelopmentCourseChecks
                     Check(hold != null && hold.HoldId == $"Climb_{controller.courseView.courseSeed}_{i + 1:00}" && hold.RequiredHand == SuperVision.Climbing.HoldHand.Either, "Hold ID and unrestricted hands");
                 }
                 VirtualGloveChecks.Verify(controller.courseView);
+                ChalkFeedbackChecks.Verify(controller.courseView.ClimbRun);
                 controller.ReturnToTitle(); stage = 3;
             }
             else if (stage == 3)

@@ -19,6 +19,7 @@ public static class DevelopmentLauncherExport
         var profile = BuildProfile.GetActiveBuildProfile();
         var scenes = EditorBuildSettings.scenes;
         int exit = 1;
+        bool createdTemporaryFolder = false;
         try
         {
             if (!Application.isBatchMode || EditorUserBuildSettings.activeBuildTarget != BuildTarget.VisionOS)
@@ -27,6 +28,7 @@ public static class DevelopmentLauncherExport
             if (string.IsNullOrEmpty(output) || Directory.Exists(output) || Directory.Exists(folder))
                 throw new InvalidOperationException("Fresh export and temporary folders required");
             Directory.CreateDirectory(folder);
+            createdTemporaryFolder = true;
             File.Copy(Path.Combine(Directory.GetParent(Application.dataPath).Parent.FullName, "Docs/ReachWorkspaceExamples/bilateral/workspace.json"), folder + "/fixture.json");
             AssetDatabase.Refresh();
             var scene = EditorSceneManager.OpenScene(ReachMeasurementSetup.ScenePath, OpenSceneMode.Single);
@@ -91,8 +93,12 @@ public static class DevelopmentLauncherExport
         catch (Exception error) { Debug.LogException(error); }
         finally
         {
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            AssetDatabase.DeleteAsset(folder);
+            // A rejected export must not delete a folder owned by an earlier run or the user.
+            if (createdTemporaryFolder)
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(folder);
+            }
             PlayerSettings.VisionOS.sdkVersion = sdk;
             BuildProfile.SetActiveBuildProfile(profile); EditorBuildSettings.scenes = scenes;
             AssetDatabase.SaveAssets();

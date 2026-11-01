@@ -20,6 +20,11 @@ public static class DevelopmentCourseChecks
     static Vector3 backgroundPosition;
     static bool pauseChecked;
     static int geometrySeeds;
+    static bool titleAcknowledged;
+    static int titleRequestFrame;
+    static GameObject removedCourse;
+    static UnityEngine.Object[] removedPresentation;
+    static SuperVision.ExperimentalClimb.ExperimentalClimbRun removedRun;
     static DevelopmentCourseChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
@@ -126,6 +131,12 @@ public static class DevelopmentCourseChecks
             {
                 if (!pauseChecked && controller.courseView.ClimbRun.Motor.Height > .10f)
                 {
+                    var activeRun = controller.courseView.ClimbRun;
+                    int ownerBeforeRepeat = activeRun.Motor.Owner;
+                    int heldBeforeRepeat = activeRun.Motor.Grips.Held(ownerBeforeRepeat);
+                    activeRun.SetPaused(false);
+                    Check(activeRun.Motor.Owner == ownerBeforeRepeat && activeRun.Motor.Grips.Held(ownerBeforeRepeat) == heldBeforeRepeat,
+                        "Repeated playing state does not reset active grip");
                     pauseChecked = true;
                     frozenHeight = controller.courseView.ClimbRun.Motor.Height; frozenTime = controller.RemainingSeconds;
                     controller.HandleCommand(4); controller.AdvanceSession(10);
@@ -202,14 +213,35 @@ public static class DevelopmentCourseChecks
                 }
                 else
                 {
-                    controller.HandleCommand(2);
-                    Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared,
-                        "Title command clears course after repeated restart");
-                    Debug.Log("CLIMB_UI_INTEGRATION_CHECKS_PASSED pause/resume/restart/quit/timeout/full-course/results/title");
-                    controller.courseView.courseSeed=1;controller.Begin();stage=15;
+                    controller.EndSession(1); controller.AdvanceSession(1.3f);
+                    Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Results, "Return request starts from results");
+                    removedRun = run; removedCourse = run.gameObject;
+                    removedPresentation = new UnityEngine.Object[] {
+                        controller.courseView.Backdrop, controller.courseView.Gloves, controller.courseView.EnvironmentRoot
+                    };
+                    Check(Array.TrueForAll(removedPresentation, item => item != null), "Cliff, gloves and environment exist before return");
+                    titleRequestFrame = Time.frameCount;
+                    controller.RequestReturnToTitle(() => {
+                        Check(Time.frameCount > titleRequestFrame && removedCourse == null && removedRun == null,
+                            "Ack waits for content and ClimbRun deferred destruction");
+                        Check(Array.TrueForAll(removedPresentation, item => item == null),
+                            "Ack waits for cliff, gloves and environment destruction");
+                        titleAcknowledged = true;
+                    });
+                    Check(!titleAcknowledged && removedCourse != null && removedRun != null,
+                        "Return request cannot acknowledge synchronously");
+                    stage = 15;
                 }
             }
-            else if (stage == 15 && controller.courseView.Backdrop != null && controller.courseView.Backdrop.IsBuilt)
+            else if (stage == 15 && titleAcknowledged)
+            {
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared,
+                    "Acknowledged title command clears course after repeated restart");
+                Debug.Log("CLIMB_TITLE_ACK_CHECK_PASSED content/ClimbRun/deferred-destroy");
+                Debug.Log("CLIMB_UI_INTEGRATION_CHECKS_PASSED pause/resume/restart/quit/timeout/full-course/results/title");
+                controller.courseView.courseSeed = 1; controller.Begin(); stage = 16;
+            }
+            else if (stage == 16 && controller.courseView.Backdrop != null && controller.courseView.Backdrop.IsBuilt)
             {
                 CheckCliff(controller.courseView.Backdrop);
                 controller.ReturnToTitle();

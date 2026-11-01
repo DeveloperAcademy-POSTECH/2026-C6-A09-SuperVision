@@ -22,11 +22,52 @@ public static class ExperimentalClimbChecks
     static int checks;
     static void Check(bool condition,string name){if(!condition)throw new Exception(name);checks++;}
     static ClimbHandFrame Frame(float y,double time, int hold=0,bool tracked=true)=>new ClimbHandFrame{wrist=new Vector3(0,y,0),contact=new Vector3(hold,0,0),tracked=tracked,gripKnown=true,squeezed=true,sourceTime=time};
+    static void VerifyPauseReacquisition(bool autoGrab)
+    {
+        var settings=new ClimbPrototypeSettings{autoGrab=autoGrab};
+        var motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),new Contacts(),1,2f);
+        double t=1;float y=0;
+        for(int n=0;n<10;n++){motor.Step(Frame(y,t),default,t);t+=.02;y-=.004f;}
+        Check(motor.Grips.Held(0)==0 && motor.Height>0,"Pause fixture acquired and climbed");
+        for(int cycle=0;cycle<2;cycle++)
+        {
+            float height=motor.Height;
+            motor.Suspend(); // pause
+            Check(motor.Owner==-1 && motor.Grips.Held(0)==-1,"Pause clears support and held grip");
+            t+=1;y-=.4f; // movement while paused, larger than the discontinuity limit
+            motor.Suspend(); // resume, without ever leaving the contact surface
+            motor.Step(Frame(y,t),default,t);
+            Check(motor.Height==height && motor.Grips.Held(0)==-1,"First resumed frame is baseline only");
+            for(int n=0;n<6;n++){t+=.02;motor.Step(Frame(y,t),default,t);}
+            Check(motor.Grips.Held(0)==0 && motor.Height==height,"Same surface reacquired after stable input with no paused reward");
+            t+=.02;y-=.004f;motor.Step(Frame(y,t),default,t);
+            Check(motor.Height>height && motor.Height<height+.005f,"Only new slow pull earns rise after resume");
+        }
+        float beforeFast=motor.Height;
+        t+=.02;y-=.02f;motor.Step(Frame(y,t),default,t);
+        Check(motor.Grips.LastRelease(0)==ClimbRelease.FastPull && motor.Height==beforeFast,"Fast release still rejects reward");
+        motor.Suspend();t+=1;motor.Suspend();
+        for(int n=0;n<8;n++){t+=.02;motor.Step(Frame(y,t),default,t);}
+        Check(motor.Grips.Held(0)==-1 && motor.Height==beforeFast,"Pause cannot clear an existing fast-pull block");
+        t+=.02;var outside=Frame(y,t);outside.contact=Vector3.up;motor.Step(outside,default,t);
+        t+=.02;motor.Step(Frame(y,t),default,t);
+        Check(motor.Grips.Held(0)==0,"Fast-pull block still clears only after surface exit");
+        if(!autoGrab)
+        {
+            motor.Suspend();t+=1;motor.Suspend();
+            for(int n=0;n<8;n++){t+=.02;var relaxed=Frame(y,t);relaxed.squeezed=false;motor.Step(relaxed,default,t);}
+            Check(motor.Grips.Held(0)==-1,"Pause does not bypass fist-mode squeeze requirement");
+            t+=.02;motor.Step(Frame(y,t),default,t);
+            Check(motor.Grips.Held(0)==0,"Fist mode can squeeze again on the paused surface");
+        }
+    }
     public static void Run()
     {
         try
         {
             SeededClimbLayoutChecks.Verify();
+            VerifyPauseReacquisition(true);
+            VerifyPauseReacquisition(false);
             var settings=new ClimbPrototypeSettings{stableSeconds=0};var c=new Contacts();
             var motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),c,1,.1f);
             double t=1;float y=0;

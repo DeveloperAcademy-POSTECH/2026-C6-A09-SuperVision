@@ -53,3 +53,12 @@
 4. 정상에서 마지막 홀드 위의 수평 지형과 장식 바위를 살핀다. 실제 보행/기립 또는 자동 올라타기는 이번 구현 범위가 아니다.
 
 실제 손·실기기 시선/핀치·양안 선 두께·프레임 성능과 멀미 감소 효과는 미검증이다.
+
+
+## 2026-11-01 최신 선행 리뷰 수정 통합
+
+- PR #26 `bb007c8`을 가져와 PR #21의 임시 출력 폴더 보호, PR #24의 UUID 타이틀 정리 응답, PR #26의 일시정지 재획득/이동 기준 초기화와 UUID 종료 시 손 추적 중지를 함께 반영했다. 기존 PR #28 가상 손·절벽·정상·배경·표시량은 유지한다.
+- 충돌은 `DevelopmentCourseChecks`의 검사 단계에서 발생했다. 타이틀 응답 검사를 먼저 수행한 후 절벽 10개 시드 검사를 이어서 실행하도록 합쳤으며, 응답 시 절벽·가상 손·배경 객체까지 실제 제거됐는지 추가 검사했다. 출력 정리 회귀의 Editor 대역에는 절벽·글로브 설정 필드만 추가했다.
+- `.local-work/upstream-climb-checks.log`: 등반 검사 44개와 100개 시드 통과, exit 0. `.local-work/upstream-integration-checks.log`: 가상 손 좌표/유실/복구, 전체 모의 등반 32홀드/5.292m, 휴식/재시작/종료/결과/타이틀 응답, 10개 절벽 메시 검사 통과, exit 0. 기존 Editor SearchDatabase 인덱싱 예외는 별도 환경 경고로 남아 있다.
+- 실제 `ReachUnityTransport`를 포함한 Swift UUID/기존 명령/추적 중지 검사와 임시 폴더 보호 8개 검사 통과. 새 Unity 출력 `.local-work/upstream-normal-export` 생성 성공 및 원본 Swift 사본 일치 확인.
+- 통합된 새 출력의 visionOS 27 Simulator SDK Debug/Release 모두 `BUILD SUCCEEDED` 및 exit 0. 로그는 `.local-work/upstream-Debug.log`, `.local-work/upstream-Release.log`이며 원본과 일치하는 일반 출력으로 빌드했다. 이번 통합에서는 새 Simulator 화면 실행·녹화·실손·실기기 검증을 수행하지 않았다. 이전 영상은 통합 전 시각 검증 기록이다.

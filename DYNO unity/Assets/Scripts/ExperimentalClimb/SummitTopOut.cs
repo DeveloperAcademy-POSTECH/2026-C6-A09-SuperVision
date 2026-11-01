@@ -1,0 +1,93 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using UnityEngine;
+namespace SuperVision.ExperimentalClimb
+{
+    // Reads grip results through the same replaceable contract as ordinary holds.
+    // Owns only the final bilateral pull and the virtual landing trajectory.
+    public sealed class SummitTopOut : IClimbContacts
+    {
+        public const float Width = .6f;
+        public float PullDistance {get;}
+        public float TravelSeconds {get;}
+        public enum Stage { Waiting, Pulling, Automatic, Landed }
+        public Stage Phase { get; private set; }
+        public Vector3 EdgeStart { get; }
+        public Vector3 EdgeEnd { get; }
+        public Vector3 Offset { get; private set; }
+        public float Pull { get; private set; }
+        public float Travel { get; private set; }
+        public bool Completed => Phase == Stage.Landed;
+        public int Count => 1;
+        public IClimbGripProvider Grips { get; }
+        readonly ClimbPrototypeSettings settings;
+        readonly ClimbHandFrame[] previous = new ClimbHandFrame[2];
+        readonly bool[] baseline = new bool[2];
+        readonly float[] stable = new float[2];
+        readonly Vector3 landing;
+        Vector3 automaticStart;
+        public SummitTopOut(Vector3 start,Vector3 end,Vector3 landingOffset,ClimbPrototypeSettings settings,IClimbGripProvider grips,float pullDistance=.15f,float travelSeconds=2.5f)
+        {
+            if(!Finite(pullDistance)||pullDistance<=0||!Finite(travelSeconds)||travelSeconds<=0)throw new ArgumentException("Invalid summit timing");
+            PullDistance=pullDistance;TravelSeconds=travelSeconds;
+            this.settings=settings;settings.Validate();Grips=grips;
+            EdgeStart=start;EdgeEnd=end;landing=landingOffset;
+        }
+        public float Height(int hold)=>EdgeStart.y;
+        public Vector3 Point(float t)=>Vector3.Lerp(EdgeStart,EdgeEnd,Mathf.Clamp01(t))+Offset;
+        public float Distance(int hold,Vector3 p)
+        {
+            // Strict 60cm horizontal extent; padding must not extend beyond either endpoint.
+            Vector3 a=Point(0),b=Point(1);
+            if(p.x<a.x || p.x>b.x)return float.PositiveInfinity;
+            float t=Mathf.Clamp01(Vector3.Dot(p-a,b-a)/(b-a).sqrMagnitude);
+            return Mathf.Max(0,Vector3.Distance(p,Vector3.Lerp(a,b,t))-.012f);
+        }
+        static bool Finite(float f)=>!float.IsNaN(f)&&!float.IsInfinity(f);
+        static bool Finite(Vector3 p)=>Finite(p.x)&&Finite(p.y)&&Finite(p.z);
+        ClimbMotion Motion(int h,ClimbHandFrame f,double now)
+        {
+            var m=new ClimbMotion();
+            if(!f.tracked || !Finite(f.wrist)||!Finite(f.contact)||double.IsNaN(f.sourceTime)||double.IsInfinity(f.sourceTime)||now<f.sourceTime||now-f.sourceTime>settings.maximumGap)
+            {baseline[h]=false;stable[h]=0;return m;}
+            if(!baseline[h]){previous[h]=f;baseline[h]=true;stable[h]=0;return m;}
+            double dt=f.sourceTime-previous[h].sourceTime;
+            if(dt==0){m.valid=stable[h]>=settings.stableSeconds;return m;}
+            Vector3 delta=f.wrist-previous[h].wrist;previous[h]=f;
+            if(dt<0||dt>settings.maximumGap||delta.magnitude>settings.maximumStep||delta.magnitude/dt>settings.discontinuitySpeed)
+            {baseline[h]=false;stable[h]=0;return m;}
+            stable[h]+=(float)dt;
+            m.valid=stable[h]>=settings.stableSeconds;m.delta=delta;m.downSpeed=Mathf.Max(0,-delta.y/(float)dt);return m;
+        }
+        bool Pulling(ClimbMotion m)=>m.valid&&m.delta.magnitude>0&&m.downSpeed>=settings.minimumPullSpeed&&m.downSpeed<settings.fastPullSpeed&&-m.delta.y/m.delta.magnitude>=settings.minimumDownFraction;
+        public void Suspend()
+        {
+            Grips.Suspend();for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}
+        }
+        public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
+        {
+            if(Completed)return;
+            if(Phase==Stage.Automatic) {
+                if(!Finite(dt)||dt<=0)return;
+                Travel=Mathf.Min(TravelSeconds,Travel+Mathf.Min(dt,.05f));
+                float t=Travel/TravelSeconds;
+                float up=Mathf.SmoothStep(0,1,Mathf.Clamp01(t/.6f));
+                float forward=Mathf.SmoothStep(0,1,Mathf.Clamp01((t-.6f)/.4f));
+                Offset=new Vector3(0,Mathf.Lerp(automaticStart.y,landing.y,up),Mathf.Lerp(automaticStart.z,landing.z,forward));
+                if(Travel>=TravelSeconds){Offset=landing;Phase=Stage.Landed;}
+                return;
+            }
+            var frames=new[]{left,right};var moves=new[]{Motion(0,left,now),Motion(1,right,now)};
+            bool wasBoth=Grips.Held(0)>=0&&Grips.Held(1)>=0;
+            for(int h=0;h<2;h++)Grips.Step(h,frames[h],moves[h],this);
+            bool both=Grips.Held(0)>=0&&Grips.Held(1)>=0;
+            Phase=both?Stage.Pulling:Stage.Waiting;
+            if(!both||!wasBoth||!Pulling(moves[0])||!Pulling(moves[1]))return;
+            // Common movement, never the sum. A stationary hand cannot earn bilateral rise.
+            Pull=Mathf.Min(PullDistance,Pull+Mathf.Min(-moves[0].delta.y,-moves[1].delta.y));
+            Offset=Vector3.down*Pull;
+            if(Pull>=PullDistance){Phase=Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
+        }
+    }
+}
+#endif

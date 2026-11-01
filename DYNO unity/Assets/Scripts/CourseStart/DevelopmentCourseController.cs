@@ -88,7 +88,7 @@ namespace SuperVision.CourseStart
             if (CurrentPhase == Phase.Playing) {
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
                 // A completed course wins if both terminal conditions arrive in this frame.
-                if (courseView.ClimbRun != null && courseView.ClimbRun.Motor.Completed) EndSession(3);
+                if (courseView.ClimbRun != null && courseView.ClimbRun.IsCompleted) EndSession(3);
                 else if (RemainingSeconds <= 0) EndSession(2);
             } else if (CurrentPhase == Phase.Ending) {
                 endingSeconds += Mathf.Max(0, delta);

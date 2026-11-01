@@ -19,6 +19,9 @@ public static class DevelopmentCourseChecks
     static float frozenHeight, frozenTime;
     static Vector3 backgroundPosition;
     static bool pauseChecked;
+    static bool summitPauseChecked;
+    static Vector3 frozenSummitOffset;
+    static float frozenSummitTravel;
     static Vector3 frozenMapPosition;
     static Quaternion originalHeadRotation;
     static int geometrySeeds;
@@ -32,6 +35,7 @@ public static class DevelopmentCourseChecks
     public static void Run()
     {
         MountainMapChecks.Verify();
+        SummitTopOutChecks.Verify();
         SeededClimbLayoutChecks.Verify();
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var camera = new GameObject("Test camera").AddComponent<Camera>();
@@ -155,13 +159,22 @@ public static class DevelopmentCourseChecks
                     replayTime = Time.realtimeSinceStartupAsDouble; stage = 8; return;
                 }
                 var minimap = controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
-                Check(minimap.Progress.valid && Mathf.Abs(minimap.Progress.height - controller.courseView.ClimbRun.Motor.Height) < .05f,
+                Check(minimap.Progress.valid && Mathf.Abs(minimap.Progress.fraction - controller.courseView.ClimbRun.ProgressFraction) < .02f,
                     "Minimap observes actual motor progress");
                 double now = Time.realtimeSinceStartupAsDouble;
                 replay.Tick((float)(now - replayTime), now); replayTime = now;
                 var run = controller.courseView.ClimbRun;
                 Check(controller.CurrentPhase != DevelopmentCourseController.Phase.Paused, "Replay must not lose tracking");
-                if (!run.Motor.Completed) return;
+                if (!summitPauseChecked && run.Summit != null && run.Summit.Travel > .3f)
+                {
+                    summitPauseChecked = true;
+                    frozenSummitOffset = run.Summit.Offset; frozenSummitTravel = run.Summit.Travel;
+                    frozenTime = controller.RemainingSeconds;
+                    controller.Pause(); controller.AdvanceSession(10);
+                    replayTime = now; stage = 17; return;
+                }
+                if (!run.IsCompleted) { Check(controller.EndReason!=3,"No success before landing"); return; }
+                Check(run.Summit.Completed && run.Summit.Offset.z<-.5f,"Forward landing precedes completion");
                 Check(replay.Acquired == 31, "Traverse a starting hold and all thirty climbing holds");
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Ending && controller.EndReason == 3 && controller.SimulatedEnd, "Full course enters ending with replay provenance");
                 Check(Mathf.Abs(run.Motor.Height - run.Layout.GoalHeight) < .0001f, "Generated goal height reached");
@@ -174,11 +187,22 @@ public static class DevelopmentCourseChecks
                 Debug.Log($"DEVELOPMENT_COURSE_CHECKS_PASSED holds={run.Count} acquired={replay.Acquired} goal={run.Motor.Height:F3}");
                 stage = 13;
             }
+            else if (stage == 17)
+            {
+                var run = controller.courseView.ClimbRun;
+                Check(run.IsPaused && run.Summit.Offset == frozenSummitOffset && run.Summit.Travel == frozenSummitTravel,
+                    "Pause freezes automatic ascent/landing");
+                Check(controller.RemainingSeconds == frozenTime && controller.EndReason != 3 && run.ProgressFraction < 1,
+                    "Paused landing cannot finish or consume session time");
+                if (Time.realtimeSinceStartupAsDouble - replayTime < .5) return;
+                controller.Resume(); replayTime = Time.realtimeSinceStartupAsDouble; stage = 7;
+                Debug.Log("SUMMIT_PAUSE_RESUME_CHECK_PASSED");
+            }
             else if (stage == 8)
             {
                 Check(controller.RemainingSeconds == frozenTime && controller.courseView.ClimbRun.Motor.Height == frozenHeight,
                     "Pause freezes both clock and climbing while input changes");
-                Check(Mathf.Abs(controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().Progress.height - frozenHeight) < .0001f, "Paused minimap stays fixed");
+                Check(Mathf.Abs(controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().Progress.height - frozenHeight*.9f) < .0001f, "Paused minimap stays fixed");
                 Check(Vector3.Distance(controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().MapRoot.position, frozenMapPosition) < .00001f, "Head rotation does not move mountain");
                 if (Time.realtimeSinceStartupAsDouble - replayTime < .5) return;
                 Camera.main.transform.rotation = originalHeadRotation;

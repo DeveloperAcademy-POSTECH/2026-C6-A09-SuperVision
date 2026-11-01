@@ -24,7 +24,7 @@ namespace SuperVision.MountainMinimap
                     view.Initialize(Camera.main.transform, controller.courseView.Backdrop.FrontDepth, controller.courseView.material);
                 }
             }
-            Progress = new MountainMapProgress(run?.Motor?.Height ?? 0, run?.Layout?.GoalHeight ?? 0);
+            Progress = new MountainMapProgress(run != null ? run.ProgressFraction * run.Layout.GoalHeight : 0, run?.Layout?.GoalHeight ?? 0);
             if (view != null) {
                 view.gameObject.SetActive(Progress.valid && controller.courseView.RevealProgress >= 1);
                 view.ShowProgress(Progress.fraction);

@@ -56,6 +56,7 @@ namespace SuperVision.CourseStart
             environment.transform.SetParent(content.transform,false);EnvironmentRoot=environment.transform;
             if(environmentPrefab==null){mountainBackdrop=environment.AddComponent<MountainBackdrop>();mountainBackdrop.Build(courseSeed);}
             Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall);
+            climbRun.EnableSummit(Backdrop);
             foreach(var hold in climbRun.Holds) { spawnedHolds.Add(hold.gameObject); hold.gameObject.SetActive(false); }
             if (leftGlovePrefab != null && rightGlovePrefab != null)
             {

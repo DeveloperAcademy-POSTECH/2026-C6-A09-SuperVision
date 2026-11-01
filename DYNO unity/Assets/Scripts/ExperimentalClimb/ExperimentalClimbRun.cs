@@ -15,6 +15,14 @@ namespace SuperVision.ExperimentalClimb
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
         float mountOverlap;
+        ClimbPrototypeSettings gripSettings;
+        ClimbBackdropView summitBackdrop;
+        public SummitTopOut Summit {get;private set;}
+        public bool IsCompleted => completionSent;
+        public float summitPullDistance=.15f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
+        public bool HasSummit => summitBackdrop != null;
+        public float ProgressFraction => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
+        public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop;}
         readonly HashSet<int> usedHolds=new HashSet<int>();
 
         Transform movingRoot;
@@ -47,6 +55,7 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
             settings.autoGrab=RC_DevelopmentGripMode()==0;
 #endif
+            gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
@@ -56,7 +65,7 @@ namespace SuperVision.ExperimentalClimb
             if(IsPaused==paused)return;
             IsPaused=paused;
             // Reset history on both edges: no paused motion or stale velocity earns rise.
-            Motor?.Suspend();
+            Motor?.Suspend();Summit?.Suspend();
             RefreshFeedback();
         }
         // Explicit development input adapter. Never enabled by ordinary app startup.
@@ -95,11 +104,21 @@ namespace SuperVision.ExperimentalClimb
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
             double now=Time.realtimeSinceStartupAsDouble;
             float previousHeight=Motor.Height;
-            Motor.Step(left,right,now);
-            if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
-            movingRoot.localPosition=Vector3.down*Motor.Height;
+            if(Summit==null) {
+                Motor.Step(left,right,now);
+                if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
+                if(Motor.Completed && HasSummit && summitBackdrop.IsBuilt) {
+                    var a=summitBackdrop.SummitEdgeStart-Vector3.up*Motor.Height;
+                    var b=summitBackdrop.SummitEdgeEnd-Vector3.up*Motor.Height;
+                    // Seat-relative eye clearance; movement of scenery preserves live HMD tracking.
+                    var landing=new Vector3(0,-(a.y+summitEyeClearance),-summitBackdrop.SummitLanding.z);
+                    Summit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),summitPullDistance,summitTravelSeconds);
+                    Motor.Suspend();
+                }
+            } else Summit.Step(left,right,now,Time.unscaledDeltaTime);
+            movingRoot.localPosition=Vector3.down*Motor.Height+(Summit?.Offset??Vector3.zero);
             RefreshFeedback();
-            if(Motor.Completed)
+            if(HasSummit ? Summit!=null && Summit.Completed : Motor.Completed)
             {
                 completionSent=true;IsPaused=true;Debug.Log($"[ExperimentalClimb] Completed height={Motor.Height:F3} simulated={UsedSimulatedInput}");Completed?.Invoke();
             }

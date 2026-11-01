@@ -11,6 +11,10 @@ namespace SuperVision.ExperimentalClimb
         public float FrontDepth { get; private set; }
         public bool IsVisible => face != null && face.enabled;
         public bool IsBuilt { get; private set; }
+        public Vector3 SummitEdgeStart {get;private set;}
+        public Vector3 SummitEdgeEnd {get;private set;}
+        public Vector3 SummitLanding {get;private set;}
+        SummitEdgeView chalk;
         public float SummitHeight { get; private set; }
         public float Opacity { get; private set; } = 1;
         public Vector3[] Mounts { get; private set; }
@@ -132,6 +136,13 @@ namespace SuperVision.ExperimentalClimb
                 AddRock(new Vector3(grid[top,0].x+.18f, SummitHeight,back-.4f), .28f, 25);
                 AddRock(new Vector3(grid[top,7].x-.22f,SummitHeight,back-.6f), .4f, -30);
             }
+            var front=layout.Facets[layout.Facets.Count-1];
+            float centerX=layout.Bounds.center.x;
+            SummitEdgeStart=new Vector3(centerX-.3f,SummitHeight,front.Depth(centerX-.3f,SummitHeight));
+            SummitEdgeEnd=new Vector3(centerX+.3f,SummitHeight,front.Depth(centerX+.3f,SummitHeight));
+            SummitLanding=new Vector3(centerX,SummitHeight,Mathf.Min(back-.25f,Mathf.Max(SummitEdgeStart.z,SummitEdgeEnd.z)+.55f));
+            chalk=new GameObject("Summit grip chalk — central 60cm").AddComponent<SummitEdgeView>();
+            chalk.transform.SetParent(transform,false);chalk.Build(SummitEdgeStart,SummitEdgeEnd,front.Slope.y);
             IsBuilt=true;Apply();
         }
         public float DepthAt(float x,float y)
@@ -175,6 +186,7 @@ namespace SuperVision.ExperimentalClimb
         void Apply()
         {
             if(surfaceMaterial==null)return;
+            chalk?.SetReveal(reveal);
             surfaceMaterial.SetFloat("_Reveal",reveal);surfaceMaterial.SetFloat("_Opacity",Opacity);
             surfaceMaterial.SetFloat("_ZWrite",Opacity>=.999f?1:0);surfaceMaterial.renderQueue=Opacity>=.999f?2000:3000;
             face.enabled=Opacity>.001f && reveal>.001f;

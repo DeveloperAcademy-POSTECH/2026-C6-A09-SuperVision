@@ -73,7 +73,7 @@ struct ContentView: View {
                 ForEach(measurement.savedAttempts,id: \.absoluteString) { url in
                     Button(url.lastPathComponent) { Task { await measurement.load(url) } }
                 }
-                Text(measurement.storageMessage).font(.caption)
+                storageStatus
             }.task { await measurement.refreshSaved() }
         }
     }
@@ -86,6 +86,7 @@ struct ContentView: View {
 
     private var setup: some View {
         Group {
+            storageStatus
             Text("어느 쪽 팔이 환측인가요?").font(.system(size: 30, weight: .bold))
             HStack(spacing: 16) {
                 ForEach(AffectedHand.allCases) { hand in
@@ -124,18 +125,28 @@ struct ContentView: View {
         }
     }
 
-    private func start(demo: Bool) async {
+    private func start(demo: Bool, recovering: Bool = false) async {
         guard !session.isOpening, !session.spaceIsOpen else { return }
-        measurement.affectedSide = chosenHand == .right ? .right : .left
-        measurement.begin(demo:demo); session.isOpening = true
+        if recovering {
+            do { try measurement.prepareRecovery() }
+            catch { measurement.storageMessage = "복구 준비 실패: \(error.localizedDescription)"; return }
+        } else {
+            measurement.affectedSide = chosenHand == .right ? .right : .left
+            measurement.begin(demo:demo)
+        }
+        session.isOpening = true
         ReachMeasurementImmersion.setMeasuring(true)
         defer { session.isOpening = false }
         switch await openMeasurementSpace() {
         case .opened:
             session.spaceIsOpen = true
             session.mainWindowHidden = false
-        case .userCancelled: ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "공간 열기를 취소했어요. 다시 시작할 수 있어요."
-        case .error: ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "측정 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시작해주세요."
+        case .userCancelled:
+            if recovering { ReachMeasurementImmersion.setMeasuring(false); measurement.recoveryOpeningFailed("공간 열기를 취소했어요. 복구를 다시 시도할 수 있어요."); return }
+            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "공간 열기를 취소했어요. 다시 시작할 수 있어요."
+        case .error:
+            if recovering { ReachMeasurementImmersion.setMeasuring(false); measurement.recoveryOpeningFailed("측정 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 복구를 다시 시도해주세요."); return }
+            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "측정 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시작해주세요."
         @unknown default: ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup
         }
     }
@@ -182,8 +193,22 @@ struct ContentView: View {
             }
         }
     }
+    private var storageStatus: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if measurement.storageState == .saving { ProgressView("파일 저장 중…").font(.caption) }
+            Text(measurement.storageMessage).font(.caption)
+            if measurement.canRetrySave {
+                Button("저장 다시 시도") { Task { _ = await measurement.retrySave() } }
+            }
+        }
+    }
     private var liveControls: some View {
         Group {
+            storageStatus
+            if measurement.requiresReferenceRegistration {
+                Text("복구 기준 확인: 이전과 같은 자리·자세·머리 방향으로 돌아온 뒤 기준을 고정해주세요. 자동 위치 복원은 지원하지 않아요. 맞출 수 없다면 처음부터 다시 측정해주세요.")
+                    .font(.callout).foregroundStyle(ReachTheme.amber)
+            }
             HStack {
                 Text("\(session.hand.title) 측정 · 환측 \(measurement.affectedSide == .left ? "왼팔":"오른팔")").font(.headline)
                 Spacer()
@@ -240,7 +265,7 @@ struct ContentView: View {
                         .buttonStyle(ReachPrimaryButton()).disabled(!session.canConfirmMovementStart)
                 }
                 if session.phase == .positioning {
-                    Button("여기서 시작") { session.confirmSeatReference() }
+                    Button(measurement.requiresReferenceRegistration ? "이전 자세 확인 · 기준 다시 고정" : "여기서 시작") { session.confirmSeatReference() }
                         .buttonStyle(ReachPrimaryButton()).disabled(!session.canConfirmSeat)
                 } else if session.phase == .spaceChecking {
                     Button("자리를 옮겼어요 · 다시 시작") { session.recalibrateSeat() }
@@ -271,8 +296,13 @@ struct ContentView: View {
             Picker("결과 팔",selection:Bindable(measurement).selectedResultHand) {
                 Text("왼팔").tag(AffectedHand.left); Text("오른팔").tag(AffectedHand.right)
             }.pickerStyle(.segmented)
-            Text(measurement.result?.workflowStatus == "completed" ? "양팔 측정 완료":"측정 중단 또는 일부 데이터")
-            Text(measurement.storageMessage).font(.caption)
+            Text(measurement.record?.workflowStatus == "completed" ? "양팔 측정 완료":"측정 중단 또는 일부 데이터")
+            storageStatus
+            if measurement.canResumeSaved {
+                Button("완료한 동작부터 이어서 측정") { Task { await start(demo: measurement.record?.isSynthetic ?? false, recovering: true) } }
+                    .disabled(session.isOpening || measurement.hasUnsavedData)
+                Text("진행 중이던 동작은 다시 측정합니다. 이전 기준 자세를 재현할 수 없다면 처음부터 측정해주세요.").font(.caption)
+            }
             if let workspace = measurement.result?.arm(measurement.selectedResultHand)?.workspace {
                 Text(workspace.status == "empty" ? "기록된 손 위치가 없어요." : "측정한 손 위치와 궤적을 보관했어요.").font(.caption)
                 Text("관측하지 않은 공간은 미측정이며, 도달 불가능하다는 뜻은 아니에요.").font(.caption)
@@ -293,13 +323,13 @@ struct ContentView: View {
                         TrackingGapSummary(gaps: report.trackingGaps ?? [])
                     }.padding(.top, 12)
                 }
-                Button("처음으로") { measurement.reset() }
+                Button("처음으로") { measurement.reset() }.disabled(measurement.hasUnsavedData)
                     .buttonStyle(ReachPrimaryButton())
                 Text("자리를 옮기면 다시 측정해주세요.")
                     .font(.caption).foregroundStyle(ReachTheme.muted)
             } else {
                 Text("이 팔의 완료 보고서가 없어요. 저장된 원본 관측은 유지됩니다.")
-                Button("처음으로") { measurement.reset() }
+                Button("처음으로") { measurement.reset() }.disabled(measurement.hasUnsavedData)
             }
         }
     }
@@ -307,7 +337,8 @@ struct ContentView: View {
         Group {
             Text("측정을 진행할 수 없어요").font(.largeTitle.bold())
             Text(session.errorMessage ?? "손 추적 상태를 확인해주세요.").foregroundStyle(ReachTheme.amber)
-            Button("설정으로 돌아가기") { session.phase = .setup }.buttonStyle(ReachPrimaryButton())
+            storageStatus
+            Button("설정으로 돌아가기") { session.phase = .setup }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum ReachWorkspaceIO {
     static func encoder() -> JSONEncoder {
@@ -59,48 +60,174 @@ enum ReachWorkspaceIO {
     }
 }
 
-// Serial writer; revision directory + atomic pointer avoids partially paired raw/derived files.
+// Revision directories preserve the v1 raw/result contract. Only current.json is replaced.
 actor ReachWorkspaceStore {
-    struct Pointer: Codable { var schemaVersion = 1; var revision: String }
+    enum SaveMode: String, Codable { case checkpoint, final, derived }
+    struct Pointer: Codable {
+        var schemaVersion = 1
+        var revision: String
+        var previousRevision: String? = nil
+    }
+    // Sidecar metadata: final raw/workspace JSON and Unity DTOs stay unchanged.
+    private struct SnapshotState: Codable {
+        var schemaVersion = 1
+        var mode: SaveMode
+        var rawSHA256: String
+        var workspaceSHA256: String
+    }
+    struct Receipt { var revision: String; var result: ReachWorkspaceResult? }
+    struct Snapshot {
+        var raw: ReachRawRecord
+        var result: ReachWorkspaceResult?
+        var mode: SaveMode
+        var recoveredPrevious: Bool = false
+    }
     let root: URL
-    init(root: URL = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("ReachMeasurements/v1")) { self.root = root }
-    func save(_ raw: ReachRawRecord, assumedParameters: AssumedReachParameters = .init()) throws {
+    private let beforeWrite: (@Sendable () throws -> Void)?
+    private var derivedCache: (UUID, ReachWorkspaceResult)?
+    private var lastReadableRevision: [String: String] = [:]
+    private(set) var workspaceBuildCount = 0
+    private(set) var writeCount = 0
+    init(root: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ReachMeasurements/v1"),
+         beforeWrite: (@Sendable () throws -> Void)? = nil) {
+        self.root = root; self.beforeWrite = beforeWrite
+    }
+    // `derived` preserves the old API for explicit legacy/partial result generation.
+    // Production checkpoints never use it; only the sixth completed movement uses `final`.
+    @discardableResult func save(_ raw: ReachRawRecord, assumedParameters: AssumedReachParameters = .init(), mode: SaveMode = .derived, requestID: UUID = UUID()) throws -> Receipt {
         try ReachWorkspaceIO.validate(raw)
-        let result = try ReachWorkspaceBuilder.build(raw,assumedParameters:assumedParameters)
-        let folder = root.appendingPathComponent(raw.attemptID,isDirectory:true)
-        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        if mode == .checkpoint && raw.workflowStatus == "completed" {
+            throw ReachDataError.invalid("completed sessions require a final workspace save")
+        }
+        if mode == .final {
+            guard raw.workflowStatus == "completed", raw.arms.allSatisfy({ $0.workflowStatus == "completed" }) else {
+                throw ReachDataError.invalid("final save requires both completed arms")
+            }
+        }
+        let result: ReachWorkspaceResult
+        if mode == .checkpoint { result = Self.deferredResult(raw) }
+        else if let cache = derivedCache, cache.0 == requestID { result = cache.1 }
+        else {
+            workspaceBuildCount += 1
+            result = try ReachWorkspaceBuilder.build(raw, assumedParameters: assumedParameters)
+            derivedCache = (requestID, result)
+        }
+        // Retain the computed result on IO failure, so retrying the same request does not rebuild.
+        try beforeWrite?()
+        let rawData = try ReachWorkspaceIO.encoder().encode(raw)
+        let resultData = try ReachWorkspaceIO.encoder().encode(result)
+        let metadata = SnapshotState(mode: mode, rawSHA256: Self.hash(rawData), workspaceSHA256: Self.hash(resultData))
+        let folder = root.appendingPathComponent(raw.attemptID, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let previous = try? JSONDecoder().decode(Pointer.self, from: Data(contentsOf: folder.appendingPathComponent("current.json")))
+        let previousRevision = lastReadableRevision[raw.attemptID] ?? previous?.revision
         let name = UUID().uuidString
-        let staging = folder.appendingPathComponent(".pending-"+name,isDirectory:true)
-        let revision = folder.appendingPathComponent(name,isDirectory:true)
-        try FileManager.default.createDirectory(at:staging,withIntermediateDirectories:true)
+        let staging = folder.appendingPathComponent(".pending-" + name, isDirectory: true)
+        let revision = folder.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
-            try ReachWorkspaceIO.encoder().encode(raw).write(to:staging.appendingPathComponent("raw.json"),options:.atomic)
-            try ReachWorkspaceIO.encoder().encode(result).write(to:staging.appendingPathComponent("workspace.json"),options:.atomic)
-            try FileManager.default.moveItem(at:staging,to:revision)
-            try ReachWorkspaceIO.encoder().encode(Pointer(revision:name)).write(to:folder.appendingPathComponent("current.json"),options:.atomic)
-            // Keep the previous revision for interrupted-write recovery; do not grow every checkpoint forever.
-            let revisions = try FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:[.creationDateKey])
-                .filter { UUID(uuidString:$0.lastPathComponent) != nil }
-                .sorted { ((try? $0.resourceValues(forKeys:[.creationDateKey]).creationDate) ?? .distantPast) > ((try? $1.resourceValues(forKeys:[.creationDateKey]).creationDate) ?? .distantPast) }
-            for obsolete in revisions.filter({ $0.lastPathComponent != name }).dropFirst(1) { try? FileManager.default.removeItem(at:obsolete) }
-        } catch { try? FileManager.default.removeItem(at:staging); throw error }
+            try rawData.write(to: staging.appendingPathComponent("raw.json"), options: .atomic)
+            try resultData.write(to: staging.appendingPathComponent("workspace.json"), options: .atomic)
+            try ReachWorkspaceIO.encoder().encode(metadata).write(to: staging.appendingPathComponent("state.json"), options: .atomic)
+            try FileManager.default.moveItem(at: staging, to: revision)
+            let pointer = Pointer(revision: name, previousRevision: previousRevision)
+            try ReachWorkspaceIO.encoder().encode(pointer).write(to: folder.appendingPathComponent("current.json"), options: .atomic)
+            lastReadableRevision[raw.attemptID] = name
+            writeCount += 1
+            // Only delete obsolete revisions after the new pointer is committed.
+            let keep = Set([name, previousRevision].compactMap { $0 })
+            let revisions = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            for obsolete in revisions ?? [] where UUID(uuidString: obsolete.lastPathComponent) != nil && !keep.contains(obsolete.lastPathComponent) {
+                try? FileManager.default.removeItem(at: obsolete)
+            }
+            if mode != .checkpoint { derivedCache = nil }
+            return Receipt(revision: name, result: mode == .checkpoint ? nil : result)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+    private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    static func deferredResult(_ raw: ReachRawRecord) -> ReachWorkspaceResult {
+        ReachWorkspaceResult(sessionID: raw.sessionID, attemptID: raw.attemptID, affectedSide: raw.affectedSide,
+            createdAt: raw.createdAt, generatedAt: raw.updatedAt, isSynthetic: raw.isSynthetic,
+            workflowStatus: raw.workflowStatus == "completed" ? "inProgress" : raw.workflowStatus, frame: raw.frame,
+            arms: raw.arms.map { .init(hand: $0.hand, workflowStatus: $0.workflowStatus,
+                completionReasons: $0.report?.routes ?? [], workspace: nil, assumedRegion: nil) })
     }
     func list() throws -> [URL] {
-        guard FileManager.default.fileExists(atPath:root.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)
-            .filter { UUID(uuidString:$0.lastPathComponent) != nil && FileManager.default.fileExists(atPath:$0.appendingPathComponent("current.json").path) }
+        guard FileManager.default.fileExists(atPath: root.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .filter { UUID(uuidString: $0.lastPathComponent) != nil && FileManager.default.fileExists(atPath: $0.appendingPathComponent("current.json").path) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
-    func load(_ folder: URL) throws -> (ReachRawRecord,ReachWorkspaceResult) {
+    func load(_ folder: URL) throws -> (ReachRawRecord, ReachWorkspaceResult) {
+        let snapshot = try loadSnapshot(folder)
+        return (snapshot.raw, snapshot.result ?? Self.deferredResult(snapshot.raw))
+    }
+    func loadSnapshot(_ folder: URL) throws -> Snapshot {
         guard folder.deletingLastPathComponent().standardizedFileURL.path == root.standardizedFileURL.path else { throw ReachDataError.invalid("storage location") }
-        let pointer = try JSONDecoder().decode(Pointer.self,from:Data(contentsOf:folder.appendingPathComponent("current.json")))
-        guard pointer.schemaVersion == 1, UUID(uuidString:pointer.revision) != nil else { throw ReachDataError.invalid("revision pointer") }
-        let revision = folder.appendingPathComponent(pointer.revision)
-        let raw = try ReachWorkspaceIO.decodeRaw(Data(contentsOf:revision.appendingPathComponent("raw.json")))
-        let result = try ReachWorkspaceIO.decodeResult(Data(contentsOf:revision.appendingPathComponent("workspace.json")))
+        let pointer: Pointer
+        do {
+            pointer = try JSONDecoder().decode(Pointer.self, from: Data(contentsOf: folder.appendingPathComponent("current.json")))
+            guard pointer.schemaVersion == 1, UUID(uuidString: pointer.revision) != nil else { throw ReachDataError.invalid("revision pointer") }
+        } catch {
+            let candidates = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])
+                .filter { UUID(uuidString: $0.lastPathComponent) != nil }
+                .sorted { ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) > ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) }
+            for candidate in candidates {
+                if var restored = try? readRevision(folder, revision: candidate.lastPathComponent) {
+                    lastReadableRevision[folder.lastPathComponent] = candidate.lastPathComponent
+                    restored.recoveredPrevious = true; return restored
+                }
+            }
+            throw error
+        }
+        do {
+            let snapshot = try readRevision(folder, revision: pointer.revision)
+            lastReadableRevision[folder.lastPathComponent] = pointer.revision
+            return snapshot
+        }
+        catch {
+            // New pointers name the previous committed revision. Legacy pointers did
+            // not; in that case try the other retained revision, excluding .pending.
+            let previous: [String]
+            if let id = pointer.previousRevision { previous = [id] }
+            else {
+                previous = (try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+                    .map(\.lastPathComponent).filter { $0 != pointer.revision && UUID(uuidString: $0) != nil }
+            }
+            for id in previous where UUID(uuidString: id) != nil {
+                if var restored = try? readRevision(folder, revision: id) {
+                    lastReadableRevision[folder.lastPathComponent] = id
+                    restored.recoveredPrevious = true; return restored
+                }
+            }
+            throw error
+        }
+    }
+    private func readRevision(_ folder: URL, revision: String) throws -> Snapshot {
+        let directory = folder.appendingPathComponent(revision)
+        let rawData = try Data(contentsOf: directory.appendingPathComponent("raw.json"))
+        let resultData = try Data(contentsOf: directory.appendingPathComponent("workspace.json"))
+        let raw = try ReachWorkspaceIO.decodeRaw(rawData)
+        let result = try ReachWorkspaceIO.decodeResult(resultData)
         guard raw.attemptID == folder.lastPathComponent else { throw ReachDataError.invalid("attempt reference") }
-        let rebuilt = try ReachWorkspaceBuilder.build(raw,parameters:result.arms.compactMap(\.workspace?.parameters).first ?? .init(),assumedParameters:result.arms.compactMap(\.assumedRegion?.parameters).first ?? .init())
+        let stateURL = directory.appendingPathComponent("state.json")
+        if FileManager.default.fileExists(atPath: stateURL.path) {
+            let metadata = try JSONDecoder().decode(SnapshotState.self, from: Data(contentsOf: stateURL))
+            guard metadata.schemaVersion == 1, metadata.rawSHA256 == Self.hash(rawData), metadata.workspaceSHA256 == Self.hash(resultData),
+                  raw.sessionID == result.sessionID, raw.attemptID == result.attemptID else { throw ReachDataError.invalid("snapshot integrity") }
+            if metadata.mode == .checkpoint {
+                guard try ReachWorkspaceIO.encoder().encode(result) == ReachWorkspaceIO.encoder().encode(Self.deferredResult(raw)) else { throw ReachDataError.invalid("checkpoint contains a derived workspace") }
+                return Snapshot(raw: raw, result: nil, mode: .checkpoint)
+            }
+            return Snapshot(raw: raw, result: result, mode: metadata.mode)
+        }
+        // Old v1 snapshots have no sidecar: retain the original raw/result validation.
+        let rebuilt = try ReachWorkspaceBuilder.build(raw, parameters: result.arms.compactMap(\.workspace?.parameters).first ?? .init(),
+            assumedParameters: result.arms.compactMap(\.assumedRegion?.parameters).first ?? .init())
         guard try ReachWorkspaceIO.encoder().encode(rebuilt) == ReachWorkspaceIO.encoder().encode(result) else { throw ReachDataError.invalid("raw/workspace mismatch") }
-        return (raw,result)
+        return Snapshot(raw: raw, result: result, mode: .derived)
     }
 }

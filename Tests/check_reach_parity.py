@@ -3,15 +3,21 @@ from pathlib import Path
 import subprocess
 import tempfile
 import os
+import argparse
+import hashlib
+import json
 
 repo = Path(__file__).resolve().parents[1]
 source = repo / 'Native/AppUI/ReachMeasure'
-original = Path(os.environ.get('REACHMEASURE_ORIGINAL', '/Users/ds/Desktop/애플_아카데미/Challenge6/폴더 정리/가동범위 측정/ReachMeasure/ReachMeasure'))
-unchanged = ['ReachEnvironment.swift',
-             'ReachRegionView.swift', 'ReachTheme.swift',
-             'MovementSketch.swift', 'TrackingGapSummary.swift']
-for name in unchanged:
-    assert (source/name).read_bytes() == (original/name).read_bytes(), name
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--original', type=Path, default=os.environ.get('REACHMEASURE_ORIGINAL'),
+                    help='Optional original ReachMeasure source folder; no developer-local default')
+args = parser.parse_args()
+baseline = json.loads((repo/'Tests/ReachMeasureReference/unchanged-sources.json').read_text())
+for name, digest in baseline.items():
+    assert hashlib.sha256((source/name).read_bytes()).hexdigest() == digest, name
+    if args.original:
+        assert (source/name).read_bytes() == (Path(args.original)/name).read_bytes(), name
 with tempfile.TemporaryDirectory(prefix='C6-ReachParity-') as folder:
     temp = Path(folder)
     session = (source/'ReachSession.swift').read_text().replace('private func tick(', 'func tick(')
@@ -20,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='C6-ReachParity-') as folder:
     for name, files in [('session', [str(temp/'ReachSession.swift'), str(repo/'Tests/ReachMeasureReference/SessionChecks.swift')]),
                         ('geometry', [str(repo/'Tests/ReachMeasureReference/GeometryChecks.swift')])]:
         binary = temp/name
-        subprocess.run(['xcrun','swiftc','-module-cache-path','/private/tmp/C6-ReachSwift/cache-macos',
+        subprocess.run(['xcrun','swiftc','-module-cache-path',str(temp/'module-cache'),
                         *shared,*files,'-o',str(binary)],check=True)
         subprocess.run([str(binary)],check=True)
-print('PASS: original state, geometry and five unchanged sources; deferred features removed')
+print('PASS: state/geometry regressions and checked-in unchanged-source baseline')

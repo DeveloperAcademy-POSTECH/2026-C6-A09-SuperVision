@@ -6,6 +6,7 @@ using UnityEngine;
 namespace SuperVision.CourseStart
 {
     // Coordinates preparation and countdown; visuals and measurement are separate dependencies.
+    [DefaultExecutionOrder(100)]
     public sealed class DevelopmentCourseController : MonoBehaviour
     {
         public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused, Ending, Results, Starting }
@@ -37,14 +38,8 @@ namespace SuperVision.CourseStart
             if (CurrentPhase != Phase.Title && CurrentPhase != Phase.Error && !UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady())
                 ReturnToTitle();
             int command = RC_DevelopmentPopCommand();
-            if (command == 1) { ReturnToTitle(); Begin(); }
             if (command == 2) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn);
-            if (command == 3) Resume();
-            if (command == 4) Pause();
-            if (command == 5) EndSession(1);
-            if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
-            if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
-            if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
+            else HandleCommand(command);
             effectsVolume = RC_DevelopmentVolume(1);
             if (music != null) music.volume = RC_DevelopmentVolume(0);
         }
@@ -62,21 +57,37 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
             if (titleReturnAcknowledgment == null) ReadNativeCommands();
 #endif
-            AdvanceSession(Time.unscaledDeltaTime);
-#if UNITY_VISIONOS && !UNITY_EDITOR
-            RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.HoldCourse?.CompletedHoldCount ?? 0,
-                courseView?.HoldCourse?.HoldCount ?? 0, SimulatedEnd ? 1 : 0);
-            RC_DevelopmentPublish((int)CurrentPhase, Countdown);
-#endif
             if (courseView != null) foreach (var source in courseView.GetComponentsInChildren<AudioSource>())
                 if (source != music) source.volume = effectsVolume;
+        }
+        // Run after the climb motor so a final pull and timeout in one frame have a stable order.
+        void LateUpdate()
+        {
+            AdvanceSession(Time.unscaledDeltaTime);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.UsedHoldCount ?? 0,
+                courseView?.ClimbRun?.Count ?? 0, SimulatedEnd ? 1 : 0);
+            RC_DevelopmentPublish((int)CurrentPhase, Countdown);
+#endif
+        }
+        // The same command path is used by SwiftUI and the development flow checks.
+        public void HandleCommand(int command)
+        {
+            if (command == 1) { ReturnToTitle(); Begin(); }
+            else if (command == 2) ReturnToTitle();
+            else if (command == 3) Resume();
+            else if (command == 4) Pause();
+            else if (command == 5) EndSession(1);
+            else if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
+            else if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
+            else if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
         }
         public void AdvanceSession(float delta)
         {
             if (CurrentPhase == Phase.Playing) {
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
                 // A completed course wins if both terminal conditions arrive in this frame.
-                if (courseView.HoldCourse != null && courseView.HoldCourse.IsFinished) EndSession(3);
+                if (courseView.ClimbRun != null && courseView.ClimbRun.Motor.Completed) EndSession(3);
                 else if (RemainingSeconds <= 0) EndSession(2);
             } else if (CurrentPhase == Phase.Ending) {
                 endingSeconds += Mathf.Max(0, delta);
@@ -87,7 +98,7 @@ namespace SuperVision.CourseStart
         {
             if (CurrentPhase != Phase.Playing && CurrentPhase != Phase.Paused) return;
             if (reason < 1 || reason > 3) return;
-            EndReason = reason; SimulatedEnd = simulated; endingSeconds = 0;
+            EndReason = reason; SimulatedEnd = simulated || (courseView?.ClimbRun?.UsedSimulatedInput ?? false); endingSeconds = 0;
             courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Ending;
         }
         void OnApplicationPause(bool paused) { if (paused) Pause(); }
@@ -110,6 +121,7 @@ namespace SuperVision.CourseStart
                     arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
                     throw new InvalidOperationException("Bilateral observation data required for this development fixture");
                 courseView.Prepare();
+                courseView.ClimbRun.Completed += () => EndSession(3);
             }
             catch (Exception error)
             {
@@ -148,7 +160,7 @@ namespace SuperVision.CourseStart
         public void Resume() { if (CurrentPhase == Phase.Paused) { courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; } }
         public void RequestReturnToTitle(Action acknowledgment)
         {
-            titleReturnObjects = new UnityEngine.Object[] { courseView?.HoldCourse, controls, music };
+            titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls, music };
             ReturnToTitle();
             titleReturnAcknowledgment = acknowledgment;
             titleReturnFrame = Time.frameCount;

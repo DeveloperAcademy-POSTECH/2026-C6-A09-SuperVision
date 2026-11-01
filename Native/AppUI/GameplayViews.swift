@@ -6,6 +6,7 @@
 //
 import SwiftUI
 import Combine
+import UnityFramework
 
 fileprivate struct GameSnapshot {
     let phase: Int
@@ -29,6 +30,19 @@ fileprivate struct GameSnapshot {
     var ending: String { reason == 3 ? "완등 성공!" : reason == 2 ? "시간 종료!" : "등반 종료" }
 }
 private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey: "DYNO.Development.command") }
+// Let Unity consume the exit while its immersive update loop is still running.
+@MainActor func prepareDevelopmentReturnToTitle() async {
+    gameCommand(2)
+    let defaults = UserDefaults.standard
+    let deadline = Date().addingTimeInterval(1)
+    while defaults.integer(forKey: "DYNO.Development.phase") != 0 && Date() < deadline {
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+    ReachUnityTransport.configure(right: true, running: false)
+    if defaults.integer(forKey: "DYNO.Development.command") == 2 {
+        defaults.removeObject(forKey: "DYNO.Development.command")
+    }
+}
 private let gameClock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 private let olive = Color(red: 0.36, green: 0.42, blue: 0.20)
 
@@ -148,8 +162,8 @@ fileprivate struct DevelopmentGameMenu: View {
                 VStack(spacing: 24) {
                     Text(game.ending).font(.largeTitle.bold())
                     Text("플레이 시간 \(Int(max(0, 180 - game.remaining)))초").font(.title3)
-                    Text("완료 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
-                    Text(game.simulated ? "모의 종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
+                    Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
+                    Text(game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
                         .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {

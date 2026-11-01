@@ -35,10 +35,21 @@
 - 핵심 녹화: `.local-work/gameplay-ui-stable-restart-review.mp4`(78초). 전체 원본은 `.local-work/gameplay-ui-stable-restart-v2.mp4`. 실제 버튼 클릭·시선/핀치·실기기는 미검증이며 자동 명령은 로컬 Export에만 주입한 후 제거했다.
 - 자동 명령 없는 최종 Debug 앱을 별도 `DYNO UI #22` bundle에 재설치/실행했다. 원본 #17 체크아웃의 작업 트리는 변경하지 않았으며 푸시/PR은 하지 않았다.
 
+## #23 시드 등반 코스와 PR #24 사전 통합 (2026-10-31)
+
+- PR #24의 `7888ec4`를 #23 브랜치에 병합합니다. 케빈 측정과 헨젤의 홀드 소스·프리팹은 변경하지 않습니다. 원격 PR 병합/푸시는 하지 않았습니다.
+- Phase 7 충돌을 #22의 종료 표시(7) → 결과(8)로 통일하고, `VerticalClimbMotor.Completed`·사용 홀드 수·모의 입력 여부를 연결했습니다. 완료 홀드 대신 실제 상승에 기여한 ‘당긴 홀드’ 수를 표시합니다. 타이틀 복귀는 Unity 정리 응답 뒤 공간을 닫습니다.
+- Unity Play 자동 검사 통과: 입력 검증, 카운트다운 3초+시작 0.6초, 32개 코스 모의 완주 5.292m, 입력을 바꾸는 동안 휴식 시 시간/높이 유지, 재개 때 과거 변위 미보상, 반복 재시작 초기화, 그만하기, 시간 종료, 종료 이유 보존, 결과와 타이틀 정리. 로그: `.local-work/ui-integration-play.log`.
+- 자동 입력 없는 원본 Export의 Simulator Debug/Release 모두 BUILD SUCCEEDED. 로그: `.local-work/ui-climb-normal-debug.log`, `.local-work/ui-climb-normal-release.log`.
+- Device Hub 화면/녹화 검증은 별도 로컬 테스트 앱에서 모의 손 입력과 UserDefaults 자동 명령을 사용했습니다. 휴식·재개·처음부터·그만하기·모의 시간 종료·완등 결과·타이틀 복귀를 확인했습니다. 휴식 3초 동안 remaining이 정확히 유지됐으며, 재시작마다 높이 0/180초/사용 홀드 0으로 돌아왔습니다. 한 게임 공간에서 네 차례 플레이하는 동안 타이머·메뉴가 누적 이동하거나 중복 생성되는 모습은 없었습니다.
+- 마지막 완등은 종료 명령으로 주입하지 않았습니다. 모의 손이 팀 홀드를 실제로 잡고 당겨 5.292m에 도달했고, 결과는 완등(reason=3), 당긴 홀드 31/32, 모의 입력으로 표시됐습니다. 시작 홀드 2개 중 하나만 사용하므로 32개 전부 사용을 요구하지 않습니다. 종료 시간은 74초, 남은 시간은 약 105.35초였습니다.
+- 녹화: `.local-work/ui-climb-integrated-raw.mp4`; 핵심 흐름: `.local-work/ui-climb-integrated-review.mp4`. 속도를 바꾼 구간과 모의 입력/자동 명령임을 영상에 표시합니다. 시뮬레이터 클릭 도구가 visionOS 버튼에 입력을 전달하지 못해 실제 버튼 클릭 성공으로 보고하지 않습니다. 0초 판정은 합성 시간 검사이며 녹화의 시간 종료 화면은 명시적인 모의 종료입니다.
+- 최종 일반 앱 `DYNO Climb 23`을 별도 로컬 bundle에 설치·실행했습니다. 일반 Export에는 `SeededRecordingPilot`/`RecordingCourseReplay`와 자동 SwiftUI 명령이 없음을 확인했고 녹화 앱은 제거했습니다. 실제 손·기기·시선/핀치·메뉴 수동 닫기/재열기·효과음 청취는 미검증입니다. 배경음 클립도 미선정입니다.
+
 
 ## PR #24 결과 → 타이틀 응답 확인 (2026-11-01)
 
 - 실제 AppUI 대기 코드와 UnityFramework 요청 보관 코드를 함께 컴파일하는 `DevelopmentTitleReturnChecks.swift`를 추가했다. 이전 phase=0/응답 무시, 중복 요청 방지, 소비와 완료 구분, 정상 응답, 시간초과, 재시도, 이전 요청의 늦은 응답, 취소 및 미소비 요청 제거를 검사한다.
-- 실행: `swiftc -parse-as-library Native/AppUI/DevelopmentTitleReturn.swift Native/SwiftCore/DevelopmentTitleMailbox.swift Tests/DevelopmentTitleReturnChecks.swift -o /tmp/dyno-title-return-checks && /tmp/dyno-title-return-checks`.
+- 실행: `swiftc -parse-as-library Native/AppUI/DevelopmentTitleReturn.swift Native/SwiftCore/DevelopmentTitleMailbox.swift "DYNO unity/Assets/Plugins/Native/ReachUnityTransport.swift" Tests/DevelopmentTitleReturnChecks.swift -o /tmp/dyno-title-return-checks && /tmp/dyno-title-return-checks`.
 - Unity `DevelopmentCourseChecks.Run`은 결과에서 타이틀 정리 요청 후 즉시 응답하지 않는지, 후속 프레임에 코스 GameObject의 지연 파괴가 끝난 뒤 응답하는지 추가 확인한다.
 - Swift 요청/응답 검사 및 부모 PR #21의 출력 정리 회귀 8개 통과. Unity Play 검사 `DEVELOPMENT_COURSE_CHECKS_PASSED`/exit 0, AppUI·네이티브 플러그인의 visionOS Simulator 타입 검사 통과. 새 Unity Export는 `DEVELOPMENT_LAUNCHER_EXPORT_PASSED`/exit 0이며 AppUI=21·SwiftCore=1 자동 등록과 원본/사본 일치를 확인했다. 기존 SearchDatabase 인덱싱 예외는 Editor 로그에 남아 있으며 게임 검사 실패와 구분한다. 동일한 새 Export(`.local-work/title-return-export`)의 visionOS 27 Simulator SDK Debug/Release 모두 `BUILD SUCCEEDED`/exit 0이며 두 Framework 바이너리에서 `RC_DevelopmentAcknowledgeTitleReturn` 심볼을 확인했다. 이번 수정의 Simulator 화면·실손·실기기 검증은 수행하지 않았다.

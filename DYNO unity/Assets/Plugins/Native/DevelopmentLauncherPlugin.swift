@@ -18,11 +18,9 @@ private let developmentTitleMailbox = DevelopmentTitleMailbox()
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard developmentLauncherEnabled else { return 0 }
-    let defaults = UserDefaults.standard
-    if developmentTitleMailbox.consume() { return 2 }
-    let command = defaults.integer(forKey: "DYNO.Development.command")
-    defaults.removeObject(forKey: "DYNO.Development.command")
-    return Int32(command)
+    return developmentTitleMailbox.popCommand {
+        ReachUnityTransport.configure(right: true, running: false)
+    }
 }
 
 // Called by Unity on the frame after ReturnToTitle, after deferred Destroy has run.
@@ -88,4 +86,10 @@ public func developmentVolume(_ channel: Int32) -> Float {
     let key = channel == 0 ? "DYNO.Development.musicVolume" : "DYNO.Development.effectsVolume"
     guard let value = UserDefaults.standard.object(forKey: key) as? NSNumber else { return channel == 0 ? 0.7 : 0.8 }
     return min(1, max(0, value.floatValue))
+}
+
+@_cdecl("RC_DevelopmentGripMode")
+public func developmentGripMode() -> Int32 {
+    guard developmentLauncherEnabled else { return 0 }
+    return Int32(UserDefaults.standard.integer(forKey: "DYNO.Development.gripMode"))
 }

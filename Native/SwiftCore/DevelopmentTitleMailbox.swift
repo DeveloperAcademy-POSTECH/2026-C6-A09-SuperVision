@@ -24,6 +24,19 @@ final class DevelopmentTitleMailbox {
         return true
     }
 
+    // Both result UUID requests and legacy title commands must stop the same transport.
+    func popCommand(stopTracking: () -> Void) -> Int32 {
+        let command: Int32
+        if consume() {
+            command = 2
+        } else {
+            command = Int32(defaults.integer(forKey: "DYNO.Development.command"))
+            defaults.removeObject(forKey: "DYNO.Development.command")
+        }
+        if command == 2 { stopTracking() }
+        return command
+    }
+
     // Must run before consuming the next request, on the frame after cleanup.
     func acknowledge() -> Bool {
         guard let request = pending else { return false }

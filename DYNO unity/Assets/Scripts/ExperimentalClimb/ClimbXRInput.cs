@@ -1,0 +1,54 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR.Hands;
+namespace SuperVision.ExperimentalClimb
+{
+    // Observes the existing Unity subsystem; never creates an ARKit session/provider.
+    public sealed class ClimbXRInput : MonoBehaviour
+    {
+        public Transform gameFrame;
+        readonly List<XRHandSubsystem> systems=new List<XRHandSubsystem>();
+        readonly ClimbHandFrame[] frames=new ClimbHandFrame[2];
+        readonly bool[] squeezed=new bool[2];
+        static readonly XRHandJointID[] GripTips={XRHandJointID.IndexTip,XRHandJointID.MiddleTip,XRHandJointID.RingTip,XRHandJointID.LittleTip};
+        XRHandSubsystem source;
+        public ClimbHandFrame Read(int hand)=>frames[hand];
+        void Update()
+        {
+            if(source!=null && source.running)return;
+            Detach();systems.Clear();SubsystemManager.GetSubsystems(systems);
+            foreach(var candidate in systems)if(candidate.running){source=candidate;source.updatedHands+=Capture;break;}
+        }
+        void Capture(XRHandSubsystem subsystem,XRHandSubsystem.UpdateSuccessFlags flags,XRHandSubsystem.UpdateType type)
+        {
+            if(type!=XRHandSubsystem.UpdateType.Dynamic || gameFrame==null)return;
+            Transform origin=Camera.main!=null?Camera.main.transform.parent:null;
+            for(int h=0;h<2;h++)
+            {
+                var hand=h==0?subsystem.leftHand:subsystem.rightHand;
+                bool updated=(flags&(h==0?XRHandSubsystem.UpdateSuccessFlags.LeftHandJoints:XRHandSubsystem.UpdateSuccessFlags.RightHandJoints))!=0;
+                var frame=new ClimbHandFrame{sourceTime=Time.realtimeSinceStartupAsDouble};
+                if(updated && hand.isTracked && hand.GetJoint(XRHandJointID.Wrist).TryGetPose(out var wrist) && hand.GetJoint(XRHandJointID.MiddleDistal).TryGetPose(out var finger))
+                {
+                    Vector3 worldWrist=origin!=null?origin.TransformPoint(wrist.position):wrist.position;
+                    Vector3 worldContact=origin!=null?origin.TransformPoint(finger.position):finger.position;
+                    frame.wrist=gameFrame.InverseTransformPoint(worldWrist);frame.contact=gameFrame.InverseTransformPoint(worldContact);frame.tracked=true;
+                    if(hand.GetJoint(XRHandJointID.MiddleProximal).TryGetPose(out var knuckle))
+                    {
+                        Vector3 palm=(wrist.position+knuckle.position)*.5f;float total=0;bool valid=true;
+                        foreach(var id in GripTips){if(hand.GetJoint(id).TryGetPose(out var tip))total+=Vector3.Distance(tip.position,palm);else valid=false;}
+                        frame.gripKnown=valid;
+                        // Candidate engineering threshold inherited from the local prototype; not calibrated pressure.
+                        if(valid)squeezed[h]=total/GripTips.Length<.07f+(squeezed[h]?.004f:-.004f);else squeezed[h]=false;
+                        frame.squeezed=squeezed[h];
+                    }
+                }
+                frames[h]=frame;
+            }
+        }
+        void Detach(){if(source!=null)source.updatedHands-=Capture;source=null;for(int h=0;h<2;h++){frames[h]=default;squeezed[h]=false;}}
+        void OnDisable()=>Detach();
+    }
+}
+#endif

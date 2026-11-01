@@ -83,3 +83,37 @@ Filter Xcode console for `[ReachAuto]`. At most one periodic record per second
 interval, environment blocker, fixed world start and detector interval/peak/radius/
 return/dwell/elapsed. Diagnostics are bounded in memory and are not appended to
 patient JSON. No extra periodic disk checkpoint is introduced.
+
+## Step 3 Window/media exception QA
+
+The actual Window uses a dark glass palette, centered SF Pro headings, a six-step
+left-to-right arm progress indicator and fixed bottom actions. The six original
+instruction MP4 files are unchanged; mirroring was explicitly declined. All six
+contain moving demonstrations. Frame-accurate extraction uses zero time tolerance;
+approximate keyframe extraction had initially made the left clips look stationary.
+
+During measurement/preparation the UI renders a generated UIImage representative
+frame, not a playing VideoPlayer. Requested/actual poster time is checked for all clips. Playback, frame-generation failure and replay have
+no session completion/save callbacks. Sagittal previews start at 2.4s (high pose on
+the right clip); the existing high-to-low-and-return measurement definition stays.
+
+Run the additional QA against a built Step 3 app:
+
+```sh
+python3 Tests/ReachFlowPreview/run_window_ui.py \
+  --app-output <build-output> --output <new-ui-output> --device <simulator-UDID>
+```
+
+`WindowUICases.swift` uses real session actions, synthetic ticks and the existing
+store fault hook. It verifies AVFoundation playback, freeze/pause/disposal for all
+six clips, missing/corrupt media, tracking loss, rest, manual completion and final
+save failure/retry without raw loss or a second workspace build. It captures 14 real
+SwiftUI screenshots, with an acknowledgement handshake to prevent phase changes
+before capture. These are state/action tests, not UI gesture automation and not a
+headset test. The QA banner remains visible. No production logic is patched for
+failure injection. Build outputs and captures stay outside Git.
+
+The builder checks actual compiled Assets.car colors against source color tokens
+and verifies the two Figma images exist in the catalog. Use decimal color component
+strings (`1.000000`), since actool interprets the integer string `1` as 1/255.
+Source manifests now include image/color/video resource hashes as well as Swift hashes.

@@ -4,10 +4,10 @@
       "color": {
         "color-space": "srgb",
         "components": {
-          "red": "0.12549019607843137",
-          "green": "0.2",
-          "blue": "0.23921568627450981",
-          "alpha": "1.000"
+          "red": "0.180000",
+          "green": "0.180000",
+          "blue": "0.180000",
+          "alpha": "0.800000"
         }
       },
       "idiom": "universal"

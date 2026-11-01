@@ -1,0 +1,134 @@
+import Foundation
+import AVFoundation
+import simd
+
+// Separate QA target only. Real ContentView and session/store, synthetic input and disk faults.
+extension PreviewDriver {
+    @MainActor func runWindowUICases() async {
+        var checks: [String] = []
+        func require(_ condition: Bool, _ name: String) throws {
+            if !condition { throw NSError(domain:"ReachWindowQA",code:1,userInfo:[NSLocalizedDescriptionKey:name]) }
+            checks.append(name)
+        }
+        func snapshot(_ name: String) async throws {
+            note("UI CASE: " + name)
+            try await Task.sleep(for:.milliseconds(700))
+            try Data(name.utf8).write(to:folder.appendingPathComponent("ui-case.txt"),options:.atomic)
+            for _ in 0..<300 {
+                if (try? String(contentsOf:folder.appendingPathComponent("ui-ack.txt"),encoding:.utf8)) == name { return }
+                try await Task.sleep(for:.milliseconds(50))
+            }
+            throw NSError(domain:"ReachWindowQA",code:2,userInfo:[NSLocalizedDescriptionKey:"Screenshot acknowledgement timeout: " + name])
+        }
+        var time = 1000.0
+        let palm = SIMD3<Float>(-0.12,1.1,-0.45)
+        var head=matrix_identity_float4x4;head.columns.3=[0,1.35,0,1]
+        let good=HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
+        func tick(_ p: SIMD3<Float>?) {
+            time += 1.0/30
+            session.tick(now:time,dt:1.0/30,palm:p,device:head,environment:.demoClear,
+                trackingState:p == nil ? HandTrackingState(providerRunning:true,handTracked:false):good)
+        }
+        func ready() throws {
+            for _ in 0..<600 {
+                if session.phase == .measuring { return }
+                tick(palm)
+                if session.phase == .positioning { session.confirmSeatReference() }
+                if session.phase == .calibrating { session.confirmMovementStart() }
+            }
+            throw NSError(domain:"ReachWindowQA",code:3,userInfo:[NSLocalizedDescriptionKey:"Preparation did not finish"])
+        }
+        do {
+            // Exercise the actual AVFoundation presentation object for all six bundled clips.
+            for hand in AffectedHand.allCases {
+                for (plane,start) in [("horizontal",0.0),("frontal",0.0),("sagittal",2.4)] {
+                    let media=InstructionVideoPlayback()
+                    let url=Bundle.main.url(forResource:plane+"-"+hand.rawValue,withExtension:"mp4",subdirectory:"ReachInstructionVideos")
+                    media.load(url:url,previewStart:start,showsStillFrame:false,paused:false)
+                    for _ in 0..<120 {
+                        if media.ready && media.poster != nil && media.player.currentTime().seconds > start+0.15 { break }
+                        try await Task.sleep(for:.milliseconds(50))
+                    }
+                    try require(media.ready && media.poster != nil && !media.videoFailed,"media-ready-\(plane)-\(hand.rawValue)")
+                    try require(abs((media.posterActualTime ?? .infinity)-start)<0.08,"poster-time-\(plane)-\(hand.rawValue)")
+                    let before=media.player.currentTime().seconds
+                    try await Task.sleep(for:.milliseconds(250))
+                    try require(media.player.currentTime().seconds > before+0.05,"preview-playing-\(plane)-\(hand.rawValue)")
+                    media.synchronize(showsStillFrame:true,paused:false)
+                    let frozen=media.player.currentTime().seconds
+                    try await Task.sleep(for:.milliseconds(250))
+                    try require(media.player.rate == 0 && abs(media.player.currentTime().seconds-frozen)<0.05,"measurement-frozen-\(plane)-\(hand.rawValue)")
+                    media.synchronize(showsStillFrame:false,paused:true)
+                    try require(media.player.rate == 0,"rest-paused-\(plane)-\(hand.rawValue)")
+                    media.stop();try require(media.player.currentItem == nil,"media-released-\(plane)-\(hand.rawValue)")
+                }
+            }
+            let missing=InstructionVideoPlayback();missing.load(url:nil,previewStart:0,showsStillFrame:false,paused:false)
+            try require(missing.videoFailed && missing.posterFailed,"missing-media-fallback")
+            let corrupt=InstructionVideoPlayback()
+            let invalid=folder.appendingPathComponent("invalid-video.mp4");try Data("not a video".utf8).write(to:invalid)
+            corrupt.load(url:invalid,previewStart:0,showsStillFrame:false,paused:false)
+            for _ in 0..<100 { if corrupt.videoFailed && corrupt.posterFailed { break };try await Task.sleep(for:.milliseconds(50)) }
+            try require(corrupt.videoFailed && corrupt.posterFailed,"invalid-media-fallback");corrupt.stop()
+            try await snapshot("welcome")
+            session.phase = .setup;try await snapshot("affected-side")
+            measurement.begin(demo:true);session.spaceIsOpen=true;session.previewResetClock(time)
+            tick(palm);try await snapshot("head-reference")
+            session.confirmSeatReference();try await snapshot("left-hand-check")
+            for _ in 0..<600 { if session.phase == .calibrating { break };tick(palm) }
+            try require(session.phase == .calibrating && session.hand == .left,"left-first-guidance")
+            try await snapshot("left-horizontal-guide")
+            missingMedia=true;try await snapshot("video-failure")
+            try require(session.canConfirmMovementStart,"video-error-does-not-block-ready")
+            missingMedia=false;session.confirmMovementStart();try ready()
+            try await snapshot("left-horizontal-measuring")
+            for _ in 0..<40 { tick(nil) }
+            try require(session.showHandRecovery && session.phase == .measuring,"tracking-loss-retains-task")
+            try await snapshot("tracking-loss")
+            for _ in 0..<30 { tick(palm) };session.toggleUserPause()
+            let count=session.rawObservations.count;for _ in 0..<60 { tick(palm) }
+            try require(count == session.rawObservations.count && session.isUserPaused,"rest-excludes-raw")
+            try await snapshot("rest")
+            session.toggleUserPause();tick(palm)
+            session.requestDirectionComplete();try await measurement.flush().get()
+            try require(session.currentRoute == .frontalArc && measurement.movementSaveRequestCount == 1,"manual-completion-one-callback")
+            try await snapshot("manual-next-guide")
+            for hand in AffectedHand.allCases {
+                try require(session.hand == hand,"hand-order-\(hand.rawValue)")
+                let start = hand == .left ? 1:0
+                for index in start..<3 {
+                    try ready();tick(palm)
+                    if hand == .right && index == 2 { disk.set(fails:true) }
+                    session.requestDirectionComplete()
+                    if !(hand == .right && index == 2) { try await measurement.flush().get() }
+                }
+                let outcome=await measurement.completeArmOrSession()
+                if hand == .left {
+                    try require(try outcome.get(),"same-frame-arm-transition");session.previewResetClock(time)
+                    try await snapshot("right-hand-check")
+                } else {
+                    if case .success = outcome { try require(false,"final-failure-not-swallowed") }
+                }
+            }
+            try require(measurement.canRetrySave && measurement.hasUnsavedData && measurement.result == nil,"final-save-failure-retained")
+            let attempt=measurement.record!.attemptID
+            let rawCount=measurement.record!.arms.reduce(0) { $0+$1.observations.count }
+            try await snapshot("save-failure")
+            disk.set(fails:false,delay:3)
+            let retry=Task { await measurement.retrySave() }
+            try await Task.sleep(for:.milliseconds(50))
+            try require(measurement.storageState == .saving,"retry-saving-state")
+            try await snapshot("retry-saving")
+            try await retry.value.get()
+            try require(measurement.storageState == .saved && !measurement.hasUnsavedData,"retry-success-state")
+            try require(measurement.record!.attemptID == attempt && measurement.record!.arms.reduce(0) { $0+$1.observations.count } == rawCount,"retry-preserves-raw")
+            let builds=await store.workspaceBuildCount
+            try require(builds == 1,"retry-no-extra-workspace-build")
+            try await snapshot("retry-success")
+            try JSONSerialization.data(withJSONObject:["status":"PASS","checks":checks,"simulated":true,"deviceTested":false],options:[.prettyPrinted,.sortedKeys]).write(to:folder.appendingPathComponent("ui-result.json"),options:.atomic)
+        } catch {
+            note("UI QA FAIL: \(error)")
+            try? JSONSerialization.data(withJSONObject:["status":"FAIL","error":String(describing:error),"checks":checks],options:[.prettyPrinted,.sortedKeys]).write(to:folder.appendingPathComponent("ui-result.json"),options:.atomic)
+        }
+    }
+}

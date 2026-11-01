@@ -8,17 +8,31 @@ import simd
     static func configure(right: Bool, running: Bool) {}
     static func readSensors() -> (Data,Double) { (Data(),0) }
 }
+final class PreviewDiskFault: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fails = false
+    private var delay = 0.0
+    func set(fails: Bool, delay: Double = 0) { lock.lock(); self.fails=fails; self.delay=delay; lock.unlock() }
+    func write() throws {
+        lock.lock(); let fail=fails, wait=delay; lock.unlock()
+        if wait > 0 { Thread.sleep(forTimeInterval:wait) }
+        if fail { throw CocoaError(.fileWriteOutOfSpace) }
+    }
+}
 @MainActor @Observable final class PreviewDriver {
     let session: ReachSession
     let measurement: ReachMeasurementCoordinator
     let store: ReachWorkspaceStore
     let folder: URL
+    let disk: PreviewDiskFault
+    var missingMedia = false
     var status = "실제 ContentView · 합성 입력 대기"
     private var events: [[String:String]] = []
     init() {
         session = ReachSession()
         folder = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
-        store = ReachWorkspaceStore(root:folder.appendingPathComponent("SyntheticPreviewRecords"))
+        let disk = PreviewDiskFault(); self.disk = disk
+        store = ReachWorkspaceStore(root:folder.appendingPathComponent("SyntheticPreviewRecords"),beforeWrite:{ try disk.write() })
         measurement = ReachMeasurementCoordinator(session:session,store:store)
     }
     func note(_ message: String) {
@@ -29,6 +43,9 @@ import simd
         }
     }
     func run() async {
+        if ProcessInfo.processInfo.arguments.contains("--flow-preview-ui-cases") {
+            await runWindowUICases(); return
+        }
         var lastPhase = ""
         var runner: Task<Void,Never>?
         defer { runner?.cancel() }
@@ -61,6 +78,7 @@ import simd
     var body: some SwiftUI.Scene {
         WindowGroup {
             ContentView().environment(driver.session).environment(driver.measurement)
+                .environment(\.reachMissingInstructionMedia, driver.missingMedia)
                 .safeAreaInset(edge:.top) {
                     VStack(alignment:.leading,spacing:4) {
                         Text("QA · 합성 손/머리 입력 · 실측 아님 · Unity 플레이어 미포함").font(.headline).foregroundStyle(.yellow)

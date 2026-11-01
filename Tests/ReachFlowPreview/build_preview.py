@@ -50,13 +50,24 @@ def main():
 '''+marker)
         (build/name).write_text(code)
     sdk=subprocess.check_output(['xcrun','--sdk','xrsimulator','--show-sdk-path'],text=True).strip()
-    run(['xcrun','swiftc','-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*[str(build/name) for name in names],str(Path(__file__).with_name('PreviewApp.swift')),'-o',str(app/'ReachFlowPreview')])
+    run(['xcrun','swiftc','-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*[str(build/name) for name in names],str(Path(__file__).with_name('PreviewApp.swift')),str(Path(__file__).with_name('WindowUICases.swift')),'-o',str(app/'ReachFlowPreview')])
     info={'CFBundleIdentifier':'com.supervision.ReachFlowPreviewQA','CFBundleName':'ReachFlowPreview','CFBundleDisplayName':'Reach QA · 합성 입력','CFBundleExecutable':'ReachFlowPreview','CFBundlePackageType':'APPL','CFBundleVersion':'1','CFBundleShortVersionString':'1.0','MinimumOSVersion':'26.0','UIDeviceFamily':[7],'UIApplicationSceneManifest':{'UIApplicationSupportsMultipleScenes':True},'UISupportedInterfaceOrientations':['UIInterfaceOrientationLandscapeLeft'],'LSRequiresIPhoneOS':True}
     with (app/'Info.plist').open('wb') as file:plistlib.dump(info,file)
     run(['xcrun','actool',str(repo/'Native/Assets/ReachMeasure.xcassets'),'--compile',str(app),'--platform','xrsimulator','--minimum-deployment-target','26.0','--target-device','vision','--output-partial-info-plist',str(output/'assets.plist')])
+    compiled_assets=json.loads(subprocess.check_output(['xcrun','assetutil','--info',str(app/'Assets.car')],text=True))
+    validated_colors={}
+    for colorset in (repo/'Native/Assets/ReachMeasure.xcassets').glob('*.colorset'):
+        spec=json.loads((colorset/'Contents.json').read_text())['colors'][0]['color']['components']
+        expected=[float(spec[k]) for k in ['red','green','blue','alpha']]
+        actual=next(row['Color components'] for row in compiled_assets if row.get('Name')==colorset.stem and row.get('AssetType')=='Color')
+        if any(abs(a-b)>0.0001 for a,b in zip(actual,expected)):
+            raise RuntimeError('Compiled color differs from design token: '+colorset.stem+'; use decimal strings such as 1.000 instead of integer 1')
+        validated_colors[colorset.stem]=actual
+    for name in ['ReachWelcome','ReachPalmCheck']:
+        assert any(row.get('Name')==name and row.get('SizeOnDisk',0)>0 for row in compiled_assets),name
     shutil.copytree(repo/'Native/Assets/ReachInstructionVideos',app/'ReachInstructionVideos')
     run(['codesign','--force','--sign','-',str(app)])
-    (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)']},indent=2))
+    (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'assetSHA256':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['Native/Assets/ReachMeasure.xcassets','Native/Assets/ReachInstructionVideos'] for p in (repo/base).rglob('*') if p.is_file()},'validatedAssetColors':validated_colors,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)']},indent=2))
     print('QA app:',app)
 
 

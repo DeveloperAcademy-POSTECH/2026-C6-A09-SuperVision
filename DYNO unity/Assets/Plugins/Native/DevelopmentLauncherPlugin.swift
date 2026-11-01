@@ -18,12 +18,9 @@ private let developmentTitleMailbox = DevelopmentTitleMailbox()
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard developmentLauncherEnabled else { return 0 }
-    let defaults = UserDefaults.standard
-    if developmentTitleMailbox.consume() { return 2 }
-    let command = defaults.integer(forKey: "DYNO.Development.command")
-    defaults.removeObject(forKey: "DYNO.Development.command")
-    if command == 2 { ReachUnityTransport.configure(right: true, running: false) }
-    return Int32(command)
+    return developmentTitleMailbox.popCommand {
+        ReachUnityTransport.configure(right: true, running: false)
+    }
 }
 
 // Called by Unity on the frame after ReturnToTitle, after deferred Destroy has run.

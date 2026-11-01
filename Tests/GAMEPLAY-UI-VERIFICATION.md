@@ -50,6 +50,6 @@
 ## PR #24 결과 → 타이틀 응답 확인 (2026-11-01)
 
 - 실제 AppUI 대기 코드와 UnityFramework 요청 보관 코드를 함께 컴파일하는 `DevelopmentTitleReturnChecks.swift`를 추가했다. 이전 phase=0/응답 무시, 중복 요청 방지, 소비와 완료 구분, 정상 응답, 시간초과, 재시도, 이전 요청의 늦은 응답, 취소 및 미소비 요청 제거를 검사한다.
-- 실행: `swiftc -parse-as-library Native/AppUI/DevelopmentTitleReturn.swift Native/SwiftCore/DevelopmentTitleMailbox.swift Tests/DevelopmentTitleReturnChecks.swift -o /tmp/dyno-title-return-checks && /tmp/dyno-title-return-checks`.
+- 실행: `swiftc -parse-as-library Native/AppUI/DevelopmentTitleReturn.swift Native/SwiftCore/DevelopmentTitleMailbox.swift "DYNO unity/Assets/Plugins/Native/ReachUnityTransport.swift" Tests/DevelopmentTitleReturnChecks.swift -o /tmp/dyno-title-return-checks && /tmp/dyno-title-return-checks`.
 - Unity `DevelopmentCourseChecks.Run`은 결과에서 타이틀 정리 요청 후 즉시 응답하지 않는지, 후속 프레임에 코스 GameObject의 지연 파괴가 끝난 뒤 응답하는지 추가 확인한다.
 - Swift 요청/응답 검사 및 부모 PR #21의 출력 정리 회귀 8개 통과. Unity Play 검사 `DEVELOPMENT_COURSE_CHECKS_PASSED`/exit 0, AppUI·네이티브 플러그인의 visionOS Simulator 타입 검사 통과. 새 Unity Export는 `DEVELOPMENT_LAUNCHER_EXPORT_PASSED`/exit 0이며 AppUI=21·SwiftCore=1 자동 등록과 원본/사본 일치를 확인했다. 기존 SearchDatabase 인덱싱 예외는 Editor 로그에 남아 있으며 게임 검사 실패와 구분한다. 동일한 새 Export(`.local-work/title-return-export`)의 visionOS 27 Simulator SDK Debug/Release 모두 `BUILD SUCCEEDED`/exit 0이며 두 Framework 바이너리에서 `RC_DevelopmentAcknowledgeTitleReturn` 심볼을 확인했다. 이번 수정의 Simulator 화면·실손·실기기 검증은 수행하지 않았다.

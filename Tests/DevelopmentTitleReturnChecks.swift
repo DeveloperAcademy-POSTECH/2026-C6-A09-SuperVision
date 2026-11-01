@@ -65,6 +65,23 @@ struct DevelopmentTitleReturnChecks {
 
         await client.perform(timeout: .milliseconds(60)) { dismissals += 1 }
         precondition(dismissals == 2 && client.errorMessage != nil && !unity.consume(), "Unconsumed timed-out request is removed")
-        print("DEVELOPMENT_TITLE_RETURN_CHECKS_PASSED")
+        // The actual native command-dispatch helper must stop transport for either exit path.
+        // Compile with the real ReachUnityTransport so a skipped callback leaves its running bit set.
+        ReachUnityTransport.configure(right: true, running: true)
+        defaults.set(UUID().uuidString, forKey: requestKey)
+        let uuidCommand = unity.popCommand { ReachUnityTransport.configure(right: true, running: false) }
+        precondition(uuidCommand == 2 && rcReachReadControl() == 0, "UUID exit must stop tracking before Unity cleanup")
+        precondition(unity.acknowledge())
+        defaults.removeObject(forKey: requestKey)
+        ReachUnityTransport.configure(right: true, running: true)
+        defaults.set(2, forKey: "DYNO.Development.command")
+        let legacyCommand = unity.popCommand { ReachUnityTransport.configure(right: true, running: false) }
+        precondition(legacyCommand == 2 && rcReachReadControl() == 0, "Legacy exit keeps transport cleanup")
+        ReachUnityTransport.configure(right: true, running: true)
+        defaults.set(4, forKey: "DYNO.Development.command")
+        let pauseCommand = unity.popCommand { ReachUnityTransport.configure(right: true, running: false) }
+        precondition(pauseCommand == 4 && rcReachReadControl() == 3, "Pause command must not stop tracking")
+        ReachUnityTransport.configure(right: true, running: false)
+        print("DEVELOPMENT_TITLE_RETURN_CHECKS_PASSED UUID/legacy/transport-stop")
     }
 }

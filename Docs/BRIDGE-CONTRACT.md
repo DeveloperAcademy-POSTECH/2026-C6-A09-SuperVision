@@ -247,7 +247,7 @@ UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reaso
 
 ### 결과 → 타이틀 정리 확인
 
-결과 창은 `DevelopmentTitleReturn`에서 `DYNO.Development.titleReturnRequest`에 새 UUID 문자열 하나를 게시한다. `RC_DevelopmentPopCommand()`는 새 UUID를 한 번만 소비·보관하고 명령 2를 반환한다. Unity `RequestReturnToTitle`은 준비 작업·코스·음악·표현을 정리하고, 지연된 `Destroy` 대상의 제거를 확인한 후속 Update에서 **`RC_DevelopmentAcknowledgeTitleReturn(void) → void`**를 호출한다. 플러그인은 소비했던 UUID를 `DYNO.Development.titleReturnAcknowledged`에 게시한다. 현재 요청 키를 다시 읽어 응답 ID로 사용하지 않는다. 정리 응답이 대기 중이면 다음 명령을 소비하지 않는다.
+결과 창은 `DevelopmentTitleReturn`에서 `DYNO.Development.titleReturnRequest`에 새 UUID 문자열 하나를 게시한다. `RC_DevelopmentPopCommand()`는 새 UUID를 한 번만 소비·보관하고 명령 2를 반환한다. 새 UUID 요청과 기존 명령 2 모두 UnityFramework의 `ReachUnityTransport.configure(right: true, running: false)`를 호출한 뒤 Unity에 명령 2를 전달한다. 결과 경로는 기존 AppUI helper의 phase 대기를 재사용하지 않지만 같은 transport 중지 처리를 보존한다. Unity `RequestReturnToTitle`은 준비 작업·코스·음악·표현을 정리하고, 지연된 `Destroy` 대상의 제거를 확인한 후속 Update에서 **`RC_DevelopmentAcknowledgeTitleReturn(void) → void`**를 호출한다. 플러그인은 소비했던 UUID를 `DYNO.Development.titleReturnAcknowledged`에 게시한다. 현재 요청 키를 다시 읽어 응답 ID로 사용하지 않는다. 정리 응답이 대기 중이면 다음 명령을 소비하지 않는다.
 
 앱은 요청 UUID와 응답 UUID가 일치할 때만 세 게임 창을 닫고 몰입 공간을 종료한 뒤 타이틀을 연다. 저장된 phase=0이나 이전 요청의 응답은 완료 근거가 아니다. 요청 중 결과 버튼의 중복 입력을 막으며, 5초 동안 응답이 없으면 공간·결과 창을 유지하고 안내와 타이틀 재시도를 제공한다. 재시도는 새 UUID를 사용하므로 이전 요청의 늦은 응답으로 닫히지 않는다. 소비된 정리 요청 이후 phase=0의 창 닫기는 앱이 소유하며, 다음 게임이 시작되면 기존 Unity 창 정책으로 돌아간다.
 

@@ -5,6 +5,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 public static class ReachMeasurementSetup
 {
@@ -12,7 +14,12 @@ public static class ReachMeasurementSetup
     [MenuItem("Tools/SuperVision/Measurement/Open Step 1 Preview")]
     public static void OpenPreview() {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-        if (System.IO.File.Exists(ScenePath)) { EditorSceneManager.OpenScene(ScenePath); return; }
+        if (System.IO.File.Exists(ScenePath)) {
+            var existing = EditorSceneManager.OpenScene(ScenePath);
+            ConfigurePresentation(existing);
+            EditorSceneManager.SaveScene(existing);
+            return;
+        }
         var scene = EditorSceneManager.OpenScene("Assets/Scenes/Level_Fade.unity", OpenSceneMode.Single);
         // Reuse the known XR rig and render settings, but never modify the source scene.
         foreach (var root in scene.GetRootGameObjects()) {
@@ -44,9 +51,24 @@ public static class ReachMeasurementSetup
         }
         // Serialized reference keeps the shader included in device builds.
         preview.markerMaterial = material;
+        ConfigurePresentation(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
         Selection.activeGameObject = go;
         Debug.Log("[ReachMeasurement] Preview ready. Press Play, select controller, Space=start/stop, N=complete movement, WASDQE=hand, T=loss, Backspace=clear, Tab=hand.");
+    }
+    // Measurement-only authoring settings. Keep XR/AR roots, input and tracking untouched.
+    static void ConfigurePresentation(Scene scene) {
+        RenderSettings.skybox = null;
+        RenderSettings.fog = false;
+        foreach (var root in scene.GetRootGameObjects()) {
+            foreach (var volume in root.GetComponentsInChildren<Volume>(true)) volume.enabled = false;
+            foreach (var camera in root.GetComponentsInChildren<Camera>(true)) {
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.clear;
+                var additional = camera.GetComponent<UniversalAdditionalCameraData>();
+                if (additional != null) additional.renderPostProcessing = false;
+            }
+        }
     }
     // Run with -batchmode -executeMethod ReachMeasurementSetup.VerifyBatch -quit.
     public static void VerifyBatch() {

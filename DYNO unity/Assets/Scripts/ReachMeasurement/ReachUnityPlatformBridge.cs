@@ -65,7 +65,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
         target=Dot("Reach target",0.024f,new Color(.514f,.89f,.804f));
-        palm=Dot("Observed palm",0.016f,Color.white);
+        palm=Dot("Observed palm",0.016f,new Color(.514f,.89f,.804f));
         start=Dot("Movement start",0.024f,Color.blue);
         region=Dot("Return region",1, new Color(0,.3f,1,.14f));
         transparentMaterial=region.GetComponent<Renderer>().material;
@@ -233,10 +233,12 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             demoAnchor=Matrix4x4.TRS(headCamera.transform.position,headCamera.transform.rotation,Vector3.one)*Matrix4x4.Translate(Vector3.down*1.35f); demoInitialized=true;
         }
         if(!frame.demo) demoInitialized=false;
-        Place(target,frame.target,frame.hasTarget,.024f); Place(palm,frame.palm,frame.hasPalm,.016f);
+        // Keep sensor packets and reference transforms intact; this is visibility only.
+        // The target duplicates the actual palm in three-plane measurement.
+        Place(target,frame.target,false,.024f); Place(palm,frame.palm,frame.hasPalm,.016f);
         Place(start,frame.start,frame.hasStart,.024f); Place(region,frame.start,frame.hasStart,frame.radius*2);
-        Pool(trail,frame.trail,.005f,Color.white,"Observed trail");
-        Pool(guides,frame.guides,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
+        Pool(trail,null,.005f,Color.white,"Observed trail");
+        Pool(guides,null,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
     }
     void OnApplicationPause(bool paused) {
 #if UNITY_VISIONOS && !UNITY_EDITOR

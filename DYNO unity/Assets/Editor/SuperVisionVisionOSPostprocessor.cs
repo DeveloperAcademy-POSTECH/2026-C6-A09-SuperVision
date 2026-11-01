@@ -300,7 +300,7 @@ public static class SuperVisionVisionOSPostprocessor
         if (!configurations.values.ContainsKey("CPSceneSessionRoleImmersiveSpaceApplication"))
             throw new InvalidOperationException("Unity visionOS package postprocessing did not create an immersive scene. Activate visionOS / Metal with Compositor before exporting; for batch runs use -buildTarget VisionOS.");
         var immersive = configurations["CPSceneSessionRoleImmersiveSpaceApplication"].AsArray();
-        foreach (var item in immersive.values) item.AsDict().SetString("UISceneInitialImmersionStyle", "UIImmersionStyleFull");
+        foreach (var item in immersive.values) item.AsDict().SetString("UISceneInitialImmersionStyle", "UIImmersionStyleMixed");
         // visionOS 3.2 leaves its XML writer open after flushing. Atomically replace
         // the completed plist instead of opening that same inode for another writer.
         string temporaryInfo = infoPath + ".reachmeasure.tmp";
@@ -309,7 +309,14 @@ public static class SuperVisionVisionOSPostprocessor
         foreach (string path in Directory.GetFiles(root, "VisionOSSettings.swift", SearchOption.AllDirectories))
         {
             string code = File.ReadAllText(path);
-            code = Regex.Replace(code, @"(var VisionOSImmersionStyle: ImmersionStyle = )\.\w+", "$1.full");
+            // This method is called only for the dedicated measurement export.
+            // Mixed is still a Full Space and retains Unity's compositor/ARKit providers.
+            const string immersion = @"(var VisionOSImmersionStyle: ImmersionStyle = )\.\w+";
+            const string upperLimb = @"(var VisionOSUpperLimbVisibility: Visibility = )\.\w+";
+            if (!Regex.IsMatch(code, immersion) || !Regex.IsMatch(code, upperLimb))
+                throw new InvalidOperationException("Unity visionOS settings changed; review measurement passthrough and real-hand visibility.");
+            code = Regex.Replace(code, immersion, "$1.mixed");
+            code = Regex.Replace(code, upperLimb, "$1.visible");
             File.WriteAllText(path, code);
         }
     }

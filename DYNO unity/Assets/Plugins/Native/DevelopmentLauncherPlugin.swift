@@ -13,14 +13,22 @@ private var developmentLauncherEnabled: Bool {
     Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true
 }
 
+private let developmentTitleMailbox = DevelopmentTitleMailbox()
+
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard developmentLauncherEnabled else { return 0 }
-    let defaults = UserDefaults.standard
-    let command = defaults.integer(forKey: "DYNO.Development.command")
-    defaults.removeObject(forKey: "DYNO.Development.command")
-    if command == 2 { ReachUnityTransport.configure(right: true, running: false) }
-    return Int32(command)
+    return developmentTitleMailbox.popCommand {
+        ReachUnityTransport.configure(right: true, running: false)
+    }
+}
+
+// Called by Unity on the frame after ReturnToTitle, after deferred Destroy has run.
+@_cdecl("RC_DevelopmentAcknowledgeTitleReturn")
+public func developmentAcknowledgeTitleReturn() {
+    guard developmentLauncherEnabled, developmentTitleMailbox.acknowledge() else { return }
+    // The app closes these windows only after accepting this acknowledgment.
+    DispatchQueue.main.async { developmentOpenWindows.removeAll() }
 }
 
 private var developmentPreviousPhase: Int32 = -1
@@ -32,6 +40,9 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "DYNO.Development.updatedAt")
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
+    // Keep the results window available until cleanup has been acknowledged.
+    if phase == 0 && developmentTitleMailbox.ownsWindows { return }
+    if phase != 0 { developmentTitleMailbox.beganGame() }
     if phase != developmentPreviousPhase {
         developmentPreviousPhase = phase
         DispatchQueue.main.async {
@@ -81,4 +92,10 @@ public func developmentVolume(_ channel: Int32) -> Float {
 public func developmentGripMode() -> Int32 {
     guard developmentLauncherEnabled else { return 0 }
     return Int32(UserDefaults.standard.integer(forKey: "DYNO.Development.gripMode"))
+}
+
+@_cdecl("RC_DevelopmentCliffOpacity")
+public func developmentCliffOpacity() -> Float {
+    let value = UserDefaults.standard.object(forKey: "DYNO.Development.cliffOpacity") as? NSNumber
+    return min(1, max(0, value?.floatValue ?? 1))
 }

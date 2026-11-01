@@ -17,11 +17,19 @@ public static class DevelopmentCourseChecks
     static ClimbCourseReplay replay;
     static double replayTime;
     static float frozenHeight, frozenTime;
+    static Vector3 backgroundPosition;
     static bool pauseChecked;
+    static int geometrySeeds;
+    static bool titleAcknowledged;
+    static int titleRequestFrame;
+    static GameObject removedCourse;
+    static UnityEngine.Object[] removedPresentation;
+    static SuperVision.ExperimentalClimb.ExperimentalClimbRun removedRun;
     static DevelopmentCourseChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
     {
+        SeededClimbLayoutChecks.Verify();
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var camera = new GameObject("Test camera").AddComponent<Camera>();
         camera.tag = "MainCamera"; camera.backgroundColor = Color.magenta;
@@ -91,10 +99,26 @@ public static class DevelopmentCourseChecks
                 for (int i = 0; i < 32; i++)
                     Check(controller.courseView.ClimbRun.Holds[i].GetComponentInChildren<Renderer>() != null, "Team hold model rendered");
                 var backdrop = controller.courseView.Backdrop;
-                Check(backdrop.FrontDepth > controller.courseView.ClimbRun.Layout.Bounds.max.z + .12f, "Background clears deepest hold");
+                Check(backdrop.IsBuilt && backdrop.SurfaceMesh.vertexCount > 0, "Cliff generated after hold fitting");
+                CheckCliff(backdrop);
+                backgroundPosition=controller.courseView.EnvironmentRoot.position;
+                Check(controller.courseView.EnvironmentRoot.parent!=backdrop.transform.parent,"Distant scenery is separate from moving cliff");
+                foreach(var hold in controller.courseView.ClimbRun.Holds) {
+                    var contact=hold.GetComponent<SuperVision.ExperimentalClimb.OrientedHoldContact>();
+                    Check(contact!=null,"Each rotated hold has a fitted contact region");
+                    var p=contact.LocalBounds.center;p.x=contact.LocalBounds.max.x+.2f;
+                    float expected=.2f*hold.transform.lossyScale.x;
+                    Check(Mathf.Abs(contact.Distance(hold.transform.TransformPoint(p))-expected)<.0001f,"Distance follows the rotated local box");
+                }
+                float height = controller.courseView.ClimbRun.Motor.Height;
+                backdrop.SetOpacity(.5f,true);
+                Check(backdrop.IsVisible && backdrop.OutlineOpacity>0,"Half opacity retains silhouette");
                 backdrop.SetVisible(false);
-                Check(!backdrop.IsVisible && controller.courseView.ClimbRun.Holds[31].gameObject.activeInHierarchy, "Hiding background preserves holds");
+                Check(!backdrop.IsVisible && backdrop.OutlineOpacity>0 && controller.courseView.ClimbRun.Holds[31].gameObject.activeInHierarchy, "Zero opacity retains outlines and holds");
+                Check(controller.courseView.ClimbRun.Motor.Height==height,"Appearance does not move gameplay");
                 backdrop.SetVisible(true);
+                Check(backdrop.OutlineOpacity==0,"Full cliff hides outlines");
+                Check(backdrop.SummitHeight>controller.courseView.ClimbRun.Layout.Bounds.max.y,"Summit connects above final hold");
                 controller.Pause();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.ClimbRun.IsPaused, "Pause state");
                 controller.Resume();
@@ -107,6 +131,12 @@ public static class DevelopmentCourseChecks
             {
                 if (!pauseChecked && controller.courseView.ClimbRun.Motor.Height > .10f)
                 {
+                    var activeRun = controller.courseView.ClimbRun;
+                    int ownerBeforeRepeat = activeRun.Motor.Owner;
+                    int heldBeforeRepeat = activeRun.Motor.Grips.Held(ownerBeforeRepeat);
+                    activeRun.SetPaused(false);
+                    Check(activeRun.Motor.Owner == ownerBeforeRepeat && activeRun.Motor.Grips.Held(ownerBeforeRepeat) == heldBeforeRepeat,
+                        "Repeated playing state does not reset active grip");
                     pauseChecked = true;
                     frozenHeight = controller.courseView.ClimbRun.Motor.Height; frozenTime = controller.RemainingSeconds;
                     controller.HandleCommand(4); controller.AdvanceSession(10);
@@ -126,12 +156,10 @@ public static class DevelopmentCourseChecks
                 Check(Mathf.Abs(run.Motor.Height - run.Layout.GoalHeight) < .0001f, "Generated goal height reached");
                 Check(Mathf.Abs(run.Holds[31].transform.localPosition.y - run.Motor.Height - run.Layout[0].position.y) < .0001f,
                     "Final hold pulled to initial row with translated/rotated game frame");
-                foreach (var hold in run.Holds)
-                    foreach (var renderer in hold.GetComponentsInChildren<Renderer>())
-                        if (renderer.enabled && !(renderer is ParticleSystemRenderer))
-                            foreach (var corner in new[] { renderer.bounds.min, renderer.bounds.max })
-                                Check(run.transform.InverseTransformPoint(corner).z < controller.courseView.Backdrop.FrontDepth,
-                                    "Rendered hold must remain in front of backdrop");
+                Check(Vector3.Distance(controller.courseView.EnvironmentRoot.position,backgroundPosition)<.0001f,"Mountains remain stationary after ascent");
+                Check(controller.courseView.Backdrop.transform.parent == run.Holds[0].transform.parent,"Cliff shares moving hold frame");
+                foreach(var mount in controller.courseView.Backdrop.Mounts)
+                    Check(Mathf.Abs(controller.courseView.Backdrop.DepthAt(mount.x,mount.y)-mount.z)<.0001f,"Mounts preserved after full ascent");
                 Debug.Log($"DEVELOPMENT_COURSE_CHECKS_PASSED holds={run.Count} acquired={replay.Acquired} goal={run.Motor.Height:F3}");
                 stage = 13;
             }
@@ -185,11 +213,40 @@ public static class DevelopmentCourseChecks
                 }
                 else
                 {
-                    controller.HandleCommand(2);
-                    Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared,
-                        "Title command clears course after repeated restart");
-                    Debug.Log("CLIMB_UI_INTEGRATION_CHECKS_PASSED pause/resume/restart/quit/timeout/full-course/results/title"); Finish(0);
+                    controller.EndSession(1); controller.AdvanceSession(1.3f);
+                    Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Results, "Return request starts from results");
+                    removedRun = run; removedCourse = run.gameObject;
+                    removedPresentation = new UnityEngine.Object[] {
+                        controller.courseView.Backdrop, controller.courseView.Gloves, controller.courseView.EnvironmentRoot
+                    };
+                    Check(Array.TrueForAll(removedPresentation, item => item != null), "Cliff, gloves and environment exist before return");
+                    titleRequestFrame = Time.frameCount;
+                    controller.RequestReturnToTitle(() => {
+                        Check(Time.frameCount > titleRequestFrame && removedCourse == null && removedRun == null,
+                            "Ack waits for content and ClimbRun deferred destruction");
+                        Check(Array.TrueForAll(removedPresentation, item => item == null),
+                            "Ack waits for cliff, gloves and environment destruction");
+                        titleAcknowledged = true;
+                    });
+                    Check(!titleAcknowledged && removedCourse != null && removedRun != null,
+                        "Return request cannot acknowledge synchronously");
+                    stage = 15;
                 }
+            }
+            else if (stage == 15 && titleAcknowledged)
+            {
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared,
+                    "Acknowledged title command clears course after repeated restart");
+                Debug.Log("CLIMB_TITLE_ACK_CHECK_PASSED content/ClimbRun/deferred-destroy");
+                Debug.Log("CLIMB_UI_INTEGRATION_CHECKS_PASSED pause/resume/restart/quit/timeout/full-course/results/title");
+                controller.courseView.courseSeed = 1; controller.Begin(); stage = 16;
+            }
+            else if (stage == 16 && controller.courseView.Backdrop != null && controller.courseView.Backdrop.IsBuilt)
+            {
+                CheckCliff(controller.courseView.Backdrop);
+                controller.ReturnToTitle();
+                if(++geometrySeeds==10) { Debug.Log("CLIFF_GEOMETRY_CHECKS_PASSED seeds=10 actual-mesh-mounts/grouped-facets/summit/stationary-scenery");Finish(0); }
+                else { controller.courseView.courseSeed=geometrySeeds+1;controller.Begin(); }
             }
             else if (stage == 13 && controller.CurrentPhase == DevelopmentCourseController.Phase.Results)
             {
@@ -199,6 +256,57 @@ public static class DevelopmentCourseChecks
             }
         }
         catch (Exception error) { Debug.LogException(error); Finish(1); }
+    }
+    static void CheckCliff(SuperVision.ExperimentalClimb.ClimbBackdropView cliff)
+    {
+        var vertices=cliff.SurfaceMesh.vertices;
+        bool cap=false;
+        for(int i=0;i<vertices.Length;i+=3) {
+            var a=vertices[i];var b=vertices[i+1];var c=vertices[i+2];
+            float area=Vector3.Cross(b-a,c-a).magnitude;
+            Check(!float.IsNaN(area) && !float.IsInfinity(area) && area>.000001f,"Cliff triangles must not degenerate");
+            if(Mathf.Abs(a.y-cliff.SummitHeight)<.0001f && Mathf.Abs(b.y-a.y)<.0001f && Mathf.Abs(c.y-a.y)<.0001f) cap=true;
+        }
+        Check(cap,"Horizontal summit triangles exist");
+        // Every geometric edge is shared by two triangles, including the cap/side junction.
+        var edges=new System.Collections.Generic.Dictionary<(Vector3,Vector3),int>();
+        void Edge(Vector3 a,Vector3 b) {
+            int compare=a.x.CompareTo(b.x);if(compare==0)compare=a.y.CompareTo(b.y);if(compare==0)compare=a.z.CompareTo(b.z);
+            var key=compare<0?(a,b):(b,a);edges.TryGetValue(key,out int count);edges[key]=count+1;
+        }
+        for(int i=0;i<vertices.Length;i+=3) {
+            Edge(vertices[i],vertices[i+1]);Edge(vertices[i+1],vertices[i+2]);Edge(vertices[i+2],vertices[i]);
+            if(Mathf.Abs(vertices[i].y-cliff.SummitHeight)<.0001f && Mathf.Abs(vertices[i+1].y-cliff.SummitHeight)<.0001f && Mathf.Abs(vertices[i+2].y-cliff.SummitHeight)<.0001f)
+                Check(Vector3.Cross(vertices[i+1]-vertices[i],vertices[i+2]-vertices[i]).y>0,"Summit faces upwards");
+        }
+        foreach(var pair in edges)Check(pair.Value==2,"Cliff is closed without cap or side cracks");
+        int silhouettes=0;
+        foreach(var line in cliff.GetComponentsInChildren<LineRenderer>()) if(line.name=="Cliff silhouette") {
+            silhouettes++;float min=float.PositiveInfinity,max=float.NegativeInfinity;
+            for(int i=0;i<line.positionCount;i++) {float x=line.GetPosition(i).x;min=Mathf.Min(min,x);max=Mathf.Max(max,x);}
+            for(int i=1;i<line.positionCount;i++) {
+                var a=line.GetPosition(i-1);var b=line.GetPosition(i);float rise=b.y-a.y;
+                Check(rise>0 && Mathf.Abs(b.z-a.z)<rise*.2f+.00001f,"Outer contour has no depth spikes between facets");
+            }
+            Check(max-min>.08f,"Side silhouette varies with height");
+        }
+        Check(silhouettes==2,"Two continuous side contours, no rear wire cage");
+
+        foreach(var center in cliff.Mounts) foreach(float offset in new[]{-.045f,0,.045f}) {
+            var mount=center+Vector3.up*offset;mount.z=cliff.DepthAt(mount.x,mount.y);
+            bool onMesh=false;
+            // Intersect along Z using XY barycentrics; check the rendered mesh, not just its depth function.
+            for(int i=0;i<vertices.Length;i+=3) {
+                var a=vertices[i];var b=vertices[i+1];var c=vertices[i+2];
+                float det=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
+                if(Mathf.Abs(det)<.000001f)continue;
+                float u=((b.y-c.y)*(mount.x-c.x)+(c.x-b.x)*(mount.y-c.y))/det;
+                float v=((c.y-a.y)*(mount.x-c.x)+(a.x-c.x)*(mount.y-c.y))/det;
+                float w=1-u-v;
+                if(u>=-.0001f && v>=-.0001f && w>=-.0001f && Mathf.Abs(u*a.z+v*b.z+w*c.z-mount.z)<.0001f){onMesh=true;break;}
+            }
+            Check(onMesh,"Fitted hold back lies on an actual cliff triangle");
+        }
     }
     static void Check(bool condition, string reason) { if (!condition) throw new Exception(reason); }
     static void Finish(int code) { SessionState.EraseBool(Key); EditorApplication.update -= Tick; EditorApplication.Exit(code); }

@@ -102,7 +102,7 @@ struct DevelopmentGameMenuWindow: View {
     private func refresh() {
         let next = GameSnapshot()
         if [6, 8].contains(next.phase) { game = next; visible = true }
-        else { visible = false }
+        else if next.phase != 0 { visible = false } // Title cleanup closes this window after its acknowledgment.
     }
 }
 
@@ -119,13 +119,16 @@ struct DevelopmentGameCueWindow: View {
 
 fileprivate struct DevelopmentGameMenu: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     fileprivate let game: GameSnapshot
     var cuesOnly = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pending = false
+    @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
+    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
     var body: some View {
         ZStack {
         Group {
@@ -140,7 +143,8 @@ fileprivate struct DevelopmentGameMenu: View {
             } else if game.phase == 7 {
                 Text(game.ending).font(.system(size: 54, weight: .semibold))
             } else if game.phase == 6 && !cuesOnly {
-                VStack(spacing: 20) {
+                ScrollView {
+                VStack(spacing: 12) {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
                     action("그만하기", "stop.fill", 5)
@@ -148,13 +152,23 @@ fileprivate struct DevelopmentGameMenu: View {
                     Divider().padding(.vertical, 16)
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
+                    VStack(spacing: 5) {
+                        HStack {
+                            Text("절벽 표시").font(.headline)
+                            Slider(value: $cliffOpacity, in: 0...1, step: 0.05).tint(.white).accessibilityLabel("절벽 표시량")
+                            Text("\(Int((cliffOpacity * 100).rounded()))%").monospacedDigit().frame(width: 48)
+                        }
+                        Text("0% 윤곽선 · 50% 반투명 · 100% 전체").font(.caption).foregroundStyle(.secondary)
+                    }
+
 #if targetEnvironment(simulator)
                     DisclosureGroup("개발용 종료 UI 확인") {
                         Button("완등 성공 표시 (모의)") { send(7) }
                         Button("시간 종료 표시 (모의)") { send(8) }
                     }.font(.footnote).padding(.top, 8)
 #endif
-                }.padding(28).frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
+                }.padding(28)
+                }.frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
                     .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             } else if game.phase == 8 && !cuesOnly {
                 VStack(spacing: 24) {
@@ -163,14 +177,20 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
                     Text(game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
+                        .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {
-                        pending = true
                         Task {
-                            await prepareDevelopmentReturnToTitle()
-                            await dismissSpace()
-                            openWindow(id: "rehab-settings")
+                            await titleReturn.perform {
+                                for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
+                                await dismissSpace()
+                                openWindow(id: "rehab-settings")
+                            }
                         }
-                    }.buttonStyle(.bordered).disabled(pending)
+                    }.buttonStyle(.bordered).disabled(pending || titleReturn.isPending)
+                    if titleReturn.isPending { ProgressView("종료 확인 중…") }
+                    if let message = titleReturn.errorMessage {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }.padding(32).frame(width: 520, height: 600).glassBackgroundEffect(in: .rect(cornerRadius: 30))
             }
         }
@@ -185,12 +205,12 @@ fileprivate struct DevelopmentGameMenu: View {
             if GameSnapshot().phase != game.phase { pending = false }
         }
     }
-    private func send(_ value: Int) { guard !pending else { return }; pending = true; gameCommand(value) }
+    private func send(_ value: Int) { guard !pending && !titleReturn.isPending else { return }; pending = true; gameCommand(value) }
     private func action(_ title: String, _ symbol: String, _ command: Int) -> some View {
         Button { send(command) } label: {
             Label(title, systemImage: symbol).font(.system(size: 19, weight: .bold))
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
-        }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending)
+        }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending || titleReturn.isPending)
     }
     private func volume(_ title: String, value: Binding<Double>) -> some View {
         HStack(spacing: 20) {

@@ -13,7 +13,7 @@ namespace SuperVision.MountainMinimap
         Transform marker;
         TextMesh percentage;
         Material template;
-        const float ModelScale = .25f;
+        const float ModelScale = .175f; // 70% of the previous size.
         public void Initialize(Transform head, float wallDepth, Material material)
         {
             template = material;
@@ -35,7 +35,7 @@ namespace SuperVision.MountainMinimap
                 var indices=new int[vertices.Count]; for(int i=0;i<indices.Length;i++)indices[i]=i;
                 var mesh=new Mesh { name="Minimap terrain" }; mesh.SetVertices(vertices); mesh.triangles=indices; mesh.RecalculateNormals(); mesh.RecalculateBounds(); meshes.Add(mesh);
                 var obj=new GameObject("Mountain surface");obj.transform.SetParent(transform,false);
-                obj.AddComponent<MeshFilter>().sharedMesh=mesh;obj.AddComponent<MeshRenderer>().sharedMaterial=ColorMaterial(palette[band]);
+                obj.AddComponent<MeshFilter>().sharedMesh=mesh;obj.AddComponent<MeshRenderer>().sharedMaterial=TerrainMaterial(palette[band]);
             }
             var lime=new Color(.78f,.96f,.38f);
             for(int i=1;i<geometry.route.Length;i++) {
@@ -52,6 +52,13 @@ namespace SuperVision.MountainMinimap
             percentage.anchor=TextAnchor.MiddleCenter;percentage.alignment=TextAlignment.Center;percentage.fontSize=80;percentage.characterSize=.045f;percentage.color=Color.white;
             label.GetComponent<MeshRenderer>().sharedMaterial=percentage.font.material;
             ShowProgress(0);
+        }
+        Material TerrainMaterial(Color color) {
+            var m = new Material(Resources.Load<Shader>("MountainMinimapSurface"));
+            color.a = .8f;
+            m.SetColor("_BaseColor", color);
+            materials.Add(m);
+            return m;
         }
         Material ColorMaterial(Color color) { var m=new Material(template);m.color=color;materials.Add(m);return m; }
         Transform Primitive(PrimitiveType type,string name,Color color) {

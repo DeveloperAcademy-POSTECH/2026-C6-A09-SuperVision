@@ -22,6 +22,7 @@ SwiftUI 일시정지 패널만 별도로 표시한다. 게임 공간을 열지 �
 
 Unity 6000.3.27f1에서 `-batchmode -buildTarget VisionOS -executeMethod DevelopmentLauncherExport.Run`.
 `DYNO_LAUNCHER_EXPORT`는 새 출력 폴더. 기본 SDK는 Simulator이며 `DYNO_LAUNCHER_SDK=device`로 실기기용을 생성한다.
+임시 폴더가 이미 있으면 내용을 보존한 채 중단한다. 성공하거나 중간에 실패해도 이번 실행에서 새로 만든 임시 폴더만 정리한다.
 전용 출력에만 Info.plist `DevelopmentLauncher=true`를 넣는다. 일반 팀 빌드의 측정·POC 진입은 유지된다.
 합성 데이터는 `Docs/ReachWorkspaceExamples/bilateral/workspace.json`을 참조하며 중복된 공유 사본은 두지 않는다.
 

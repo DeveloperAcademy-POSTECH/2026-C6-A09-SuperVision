@@ -18,6 +18,10 @@ public static class DevelopmentCourseChecks
     static double replayTime;
     static float frozenHeight, frozenTime;
     static bool pauseChecked;
+    static bool titleAcknowledged;
+    static int titleRequestFrame;
+    static GameObject removedCourse;
+    static SuperVision.ExperimentalClimb.ExperimentalClimbRun removedRun;
     static DevelopmentCourseChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
@@ -188,11 +192,26 @@ public static class DevelopmentCourseChecks
                 }
                 else
                 {
-                    controller.HandleCommand(2);
-                    Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared,
-                        "Title command clears course after repeated restart");
-                    Debug.Log("CLIMB_UI_INTEGRATION_CHECKS_PASSED pause/resume/restart/quit/timeout/full-course/results/title"); Finish(0);
+                    controller.EndSession(1); controller.AdvanceSession(1.3f);
+                    Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Results, "Return request starts from results");
+                    removedRun = run; removedCourse = run.gameObject;
+                    titleRequestFrame = Time.frameCount;
+                    controller.RequestReturnToTitle(() => {
+                        Check(Time.frameCount > titleRequestFrame && removedCourse == null && removedRun == null,
+                            "Ack waits for content and ClimbRun deferred destruction");
+                        titleAcknowledged = true;
+                    });
+                    Check(!titleAcknowledged && removedCourse != null && removedRun != null,
+                        "Return request cannot acknowledge synchronously");
+                    stage = 15;
                 }
+            }
+            else if (stage == 15 && titleAcknowledged)
+            {
+                Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared,
+                    "Acknowledged title command clears course after repeated restart");
+                Debug.Log("CLIMB_TITLE_ACK_CHECK_PASSED content/ClimbRun/deferred-destroy");
+                Debug.Log("CLIMB_UI_INTEGRATION_CHECKS_PASSED pause/resume/restart/quit/timeout/full-course/results/title"); Finish(0);
             }
             else if (stage == 13 && controller.CurrentPhase == DevelopmentCourseController.Phase.Results)
             {

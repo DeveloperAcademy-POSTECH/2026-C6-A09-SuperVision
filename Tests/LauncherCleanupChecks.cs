@@ -40,9 +40,9 @@ static class LauncherCleanupChecks
             if (test == "folder-is-file") File.WriteAllText(temp, "existing file");
             if (test != "missing-fixture")
             {
-                string fixtures = Path.Combine(root, "Docs/ReachWorkspaceExamples/bilateral");
+                string fixtures = Path.Combine(project, "Assets/Scenes");
                 Directory.CreateDirectory(fixtures);
-                File.WriteAllText(Path.Combine(fixtures, "workspace.json"), "{}");
+                File.WriteAllText(Path.Combine(fixtures, "LauncherSyntheticWorkspace.json"), "{}");
             }
             UnityEditor.BuildPipeline.Fail = test == "build-failure";
             DevelopmentLauncherExport.Run();
@@ -159,3 +159,12 @@ namespace UnityEditor.iOS.Xcode
 }
 
 public static class GloveEditorAssets { public static void Configure(SuperVision.CourseStart.PlaceholderCourseView view) {} }
+
+public static class TitleSceneBuildProcessor
+{
+    public static void Configure(object scene)
+    {
+        if (!File.Exists("Assets/Scenes/LauncherSyntheticWorkspace.json"))
+            throw new InvalidOperationException("Synthetic fixture missing");
+    }
+}

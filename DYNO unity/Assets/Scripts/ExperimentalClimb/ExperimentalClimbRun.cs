@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using System;
 using System.Collections.Generic;
 using UnityEngine;

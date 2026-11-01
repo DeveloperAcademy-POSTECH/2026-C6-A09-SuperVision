@@ -8,7 +8,7 @@
 import Foundation
 import SwiftUI
 
-// Enabled exclusively by the development launcher's export flag.
+// Title/game capability set by measurement-profile exports, including non-development builds.
 private var developmentLauncherEnabled: Bool {
     Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true
 }

@@ -84,7 +84,7 @@ public static class SuperVisionVisionOSPostprocessor
         EditorApplication.Exit(0);
     }
 
-    private static void Apply(string buildPath)
+    internal static void Apply(string buildPath)
     {
         // Requires <repository>/UnityProject (not a detached Unity project elsewhere).
         string repoRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
@@ -128,6 +128,10 @@ public static class SuperVisionVisionOSPostprocessor
                 .Any(file => File.ReadAllText(file).Contains("ReachVisionOSNativeAccess"));
             if (!containsBridge || !containsNativeAccess) throw new InvalidOperationException(
                 "This export does not contain the full ReachMeasure Unity adapter. Export the updated Unity measurement Scene again; copying Swift files alone cannot update IL2CPP code.");
+            bool containsCourse = Directory.EnumerateFiles(cppRoot, "*.cpp")
+                .Any(file => File.ReadAllText(file).Contains("DevelopmentCourseController"));
+            if (!containsCourse) throw new InvalidOperationException(
+                "This export has no title game controller. Rebuild the Unity measurement Scene; Swift-only reapply cannot add game content.");
             ConfigureMeasurementExport(exportRoot);
         }
 
@@ -155,7 +159,8 @@ public static class SuperVisionVisionOSPostprocessor
         if (measurementOnly)
         {
             newEntry = newEntry.Replace(".defaultSize(width: 600, height: 360)", ".defaultSize(width: 880, height: 750)")
-                .Replace("RehabSettingsBridgePOCView()", "ReachUnityRootView()");
+                .Replace("ReachUnityRootView()", "RehabSettingsBridgePOCView()");
+            newEntry = AddTitleGameWindows(newEntry);
         }
 
         var sources = new List<SwiftSource>();
@@ -292,6 +297,8 @@ public static class SuperVisionVisionOSPostprocessor
     {
         string infoPath = Path.Combine(root, "Info.plist");
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
+        // Shared title/native dispatch capability; independent of Development Build.
+        plist.root.SetBoolean("DevelopmentLauncher", true);
         plist.root.SetString("NSWorldSensingUsageDescription", "주변 면을 인식해 측정 경로와 홀드 후보가 물체와 겹치는지 확인합니다.");
         plist.root.SetString("NSHandsTrackingUsageDescription", "손목과 손가락 관절을 추적해 실제 손의 도달 위치를 측정합니다.");
         var manifest = plist.root["UIApplicationSceneManifest"].AsDict();
@@ -334,6 +341,42 @@ public static class SuperVisionVisionOSPostprocessor
             code += "\n}\n\n@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }\n";
             File.WriteAllText(path, code);
         }
+    }
+
+    internal static string AddTitleGameWindows(string entry)
+    {
+        string[] ids = { "development-cue", "development-pause", "development-game-menu" };
+        int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")"));
+        if (present == ids.Length) return entry;
+        if (present != 0) throw new InvalidOperationException("Incomplete title game window registration; export to a fresh folder");
+        const string anchor = ".defaultSize(width: 520, height: 300)";
+        int sceneIndex = entry.IndexOf(anchor, StringComparison.Ordinal);
+        if (sceneIndex < 0 || entry.IndexOf(anchor, sceneIndex + anchor.Length, StringComparison.Ordinal) >= 0)
+            throw new InvalidOperationException("Unexpected results window declaration");
+        string pauseScene = "\n" +
+            "        WindowGroup(id: \"development-cue\") { DevelopmentGameCueWindow() }\n" +
+            "        .windowStyle(.plain)\n" +
+            "        .windowResizability(.contentSize)\n" +
+            "        WindowGroup(id: \"development-pause\") { DevelopmentPausePanel() }\n" +
+            "        .windowStyle(.plain)\n" +
+            "        .windowResizability(.contentSize)\n" +
+            "        .defaultWindowPlacement { _, context in\n" +
+            "            if let cue = context.windows.first(where: { $0.id == \"development-cue\" }) {\n" +
+            "                return WindowPlacement(.trailing(cue), size: CGSize(width: 188, height: 240))\n" +
+            "            }\n" +
+            "            return WindowPlacement()\n" +
+            "        }\n" +
+            "        WindowGroup(id: \"development-game-menu\") { DevelopmentGameMenuWindow() }\n" +
+            "        .windowStyle(.plain)\n" +
+            "        .windowResizability(.contentSize)\n" +
+            "        .defaultWindowPlacement { _, context in\n" +
+            "            if let timer = context.windows.first(where: { $0.id == \"development-pause\" }) {\n" +
+            "                return WindowPlacement(.leading(timer), size: CGSize(width: 520, height: 600))\n" +
+            "            }\n" +
+            "            return WindowPlacement()\n" +
+            "        }\n";
+        entry = entry.Insert(sceneIndex + anchor.Length, pauseScene);
+        return entry;
     }
 
     private static string AddWindowGroups(string contents)

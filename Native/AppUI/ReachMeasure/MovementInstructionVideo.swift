@@ -18,15 +18,18 @@ import Combine
     private var ended: NSObjectProtocol?
     private var generator: AVAssetImageGenerator?
     private var posterTask: Task<Void, Never>?
-    private var generation = UUID()
+    private(set) var generation = UUID()
+    var onEvent: (InstructionPlaybackEvent) -> Bool = { _ in true }
+    private var sourceURL: URL?
     private var previewStart: Double = 0
 
     func load(url: URL?, previewStart: Double, showsStillFrame: Bool, paused: Bool) {
-        stop()
+        let token = UUID()
+        if !showsStillFrame && !onEvent(.started(token)) { return }
+        stop(); generation = token; sourceURL = url
         poster = nil; posterActualTime = nil; videoFailed = false; posterFailed = false; ready = false; didPresentOnce = false
         self.previewStart = previewStart; self.showsStillFrame = showsStillFrame; self.paused = paused
-        guard let url else { videoFailed = true; posterFailed = true; return }
-        let token = generation
+        guard let url else { posterFailed = true; fail(token:token); return }
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
         player.isMuted = true
@@ -34,8 +37,8 @@ import Combine
             let value = item.status
             Task { @MainActor in
                 guard let self, self.generation == token else { return }
-                if value == .failed { self.videoFailed = true; self.player.pause() }
-                if value == .readyToPlay {
+                if value == .failed { self.fail(token:token) }
+                if value == .readyToPlay && !self.videoFailed && !self.didPresentOnce {
                     self.ready = true
                     self.seekAndPlay(self.previewStart, token: token)
                 }
@@ -44,8 +47,10 @@ import Combine
         ended = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.generation == token, !self.showsStillFrame, !self.paused else { return }
+                guard !self.didPresentOnce, !self.videoFailed else { return }
                 self.didPresentOnce = true
                 self.player.pause()
+                _ = self.onEvent(.completed(token))
             }
         }
         player.replaceCurrentItem(with: item)
@@ -59,7 +64,7 @@ import Combine
                 let time = self.player.currentTime().seconds
                 stagnant = time.isFinite && time > previous+0.01 ? 0 : stagnant+0.25
                 previous = time
-                if stagnant >= 8 { self.videoFailed = true; self.player.pause(); return }
+                if stagnant >= 8 { self.fail(token:token); return }
             }
         }
         let imageGenerator = AVAssetImageGenerator(asset: asset)
@@ -85,10 +90,16 @@ import Combine
         if showsStillFrame || paused || videoFailed { player.pause() }
         else if ready && !didPresentOnce { player.play() }
     }
-    func replay() {
-        guard !showsStillFrame, !paused, !videoFailed else { return }
-        didPresentOnce = false
-        seekAndPlay(previewStart, token: generation)
+    func replay(allowStillFrame: Bool = false) {
+        guard (!showsStillFrame || allowStillFrame), !paused, !videoFailed else { return }
+        // A new item gives each replay its own observers, watchdog and immutable token.
+        // Notify the session synchronously before seeking or replacing the old item.
+        load(url:sourceURL, previewStart:previewStart, showsStillFrame:false, paused:false)
+    }
+    private func fail(token: UUID) {
+        guard generation == token, !videoFailed, !didPresentOnce else { return }
+        videoFailed = true; player.pause()
+        _ = onEvent(.failed(token))
     }
     private func seekAndPlay(_ seconds: Double, token: UUID) {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
@@ -124,7 +135,8 @@ struct MovementInstructionVideo: View {
     var showsStillFrame = false
     var mediaHeight: CGFloat = 280
     var compact = false
-    var instructionReady: (Bool) -> Void = { _ in }
+    var allowsReplay = false
+    var instructionEvent: (InstructionPlaybackEvent) -> Bool = { _ in true }
     @Environment(\.reachMissingInstructionMedia) private var missingMedia
     @StateObject private var playback = InstructionVideoPlayback()
     private var filename: String {
@@ -148,8 +160,8 @@ struct MovementInstructionVideo: View {
             .frame(maxWidth: .infinity).frame(height: mediaHeight)
             .background(.black.opacity(0.12), in: .rect(cornerRadius: 12))
             .overlay(alignment: .bottomTrailing) {
-                if compact && !showsStillFrame && !playback.videoFailed {
-                    Button { playback.replay() } label: { Image(systemName: "arrow.counterclockwise") }
+                if compact && allowsReplay && !playback.videoFailed {
+                    Button { playback.replay(allowStillFrame: allowsReplay) } label: { Image(systemName: "arrow.counterclockwise") }
                         .buttonStyle(.bordered).buttonBorderShape(.circle).disabled(paused)
                         .accessibilityLabel("영상 다시 보기").padding(10)
                 }
@@ -167,15 +179,13 @@ struct MovementInstructionVideo: View {
                 if playback.videoFailed {
                     Text("영상을 재생하지 못했어요. 동작 안내를 읽고 손을 편하게 두면 자동으로 준비해요.")
                         .font(.caption).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
-                } else if !showsStillFrame {
-                    Button("영상 다시 보기") { playback.replay() }.font(.callout).disabled(paused)
+                } else if allowsReplay {
+                    Button("영상 다시 보기") { playback.replay(allowStillFrame: allowsReplay) }.font(.callout).disabled(paused)
                 }
             }
 
         }
         .onAppear { load() }
-        .onChange(of: playback.didPresentOnce) { _, done in if done { instructionReady(false) } }
-        .onChange(of: playback.videoFailed) { _, failed in if failed { instructionReady(true) } }
         .onChange(of: paused) { _, value in playback.synchronize(showsStillFrame: showsStillFrame, paused: value) }
         .onChange(of: showsStillFrame) { _, value in playback.synchronize(showsStillFrame: value, paused: paused) }
         .onChange(of: missingMedia) { _, _ in load() }
@@ -188,6 +198,7 @@ struct MovementInstructionVideo: View {
         }.padding(24)
     }
     private func load() {
+        playback.onEvent = instructionEvent
         let url = missingMedia ? nil : Bundle.main.url(forResource: filename, withExtension: "mp4", subdirectory: "ReachInstructionVideos")
         playback.load(url: url, previewStart: previewStart, showsStillFrame: showsStillFrame, paused: paused)
     }

@@ -173,8 +173,9 @@ struct ContentView: View {
                 .accessibilityIdentifier("reach.movement-heading")
             MovementInstructionVideo(route: session.currentRoute, hand: session.hand,
                 paused: session.isUserPaused, showsStillFrame: session.phase != .calibrating,
-                mediaHeight: layout.mediaHeight, compact: true, instructionReady: { unavailable in
-                    session.instructionPresented(id: instruction, unavailable: unavailable)
+                mediaHeight: layout.mediaHeight, compact: true,
+                allowsReplay: [.calibrating, .movementPreview].contains(session.phase), instructionEvent: { event in
+                    session.handleInstructionPlayback(event, id:instruction)
                 })
                 .frame(width: layout.mediaWidth)
                 .id(instruction)

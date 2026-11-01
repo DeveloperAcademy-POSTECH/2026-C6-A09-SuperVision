@@ -32,6 +32,13 @@ extension PreviewDriver {
             session.tick(now:time,dt:1.0/30,palm:p,device:head,environment:.demoClear,
                 trackingState:p == nil ? HandTrackingState(providerRunning:true,handTracked:false):good)
         }
+        func waitForInstruction() async throws {
+            for _ in 0..<240 {
+                if session.canConfirmMovementStart { return }
+                try await Task.sleep(for:.milliseconds(50))
+            }
+            throw NSError(domain:"ReachWindowQA",code:5,userInfo:[NSLocalizedDescriptionKey:"Instruction did not finish"])
+        }
         func ready() throws {
             for _ in 0..<600 {
                 if session.phase == .measuring { return }
@@ -72,6 +79,49 @@ extension PreviewDriver {
                     media.stop();try require(media.player.currentItem == nil,"media-released-\(plane)-\(hand.rawValue)")
                 }
             }
+            let replaySession=ReachSession();replaySession.prepare(demo:false)
+            func replayTick() {
+                time += 1.0/30
+                replaySession.tick(now:time,dt:1.0/30,palm:palm,device:head,environment:.demoClear,trackingState:good)
+                if replaySession.phase == .positioning {replaySession.confirmSeatReference()}
+            }
+            for _ in 0..<600 {if replaySession.phase == .calibrating{break};replayTick()}
+            let replayID=replaySession.instructionID, media=InstructionVideoPlayback()
+            media.onEvent = { replaySession.handleInstructionPlayback($0,id:replayID) }
+            let replayURL=Bundle.main.url(forResource:"horizontal-left",withExtension:"mp4",subdirectory:"ReachInstructionVideos")
+            media.load(url:replayURL,previewStart:0,showsStillFrame:false,paused:false)
+            let firstToken=media.generation, oldItem=media.player.currentItem!
+            media.replay();let secondToken=media.generation
+            for _ in 0..<90 {replayTick()}
+            try require(firstToken != secondToken && replaySession.movementStartWorld == nil && !replaySession.canConfirmMovementStart,"actual-replay-before-completion-blocks")
+            NotificationCenter.default.post(name:.AVPlayerItemDidPlayToEndTime,object:oldItem)
+            try await Task.sleep(for:.milliseconds(100))
+            try require(!media.didPresentOnce && !replaySession.instructionReady,"old-item-end-notification-ignored")
+            for _ in 0..<160 {if media.didPresentOnce{break};try await Task.sleep(for:.milliseconds(50))}
+            try require(media.didPresentOnce && replaySession.instructionReady,"actual-replay-completion-unlocks")
+            media.replay();for _ in 0..<90{replayTick()}
+            try require(!replaySession.instructionReady && replaySession.movementStartWorld == nil,"actual-replay-after-completion-blocks")
+            for _ in 0..<160 {if media.didPresentOnce{break};try await Task.sleep(for:.milliseconds(50))}
+            for _ in 0..<25 {replayTick()}
+            try require(replaySession.phase == .movementPreview,"actual-replay-fixed-start-fixture")
+            media.synchronize(showsStillFrame:true,paused:false)
+            media.replay(allowStillFrame:true);for _ in 0..<120{replayTick()}
+            try require(replaySession.phase == .calibrating && replaySession.movementStartWorld == nil && !replaySession.canConfirmMovementStart,"actual-replay-from-still-blocks")
+            for _ in 0..<120 {if media.ready && media.player.currentTime().seconds>0.15{break};try await Task.sleep(for:.milliseconds(50))}
+            // Stop the real playback clock without setting the deliberate-rest flag.
+            // This deterministically exercises the production stalled-playback watchdog.
+            media.player.pause()
+            for _ in 0..<190 {if media.videoFailed{break};try await Task.sleep(for:.milliseconds(50))}
+            try require(media.videoFailed && !replaySession.instructionReady,"actual-stall-switches-to-fresh-text")
+            for _ in 0..<80{replayTick()}
+            try require(replaySession.phase == .calibrating && !replaySession.instructionReady && replaySession.movementStartWorld == nil,"actual-stall-preserves-reading-time")
+            for _ in 0..<150{replayTick()}
+            let measuredCount=replaySession.rawObservations.count
+            let lateMedia=InstructionVideoPlayback()
+            lateMedia.onEvent = {replaySession.handleInstructionPlayback($0,id:replayID)}
+            lateMedia.load(url:replayURL,previewStart:0,showsStillFrame:false,paused:false)
+            try require(replaySession.phase == .measuring && replaySession.rawObservations.count == measuredCount && lateMedia.player.currentItem == nil,"actual-media-start-rejected-after-measurement")
+            media.stop()
             let missing=InstructionVideoPlayback();missing.load(url:nil,previewStart:0,showsStillFrame:false,paused:false)
             try require(missing.videoFailed && missing.posterFailed,"missing-media-fallback")
             let corrupt=InstructionVideoPlayback()
@@ -88,6 +138,8 @@ extension PreviewDriver {
             try require(session.phase == .calibrating && session.hand == .left,"left-first-guidance")
             try await snapshot("left-horizontal-guide")
             missingMedia=true;try await snapshot("video-failure")
+            try require(!session.canConfirmMovementStart,"video-error-text-reading-blocks-ready")
+            for _ in 0..<95 { tick(palm) }
             try require(session.canConfirmMovementStart,"video-error-does-not-block-ready")
             missingMedia=false;session.confirmMovementStart()
             try await snapshot("left-horizontal-preparing")
@@ -112,6 +164,7 @@ extension PreviewDriver {
                     let plane = ["horizontal","frontal","sagittal"][index]
                     let prefix = hand.rawValue+"-"+plane
                     try await snapshot(prefix+"-guide")
+                    try await waitForInstruction()
                     session.confirmMovementStart();try await snapshot(prefix+"-preparing")
                     try ready();tick(palm);try await snapshot(prefix+"-measuring")
                     if hand == .right && index == 2 { disk.set(fails:true) }

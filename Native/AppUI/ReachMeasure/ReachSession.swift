@@ -3,13 +3,18 @@ import Observation
 import QuartzCore
 import simd
 
+enum InstructionPlaybackEvent {
+    case started(UUID), completed(UUID), failed(UUID)
+}
+
 @MainActor @Observable
 final class ReachSession {
     enum Phase { case welcome, setup, positioning, calibrating, checking, spaceChecking, movementPreview, measuring, returning, trackingLost, posturePaused, completed, failed }
     var phase: Phase = .welcome {
         didSet {
             guard phase != oldValue else { return }
-            if phase == .calibrating { resetInstruction() }
+            // Rewatching preparation returns to guidance for the same movement/view.
+            if phase == .calibrating && oldValue != .movementPreview { resetInstruction() }
             log("phase_\(oldValue)_ended")
             log("phase_\(phase)_started")
         }
@@ -78,13 +83,41 @@ final class ReachSession {
     private(set) var instructionReady = false
     private var textInstruction = false
     private var textInstructionElapsed: Double = 0
+    private var instructionPlaybackID: UUID?
+    private var instructionPlaying = false
+    @discardableResult func handleInstructionPlayback(_ event: InstructionPlaybackEvent, id: UUID) -> Bool {
+        guard id == instructionID, [.calibrating, .movementPreview].contains(phase) else { return false }
+        switch event {
+        case .started(let playback):
+            guard playback != instructionPlaybackID else { return false }
+            instructionPlaybackID = playback; instructionPlaying = true
+            instructionReady = false; textInstruction = false; textInstructionElapsed = 0
+            interruptPreparation()
+            movementStartWorld = nil; preparationNeedsReturn = false; routeElapsed = 0
+            if phase == .movementPreview { phase = .calibrating }
+            return true
+        case .completed(let playback):
+            guard playback == instructionPlaybackID, instructionPlaying, phase == .calibrating else { return false }
+            instructionPlaying = false; instructionReady = true
+            return true
+        case .failed(let playback):
+            guard playback == instructionPlaybackID, instructionPlaying, phase == .calibrating else { return false }
+            instructionPlaying = false; instructionReady = false
+            textInstruction = true; textInstructionElapsed = 0
+            interruptPreparation()
+            return true
+        }
+    }
+    // Direct presentation input for model tests; runtime media uses per-playback events.
     func instructionPresented(id: UUID, unavailable: Bool = false) {
         guard id == instructionID, phase == .calibrating else { return }
-        if unavailable { textInstruction = true }
-        else { instructionReady = true }
+        let playback = UUID()
+        guard handleInstructionPlayback(.started(playback), id:id) else { return }
+        handleInstructionPlayback(unavailable ? .failed(playback) : .completed(playback), id:id)
     }
     private func resetInstruction() {
         instructionID = UUID(); instructionReady = false; textInstruction = false; textInstructionElapsed = 0
+        instructionPlaybackID = nil; instructionPlaying = false
         interruptPreparation()
     }
     private func interruptPreparation() {
@@ -92,6 +125,7 @@ final class ReachSession {
         preparationSource = nil; preparationValidSince = nil
     }
     private func fixMovementStart(_ start: SIMD3<Float>, automatic: Bool) {
+        guard !instructionPlaying else { return }
         movementStartWorld = start
         if initialHandWorld == nil { initialHandWorld = start }
         stableTime = 0; checkProgress = 0; routeElapsed = 0; preparationNeedsReturn = false
@@ -125,7 +159,7 @@ final class ReachSession {
     var movementReturnRadius: Float { roundTripDetector.returnRadius }
     private(set) var preparationNeedsReturn = false
     var canConfirmMovementStart: Bool {
-        [.calibrating, .movementPreview].contains(phase) && !isUserPaused && palmWorld != nil && currentDevice != nil && !showHandRecovery
+        [.calibrating, .movementPreview].contains(phase) && !instructionPlaying && (!textInstruction || instructionReady) && !isUserPaused && palmWorld != nil && currentDevice != nil && !showHandRecovery
     }
     // Explicit readiness avoids requiring a tremor-free pose while the person watches instructions.
     func confirmMovementStart() {
@@ -439,7 +473,7 @@ final class ReachSession {
                 let known = state.providerRunning == true && state.handTracked == true && state.skeletonAvailable == true && state.wristTracked == true && state.middleFingerKnuckleTracked == true
                 let inFront = simd_dot(palm-head, forward) > 0
                 let comfortableLow = currentRoute != .sagittalArc || palm.y < head.y
-                if instructionReady && known && inFront && comfortableLow && !showHandRecovery,
+                if instructionReady && !instructionPlaying && known && inFront && comfortableLow && !showHandRecovery,
                    environmentHasObservation && !latestEnvironment.surfaces.contains(where: { $0.intersects(from:palm,to:palm,margin:configuration.obstacleMargin) }) {
                     if let start = startCandidate.observe(palm, head:head, time:preparationTime) {
                         fixMovementStart(start, automatic:true)
@@ -593,7 +627,7 @@ final class ReachSession {
         routeElapsed = 0; returnElapsed = 0
     }
     func beginMovement() {
-        guard phase == .movementPreview, !isUserPaused, let start = movementStartWorld else { return }
+        guard phase == .movementPreview, !instructionPlaying, !isUserPaused, let start = movementStartWorld else { return }
         sampleStartForRoute = samples.count
         resetObservationProgress()
         lastRecord = 0; lastRaw = nil; lastSourceTime = nil; preparationPositions.removeAll(keepingCapacity: true)

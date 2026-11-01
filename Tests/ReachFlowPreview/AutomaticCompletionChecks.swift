@@ -104,10 +104,55 @@ struct FlowCase: Codable { var name:String; var status:String; var detail:String
         check("sagittal-low-forward-up",high.y>start.y && high.z<start.z && ReachRoute.sagittalArc.roundTripPoint(1,hand:.left)==start,"new example raises forward from low then returns")
         check("protocol-distinguishable",manual.progressReport().guidePolicy.contains("three-plane-v2"),"existing guidePolicy identifies changed protocol without new JSON keys")
     }
+    @MainActor static func replayChecks() {
+        func waiting() -> ReachSession {
+            let s=ReachSession();s.prepare(demo:false)
+            for _ in 0..<600 {if s.phase == .calibrating{return s};tick(s,palm);if s.phase == .positioning{s.confirmSeatReference()}}
+            fatalError("replay test guidance")
+        }
+        func frames(_ s:ReachSession,_ n:Int) {for _ in 0..<n{tick(s,palm)}}
+        let s=waiting(), id=s.instructionID, first=UUID(), second=UUID(), third=UUID()
+        s.handleInstructionPlayback(.started(first),id:id);frames(s,30)
+        check("replay-initial-video-blocks",s.movementStartWorld == nil && !s.canConfirmMovementStart,"video playback blocks automatic and manual preparation")
+        s.handleInstructionPlayback(.started(second),id:id);frames(s,90)
+        check("replay-before-completion-blocks",s.phase == .calibrating && s.movementStartWorld == nil,"replay before first completion cannot fix a start")
+        let staleComplete=s.handleInstructionPlayback(.completed(first),id:id), staleFailure=s.handleInstructionPlayback(.failed(first),id:id)
+        check("replay-stale-events-ignored",!staleComplete && !staleFailure && !s.instructionReady,"old completion/failure cannot unlock or start text fallback")
+        s.handleInstructionPlayback(.completed(second),id:id);frames(s,10)
+        s.handleInstructionPlayback(.started(third),id:id);frames(s,100)
+        check("replay-after-completion-blocks",s.phase == .calibrating && s.movementStartWorld == nil && !s.instructionReady,"replay clears ready flag and partial candidate")
+        s.handleInstructionPlayback(.completed(third),id:id);frames(s,25);frames(s,45)
+        check("replay-preparing-fixture",s.phase == .movementPreview && s.preparationRemaining<3,"fixture has fixed start and elapsed preparation")
+        let fourth=UUID();s.handleInstructionPlayback(.started(fourth),id:id)
+        check("replay-fixed-start-cleared",s.phase == .calibrating && s.instructionID == id && s.movementStartWorld == nil && s.preparationRemaining == 3,"same movement reopens guidance and discards only pre-measurement state")
+        frames(s,180)
+        check("replay-preparing-no-start",s.phase == .calibrating && s.rawObservations.isEmpty,"no countdown or raw data while rewatching a fixed-start preparation")
+        s.handleInstructionPlayback(.failed(fourth),id:id);frames(s,80)
+        check("replay-failure-fresh-reading-time",!s.instructionReady && !s.canConfirmMovementStart && s.movementStartWorld == nil,"new failure guarantees three text seconds; previous ready state is gone")
+        _=s.handleInstructionPlayback(.failed(fourth),id:id);_=s.handleInstructionPlayback(.completed(third),id:id)
+        frames(s,15)
+        check("replay-duplicate-failure-no-reset",s.instructionReady && s.movementStartWorld == nil,"duplicate failure and old completion cannot alter text timing")
+        frames(s,20)
+        check("replay-text-new-countdown",s.phase == .movementPreview && s.preparationRemaining == 3 && s.rawObservations.isEmpty,"new candidate is followed by a new full preparation interval")
+        frames(s,120)
+        check("replay-text-recovery-starts",s.phase == .measuring,"text fallback recovers safely after reading/candidate/preparation")
+        let count=s.rawObservations.count, start=s.movementStartWorld
+        let rejected = !s.handleInstructionPlayback(.started(UUID()),id:id) && !s.handleInstructionPlayback(.failed(fourth),id:id) && !s.handleInstructionPlayback(.completed(fourth),id:id)
+        check("replay-measuring-untouched",rejected && s.phase == .measuring && s.rawObservations.count == count && s.movementStartWorld == start,"media events cannot reset measured data or the fixed detector start")
+        roundtrip(s)
+        check("replay-detector-still-completes",s.currentRoute == .frontalArc && s.routeObservations.last?.endReason == .automaticRoundTrip,"unchanged round-trip detector still completes after rejected media events")
+        let failed=waiting(), failID=failed.instructionID, token=UUID()
+        failed.handleInstructionPlayback(.started(token),id:failID);failed.handleInstructionPlayback(.failed(token),id:failID);frames(failed,80)
+        check("replay-initial-failure-reading",failed.phase == .calibrating && !failed.instructionReady,"first failure also preserves text reading time")
+        let retry=UUID();failed.handleInstructionPlayback(.started(retry),id:failID)
+        failed.handleInstructionPlayback(.failed(retry),id:failID);frames(failed,80)
+        check("replay-failure-timer-restarts",failed.phase == .calibrating && !failed.instructionReady,"a new failed replay does not inherit a prior text timer")
+    }
     @MainActor static func main() async throws {
         setbuf(stdout,nil)
         let output=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
         preparationChecks()
+        replayChecks()
         let still=make();for _ in 0..<600{tick(still,palm)}
         check("stationary-no-completion",still.phase == .measuring,"20s valid stationary frames do not establish excursion")
         let tiny=make();for i in 0..<300{tick(tiny,palm+SIMD3<Float>(0.025*sin(Float(i)/20),0,0))}

@@ -59,9 +59,28 @@ public static class DevelopmentLauncherExport
             int sceneIndex = entry.IndexOf(anchor, StringComparison.Ordinal);
             if (sceneIndex < 0 || entry.IndexOf(anchor, sceneIndex + anchor.Length, StringComparison.Ordinal) >= 0)
                 throw new InvalidOperationException("Unexpected results window declaration");
-            string pauseScene = "\n        WindowGroup(id: \"development-pause\") { DevelopmentPausePanel() }" +
-                "\n            .windowStyle(.plain)\n            .windowResizability(.contentSize)" +
-                "\n";
+            string pauseScene = "\n" +
+                "        WindowGroup(id: \"development-cue\") { DevelopmentGameCueWindow() }\n" +
+                "            .windowStyle(.plain)\n" +
+                "            .windowResizability(.contentSize)\n" +
+                "        WindowGroup(id: \"development-pause\") { DevelopmentPausePanel() }\n" +
+                "            .windowStyle(.plain)\n" +
+                "            .windowResizability(.contentSize)\n" +
+                "            .defaultWindowPlacement { _, context in\n" +
+                "                if let cue = context.windows.first(where: { $0.id == \"development-cue\" }) {\n" +
+                "                    return WindowPlacement(.trailing(cue), size: CGSize(width: 188, height: 240))\n" +
+                "                }\n" +
+                "                return WindowPlacement()\n" +
+                "            }\n" +
+                "        WindowGroup(id: \"development-game-menu\") { DevelopmentGameMenuWindow() }\n" +
+                "            .windowStyle(.plain)\n" +
+                "            .windowResizability(.contentSize)\n" +
+                "            .defaultWindowPlacement { _, context in\n" +
+                "                if let timer = context.windows.first(where: { $0.id == \"development-pause\" }) {\n" +
+                "                    return WindowPlacement(.leading(timer), size: CGSize(width: 520, height: 600))\n" +
+                "                }\n" +
+                "                return WindowPlacement()\n" +
+                "            }\n";
             entry = entry.Insert(sceneIndex + anchor.Length, pauseScene);
             File.WriteAllText(entries[0], entry);
             var plist = new PlistDocument(); string info = Path.Combine(output, "Info.plist");

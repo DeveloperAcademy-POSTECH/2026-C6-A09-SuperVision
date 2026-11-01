@@ -46,3 +46,4 @@ Xcode Release는 Unity Development IL2CPP 출력의 네이티브 Release 구성 
 - 병합 후 `DevelopmentCourseChecks.Run` exit 0. 정상 양손/안착·자동 이동 일시정지·전체 게임 흐름·초크·미니맵·장갑·코스/절벽 검사가 모두 통과했습니다 (`pr-review-play.log`).
 - `TitleEntryBuildVerification.Run`의 **BuildOptions.None** Simulator 출력도 exit 0 / `TITLE_ENTRY_ORDINARY_EXPORT_PASSED`입니다. 개발 모드를 끈 원본 측정 Scene에 타이틀/게임 의존성이 포함되며 후처리 중복 실행을 통과했습니다 (`pr-review-ordinary.log`).
 - 위 25초 영상은 develop 병합 전 `876bdbe`의 정상 기능 검증 영상입니다. 병합 후 새 화면 녹화나 실기기 검증으로 설명하지 않습니다.
+- 위 비개발 Unity 출력으로 Xcode Simulator Debug와 Release를 각각 빌드해 모두 `BUILD SUCCEEDED` / exit 0을 확인했습니다 (`pr-review-Debug.log`, `pr-review-Release.log`). 최종 소스는 `bd2883c`이며 네이티브 빌드까지 확인한 상태입니다.

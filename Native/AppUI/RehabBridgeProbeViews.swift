@@ -21,7 +21,9 @@ struct RehabSettingsBridgePOCView: View {
     @State private var isOpening = false
 
     var body: some View {
-        if measurementActive {
+        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
+            DevelopmentTitleView()
+        } else if measurementActive {
             ReachUnityRootView()
         } else {
             climbingBody

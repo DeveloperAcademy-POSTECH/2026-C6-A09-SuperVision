@@ -37,4 +37,12 @@ Xcode Release는 Unity Development IL2CPP 출력의 네이티브 Release 구성 
 - 녹화는 이전에 확인한 뒤쪽/아래쪽 구도를 사용하고, 안착 바닥이 보이도록 자동 이동 시 시선을 아래로 18도 돌렸습니다. 이는 녹화 전용 카메라 조정이며 일반 앱의 HMD를 강제로 돌리는 코드가 아닙니다.
 - 최신 일반 앱 `DYNO Summit 36`을 전용 Simulator에 다시 설치·실행했습니다. 자동 재생 앱은 제거했습니다.
 
-실제 버튼을 손으로 눌러 조작한 검증, Vision Pro의 실제 양손 그립·접촉·추적 회복, 60cm 영역/자동 이동의 사용감과 멀미 여부는 미검증입니다. 개인별 측정·증폭 입력 연결도 이번 범위에 포함하지 않습니다. 원격 PR 발행이나 이슈 종료는 수행하지 않았습니다.
+실제 버튼을 손으로 눌러 조작한 검증, Vision Pro의 실제 양손 그립·접촉·추적 회복, 60cm 영역/자동 이동의 사용감과 멀미 여부는 미검증입니다. 개인별 측정·증폭 입력 연결도 이번 범위에 포함하지 않습니다. 이슈 종료는 병합 이후 처리합니다.
+
+## PR 전 최신 develop 통합 검토 (2026-11-02)
+
+- `develop`의 `65467f3`을 병합했습니다. 일반 홀드 초크 #35와 일반 visionOS 진입 #38을 포함합니다.
+- #38이 일반 visionOS에도 게임을 포함하므로 새 `SummitTopOut`과 `SummitEdgeView`의 조건부 컴파일에 `UNITY_VISIONOS`를 추가했습니다. 두 파일을 제외한 팀원 원본은 이번 수정에서 변경하지 않았습니다.
+- 병합 후 `DevelopmentCourseChecks.Run` exit 0. 정상 양손/안착·자동 이동 일시정지·전체 게임 흐름·초크·미니맵·장갑·코스/절벽 검사가 모두 통과했습니다 (`pr-review-play.log`).
+- `TitleEntryBuildVerification.Run`의 **BuildOptions.None** Simulator 출력도 exit 0 / `TITLE_ENTRY_ORDINARY_EXPORT_PASSED`입니다. 개발 모드를 끈 원본 측정 Scene에 타이틀/게임 의존성이 포함되며 후처리 중복 실행을 통과했습니다 (`pr-review-ordinary.log`).
+- 위 25초 영상은 develop 병합 전 `876bdbe`의 정상 기능 검증 영상입니다. 병합 후 새 화면 녹화나 실기기 검증으로 설명하지 않습니다.

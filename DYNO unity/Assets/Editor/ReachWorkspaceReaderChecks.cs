@@ -29,6 +29,19 @@ public static class ReachWorkspaceReaderChecks
             Check(both.workflowStatus=="completed"&&both.GetArm("left").completionReasons.Length==3&&both.GetArm("right").completionReasons.Length==3,"Six tasks");
             Debug.Log("[ReachWorkspace] READER VERIFIED: actual Swift JSON, bilateral/partial states, evidence queries, world conversion, version and registration guards. Synthetic data only.");
             AssumedReachRegionChecks.Run(root);
+            string dataFlow = Environment.GetEnvironmentVariable("REACH_DATA_FLOW_FIXTURE");
+            if (!string.IsNullOrEmpty(dataFlow)) {
+                var checkpoint = ReachWorkspaceReader.ReadFile(Path.Combine(dataFlow, "checkpoint/workspace.json"));
+                var checkpointRaw = ReachWorkspaceReader.ReadRaw(File.ReadAllText(Path.Combine(dataFlow, "checkpoint/raw.json")));
+                Check(checkpoint.workflowStatus == "inProgress" && checkpointRaw.workflowStatus == "inProgress", "Checkpoint is not a final result");
+                Check(Array.TrueForAll(checkpoint.arms, arm => arm.workspace == null && arm.assumedRegion == null), "Deferred checkpoint has no computed geometry");
+                Check(checkpointRaw.arms[0].report != null && checkpointRaw.arms[0].report.routes.Length == 1, "Checkpoint preserves completed movement report");
+                var final = ReachWorkspaceReader.ReadFile(Path.Combine(dataFlow, "final/workspace.json"));
+                var finalRaw = ReachWorkspaceReader.ReadRaw(File.ReadAllText(Path.Combine(dataFlow, "final/raw.json")));
+                Check(final.workflowStatus == "completed" && finalRaw.workflowStatus == "completed", "Final save workflow");
+                Check(Array.TrueForAll(finalRaw.arms, arm => arm.report.completed && arm.report.routes.Length == 3), "Final bilateral report compatibility");
+                Debug.Log("[ReachWorkspace] DATA FLOW JSON VERIFIED: actual Swift checkpoint/final output parsed by unchanged Unity DTO/readers.");
+            }
             EditorApplication.Exit(0);
         } catch(Exception e) { Debug.LogException(e);EditorApplication.Exit(1); }
     }

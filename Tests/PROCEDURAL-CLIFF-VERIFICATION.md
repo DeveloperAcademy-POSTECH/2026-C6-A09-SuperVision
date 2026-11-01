@@ -34,9 +34,16 @@
 - `feat/#25-procedural-cliff`에 PR #28의 `6a19553`을 병합했다. Export의 산 배경/정상 바위 설정과 글로브 설정을 모두 유지하고, 타이틀 복귀 시 글로브와 배경 참조를 함께 정리했다.
 - 통합 소스의 `DevelopmentCourseChecks.Run`이 종료 코드 0으로 끝났다. `.local-work/hands28-play.log`에서 100개 시드, 글로브 1:1 좌표/매핑/추적 유실·복구/이동 절벽과의 분리, 31개 홀드 당기기·5.292m 완등, 전체 게임 흐름, 10개 절벽 메시 검사를 모두 통과했다.
 - 일반 `hands28-normal-export`의 Xcode Simulator Debug/Release 빌드가 모두 성공했다. 로그: `.local-work/hands28-normal-export-Debug.log`, `.local-work/hands28-normal-export-Release.log`. 일반 IL2CPP/Swift 출력에는 촬영용 `GloveRecordingPilot`, `RecordingCourseReplay`, `handsCliffReview`가 없다.
-- 통합 화면/녹화 확인은 미완료다. 여러 visionOS Simulator가 열린 환경에서 `recordVideo`가 `Host recording is already in progress`를 반환했고, 설치가 성공한 앱의 실행은 `SFBSystemService NotFound (Launch Transaction error)`로 두 차례 거부됐다. Device Hub에서 대상 기기 선택·재설치·직접 실행을 시도했으나 게임 화면에 도달하지 못했다. 다른 검증 작업의 녹화/기기는 종료하지 않았다. `.local-work/hands28-record.log`에 녹화 실패가 남아 있으며 사용할 수 있는 통합 영상은 생성되지 않았다.
+- 초기 시도에서는 통합 화면/녹화 확인이 미완료였다. 여러 visionOS Simulator가 열린 환경에서 `recordVideo`가 `Host recording is already in progress`를 반환했고, 설치가 성공한 앱의 실행은 `SFBSystemService NotFound (Launch Transaction error)`로 두 차례 거부됐다. Device Hub에서 대상 기기 선택·재설치·직접 실행을 시도했으나 게임 화면에 도달하지 못했다. 다른 검증 작업의 녹화/기기는 종료하지 않았다. 당시에는 사용할 수 있는 통합 영상이 생성되지 않았다.
 - 촬영용 앱을 자동 입력 없는 `hands28-normal-app/DYNOtest.app`으로 다시 설치했다(설치 종료 코드 0). 설치 성공은 실행 화면 검증 성공을 뜻하지 않는다.
 - 기존 Editor QuickSearch 인덱싱 예외는 이번에도 관찰됐으며, 위 제품 검사 통과와 구분한다. 실제 손 입력·실기기 정렬과 지연은 이 자동 검사에 포함되지 않는다.
+
+## 2026-11-01 단독 Simulator 녹화 완료
+
+- 사용자 승인으로 실행 중인 검증용 Simulator들을 종료하고 전용 기기 하나만 부팅했다. 기존 준비된 앱과 콘솔 로그 수집을 사용했으며 새 빌드나 제품 코드 변경은 없다. 앞선 실패의 단일 원인은 확정하지 않는다.
+- 모의 손 입력으로 가상 글로브의 잡기·당김·상승과 절벽 100%→50%→0%, 배경·외곽선 유지를 직접 화면에서 확인했다. 좌우 손을 각각 확인했으며 높이/완료값을 직접 주입하지 않았다.
+- `.local-work/hands-cliff-review.mp4`: 32.03초, 1920×1080, 961프레임 전체 디코딩 확인. 원본 `hands28-final-raw.mp4`, 실행 로그 `hands28-final-runtime.log`, 녹화 로그 `hands28-final-record.log`. 캡처 작업의 `RECORD_EXIT 0`을 확인했다. 영상에는 모의 입력·1배속·촬영용 카메라 기울기를 표시했다. 실제 손 추적·시선/핀치·실기기 검증은 아니다.
+- 녹화 후 앱 종료, 자동 입력 없는 일반 앱 재설치, 전용 Simulator 종료가 모두 종료 코드 0이었다. 다른 검증 기기는 승인 범위에서 종료했으며 임의로 다시 실행하지 않았다.
 
 ## 수동 확인 절차
 

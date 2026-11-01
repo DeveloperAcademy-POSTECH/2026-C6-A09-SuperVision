@@ -117,3 +117,29 @@ The builder checks actual compiled Assets.car colors against source color tokens
 and verifies the two Figma images exist in the catalog. Use decimal color component
 strings (`1.000000`), since actool interprets the integer string `1` as 1/255.
 Source manifests now include image/color/video resource hashes as well as Swift hashes.
+
+## Step 3 measurement Window refinement (2026-11-01)
+
+QA now uses the production measurement Window default, 880×750pt, with the synthetic
+banner in a QA-only ornament outside the Window's layout. The production ContentView
+contains no QA banner or geometry probe. The builder injects read-only geometry observers
+into temporary compiler copies and records them in `ui-layout.json`.
+
+`run_window_ui.py` now captures 30 real SwiftUI screens, including guidance, preparation
+and measurement for all six movements. The suite retains the earlier 51 checks and adds
+6 native-video aspect checks plus 42 layout/accessibility-target assertions (99 total).
+The captured media/heading/status/actions frames must match within 1pt across the three
+phases. Each measuring media box must preserve 16:9, exceed the old 330pt height cap,
+remain above actions, and retain a visible pause target at least 44pt tall. Window width
+must be the production 880pt. These checks validate rendered frames and real model actions;
+they do not simulate eye tracking, pinch gestures or test menus on a real headset.
+
+The source videos are all 1920×1080. The live player uses AVPlayerLayer.resizeAspect
+without transport controls covering the demonstrated hand; the existing replay action,
+preview playback and generated UIImage still-frame policy are unchanged. No video is
+mirrored or rewritten. The regular footer reserves the same height for Checkpoint status;
+a storage error can expand the footer to keep the existing error details/retry accessible.
+
+See `Docs/REACH-WINDOW-UI-REFINEMENT.md` for the Figma comparison, actual captures and
+Vision Pro limitations. No Step 4 measurement definition or automatic preparation change
+is included.

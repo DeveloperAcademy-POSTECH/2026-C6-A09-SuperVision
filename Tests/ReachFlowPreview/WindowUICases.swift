@@ -6,6 +6,7 @@ import simd
 extension PreviewDriver {
     @MainActor func runWindowUICases() async {
         var checks: [String] = []
+        var layouts: [String: [String: [Double]]] = [:]
         func require(_ condition: Bool, _ name: String) throws {
             if !condition { throw NSError(domain:"ReachWindowQA",code:1,userInfo:[NSLocalizedDescriptionKey:name]) }
             checks.append(name)
@@ -13,6 +14,8 @@ extension PreviewDriver {
         func snapshot(_ name: String) async throws {
             note("UI CASE: " + name)
             try await Task.sleep(for:.milliseconds(700))
+            layouts[name] = PreviewLayoutProbe.json
+            try JSONSerialization.data(withJSONObject: layouts, options: [.prettyPrinted,.sortedKeys]).write(to:folder.appendingPathComponent("ui-layout.json"),options:.atomic)
             try Data(name.utf8).write(to:folder.appendingPathComponent("ui-case.txt"),options:.atomic)
             for _ in 0..<300 {
                 if (try? String(contentsOf:folder.appendingPathComponent("ui-ack.txt"),encoding:.utf8)) == name { return }
@@ -44,6 +47,9 @@ extension PreviewDriver {
                 for (plane,start) in [("horizontal",0.0),("frontal",0.0),("sagittal",2.4)] {
                     let media=InstructionVideoPlayback()
                     let url=Bundle.main.url(forResource:plane+"-"+hand.rawValue,withExtension:"mp4",subdirectory:"ReachInstructionVideos")
+                    let track = try await AVURLAsset(url: url!).loadTracks(withMediaType: .video).first!
+                    let nativeSize = try await track.load(.naturalSize)
+                    try require(abs(nativeSize.width/nativeSize.height-ReachMovementLayout.aspect)<0.001,"native-video-aspect-\(plane)-\(hand.rawValue)")
                     media.load(url:url,previewStart:start,showsStillFrame:false,paused:false)
                     for _ in 0..<120 {
                         if media.ready && media.poster != nil && media.player.currentTime().seconds > start+0.15 { break }
@@ -80,7 +86,9 @@ extension PreviewDriver {
             try await snapshot("left-horizontal-guide")
             missingMedia=true;try await snapshot("video-failure")
             try require(session.canConfirmMovementStart,"video-error-does-not-block-ready")
-            missingMedia=false;session.confirmMovementStart();try ready()
+            missingMedia=false;session.confirmMovementStart()
+            try await snapshot("left-horizontal-preparing")
+            try ready()
             try await snapshot("left-horizontal-measuring")
             for _ in 0..<40 { tick(nil) }
             try require(session.showHandRecovery && session.phase == .measuring,"tracking-loss-retains-task")
@@ -97,7 +105,12 @@ extension PreviewDriver {
                 try require(session.hand == hand,"hand-order-\(hand.rawValue)")
                 let start = hand == .left ? 1:0
                 for index in start..<3 {
-                    try ready();tick(palm)
+                    for _ in 0..<600 { if session.phase == .calibrating { break };tick(palm) }
+                    let plane = ["horizontal","frontal","sagittal"][index]
+                    let prefix = hand.rawValue+"-"+plane
+                    try await snapshot(prefix+"-guide")
+                    session.confirmMovementStart();try await snapshot(prefix+"-preparing")
+                    try ready();tick(palm);try await snapshot(prefix+"-measuring")
                     if hand == .right && index == 2 { disk.set(fails:true) }
                     session.requestDirectionComplete()
                     if !(hand == .right && index == 2) { try await measurement.flush().get() }
@@ -125,6 +138,20 @@ extension PreviewDriver {
             let builds=await store.workspaceBuildCount
             try require(builds == 1,"retry-no-extra-workspace-build")
             try await snapshot("retry-success")
+            for hand in AffectedHand.allCases {
+                for plane in ["horizontal","frontal","sagittal"] {
+                    let prefix=hand.rawValue+"-"+plane
+                    let guide=layouts[prefix+"-guide"]!, preparation=layouts[prefix+"-preparing"]!, measuring=layouts[prefix+"-measuring"]!
+                    for key in ["reach.media","reach.movement-heading","reach.movement-status","reach.movement-actions"] {
+                        let base=guide[key]!
+                        try require(zip(base,preparation[key]!).allSatisfy { abs($0-$1)<1 } && zip(base,measuring[key]!).allSatisfy { abs($0-$1)<1 },"fixed-layout-\(prefix)-\(key)")
+                    }
+                    let media=measuring["reach.media"]!, window=measuring["reach.window"]!, actions=measuring["reach.movement-actions"]!, pause=measuring["reach.pause"]!
+                    try require(abs(media[2]/media[3]-ReachMovementLayout.aspect)<0.001 && media[3]>330,"large-uncropped-media-\(prefix)")
+                    try require(media[1]+media[3]<=actions[1] && pause[3]>=44 && actions[1]+actions[3]<=750,"visible-pause-actions-\(prefix)")
+                    try require(abs(window[2]-880)<1,"production-window-width-\(prefix)")
+                }
+            }
             try JSONSerialization.data(withJSONObject:["status":"PASS","checks":checks,"simulated":true,"deviceTested":false],options:[.prettyPrinted,.sortedKeys]).write(to:folder.appendingPathComponent("ui-result.json"),options:.atomic)
         } catch {
             note("UI QA FAIL: \(error)")

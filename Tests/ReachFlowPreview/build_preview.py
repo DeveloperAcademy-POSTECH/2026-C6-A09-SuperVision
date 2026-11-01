@@ -48,6 +48,11 @@ def main():
                 await start(demo:true)
             }
 '''+marker)
+        # Read-only geometry observation in temporary QA copies, never production source.
+        if name in ['ContentView.swift','MovementInstructionVideo.swift']:
+            for ident in ['reach.window','reach.media','reach.movement-heading','reach.movement-status','reach.movement-actions','reach.pause']:
+                marker='.accessibilityIdentifier("'+ident+'")'
+                code=code.replace(marker,marker+'.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PreviewLayoutProbe.record("'+ident+'", $0) }')
         (build/name).write_text(code)
     sdk=subprocess.check_output(['xcrun','--sdk','xrsimulator','--show-sdk-path'],text=True).strip()
     run(['xcrun','swiftc','-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*[str(build/name) for name in names],str(Path(__file__).with_name('PreviewApp.swift')),str(Path(__file__).with_name('WindowUICases.swift')),'-o',str(app/'ReachFlowPreview')])
@@ -67,7 +72,7 @@ def main():
         assert any(row.get('Name')==name and row.get('SizeOnDisk',0)>0 for row in compiled_assets),name
     shutil.copytree(repo/'Native/Assets/ReachInstructionVideos',app/'ReachInstructionVideos')
     run(['codesign','--force','--sign','-',str(app)])
-    (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'assetSHA256':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['Native/Assets/ReachMeasure.xcassets','Native/Assets/ReachInstructionVideos'] for p in (repo/base).rglob('*') if p.is_file()},'validatedAssetColors':validated_colors,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)']},indent=2))
+    (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'assetSHA256':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['Native/Assets/ReachMeasure.xcassets','Native/Assets/ReachInstructionVideos'] for p in (repo/base).rglob('*') if p.is_file()},'validatedAssetColors':validated_colors,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)','read-only geometry probes in temporary QA sources']},indent=2))
     print('QA app:',app)
 
 

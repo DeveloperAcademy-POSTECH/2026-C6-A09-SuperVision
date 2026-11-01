@@ -3,6 +3,15 @@ import RealityKit
 import QuartzCore
 import simd
 
+// Geometry probes are injected only into temporary QA compiler copies by the builder.
+@MainActor enum PreviewLayoutProbe {
+    static var frames: [String: CGRect] = [:]
+    static func record(_ name: String, _ rect: CGRect) { frames[name] = rect }
+    static var json: [String: [Double]] {
+        frames.mapValues { [Double($0.minX),Double($0.minY),Double($0.width),Double($0.height)] }
+    }
+}
+
 // QA-only target, never copied to Native or Unity Assets. No real sensor permissions.
 @MainActor enum ReachUnityTransport {
     static func configure(right: Bool, running: Bool) {}
@@ -79,14 +88,14 @@ final class PreviewDiskFault: @unchecked Sendable {
         WindowGroup {
             ContentView().environment(driver.session).environment(driver.measurement)
                 .environment(\.reachMissingInstructionMedia, driver.missingMedia)
-                .safeAreaInset(edge:.top) {
+                .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
                     VStack(alignment:.leading,spacing:4) {
                         Text("QA · 합성 손/머리 입력 · 실측 아님 · Unity 플레이어 미포함").font(.headline).foregroundStyle(.yellow)
                         Text(driver.status).font(.caption.monospaced())
                     }.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(0.85))
                 }
                 .task { await driver.run() }
-        }.defaultSize(width:880,height:900)
+        }.defaultSize(width:880,height:750)
         // A transparent QA space satisfies the original ContentView open/close action.
         // This does NOT demonstrate production hand tracking in a Window-only app.
         ImmersiveSpace(id:"CompositorSpace") { RealityView { _ in } }

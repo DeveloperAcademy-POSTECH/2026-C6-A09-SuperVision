@@ -107,6 +107,7 @@ struct MovementInstructionVideo: View {
     var paused = false
     var showsStillFrame = false
     var mediaHeight: CGFloat = 280
+    var compact = false
     @Environment(\.reachMissingInstructionMedia) private var missingMedia
     @StateObject private var playback = InstructionVideoPlayback()
     private var filename: String {
@@ -124,23 +125,36 @@ struct MovementInstructionVideo: View {
                         fallback
                     } else { ProgressView("대표 장면을 준비하고 있어요") }
                 } else {
-                    VideoPlayer(player: playback.player)
+                    ReachInstructionPlayer(player: playback.player)
                 }
             }
             .frame(maxWidth: .infinity).frame(height: mediaHeight)
             .background(.black.opacity(0.12), in: .rect(cornerRadius: 12))
-            .clipShape(.rect(cornerRadius: 12))
-            .accessibilityLabel("\(hand.title) · \(route.title) · \(showsStillFrame ? "대표 정지 장면" : "동작 안내 영상")")
-            if playback.videoFailed {
-                Text("영상을 재생하지 못했어요. 위 동작 안내를 읽고 준비 버튼으로 진행할 수 있어요.")
-                    .font(.caption).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
-            } else if showsStillFrame {
-                Text("동작의 대표 장면 · 측정 중에는 영상이 움직이지 않아요").font(.caption).foregroundStyle(ReachTheme.muted)
-            } else {
-                Button("영상 다시 보기") { playback.replay() }.font(.callout).disabled(paused)
-                Text(route == .sagittalArc ? "높은 위치에서 아래로 내렸다 돌아오는 동작입니다. 가능한 높이에서만 움직이세요." : "영상의 높이와 속도를 따라 할 필요는 없어요. 가능한 범위에서 움직이세요.")
-                    .font(.caption).foregroundStyle(ReachTheme.muted).multilineTextAlignment(.center)
+            .overlay(alignment: .bottomTrailing) {
+                if compact && !showsStillFrame && !playback.videoFailed {
+                    Button { playback.replay() } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(.bordered).buttonBorderShape(.circle).disabled(paused)
+                        .accessibilityLabel("영상 다시 보기").padding(10)
+                }
             }
+            .overlay(alignment: .top) {
+                if compact && playback.videoFailed {
+                    Text("영상 재생 불가 · 위 안내를 보고 진행할 수 있어요")
+                        .font(.caption).padding(8).background(.regularMaterial, in: .capsule).padding(8)
+                }
+            }
+            .clipShape(.rect(cornerRadius: 12))
+            .accessibilityIdentifier("reach.media")
+            .accessibilityLabel("\(hand.title) · \(route.title) · \(showsStillFrame ? "대표 정지 장면" : "동작 안내 영상")")
+            if !compact {
+                if playback.videoFailed {
+                    Text("영상을 재생하지 못했어요. 동작 안내를 읽고 준비 버튼으로 진행할 수 있어요.")
+                        .font(.caption).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
+                } else if !showsStillFrame {
+                    Button("영상 다시 보기") { playback.replay() }.font(.callout).disabled(paused)
+                }
+            }
+
         }
         .onAppear { load() }
         .onChange(of: paused) { _, value in playback.synchronize(showsStillFrame: showsStillFrame, paused: value) }
@@ -158,4 +172,40 @@ struct MovementInstructionVideo: View {
         let url = missingMedia ? nil : Bundle.main.url(forResource: filename, withExtension: "mp4", subdirectory: "ReachInstructionVideos")
         playback.load(url: url, previewStart: previewStart, showsStillFrame: showsStillFrame, paused: paused)
     }
+}
+
+// One presentation geometry for guidance, preparation and measuring. The original
+// clips are 1920:1080; both AVPlayer and UIImage fit inside this box without cropping.
+struct ReachMovementLayout {
+    static let aspect: CGFloat = 16.0 / 9.0
+    static let inset: CGFloat = 12
+    static let spacing: CGFloat = 10
+    static let progressHeight: CGFloat = 18
+    static let headingHeight: CGFloat = 76
+    static let statusHeight: CGFloat = 62
+    let available: CGSize
+    var mediaHeight: CGFloat {
+        let width = max(1, available.width - Self.inset * 2)
+        let fixed = Self.inset * 2 + Self.spacing * 3 + Self.progressHeight + Self.headingHeight + Self.statusHeight
+        return min(width / Self.aspect, max(120, available.height - fixed))
+    }
+    var mediaWidth: CGFloat { mediaHeight * Self.aspect }
+}
+
+// The guidance has only one replay action; avoid AVPlayerViewController's large
+// transport controls covering the demonstrated hand. Playback ownership stays above.
+private struct ReachInstructionPlayer: UIViewRepresentable {
+    let player: AVPlayer
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.player = player
+        return view
+    }
+    func updateUIView(_ view: PlayerView, context: Context) { view.playerLayer.player = player }
+    static func dismantleUIView(_ view: PlayerView, coordinator: ()) { view.playerLayer.player = nil }
 }

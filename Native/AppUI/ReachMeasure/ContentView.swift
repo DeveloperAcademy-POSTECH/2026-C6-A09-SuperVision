@@ -7,25 +7,31 @@ struct ContentView: View {
     @Environment(ReachMeasurementCoordinator.self) private var measurement
     @Environment(\.openImmersiveSpace) private var openSpace
     @State private var chosenHand: AffectedHand?
+    @State private var showsDiagnostics = false
 
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: 24) {
-                    if session.isDemo {
-                        Text("시뮬레이션 · 실제 환자 측정이 아닙니다").font(.caption).foregroundStyle(ReachTheme.amber)
+                if showsMovementMedia {
+                    movementWindow(size: geometry.size)
+                } else {
+                    VStack(spacing: 24) {
+                        if session.isDemo {
+                            Text("시뮬레이션 · 실제 환자 측정이 아닙니다").font(.caption).foregroundStyle(ReachTheme.amber)
+                        }
+                        switch session.phase {
+                        case .welcome: welcome(height: min(340, geometry.size.height * 0.48))
+                        case .setup: setup
+                        case .completed: results
+                        case .failed: failure
+                        default: liveControls(mediaHeight: min(330, max(190, geometry.size.height * 0.43)))
+                        }
                     }
-                    switch session.phase {
-                    case .welcome: welcome(height: min(340, geometry.size.height * 0.48))
-                    case .setup: setup
-                    case .completed: results
-                    case .failed: failure
-                    default: liveControls(mediaHeight: min(330, max(190, geometry.size.height * 0.43)))
-                    }
+                    .padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 20)
+                    .frame(maxWidth: 820).frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 20)
-                .frame(maxWidth: 820).frame(maxWidth: .infinity)
             }
+            .accessibilityIdentifier("reach.window")
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .foregroundStyle(ReachTheme.ink)
@@ -133,35 +139,73 @@ struct ContentView: View {
         }
     }
 
+    private var showsMovementMedia: Bool {
+        [.calibrating, .movementPreview, .measuring].contains(session.phase)
+    }
+    private var movementInstruction: String {
+        switch session.currentRoute {
+        case .horizontalSweep: return "팔을 몸 앞에서 좌우로 크게 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요."
+        case .frontalArc: return "팔을 위로 가능한 만큼 큰 호로 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요."
+        default: return "높은 곳에서 팔을 정면 아래로 내린 뒤,\n다시 올려 출발 영역으로 돌아와주세요."
+        }
+    }
+    private var movementStatusHint: String {
+        if session.isUserPaused { return "‘계속하기’를 누르면 같은 동작을 이어갑니다." }
+        if needsHandRecovery { return "손목을 보이게 해주세요. 인식되면 같은 동작을 이어갑니다." }
+        if session.phase == .calibrating { return "동작을 확인한 뒤 ‘이 위치에서 준비’를 눌러주세요." }
+        if session.phase == .movementPreview {
+            return session.preparationNeedsReturn ? "파란 출발 영역으로 돌아와주세요. 필요하면 출발점을 다시 정할 수 있어요." : "\(session.preparationRemaining)초 후 시작 · 지금 출발 영역에서 준비해주세요."
+        }
+        if !session.environmentWarning.isEmpty {
+            return session.environmentHasObservation ? "손 주변 물건을 확인해주세요." : "주변 면 인식을 기다리고 있어요."
+        }
+        return session.movementReturnInstruction
+    }
+    private func movementWindow(size: CGSize) -> some View {
+        let layout = ReachMovementLayout(available: size)
+        return VStack(spacing: ReachMovementLayout.spacing) {
+            ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
+                .frame(height: ReachMovementLayout.progressHeight)
+            Text(movementInstruction).font(.system(size: 26, weight: .bold)).lineSpacing(3)
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                .frame(height: ReachMovementLayout.headingHeight)
+                .accessibilityIdentifier("reach.movement-heading")
+            MovementInstructionVideo(route: session.currentRoute, hand: session.hand,
+                paused: session.isUserPaused, showsStillFrame: session.phase != .calibrating,
+                mediaHeight: layout.mediaHeight, compact: true)
+                .frame(width: layout.mediaWidth)
+                .id("\(session.hand.rawValue)-\(session.currentRoute.rawValue)")
+            VStack(spacing: 4) {
+                stateIndicator
+                Text(movementStatusHint).font(.caption).foregroundStyle(ReachTheme.muted)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }.frame(height: ReachMovementLayout.statusHeight)
+                .accessibilityIdentifier("reach.movement-status")
+        }
+        .padding(.horizontal, ReachMovementLayout.inset)
+        .padding(.vertical, ReachMovementLayout.inset)
+        .frame(maxWidth: .infinity)
+    }
+    private var trackingDetails: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("인식 상태 자세히").font(.headline)
+            Text(session.trackingDetail)
+            Text("머리–손 \(Int(session.currentDistance * 100)) cm · 기록 \(session.samples.count)개")
+            Text("창 아래 막대로 안내창을 옮길 수 있어요. 자리를 옮겼다면 다시 측정해주세요.")
+        }.font(.callout).foregroundStyle(ReachTheme.muted).padding(24).frame(width: 380)
+    }
+
     private func liveControls(mediaHeight: CGFloat) -> some View {
         VStack(spacing: 22) {
             ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
             ReachWindowHeading(title: actionTitle, subtitle: actionInstruction)
-            if [.calibrating, .movementPreview, .measuring].contains(session.phase) {
-                MovementInstructionVideo(route: session.currentRoute, hand: session.hand,
-                    paused: session.isUserPaused, showsStillFrame: session.phase != .calibrating,
-                    mediaHeight: mediaHeight)
-                    .id("\(session.hand.rawValue)-\(session.currentRoute.rawValue)")
-            } else if session.phase == .checking || session.phase == .positioning {
+            if session.phase == .checking || session.phase == .positioning {
                 Image("ReachPalmCheck").resizable().scaledToFit().frame(height: min(210, mediaHeight))
                     .accessibilityLabel("편하게 손을 보여주세요")
             }
             if session.phase == .spaceChecking { EnvironmentFeedback().environment(session) }
             stateIndicator
-            if session.phase == .measuring {
-                Text(session.movementReturnInstruction).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.center)
-                if !session.environmentWarning.isEmpty {
-                    Label(session.environmentHasObservation ? "손 주변 물건을 확인해주세요." : "주변 면 인식을 기다리고 있어요.", systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(ReachTheme.amber)
-                }
-            }
-            DisclosureGroup("인식 상태 자세히") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(session.trackingDetail)
-                    Text("머리–손 \(Int(session.currentDistance * 100)) cm · 기록 \(session.samples.count)개")
-                    Text("창 아래 막대로 안내창을 옮길 수 있어요. 자리를 옮겼다면 다시 측정해주세요.")
-                }.font(.caption).foregroundStyle(ReachTheme.muted).frame(maxWidth: .infinity, alignment: .leading)
-            }
+            DisclosureGroup("인식 상태 자세히") { trackingDetails }
         }
     }
     private var stateIndicator: some View {
@@ -197,8 +241,11 @@ struct ContentView: View {
         }.accessibilityIdentifier("reach.storage")
     }
     private var footer: some View {
-        VStack(spacing: 12) {
-            storageStatus
+        VStack(spacing: showsMovementMedia ? 8 : 12) {
+            if showsMovementMedia {
+                if case .failed = measurement.storageState { storageStatus }
+                else { storageStatus.font(.caption).controlSize(.mini).frame(height: 18).lineLimit(1) }
+            } else { storageStatus }
             switch session.phase {
             case .welcome:
                 Button("측정 시작하기") { session.phase = .setup }.buttonStyle(ReachPrimaryButton())
@@ -210,18 +257,37 @@ struct ContentView: View {
             case .failed:
                 Button("설정으로 돌아가기") { session.phase = .setup }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             default:
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) { measurementButtons }
-                    VStack(spacing: 12) { measurementButtons }
-                }
-                if session.phase == .measuring {
-                    Button("돌아오기 어렵다면 · 이 동작 마치기") { session.requestDirectionComplete() }
-                        .font(.callout).disabled(session.isUserPaused)
+                if showsMovementMedia { movementActions }
+                else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) { measurementButtons }
+                        VStack(spacing: 12) { measurementButtons }
+                    }
                 }
             }
-        }.padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 24)
+        }.padding(.horizontal, 20).padding(.top, showsMovementMedia ? 8 : 14).padding(.bottom, showsMovementMedia ? 12 : 24)
             .frame(maxWidth: .infinity)
             .background(ReachTheme.paper).background(.regularMaterial)
+    }
+    private var movementActions: some View {
+        HStack(spacing: 12) {
+            if session.phase == .calibrating || session.phase == .movementPreview {
+                Button(session.phase == .calibrating ? "이 위치에서 준비" : "출발점 다시 정하기") { session.confirmMovementStart() }
+                    .buttonStyle(ReachAuxiliaryButton()).disabled(!session.canConfirmMovementStart)
+            }
+            Button { session.toggleUserPause() } label: {
+                Label(session.isUserPaused ? "계속하기" : "잠시 쉬기", systemImage: session.isUserPaused ? "play.fill" : "pause.fill")
+            }.buttonStyle(ReachAuxiliaryButton()).accessibilityIdentifier("reach.pause")
+            Menu {
+                Button("인식 상태 자세히", systemImage: "info.circle") { showsDiagnostics = true }
+                if session.phase == .measuring {
+                    Button("돌아오기 어렵다면 · 이 동작 마치기") { session.requestDirectionComplete() }.disabled(session.isUserPaused)
+                }
+                Button("종료", role: .destructive) { session.finish(completed: false) }
+            } label: { Label("더 보기", systemImage: "ellipsis") }
+                .buttonStyle(ReachAuxiliaryButton())
+                .popover(isPresented: $showsDiagnostics) { trackingDetails }
+        }.frame(maxWidth: .infinity).accessibilityIdentifier("reach.movement-actions")
     }
     @ViewBuilder private var measurementButtons: some View {
         if session.phase == .positioning {

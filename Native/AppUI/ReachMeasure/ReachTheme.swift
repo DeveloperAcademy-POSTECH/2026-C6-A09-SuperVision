@@ -64,3 +64,15 @@ struct ReachWindowProgress: View {
             .accessibilityLabel("\(hand == .left ? "왼팔" : "오른팔"), \(routeIndex + 1)번째 동작. 왼팔 세 동작 뒤 오른팔 세 동작")
     }
 }
+
+// Supporting actions keep native targets while leaving the demonstration dominant.
+struct ReachAuxiliaryButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 17, weight: .semibold))
+            .padding(.horizontal, 18).padding(.vertical, 10).frame(minHeight: 44)
+            .foregroundStyle(ReachTheme.ink)
+            .background(.white.opacity(configuration.isPressed ? 0.20 : 0.08), in: .capsule)
+            .opacity(isEnabled ? 1 : 0.35).hoverEffect()
+    }
+}

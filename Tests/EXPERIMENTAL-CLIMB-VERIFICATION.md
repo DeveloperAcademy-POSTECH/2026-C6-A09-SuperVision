@@ -2,6 +2,16 @@
 
 환경: Unity 6000.3.27f1, visionOS 27 Simulator, Xcode 27.1.
 
+## PR #26 휴식 후 재획득 회귀검사 (2026-11-01)
+
+- `ExperimentalClimbChecks.Run`: 44개 검사와 100개 시드 검사 통과. 터치/주먹 모드 각각 같은 접점에서 두 번 pause/resume, 정지 중 40cm 손목 이동 무보상, 안정 표본 후 재획득, 이후 느린 당김만 보상되는 것을 확인했습니다. 빠른 당김 차단은 pause/resume으로 해제되지 않으며 이탈 후에만 재획득됩니다. 주먹 모드 쥐기 조건도 유지합니다.
+- 같은 새 회귀검사에 기존 해제 정책을 적용하면 `Same surface reacquired after stable input with no paused reward`에서 exit 1로 실패합니다. 수정 정책은 exit 0입니다.
+- `DevelopmentCourseChecks.Run`: 32홀드/31회 획득/5.292m 모의 완주, 휴식/재개/재시작/종료/시간만료/결과/타이틀 통과. 반복 `SetPaused(false)`가 현재 잡기를 초기화하지 않는 검사도 포함합니다. Unity QuickSearch 인덱싱 예외는 별도로 관찰했으며 테스트는 exit 0입니다.
+- PR #24 `6a845ae`를 병합한 뒤 같은 코어/전체 Play 검사를 다시 통과했습니다. 결과 → 타이틀 요청은 `ClimbRun`이 붙은 content GameObject와 `ClimbRun` 모두 후속 프레임에 실제 파괴된 뒤 응답하는 것을 확인했습니다(`CLIMB_TITLE_ACK_CHECK_PASSED`).
+- 실제 Swift 요청/응답 코드와 `ReachUnityTransport`를 함께 컴파일해 UUID 종료/기존 명령 2의 tracking running bit=0, 일시정지 명령 4의 running bit 유지까지 통과했습니다. 선행 출력 정리 검사 8개도 통과했습니다.
+- 새 Unity export 후 같은 출력으로 visionOS 27 Simulator SDK Debug/Release 모두 `BUILD SUCCEEDED`/exit 0입니다. 두 UnityFramework 바이너리의 `RC_DevelopmentPopCommand`와 `RC_DevelopmentAcknowledgeTitleReturn` 심볼도 확인했습니다. 출력본 플러그인에 공통 명령 처리와 tracking 중지 수정이 포함됐습니다. 로그는 `.local-work/pr26-final-core.log`, `pr26-final-play.log`, `pr26-review-export.log`, `pr26-review-Debug.log`, `pr26-review-Release.log`입니다.
+- 검사는 Unity 모의 입력·Swift 실행·Simulator SDK 빌드입니다. 이번 변경의 Simulator 화면/영상·실제 기기 손 입력은 미검증입니다. 빌드에는 기존 배포대상(2.0)과 생성 라이브러리(27.0) 버전 경고, 출력 없는 스크립트 경고가 남습니다.
+
 ## 32개 시드 코스 (2026-10-31)
 
 - 100개 시드에서 시작 2개+등반 30개, 시드 재현, 서로 다른 시드, 높이 간격 14~22cm, 깊이 35~65cm, 최소 3D 간격, 설정 스냅샷, 잘못된 값 거부, 코스 길이에 따른 완료 높이를 검사했습니다.

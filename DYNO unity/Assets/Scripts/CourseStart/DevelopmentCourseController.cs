@@ -23,18 +23,23 @@ namespace SuperVision.CourseStart
         public PlaceholderCourseView courseView;
         Coroutine preparation;
         SpatialGameControls controls;
+        Action titleReturnAcknowledgment;
+        int titleReturnFrame;
+        UnityEngine.Object[] titleReturnObjects;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSession(float remaining, int reason, int completed, int total, int simulated);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
-        void Start() { RC_DevelopmentPublish(0, 0); RC_DevelopmentPopCommand(); }
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
+        void Start() { RC_DevelopmentPublish(0, 0); }
         void ReadNativeCommands()
         {
             if (CurrentPhase != Phase.Title && CurrentPhase != Phase.Error && !UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady())
                 ReturnToTitle();
             int command = RC_DevelopmentPopCommand();
-            HandleCommand(command);
+            if (command == 2) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn);
+            else HandleCommand(command);
             effectsVolume = RC_DevelopmentVolume(1);
             if (music != null) music.volume = RC_DevelopmentVolume(0);
         }
@@ -42,8 +47,16 @@ namespace SuperVision.CourseStart
         void Awake() { gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>(); }
         void Update()
         {
+            // Deferred Destroy has finished. Complete the consumed request before reading another.
+            if (titleReturnAcknowledgment != null && Time.frameCount > titleReturnFrame &&
+                Array.TrueForAll(titleReturnObjects, item => item == null)) {
+                var acknowledgment = titleReturnAcknowledgment;
+                titleReturnAcknowledgment = null;
+                titleReturnObjects = null;
+                acknowledgment();
+            }
 #if UNITY_VISIONOS && !UNITY_EDITOR
-            ReadNativeCommands();
+            if (titleReturnAcknowledgment == null) ReadNativeCommands();
 #endif
             if (courseView != null) foreach (var source in courseView.GetComponentsInChildren<AudioSource>())
                 if (source != music) source.volume = effectsVolume;
@@ -146,6 +159,13 @@ namespace SuperVision.CourseStart
 #endif
         }
         public void Resume() { if (CurrentPhase == Phase.Paused) { courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; } }
+        public void RequestReturnToTitle(Action acknowledgment)
+        {
+            titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls, music };
+            ReturnToTitle();
+            titleReturnAcknowledgment = acknowledgment;
+            titleReturnFrame = Time.frameCount;
+        }
         public void ReturnToTitle()
         {
             if (preparation != null) StopCoroutine(preparation);

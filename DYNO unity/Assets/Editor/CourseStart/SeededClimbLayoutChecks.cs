@@ -15,15 +15,20 @@ public static class SeededClimbLayoutChecks
             var layout = new SeededClimbLayout(seed, settings);
             var repeat = new SeededClimbLayout(seed, settings);
             Check(layout.Count == 32, "Two starting holds plus thirty climbing holds; no ledge");
-            Check(layout[0].position == new Vector3(-.17f, -.25f, .50f) &&
-                layout[1].position == new Vector3(.17f, -.25f, .50f), "Initial head-relative placement");
+            Check(layout[0].position.x==-.17f && layout[1].position.x==.17f && layout[0].position.y==-.25f,"Initial XY placement");
+            foreach(var facet in layout.Facets) {
+                Check(facet.Count>=2 && facet.Count<=3,"Every large face carries 2–3 holds");
+                Check(Vector3.Angle(facet.Inward,Vector3.forward)<=12.001f,"Facet tilt is bounded");
+                for(int h=facet.First;h<facet.First+facet.Count;h++)
+                    Check(Mathf.Abs(layout[h].position.z-facet.Depth(layout[h].position.x,layout[h].position.y))<.00001f,"Group shares one plane");
+            }
             Check(layout.Bounds.size.z > .1f, "Course must actually vary in depth");
             for (int i = 0; i < layout.Count; i++)
             {
                 Vector3 p = layout[i].position;
                 Check(p == repeat[i].position, "Same seed must reproduce every coordinate");
                 Check(Mathf.Abs(p.x) <= .5756f && p.z >= .35f && p.z <= .65001f, "Lateral and depth bounds");
-                Check(layout[i].rotation == Quaternion.identity, "Current holds retain teammate-facing orientation");
+                Check(Vector3.Angle(layout[i].rotation*Vector3.forward,layout.FacetFor(i).Inward)<.05f,"Hold aligns to its face");
                 if (i >= 2)
                 {
                     float rise = p.y - layout[i - 1].position.y;

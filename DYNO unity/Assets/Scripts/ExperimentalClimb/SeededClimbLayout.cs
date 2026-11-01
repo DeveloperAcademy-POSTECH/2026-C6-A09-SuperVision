@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SuperVision.ExperimentalClimb
@@ -26,12 +27,29 @@ namespace SuperVision.ExperimentalClimb
         }
     }
 
+    public sealed class CliffFacet
+    {
+        public readonly int First, Count;
+        public readonly Vector3 Center;
+        public readonly Vector2 Slope;
+        public readonly float Bottom, Top;
+        public CliffFacet(int first,int count,Vector3 center,Vector2 slope,float bottom,float top)
+        { First=first;Count=count;Center=center;Slope=slope;Bottom=bottom;Top=top; }
+        public float Depth(float x,float y)=>Center.z+Slope.x*(x-Center.x)+Slope.y*(y-Center.y);
+        // The holder's +Z points into the rock; its front faces the player.
+        public Vector3 Inward=>new Vector3(-Slope.x,-Slope.y,1).normalized;
+        public Quaternion Rotation=>Quaternion.LookRotation(Inward,Vector3.up);
+    }
+
     // Layout data only. Adapted from the local experiment's SeededClimbCourse;
     // no ledges, grip offsets, wall mesh, measurement or hand-order rules.
     // Metres in the fixed initial-head/yaw game frame: +X right, +Y up, +Z forward.
     public sealed class SeededClimbLayout
     {
         readonly Pose[] holds;
+        public readonly List<CliffFacet> Facets = new List<CliffFacet>();
+        readonly int[] facetIndices;
+        public CliffFacet FacetFor(int hold) => Facets[facetIndices[hold]];
         public int Seed { get; }
         public int Count => holds.Length;
         public Pose this[int index] => holds[index];
@@ -56,6 +74,33 @@ namespace SuperVision.ExperimentalClimb
                 holds[n + 2] = Placement(new Vector3(
                     center + side * Between(rng, s.sideSpan * .65f, s.sideSpan * 1.15f), y,
                     s.depth + Between(rng, -s.depthJitter, s.depthJitter)));
+            }
+            facetIndices = new int[holds.Length];
+            // Preserve the old XY/reach pattern; depth and orientation now share a rock plane.
+            for(int first=0; first<holds.Length;) {
+                int remaining=holds.Length-first;
+                int count=first==0?2:remaining<=3?remaining:remaining==4?2:rng.Next(2,4);
+                var facetCenter=Vector3.zero;
+                for(int i=first;i<first+count;i++)facetCenter+=holds[i].position;
+                facetCenter/=count;
+                float angle=Between(rng,6,12)*Mathf.Deg2Rad;
+                float azimuth=Between(rng,0,Mathf.PI*2);
+                var slope=new Vector2(Mathf.Cos(azimuth),Mathf.Sin(azimuth))*Mathf.Tan(angle);
+                float excursion=0;
+                for(int i=first;i<first+count;i++) {
+                    var d=holds[i].position-facetCenter;
+                    excursion=Mathf.Max(excursion,Mathf.Abs(slope.x*d.x+slope.y*d.y));
+                }
+                if(excursion>s.depthJitter && excursion>0)slope*=s.depthJitter/excursion;
+                excursion=Mathf.Min(excursion,s.depthJitter);
+                facetCenter.z=Mathf.Clamp(facetCenter.z,s.depth-s.depthJitter+excursion,s.depth+s.depthJitter-excursion);
+                var facet=new CliffFacet(first,count,facetCenter,slope,
+                    holds[first].position.y-.065f,holds[first+count-1].position.y+.065f);
+                for(int i=first;i<first+count;i++) {
+                    var pos=holds[i].position;pos.z=facet.Depth(pos.x,pos.y);
+                    holds[i]=new Pose(pos,facet.Rotation);facetIndices[i]=Facets.Count;
+                }
+                Facets.Add(facet);first+=count;
             }
             var bounds = new Bounds(holds[0].position, Vector3.zero);
             foreach (var hold in holds) bounds.Encapsulate(hold.position);

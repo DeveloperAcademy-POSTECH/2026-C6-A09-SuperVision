@@ -34,3 +34,11 @@
 - 최종 원본 Simulator Debug/Release 빌드 통과. Device Hub 실제 화면과 녹화에서 로컬 모의 명령으로 4회 연속 재시작(총 5회 플레이/결과)을 확인했다. 로그의 창 열기는 자막/타이머/메뉴 각각 한 번, 반복 중 닫기는 없었다. 첫/후반 휴식·결과 화면에서 누적 상승 없이 같은 위치를 유지했고 플레이에는 중앙 손잡이, 타이머에는 손잡이가 없었다.
 - 핵심 녹화: `.local-work/gameplay-ui-stable-restart-review.mp4`(78초). 전체 원본은 `.local-work/gameplay-ui-stable-restart-v2.mp4`. 실제 버튼 클릭·시선/핀치·실기기는 미검증이며 자동 명령은 로컬 Export에만 주입한 후 제거했다.
 - 자동 명령 없는 최종 Debug 앱을 별도 `DYNO UI #22` bundle에 재설치/실행했다. 원본 #17 체크아웃의 작업 트리는 변경하지 않았으며 푸시/PR은 하지 않았다.
+
+
+## PR #24 결과 → 타이틀 응답 확인 (2026-11-01)
+
+- 실제 AppUI 대기 코드와 UnityFramework 요청 보관 코드를 함께 컴파일하는 `DevelopmentTitleReturnChecks.swift`를 추가했다. 이전 phase=0/응답 무시, 중복 요청 방지, 소비와 완료 구분, 정상 응답, 시간초과, 재시도, 이전 요청의 늦은 응답, 취소 및 미소비 요청 제거를 검사한다.
+- 실행: `swiftc -parse-as-library Native/AppUI/DevelopmentTitleReturn.swift Native/SwiftCore/DevelopmentTitleMailbox.swift Tests/DevelopmentTitleReturnChecks.swift -o /tmp/dyno-title-return-checks && /tmp/dyno-title-return-checks`.
+- Unity `DevelopmentCourseChecks.Run`은 결과에서 타이틀 정리 요청 후 즉시 응답하지 않는지, 후속 프레임에 코스 GameObject의 지연 파괴가 끝난 뒤 응답하는지 추가 확인한다.
+- Swift 요청/응답 검사 및 부모 PR #21의 출력 정리 회귀 8개 통과. Unity Play 검사 `DEVELOPMENT_COURSE_CHECKS_PASSED`/exit 0, AppUI·네이티브 플러그인의 visionOS Simulator 타입 검사 통과. 새 Unity Export는 `DEVELOPMENT_LAUNCHER_EXPORT_PASSED`/exit 0이며 AppUI=21·SwiftCore=1 자동 등록과 원본/사본 일치를 확인했다. 기존 SearchDatabase 인덱싱 예외는 Editor 로그에 남아 있으며 게임 검사 실패와 구분한다. 동일한 새 Export(`.local-work/title-return-export`)의 visionOS 27 Simulator SDK Debug/Release 모두 `BUILD SUCCEEDED`/exit 0이며 두 Framework 바이너리에서 `RC_DevelopmentAcknowledgeTitleReturn` 심볼을 확인했다. 이번 수정의 Simulator 화면·실손·실기기 검증은 수행하지 않았다.

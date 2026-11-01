@@ -225,3 +225,12 @@ SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdow
 UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reason`, `completed`, `total`, `simulatedEnd`, `musicVolume`, `effectsVolume`이다. 손 좌표는 이 경로로 보내지 않는다. 새 상태는 기존 명령을 소비한 뒤 Unity Update에서 게시한다. `development-pause`는 폭188의 타이머 창이며 시스템 손잡이를 숨긴다. `development-game-menu`는 520×600 고정 크기의 중앙 휴식/결과 창으로 패널 바로 아래 손잡이를 표시한다. `development-cue`는 손잡이 없는 시작/종료 자막이며 입력을 받지 않는다. 세 창은 개발 Export가 등록한다. 자막 창을 먼저 연결한 뒤 타이머를 자막의 오른쪽, 메뉴를 타이머의 왼쪽에 초기 배치 요청하며 실제 위치는 OS/사용자 이동에 따른다. 게임 방문 동안 창 세션을 유지한다(재시작의 Preparing/Dissolving 포함). 메뉴는 디졸브로 숨기고 입력과 시스템 손잡이를 비활성화하며 타이틀/오류에서만 전체 창을 닫는다. `menuPresent`는 숨김 여부가 아닌 메뉴 창의 실제 생명주기 표기이며 사용자가 메뉴를 닫으면 타이머 버튼으로 다시 열 수 있다. 창이 사라지는 이벤트만으로 자동 재개하지 않는다.
 
 결과는 실제 제공되는 시간/홀드 수만 표시하며 항상 합성 측정 코스임을 표기한다. 모의 종료는 별도 표기한다. 재시작은 측정 원본을 수정하지 않고 동일 합성 입력에서 임시 코스를 재구성한다. 장기 진행 저장은 추가하지 않았다. 배경음은 Controller의 선택형 AudioClip 연결 지점만 제공하며 기본 Export에는 음원이 없다. 효과음은 기존 코스 하위 AudioSource의 volume을 조절한다.
+
+
+### 결과 → 타이틀 정리 확인
+
+결과 창은 `DevelopmentTitleReturn`에서 `DYNO.Development.titleReturnRequest`에 새 UUID 문자열 하나를 게시한다. `RC_DevelopmentPopCommand()`는 새 UUID를 한 번만 소비·보관하고 명령 2를 반환한다. Unity `RequestReturnToTitle`은 준비 작업·코스·음악·표현을 정리하고, 지연된 `Destroy` 대상의 제거를 확인한 후속 Update에서 **`RC_DevelopmentAcknowledgeTitleReturn(void) → void`**를 호출한다. 플러그인은 소비했던 UUID를 `DYNO.Development.titleReturnAcknowledged`에 게시한다. 현재 요청 키를 다시 읽어 응답 ID로 사용하지 않는다. 정리 응답이 대기 중이면 다음 명령을 소비하지 않는다.
+
+앱은 요청 UUID와 응답 UUID가 일치할 때만 세 게임 창을 닫고 몰입 공간을 종료한 뒤 타이틀을 연다. 저장된 phase=0이나 이전 요청의 응답은 완료 근거가 아니다. 요청 중 결과 버튼의 중복 입력을 막으며, 5초 동안 응답이 없으면 공간·결과 창을 유지하고 안내와 타이틀 재시도를 제공한다. 재시도는 새 UUID를 사용하므로 이전 요청의 늦은 응답으로 닫히지 않는다. 소비된 정리 요청 이후 phase=0의 창 닫기는 앱이 소유하며, 다음 게임이 시작되면 기존 Unity 창 정책으로 돌아간다.
+
+새 AppUI 파일은 앱 타깃, `Native/SwiftCore/DevelopmentTitleMailbox.swift`는 UnityFramework 타깃에 기존 자동 등록기로 포함된다. 새 C ABI와 C# 변경이 있으므로 기존 Export의 UI 파일만 복사하지 말고 Unity 새 Export와 Debug/Release 빌드로 확인한다. 이 계약은 결과 창 복귀 경로의 변경이며 측정 화면의 공간 전환 계약은 변경하지 않는다.

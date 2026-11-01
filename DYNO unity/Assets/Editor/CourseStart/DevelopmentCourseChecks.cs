@@ -14,6 +14,9 @@ public static class DevelopmentCourseChecks
     static DevelopmentCourseController controller;
     static Stopwatch timeout, countdown;
     static int stage;
+    static bool titleAcknowledged;
+    static int titleRequestFrame;
+    static GameObject removedCourse;
     static DevelopmentCourseChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
@@ -103,7 +106,17 @@ public static class DevelopmentCourseChecks
                 Check(controller.EndReason == 2 && controller.RemainingSeconds == 0, "Real clock timeout");
                 controller.AdvanceSession(1.3f);
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Results, "Timeout results");
-                controller.ReturnToTitle();
+                removedCourse = controller.courseView.HoldCourse.gameObject;
+                titleRequestFrame = Time.frameCount;
+                controller.RequestReturnToTitle(() => {
+                    Check(Time.frameCount > titleRequestFrame && removedCourse == null, "Ack waits for deferred course destruction");
+                    titleAcknowledged = true;
+                });
+                Check(!titleAcknowledged && removedCourse != null, "Return request cannot acknowledge synchronously");
+                stage = 8;
+            }
+            else if (stage == 8 && titleAcknowledged)
+            {
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cleanup after paused game");
                 Debug.Log("DEVELOPMENT_COURSE_CHECKS_PASSED seconds=" + countdown.Elapsed.TotalSeconds.ToString("F2")); Finish(0);
             }

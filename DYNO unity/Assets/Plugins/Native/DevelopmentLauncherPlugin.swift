@@ -13,13 +13,24 @@ private var developmentLauncherEnabled: Bool {
     Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true
 }
 
+private let developmentTitleMailbox = DevelopmentTitleMailbox()
+
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard developmentLauncherEnabled else { return 0 }
     let defaults = UserDefaults.standard
+    if developmentTitleMailbox.consume() { return 2 }
     let command = defaults.integer(forKey: "DYNO.Development.command")
     defaults.removeObject(forKey: "DYNO.Development.command")
     return Int32(command)
+}
+
+// Called by Unity on the frame after ReturnToTitle, after deferred Destroy has run.
+@_cdecl("RC_DevelopmentAcknowledgeTitleReturn")
+public func developmentAcknowledgeTitleReturn() {
+    guard developmentLauncherEnabled, developmentTitleMailbox.acknowledge() else { return }
+    // The app closes these windows only after accepting this acknowledgment.
+    DispatchQueue.main.async { developmentOpenWindows.removeAll() }
 }
 
 private var developmentPreviousPhase: Int32 = -1
@@ -31,6 +42,9 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "DYNO.Development.updatedAt")
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
+    // Keep the results window available until cleanup has been acknowledged.
+    if phase == 0 && developmentTitleMailbox.ownsWindows { return }
+    if phase != 0 { developmentTitleMailbox.beganGame() }
     if phase != developmentPreviousPhase {
         developmentPreviousPhase = phase
         DispatchQueue.main.async {

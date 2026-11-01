@@ -88,7 +88,7 @@ struct DevelopmentGameMenuWindow: View {
     private func refresh() {
         let next = GameSnapshot()
         if [6, 8].contains(next.phase) { game = next; visible = true }
-        else { visible = false }
+        else if next.phase != 0 { visible = false } // Title cleanup closes this window after its acknowledgment.
     }
 }
 
@@ -105,11 +105,13 @@ struct DevelopmentGameCueWindow: View {
 
 fileprivate struct DevelopmentGameMenu: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     fileprivate let game: GameSnapshot
     var cuesOnly = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pending = false
+    @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
     var body: some View {
@@ -149,10 +151,20 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text("완료 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
                     Text(game.simulated ? "모의 종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
+                        .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {
-                        pending = true; gameCommand(2)
-                        Task { await dismissSpace(); openWindow(id: "rehab-settings") }
-                    }.buttonStyle(.bordered).disabled(pending)
+                        Task {
+                            await titleReturn.perform {
+                                for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
+                                await dismissSpace()
+                                openWindow(id: "rehab-settings")
+                            }
+                        }
+                    }.buttonStyle(.bordered).disabled(pending || titleReturn.isPending)
+                    if titleReturn.isPending { ProgressView("종료 확인 중…") }
+                    if let message = titleReturn.errorMessage {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }.padding(32).frame(width: 520, height: 600).glassBackgroundEffect(in: .rect(cornerRadius: 30))
             }
         }
@@ -167,12 +179,12 @@ fileprivate struct DevelopmentGameMenu: View {
             if GameSnapshot().phase != game.phase { pending = false }
         }
     }
-    private func send(_ value: Int) { guard !pending else { return }; pending = true; gameCommand(value) }
+    private func send(_ value: Int) { guard !pending && !titleReturn.isPending else { return }; pending = true; gameCommand(value) }
     private func action(_ title: String, _ symbol: String, _ command: Int) -> some View {
         Button { send(command) } label: {
             Label(title, systemImage: symbol).font(.system(size: 19, weight: .bold))
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
-        }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending)
+        }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending || titleReturn.isPending)
     }
     private func volume(_ title: String, value: Binding<Double>) -> some View {
         HStack(spacing: 20) {

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: HoldStyle_Default
   m_EditorClassIdentifier: Assembly-CSharp::SuperVision.Climbing.HoldVisualProfile
   surfaceMaterials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  - {fileID: 2100000, guid: b9fd1cdb2dda342f6be3af8fc67eef38, type: 2}
   contactDustTexture: {fileID: 2800000, guid: 28f1949f2ae949b58c58af5e9cf3c8da, type: 3}
   contactDustMaterial: {fileID: 2100000, guid: e823cd5b5d27c0f4b8256e7c12ee3e6d, type: 2}
   chalkContactTexture: {fileID: 2800000, guid: a45c31fe5b6340e5b2eafbc7608464d1, type: 3}

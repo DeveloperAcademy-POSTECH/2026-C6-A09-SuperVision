@@ -42,6 +42,13 @@ def main():
     require('mixed binding retained', 'measuring ? .mixed : VisionOSImmersionStyle' in scene)
     entry = swift('UnityMetalMainApp.swift')
     require('measurement Window uses original SwiftUI root', 'WindowGroup(id: "rehab-settings")' in entry and 'ReachUnityRootView()' in entry)
+    wrapper = swift('VisionOSNativeBridge.mm')
+    require('plane values captured inside native callbacks', wrapper.count('RC_ReachCapturePlane((__bridge void*)plane_anchor,') == 3)
+    require('plane cache generation reset', 'const uint64_t reachGeneration = RC_ReachPlaneCacheBegin();' in wrapper)
+    native = swift('ReachUnityPlaneExtent.mm')
+    require('Update reads plane values by ID without ObjC bridge', 'int RC_ReachPlaneExtent(uint64_t low, uint64_t high,' in native and 'reachPlaneCache.read({low,high},value)' in native)
+    generated = root / 'Il2CppOutputProject/Source/il2cppOutput'
+    require('IL2CPP plane lookup has two uint64 IDs, not pointer ABI', any('RC_ReachPlaneExtent(uint64_t, uint64_t,' in p.read_text() for p in generated.glob('Assembly-CSharp*.cpp')))
     hashes = {}
     for name in ['ReachSession.swift', 'ReachGeometry.swift', 'HandTrackingService.swift', 'ReachUnityRootView.swift', 'ContentView.swift', 'ReachMeasurementCoordinator.swift', 'ReachWorkspaceStore.swift']:
         source = (repo / 'Native/AppUI/ReachMeasure' / name).read_bytes()

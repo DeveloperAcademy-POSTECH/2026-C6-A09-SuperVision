@@ -13,6 +13,19 @@ namespace UnityEngine.XR.VisionOS {
                 return IntPtr.Zero;
             }
         }
+        // Read-only diagnostics: do not create/start providers or retain borrowed pointers.
+        public static string DescribeHandProviders() {
+#if INCLUDE_UNITY_XR_HANDS
+            var rows=new List<string>();
+            foreach(var pair in VisionOSProviderRegistration.EnumerateProviders())
+                if(pair.Value is VisionOSHandProvider)
+                    rows.Add("type="+pair.Value.GetType().Name+",active="+pair.Value.ShouldBeActive+
+                        ",pointer=0x"+pair.Value.CurrentProvider.ToInt64().ToString("x"));
+            return rows.Count==0 ? "registeredHands=0" : string.Join(";",rows);
+#else
+            return "INCLUDE_UNITY_XR_HANDS=off";
+#endif
+        }
         public static IntPtr[] ActiveProviders() {
             var pointers=new List<IntPtr>();
             foreach(var pair in VisionOSProviderRegistration.EnumerateProviders())

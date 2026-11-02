@@ -45,6 +45,28 @@ public static class ReachUnityParityChecks
                 Require(!volume.enabled,"No active measurement volume");
             var bridge=old.gameObject.AddComponent<ReachUnityPlatformBridge>();
             Require(!old.enabled && !old.source.enabled,"Legacy recorder isolation");
+            Require(PlayerSettings.preserveFramebufferAlpha,"Passthrough alpha preserved");
+            var wrapper=File.ReadAllText("Packages/com.unity.xr.visionos/Runtime/Plugins/visionos/VisionOSNativeBridge.mm");
+            var patched=SuperVisionVisionOSPostprocessor.AddPlaneSnapshotCallback(wrapper);
+            Require(patched.Contains("RC_ReachCapturePlane((__bridge void*)plane_anchor, 1, reachGeneration)"),"Removed planes clear cache");
+            Require(patched.Contains("RC_ReachPlaneCacheBegin()"),"Provider restart resets snapshots");
+            Require(SuperVisionVisionOSPostprocessor.AddPlaneSnapshotCallback(patched)==patched,"Plane callback patch idempotent");
+            bool rejected=false;
+            try { SuperVisionVisionOSPostprocessor.AddPlaneSnapshotCallback("unsupported wrapper"); } catch(InvalidOperationException) { rejected=true; }
+            Require(rejected,"Unsupported Unity callback fails closed");
+
+            var sample=UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None);
+            int handMeshes=0;
+            foreach(var node in sample) if(node.name=="Right Hand Tracking") {
+                foreach(var renderer in node.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
+                    handMeshes++; Require(!renderer.enabled,"Sample hand mesh hidden");
+                }
+                foreach(var component in node.GetComponentsInChildren<MonoBehaviour>(true)) {
+                    if(component.GetType().Name=="XRHandMeshController") Require(!component.enabled,"Sample mesh cannot re-enable");
+                    if(component.GetType().Name=="XRHandTrackingEvents") Require(component.enabled,"Tracking events preserved");
+                }
+            }
+            Require(handMeshes>0,"Sample hand checked");
             var native=typeof(ReachUnityPlatformBridge).GetMethod("NativeHand",BindingFlags.Instance|BindingFlags.NonPublic);
             var rawFlags=new[]{1,1,1,1,0,0,0,0};
             var rawPositions=new[]{.1f,1.2f,-.5f,.1f,1.28f,-.5f,0,0,0,0,0,0,.06f,0};

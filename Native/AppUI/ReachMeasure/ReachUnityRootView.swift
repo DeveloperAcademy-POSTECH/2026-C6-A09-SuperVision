@@ -10,11 +10,17 @@ private struct UnityDisplayFrame: Encodable {
     var route: Int; var demo: Bool
 }
 @MainActor struct ReachUnityRootView: View {
+    var onReturnToTitle: (() -> Void)? = nil
     private let coordinator = ReachUnityCoordinator.shared
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     var body: some View {
         ContentView().environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
             .onAppear { coordinator.activate { await dismissSpace() } }
+            .safeAreaInset(edge: .top) {
+                if let onReturnToTitle, !coordinator.session.spaceIsOpen && !coordinator.session.isOpening {
+                    Button("타이틀로") { onReturnToTitle() }.padding(8)
+                }
+            }
     }
 }
 
@@ -76,6 +82,7 @@ private struct UnityDisplayFrame: Encodable {
                     runner = nil; sawSpace = false; sawSystemSpace = false
                     if !session.isOpening { ReachMeasurementImmersion.setMeasuring(false) }
                 }
+                ReachDeviceDiagnostics.heartbeat(session: session)
                 publishDisplay()
                 try? await Task.sleep(for: .milliseconds(33))
             }

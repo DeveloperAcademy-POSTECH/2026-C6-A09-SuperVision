@@ -26,6 +26,31 @@ public static class SuperVisionVisionOSPostprocessor
     private const string OldAppUIProjectPath = "SuperVision/RehabBridgeProbeViews.swift";
     private const string WindowMarker = "// SUPERVISION AUTO WINDOW GROUPS";
 
+    // Patch only the exported pinned Unity wrapper; PackageCache and Unity's callback remain intact.
+    internal static string AddPlaneSnapshotCallback(string code) {
+        const string marker = "// SUPERVISION OWNED PLANE SNAPSHOTS";
+        if (code.Contains(marker)) return code;
+        const string start = "    ar_plane_detection_provider_set_update_handler(plane_detection_provider, nullptr, ^(";
+        if (Regex.Matches(code, Regex.Escape(start)).Count != 1)
+            throw new InvalidOperationException("Unity plane callback changed; review anchor lifetime integration.");
+        code = code.Replace(start, "    const uint64_t reachGeneration = RC_ReachPlaneCacheBegin();\n" + start);
+        foreach (string kind in new[] { "added", "updated", "removed" }) {
+            string push = "                tmp_" + kind + "_planes.push_back(plane_anchor);";
+            if (Regex.Matches(code, Regex.Escape(push)).Count != 1)
+                throw new InvalidOperationException("Missing Unity " + kind + " plane callback.");
+            code = code.Replace(push, "                RC_ReachCapturePlane((__bridge void*)plane_anchor, " +
+                (kind == "removed" ? "1" : "0") + ", reachGeneration);\n" + push);
+        }
+        return "#include <stdint.h>\n" + marker + "\n" +
+            "extern \"C\" uint64_t RC_ReachPlaneCacheBegin();\n" +
+            "extern \"C\" void RC_ReachCapturePlane(void*, int, uint64_t);\n" + code;
+    }
+    private static void ConfigurePlaneSnapshotCallback(string exportRoot) {
+        var files = Directory.GetFiles(exportRoot, "VisionOSNativeBridge.mm", SearchOption.AllDirectories);
+        if (files.Length != 1) throw new InvalidOperationException("Expected one Unity native plane callback wrapper.");
+        File.WriteAllText(files[0], AddPlaneSnapshotCallback(File.ReadAllText(files[0])));
+    }
+
     private sealed class SwiftSource
     {
         public string SourcePath;
@@ -128,6 +153,7 @@ public static class SuperVisionVisionOSPostprocessor
                 .Any(file => File.ReadAllText(file).Contains("ReachVisionOSNativeAccess"));
             if (!containsBridge || !containsNativeAccess) throw new InvalidOperationException(
                 "This export does not contain the full ReachMeasure Unity adapter. Export the updated Unity measurement Scene again; copying Swift files alone cannot update IL2CPP code.");
+            ConfigurePlaneSnapshotCallback(exportRoot);
             ConfigureMeasurementExport(exportRoot);
         }
 

@@ -15,6 +15,7 @@ namespace SuperVision.CourseStart
         public GameObject holdPrefab;
         public GameObject leftGlovePrefab, rightGlovePrefab;
         public VirtualGlovePresenter Gloves { get; private set; }
+        public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
@@ -62,6 +63,10 @@ namespace SuperVision.CourseStart
             {
                 Gloves = content.AddComponent<VirtualGlovePresenter>();
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
+                // #44: paretic glove amplified toward the measured reach boundary (device only).
+                Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
+                Amplification.Initialize(content.transform, climbRun, material);
+                Gloves.SetMapping(Amplification);
             }
             SetReveal(0);
             if (Camera.main != null)
@@ -98,6 +103,7 @@ namespace SuperVision.CourseStart
             foreach (var item in colors) if (item.material != null) Destroy(item.material);
             colors.Clear(); spawnedHolds.Clear(); if (climbRun != null) { climbRun.SetPaused(true); climbRun.enabled = false; climbRun = null; } RevealProgress = 0;
             if (Gloves != null) { Gloves.enabled = false; Gloves = null; }
+            Amplification = null; // destroyed with content; OnDestroy resets the Swift amplifier
             Destroy(content); content = null; Backdrop = null; mountainBackdrop=null;EnvironmentRoot=null;
         }
         void OnDestroy() { Clear(); }

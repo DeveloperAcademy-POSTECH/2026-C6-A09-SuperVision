@@ -158,6 +158,33 @@ struct ReachAmplificationChecks {
             check(simd_length(outputs.last!.offset) < 0.001, "offset fades back onto the hand")
             checkContinuity(outputs, rate: 1.0, "release")
         }
+        // (a2) Grab with the virtual hand: offset frozen while holding/pulling, fades after release.
+        do {
+            var amp = ReachBoundaryAmplifier(model: uniform)
+            amp.setHolds([.init(center: rest0 + forward * (R + holdRadius), radius: holdRadius)])
+            var time = 0.0
+            _ = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+            var grabbed: ReachBoundaryAmplifier.Output?
+            var outputs = move(&amp, from: rest0, to: rest0 + forward * (0.85 * R), start: &time, seconds: 1.0) { amp, out in
+                if grabbed == nil, simd_dot(out.virtualHand - rest0, forward) >= R { grabbed = out; amp.beginHold() }
+            }
+            check(grabbed != nil && amp.isHolding, "virtual hand grabs the boundary hold")
+            let frozen = outputs.last!.offset
+            check(simd_length(frozen) > 0.03, "grab keeps a visible offset")
+            let grabPoint = outputs.last!.realHand
+            // Pull down and slightly back while holding: offset must not change, no new reach.
+            let pulled = move(&amp, from: grabPoint, to: grabPoint + SIMD3<Float>(0, -0.12, 0.03), start: &time, seconds: 0.8)
+            check(pulled.allSatisfy { simd_distance($0.offset, frozen) < 1e-5 && $0.phase != .reaching }, "offset frozen while holding")
+            amp.endHold()
+            check(!amp.isHolding, "hold released")
+            outputs = move(&amp, from: grabPoint + SIMD3<Float>(0, -0.12, 0.03), to: rest0, start: &time, seconds: 1.0)
+            outputs += rest(&amp, at: rest0, start: &time, seconds: 0.5)
+            check(simd_length(outputs.first!.offset - frozen) < 0.01, "no jump at release")
+            check(simd_length(outputs.last!.offset) < 0.001, "offset fades after release")
+            checkContinuity(outputs, rate: 1.0, "after release")
+            amp.beginHold(); amp.reset()
+            check(!amp.isHolding, "reset clears holding")
+        }
         // (b) Hold well inside the boundary: never amplified.
         do {
             var amp = ReachBoundaryAmplifier(model: uniform)
@@ -280,6 +307,7 @@ struct ReachAmplificationChecks {
         check(ReachBoundaryStore.latestModel(root: root)?.hand == result.affectedSide.rawValue, "latest completed measurement found")
         ReachAmplificationRuntime.storageRoot = root
         check(rcReachAmpLoadLatest(-1) == 1, "RC_ReachAmpLoadLatest installs a model")
+        check(rcReachAmpModelHand() == (result.affectedSide == .left ? 0 : 1), "RC_ReachAmpModelHand reports the affected arm")
         check(rcReachAmpLoadLatest(result.affectedSide == .left ? 1 : 0) == 1, "RC_ReachAmpLoadLatest selects the other arm")
         check(rcReachAmpLoadWorkspaceJSON("not json", -1) == -1, "invalid JSON rejected")
         check(String(data: encoded, encoding: .utf8)!.withCString { rcReachAmpLoadWorkspaceJSON($0, -1) } == 1, "workspace JSON loaded")
@@ -297,6 +325,10 @@ struct ReachAmplificationChecks {
             check(out[0].isFinite && out[1].isFinite && out[2].isFinite && out[3] >= 1, "RC_ReachAmpUpdate output is finite")
         }
         check(phases.contains(1) && phases.contains(2), "C ABI goes through resting and reaching")
+        rcReachAmpSetHolding(1)
+        let heldPhase = rcReachAmpUpdate(handStart.x, handStart.y, handStart.z - 0.3, 2.01, 1, &out)
+        check(heldPhase != 2, "RC_ReachAmpSetHolding(1) stops the reach")
+        rcReachAmpSetHolding(0)
         rcReachAmpEndReach(); rcReachAmpReset()
         check(rcReachAmpUpdate(handStart.x, handStart.y, handStart.z, 10, 1, &out) == 0 || out[0] == handStart.x, "reset drops the offset")
         check(rcReachAmpUpdate(0, 0, 0, 10, 0, nil) == -1, "null output rejected")

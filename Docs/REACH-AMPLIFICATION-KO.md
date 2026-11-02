@@ -2,7 +2,7 @@
 
 측정한 방향별 가동범위 경계를 기준으로, 환측 손이 경계 근처로 갈수록 가상 손을 앞서 보내는 증폭이에요. 증폭 식은 Rubio Ballester et al. (JNER 2015) 논문의 식 (1)~(4)를 그대로 써요. 원본 구현은 `Rehabilitation/ReachAmplification`(AmplificationDemo)이고, 이 저장소로 옮기면서 **가동범위 R만 "숫자 하나"에서 "측정한 방향별 경계"로 바꿨어요.**
 
-> 상태: Swift 계산과 C ABI만 구현했어요. **Unity C# 호출(`DllImport`), 잡기 판정·장갑 연결, Editor용 C# 대체 구현은 아직 없어요.** 실기기 검증도 하지 않았어요.
+> 상태: Swift 계산, C ABI, **C# 연결(환측 장갑 표시, 증폭된 손 기준 잡기 판정, 디버그 표시)**까지 구현했어요. Editor용 C# 대체 구현은 없어요. 실기기 검증은 하지 않았어요.
 
 ## 파일 배치
 
@@ -15,6 +15,9 @@
 | `Native/AppUI/ReachMeasure/` (앱) | `ReachWorkspace.swift` | 측정 확정 시 팔마다 `boundaryModel` 생성 → `workspace.json`에 저장 |
 | | `ReachWorkspaceStore.swift` | `boundaryModel` 검증, 이 필드가 없는 이전 파일 호환 |
 | `Docs/reach-workspace.schema.json` | | `arms[].boundaryModel` 정의 추가 |
+| `DYNO unity/Assets/Scripts/ReachAmplification/` | `ReachAmplificationLink.cs` | C# 연결: 좌표 변환, 환측 장갑·접촉점 오프셋, 홀드 동기화, 잡는 동안 고정, 디버그 표시 |
+| `DYNO unity/Assets/Scripts/ExperimentalClimb/` | `ClimbXRInput.cs` | 접촉점에만 오프셋을 더하는 연결 지점(`ContactOffsetWorld`). 손목은 실제 값 유지 |
+| `DYNO unity/Assets/Scripts/CourseStart/` | `PlaceholderCourseView.cs` | 장갑 생성 직후 위 연결을 장갑 매핑으로 등록 |
 
 앱 타깃은 `import UnityFramework`로 SwiftCore의 public 타입을 써요. Mac 검사는 같은 파일을 한 모듈로 컴파일해요 (`#if canImport(UnityFramework)`).
 
@@ -61,22 +64,33 @@
 | 함수 | 설명 |
 |---|---|
 | `int RC_ReachAmpLoadLatest(int hand)` | 저장된 최신 완료(비합성) 측정을 불러와요. hand −1 = 환측, 0 왼쪽, 1 오른쪽. 1 = 설치됨, 0 = 없음(증폭 꺼짐) |
+| `int RC_ReachAmpModelHand()` | 불러온 경계의 팔(증폭할 손): 0 왼쪽, 1 오른쪽, −1 없음 |
 | `int RC_ReachAmpLoadWorkspaceJSON(const char*, int hand)` | `workspace.json` 텍스트에서 불러와요 (개발용 fixture). −1 = 잘못된 JSON |
 | `void RC_ReachAmpConfigure(float maxGain, float onsetFraction, float marginBase, float marginExtra)` | 기본값 1.4, 0, 0.01, 0.03 |
 | `int RC_ReachAmpSetHolds(const float* centers, const float* radii, int count)` | 홀드 중심(xyz×count)과 반경. 뻗는 중에는 무시돼요 (0 반환) |
 | `int RC_ReachAmpUpdate(float x, float y, float z, double time, int tracked, float* out)` | 환측 손바닥 → `out[0..2]` 가상 손바닥, `out[3]` 현재 G. 반환: 0 idle, 1 resting, 2 reaching |
-| `void RC_ReachAmpEndReach()` | 가상 손이 홀드에 닿거나 잡았을 때 호출 |
+| `void RC_ReachAmpSetHolding(int holding)` | 1: 증폭된 손이 홀드를 잡음 → 잡는 동안 오프셋 고정, 0: 놓음 → 손이 움직이는 만큼 서서히 복귀 |
+| `void RC_ReachAmpEndReach()` | 잡지 않고 뻗기만 끝낼 때 (현재 C#에서는 사용하지 않음) |
 | `void RC_ReachAmpReset()` | 오프셋 즉시 제거 (타이틀 복귀, 일시정지, 재보정) |
 | `int RC_ReachAmpBoundaryRayDistance(sx,sy,sz, dx,dy,dz, float* out)` | 홀드 배치·디버그용 경계 거리. `out[0]` 거리, `out[1]` 신뢰도 |
 
-## 4. 남은 작업
+## 4. C# 연결 (`ReachAmplificationLink`)
 
-1. **C# 연결:** `DllImport` 선언, 게임 시작 시 `RC_ReachAmpLoadLatest`, 손 좌표 변환, 매 프레임 `RC_ReachAmpUpdate`.
-2. **적용 지점:** 잡기 판정의 `ClimbHandFrame.contact`와 장갑 `IGlovePoseMapping`(현재 Identity)에 같은 오프셋을 적용하고, 상승량(`VerticalClimbMotor`)은 실제 손으로 계산해요. 잡는 동안 오프셋 처리 방식도 정해야 해요.
-3. **Editor용 C# 대체 구현:** Swift는 Unity Editor에서 돌지 않아요.
-4. **실기기 확인:** 경계 정확도, 증폭 체감(Gmax, onset), 여유값
+- 게임 준비(`PlaceholderCourseView.Prepare`)에서 장갑을 만든 직후 `RC_ReachAmpLoadLatest(-1)`로 환측 경계를 불러와요. 없으면 증폭이 꺼지고 장갑은 1:1이에요.
+- 좌표: 코스 루트(게임 시작 머리 + 수평 정면, Unity +z 앞)의 로컬 좌표에서 **z 부호만 뒤집어** 측정 좌표로 바꿔요.
+- 장갑 매핑(`IGlovePoseMapping`): 환측 손바닥(손목–가운데손가락 시작 관절 중점, 측정과 같은 정의)으로 `RC_ReachAmpUpdate`를 호출하고, 결과 오프셋을 **환측 장갑 관절 전체**에 더해요. 건측은 1:1이에요.
+- 홀드: 보이는 홀드 위치를 0.2초마다 Swift에 보내요 (반경 6cm). 뻗는 중에는 Swift가 무시해요.
+- **잡기 판정:** 환측 손의 접촉점(가운데손가락 끝마디)에 장갑과 같은 오프셋을 더해요 (`ClimbXRInput.ContactOffsetWorld`). **증폭된 장갑이 홀드에 닿으면 잡혀요.** 손목은 실제 값이라 상승량·빠른 당김 판정은 실제 움직임 기준이에요.
+- 환측 손이 홀드를 잡으면 `RC_ReachAmpSetHolding(1)`로 오프셋을 고정해요. 당기는 동안 장갑이 홀드에서 미끄러지지 않아요 (홀드와 손이 함께 움직임). 놓으면 `RC_ReachAmpSetHolding(0)`으로 서서히 실제 손으로 돌아와요. 일시정지·카운트다운·완료 때는 `RC_ReachAmpReset`으로 바로 없애요.
+- 디버그 표시: 실제 손바닥 위치(흰 점, 오프셋이 있을 때만)와 장갑 위의 `AMP L/R  G 1.23  reaching / offset 4.2 cm` 문구. 증폭이 꺼져 있으면 정면 아래에 `AMP OFF`가 보여요. 기본 폰트에 한글이 없어서 영어로 표시해요.
 
-## 5. 한계
+## 5. 남은 작업
+
+1. **Editor용 C# 대체 구현:** Swift는 Unity Editor에서 돌지 않아요.
+2. **실기기 확인:** 경계 정확도, 증폭 체감(Gmax, onset), 여유값, 잡는 동안 고정 오프셋의 자연스러움
+3. 결과의 '당긴 홀드'에 증폭으로 잡은 홀드를 따로 표시할지 결정
+
+## 6. 한계
 
 - 경계는 **관찰된 손 경로의 근사**예요. 최대 신전을 확인하지 않았고(`maximumExtensionVerified = false`), 임상 ROM이 아니에요.
 - 중심은 구 맞추기로 구한 기하학적 중심이에요. 실제 어깨가 아니에요.

@@ -77,6 +77,16 @@ public func rcReachAmpLoadLatest(_ hand: Int32) -> Int32 {
     return ReachAmplificationRuntime.install(ReachBoundaryStore.latestModel(root: root, hand: ReachAmplificationRuntime.handName(hand)))
 }
 
+/// Arm of the installed model (the hand to amplify): 0 left, 1 right, -1 none.
+@_cdecl("RC_ReachAmpModelHand")
+public func rcReachAmpModelHand() -> Int32 {
+    switch ReachAmplificationRuntime.lock.withLock({ ReachAmplificationRuntime.amplifier.model?.hand }) {
+    case "left": 0
+    case "right": 1
+    default: -1
+    }
+}
+
 /// Loads a model from workspace.json text (e.g. a synthetic development fixture).
 /// Returns 1 installed, 0 no usable model, -1 invalid JSON/model.
 @_cdecl("RC_ReachAmpLoadWorkspaceJSON")
@@ -139,6 +149,15 @@ public func rcReachAmpUpdate(_ x: Float, _ y: Float, _ z: Float, _ time: Double,
 @_cdecl("RC_ReachAmpEndReach")
 public func rcReachAmpEndReach() {
     ReachAmplificationRuntime.lock.withLock { ReachAmplificationRuntime.amplifier.endReach() }
+}
+
+/// holding = 1: the virtual paretic hand grabbed a hold → freeze the offset while held.
+/// holding = 0: released → the frozen offset fades as the hand moves.
+@_cdecl("RC_ReachAmpSetHolding")
+public func rcReachAmpSetHolding(_ holding: Int32) {
+    ReachAmplificationRuntime.lock.withLock {
+        if holding != 0 { ReachAmplificationRuntime.amplifier.beginHold() } else { ReachAmplificationRuntime.amplifier.endHold() }
+    }
 }
 
 /// Drop any offset immediately (title return, pause, recalibration).

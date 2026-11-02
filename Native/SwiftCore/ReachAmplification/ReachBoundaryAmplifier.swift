@@ -108,6 +108,8 @@ public struct ReachBoundaryAmplifier: Sendable {
 
     private var stage: Stage = .idle
     private var release: Release?
+    /// Offset frozen while the virtual hand holds a hold (see `beginHold`).
+    private var heldOffset: SIMD3<Float>?
     private var lastOutput: Output?
     private var lastTrackedTime: Double?
     private var lastSample: (position: SIMD3<Float>, time: Double)?
@@ -154,10 +156,32 @@ public struct ReachBoundaryAmplifier: Sendable {
         return true
     }
 
+    /// True while the offset is frozen for a held hold.
+    public var isHolding: Bool { heldOffset != nil }
+
+    /// The virtual hand grabbed a hold. The reach ends and the current offset stays FIXED
+    /// while holding, so the glove stays on the hold as the hand pulls (the hold and the
+    /// hand move together while climbing). No new reach starts until `endHold`.
+    public mutating func beginHold() {
+        guard heldOffset == nil else { return }
+        heldOffset = lastOutput?.offset ?? .zero
+        release = nil
+        stage = .resting(nil)
+    }
+
+    /// The hold was released: the frozen offset fades as the hand moves (no jump).
+    public mutating func endHold() {
+        guard let held = heldOffset else { return }
+        heldOffset = nil
+        if simd_length(held) > 1e-6 { release = Release(offset: held, remaining: simd_length(held), lastReal: nil) }
+        stage = .resting(nil)
+    }
+
     /// Clears the filter and any offset: the virtual hand goes back onto the real one.
     public mutating func reset() {
         stage = .idle
         release = nil
+        heldOffset = nil
         lastOutput = nil
         lastTrackedTime = nil
         lastSample = nil
@@ -189,6 +213,13 @@ public struct ReachBoundaryAmplifier: Sendable {
         if let last = lastTrackedTime, time - last > configuration.lossGap { reset() }
         lastTrackedTime = time
         let real = filter.filter(raw, timestamp: time)
+        if let held = heldOffset {
+            // Holding: fixed offset, no departure detection, no limiter.
+            lastSample = (real, time); stillSince = nil
+            let output = Output(realHand: real, virtualHand: real + held, gain: 1, phase: phase)
+            lastOutput = output
+            return output
+        }
         advance(real: real, time: time)
 
         var gain: Float = 1

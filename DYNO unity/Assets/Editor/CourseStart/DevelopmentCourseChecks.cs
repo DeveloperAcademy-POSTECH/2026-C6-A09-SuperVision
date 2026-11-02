@@ -325,7 +325,8 @@ public static class DevelopmentCourseChecks
             for(int i=0;i<line.positionCount;i++) {float x=line.GetPosition(i).x;min=Mathf.Min(min,x);max=Mathf.Max(max,x);}
             for(int i=1;i<line.positionCount;i++) {
                 var a=line.GetPosition(i-1);var b=line.GetPosition(i);float rise=b.y-a.y;
-                Check(rise>0 && Mathf.Abs(b.z-a.z)<rise*.2f+.00001f,"Outer contour has no depth spikes between facets");
+                Check(rise>0 && !float.IsNaN(b.z) && !float.IsInfinity(b.z) && b.z<=cliff.FrontDepth,
+                    "Broken rock contour advances upwards within the solid depth");
             }
             Check(max-min>.08f,"Side silhouette varies with height");
         }

@@ -71,7 +71,7 @@ namespace SuperVision.ExperimentalClimb
             float back=layout.Bounds.max.z+style.summitDepth;
             FrontDepth = SurfaceMesh.bounds.max.z;
             if(style.decorations && style.summitRock != null) {
-                var leftRock=geometry.Rim[2];var rightRock=geometry.Rim[geometry.Rim.Length/2-3];
+                var leftRock=geometry.Rim[0];var rightRock=geometry.Rim[1];
                 AddRock(new Vector3(leftRock.x,leftRock.y,back-.4f),.28f,25);
                 AddRock(new Vector3(rightRock.x,rightRock.y,back-.6f),.4f,-30);
             }
@@ -108,6 +108,7 @@ namespace SuperVision.ExperimentalClimb
         }
         void Line(string name, Vector3[] points, bool loop)
         {
+            if(points.Length<2)return;
             var obj=new GameObject(name);obj.transform.SetParent(transform,false);
             var line=obj.AddComponent<LineRenderer>();line.useWorldSpace=false;line.loop=loop;
             for(int i=0;i<points.Length;i++)points[i]+=Vector3.back*.003f;

@@ -1,5 +1,5 @@
-import json,numpy as np
-s=json.load(open('.local-work/natural-mesh.json'));v=np.array([[p['x'],p['y'],p['z']] for p in s['vertices']]).reshape(-1,3,3);a=v[:,0];e1=v[:,1]-a;e2=v[:,2]-a
+import json,sys,numpy as np
+s=json.load(open(sys.argv[1] if len(sys.argv)>1 else '.local-work/natural-mesh.json'));v=np.array([[p['x'],p['y'],p['z']] for p in s['vertices']]).reshape(-1,3,3);a=v[:,0];e1=v[:,1]-a;e2=v[:,2]-a
 fail=[];count=0
 for h,p in enumerate(s['holds']):
  target=np.array([p['x'],p['y'],p['z']-.08])

@@ -24,16 +24,18 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     }
     [Serializable] public class Display {
         public bool hasTarget,hasPalm,hasStart;
-        public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo;
+        public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
     }
     readonly List<XRHandSubsystem> handSystems=new List<XRHandSubsystem>();
     VisionOSLoader loader; bool originalHandsRunning; int lastControl=-1;
     XRHandSubsystem hands; Camera headCamera; Transform trackingSpace; ARPlaneManager planes;
     double handsAt=double.NegativeInfinity; Hand left=new Hand(),right=new Hand();
-    int handPermission,worldPermission; float publishAt,planeAt; Surface[] surfaces=Array.Empty<Surface>();
+    int handPermission,worldPermission; float publishAt,planeAt; float diagnosticAt; Surface[] surfaces=Array.Empty<Surface>();
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
+    ReachDottedTrail dottedTrail;
     Material markerMaterial,transparentMaterial; int route=-1;
+    IntPtr diagnosticStatePointer,diagnosticReadPointer; int diagnosticNativeState=-2,diagnosticReadResult=-2;
     bool previousBackground,demoInitialized,reportedPlaneSnapshot; Matrix4x4 demoAnchor;
 #if UNITY_VISIONOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void RC_ReachPublishSensors([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
@@ -56,6 +58,8 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     void Awake() {
         var old=GetComponent<ReachMeasurementPreview>();
         if(old!=null) { markerMaterial=old.markerMaterial; old.enabled=false; if(old.source!=null) old.source.enabled=false; }
+        // Sample visualization is independent of XRHandSubsystem and native providers.
+        HideSampleHandVisualization(gameObject.scene);
         previousBackground=Application.runInBackground; Application.runInBackground=true;
         headCamera=Camera.main;
         if(headCamera!=null) { headCamera.clearFlags=CameraClearFlags.SolidColor; headCamera.backgroundColor=Color.clear; }
@@ -64,6 +68,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         var shader=markerMaterial!=null ? markerMaterial.shader : Shader.Find("Universal Render Pipeline/Unlit");
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
+        dottedTrail=new ReachDottedTrail(transform,markerMaterial);
         target=Dot("Reach target",0.024f,new Color(.514f,.89f,.804f));
         palm=Dot("Observed palm",0.016f,new Color(.514f,.89f,.804f));
         start=Dot("Movement start",0.024f,Color.blue);
@@ -80,6 +85,17 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if((RC_ReachReadControl()&1)==0 && loader!=null) loader.StopHandSubsystem();
 #endif
         Debug.Log("[ReachUnity] Full ReachMeasure platform bridge ready");
+    }
+    public static int HideSampleHandVisualization(UnityEngine.SceneManagement.Scene scene) {
+        int hidden=0;
+        foreach(var root in scene.GetRootGameObjects()) foreach(var node in root.GetComponentsInChildren<Transform>(true)) {
+            if(node.name!="Right Hand Tracking" && node.name!="Left Hand Tracking") continue;
+            // The sample mesh controller would re-enable its renderer on tracking acquisition.
+            foreach(var component in node.GetComponentsInChildren<MonoBehaviour>(true))
+                if(component!=null && component.GetType().Name=="XRHandMeshController") component.enabled=false;
+            foreach(var renderer in node.GetComponentsInChildren<SkinnedMeshRenderer>(true)) { renderer.enabled=false; hidden++; }
+        }
+        return hidden;
     }
     void AuthorizationChanged(VisionOSAuthorizationEventArgs args) {
         if(args.type==VisionOSAuthorizationType.HandTracking) handPermission=(int)args.status;
@@ -142,7 +158,31 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(planes!=null) planes.enabled=(control&1)!=0;
         if(Time.unscaledTime>=publishAt) {
             publishAt=Time.unscaledTime+1f/30f;
-            RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
+            var snapshot=Snapshot();
+            RC_ReachPublishSensors(JsonUtility.ToJson(snapshot));
+            if(Debug.isDebugBuild && Array.IndexOf(Environment.GetCommandLineArgs(),"--reach-device-diagnostics")>=0 && Time.unscaledTime>=diagnosticAt) {
+                diagnosticAt=Time.unscaledTime+1;
+                var manager=XRGeneralSettings.Instance?.Manager;
+                var active=manager?.activeLoader;
+                Debug.Log("[ReachDevice][Provider] control="+control+
+                    " manager="+(manager!=null)+" initialized="+(manager!=null && manager.isInitializationComplete)+
+                    " activeLoader="+(active!=null ? active.GetType().Name : "none")+
+                    " cachedLoader="+(loader!=null)+" cachedIsActive="+ReferenceEquals(loader,active)+
+                    " loaderHandExists="+(loader!=null && loader.handSubsystem!=null)+
+                    " loaderHandRunning="+(loader!=null && loader.handSubsystem!=null && loader.handSubsystem.running)+
+                    " selectedSubsystem="+(hands!=null ? hands.subsystemDescriptor.id : "none")+
+                    " selectedRunning="+(hands!=null && hands.running)+
+                    " registry={"+ReachVisionOSNativeAccess.DescribeHandProviders()+"}"+
+                    " statePointer=0x"+diagnosticStatePointer.ToInt64().ToString("x")+
+                    " readPointer=0x"+diagnosticReadPointer.ToInt64().ToString("x")+
+                    " nativeState="+diagnosticNativeState+" readResult="+diagnosticReadResult+
+                    " nativeSampleAge="+(Time.realtimeSinceStartupAsDouble-handsAt));
+                Debug.Log("[ReachDevice][Unity] ready="+snapshot.immersiveReady+" head="+snapshot.headValid+
+                    " provider="+snapshot.providerRunning+" control="+control+" camera="+(headCamera!=null)+
+                    " space="+(trackingSpace!=null)+" alpha="+Graphics.preserveFramebufferAlpha+
+                    " planes="+snapshot.planesRunning+"/"+snapshot.planes.Length+
+                    " left="+JsonUtility.ToJson(snapshot.left)+" right="+JsonUtility.ToJson(snapshot.right));
+            }
             int size=RC_ReachCopyRender(displayBytes,displayBytes.Length);
             if(size<0) { displayBytes=new byte[Math.Max(displayBytes.Length*2,-size)]; size=RC_ReachCopyRender(displayBytes,displayBytes.Length); }
             if(size>0) {
@@ -165,13 +205,19 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     Sensors Snapshot() {
         string nativeError="";
         bool nativeHandsRunning=hands!=null && hands.running;
+        diagnosticStatePointer=diagnosticReadPointer=IntPtr.Zero;
+        diagnosticNativeState=diagnosticReadResult=-2;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if((RC_ReachReadControl()&1)!=0) {
             foreach(var provider in ReachVisionOSNativeAccess.ActiveProviders())
                 if(RC_ReachProviderState(provider)==3) nativeError="공간 추적이 중단됐어요. 측정을 종료하고 다시 시작해주세요.";
             var flags=new int[8];var positions=new float[14];
-            nativeHandsRunning=RC_ReachProviderState(ReachVisionOSNativeAccess.HandProvider)==1;
-            if(RC_ReachReadHands(ReachVisionOSNativeAccess.HandProvider,flags,positions)!=0) {
+            diagnosticStatePointer=ReachVisionOSNativeAccess.HandProvider;
+            diagnosticNativeState=RC_ReachProviderState(diagnosticStatePointer);
+            nativeHandsRunning=diagnosticNativeState==1;
+            diagnosticReadPointer=ReachVisionOSNativeAccess.HandProvider;
+            diagnosticReadResult=RC_ReachReadHands(diagnosticReadPointer,flags,positions);
+            if(diagnosticReadResult!=0) {
                 left=NativeHand(flags,positions,0);right=NativeHand(flags,positions,1);handsAt=Time.realtimeSinceStartupAsDouble;
             } else { left=new Hand();right=new Hand(); }
         }
@@ -244,6 +290,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         // The target duplicates the actual palm in three-plane measurement.
         Place(target,frame.target,false,.024f); Place(palm,frame.palm,frame.hasPalm,.016f);
         Place(start,frame.start,frame.hasStart,.024f); Place(region,frame.start,frame.hasStart,frame.radius*2);
+        dottedTrail?.Apply(frame,demoAnchor);
         Pool(trail,null,.005f,Color.white,"Observed trail");
         Pool(guides,null,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
     }
@@ -253,6 +300,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #endif
     }
     void OnDestroy() {
+        dottedTrail?.Dispose();
         Application.runInBackground=previousBackground;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if(originalHandsRunning && loader!=null) loader.StartHandSubsystem();

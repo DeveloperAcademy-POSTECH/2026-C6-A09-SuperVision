@@ -46,6 +46,7 @@ def main():
             if data['status']!='PASS':raise RuntimeError(data.get('error','UI checks failed'))
             expected={'welcome','affected-side','head-reference','left-hand-check','left-horizontal-guide','video-failure','left-horizontal-measuring','tracking-loss','rest','manual-next-guide','right-hand-check','save-failure','retry-saving','retry-success'}
             expected |= {hand+'-'+plane+'-'+phase for hand in ['left','right'] for plane in ['horizontal','frontal','sagittal'] for phase in ['guide','preparing','measuring']}
+            expected |= {'measured-trail'}
             assert set(seen)==expected,(set(seen),expected)
             return
         time.sleep(0.2)

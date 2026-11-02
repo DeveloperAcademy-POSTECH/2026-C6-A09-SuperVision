@@ -21,7 +21,7 @@ def main():
     repo=args.repo.resolve(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=False)
     src=repo/'Native/AppUI/ReachMeasure'; build=output/'Sources';build.mkdir()
     app=output/'ReachFlowPreview.app';app.mkdir()
-    names=['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachRegionView.swift','TrackingGapSummary.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
+    names=['ReachVisualization.swift','ReachDeviceDiagnostics.swift','ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachRegionView.swift','TrackingGapSummary.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
     resolved=subprocess.check_output(['git','rev-parse',args.ref+'^{commit}'],cwd=repo,text=True).strip() if args.ref else None
     hashes={}
     for name in names:

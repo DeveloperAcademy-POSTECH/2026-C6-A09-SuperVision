@@ -86,8 +86,8 @@ namespace SuperVision.ExperimentalClimb
         }
         void ApplyRockTexture(Material material)
         {
-            // The generated mesh intentionally has no authored UVs. World-space triplanar projection
-            // keeps the material continuous while individual hold facets change angle and depth.
+            // The generated mesh intentionally has no authored UVs. Object-space triplanar projection
+            // keeps colour and relief attached to the moving rock without authored UV seams.
             var albedo = style.albedoTexture != null ? style.albedoTexture : Resources.Load<Texture2D>("CliffTextures/grey_plaster_diff_2k");
             var normal = style.normalTexture != null ? style.normalTexture : Resources.Load<Texture2D>("CliffTextures/grey_plaster_nor_gl_2k");
             if (albedo != null) material.SetTexture("_BaseMap", albedo);

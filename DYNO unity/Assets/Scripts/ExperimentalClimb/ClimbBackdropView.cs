@@ -50,7 +50,9 @@ namespace SuperVision.ExperimentalClimb
         void Build(SeededClimbLayout layout)
         {
             var shader = Resources.Load<Shader>("CliffSurface");
+            if (shader == null) throw new System.InvalidOperationException("Resources/CliffSurface shader missing");
             surfaceMaterial = new Material(shader); surfaceMaterial.SetColor("_BaseColor", style.rock);
+            ApplyRockTexture(surfaceMaterial);
             surfaceMaterial.SetFloat("_Cull", 2);
             outlineMaterial = new Material(shader); outlineMaterial.SetColor("_BaseColor", style.outline);
             outlineMaterial.SetFloat("_Unlit", 1); outlineMaterial.SetFloat("_ZWrite", 0);
@@ -81,6 +83,18 @@ namespace SuperVision.ExperimentalClimb
             chalk=new GameObject("Summit grip chalk — central 60cm").AddComponent<SummitEdgeView>();
             chalk.transform.SetParent(transform,false);chalk.Build(SummitEdgeStart,SummitEdgeEnd,front.Slope.y);
             IsBuilt=true;Apply();
+        }
+        void ApplyRockTexture(Material material)
+        {
+            // The generated mesh intentionally has no authored UVs. World-space triplanar projection
+            // keeps the material continuous while individual hold facets change angle and depth.
+            var albedo = style.albedoTexture != null ? style.albedoTexture : Resources.Load<Texture2D>("CliffTextures/grey_plaster_diff_2k");
+            var normal = style.normalTexture != null ? style.normalTexture : Resources.Load<Texture2D>("CliffTextures/grey_plaster_nor_gl_2k");
+            if (albedo != null) material.SetTexture("_BaseMap", albedo);
+            if (normal != null) material.SetTexture("_NormalMap", normal);
+            material.SetFloat("_TextureTiling", style.textureTiling);
+            material.SetFloat("_TextureBlendSharpness", style.textureBlendSharpness);
+            material.SetFloat("_NormalStrength", style.normalStrength);
         }
         public float DepthAt(float x,float y)
         {

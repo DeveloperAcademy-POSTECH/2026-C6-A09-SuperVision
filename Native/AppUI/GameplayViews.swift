@@ -79,6 +79,7 @@ struct DevelopmentPausePanel: View {
             .opacity(appeared ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
             .persistentSystemOverlays(.hidden)
+            .modifier(DevelopmentLaunchRecovery())
             .onReceive(gameClock) { _ in game = GameSnapshot() }
 
     }
@@ -97,6 +98,7 @@ struct DevelopmentGameMenuWindow: View {
             .persistentSystemOverlays(visible ? .visible : .hidden)
             .onAppear { UserDefaults.standard.set(true, forKey: "DYNO.Development.menuPresent"); refresh() }
             .onDisappear { UserDefaults.standard.set(false, forKey: "DYNO.Development.menuPresent") }
+            .modifier(DevelopmentLaunchRecovery())
             .onReceive(gameClock) { _ in refresh() }
     }
     private func refresh() {
@@ -113,6 +115,7 @@ struct DevelopmentGameCueWindow: View {
             .frame(width: 520, height: 180)
             .allowsHitTesting(false)
             .persistentSystemOverlays(.hidden)
+            .modifier(DevelopmentLaunchRecovery())
             .onReceive(gameClock) { _ in game = GameSnapshot() }
     }
 }

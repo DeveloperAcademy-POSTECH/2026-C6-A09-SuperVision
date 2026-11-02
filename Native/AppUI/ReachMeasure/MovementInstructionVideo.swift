@@ -20,6 +20,7 @@ import Combine
     private var posterTask: Task<Void, Never>?
     private(set) var generation = UUID()
     var onEvent: (InstructionPlaybackEvent) -> Bool = { _ in true }
+    private var loopSeekPending = false
     private var sourceURL: URL?
     private var previewStart: Double = 0
 
@@ -33,6 +34,7 @@ import Combine
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
         player.isMuted = true
+        player.actionAtItemEnd = .pause
         status = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             let value = item.status
             Task { @MainActor in
@@ -46,11 +48,14 @@ import Combine
         }
         ended = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.generation == token, !self.showsStillFrame, !self.paused else { return }
-                guard !self.didPresentOnce, !self.videoFailed else { return }
-                self.didPresentOnce = true
-                self.player.pause()
-                _ = self.onEvent(.completed(token))
+                guard let self, self.generation == token, !self.showsStillFrame, !self.videoFailed else { return }
+                // Only the first pass unlocks readiness. Further loops must never
+                // restart preparation or advance the measurement session.
+                if !self.didPresentOnce {
+                    self.didPresentOnce = true
+                    _ = self.onEvent(.completed(token))
+                }
+                self.seekAndPlay(self.previewStart, token: token)
             }
         }
         player.replaceCurrentItem(with: item)
@@ -59,7 +64,7 @@ import Combine
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                 guard let self, self.generation == token else { return }
-                if self.videoFailed || self.didPresentOnce { return }
+                if self.videoFailed { return }
                 if self.paused || self.showsStillFrame { stagnant = 0; continue }
                 let time = self.player.currentTime().seconds
                 stagnant = time.isFinite && time > previous+0.01 ? 0 : stagnant+0.25
@@ -88,7 +93,7 @@ import Combine
     func synchronize(showsStillFrame: Bool, paused: Bool) {
         self.showsStillFrame = showsStillFrame; self.paused = paused
         if showsStillFrame || paused || videoFailed { player.pause() }
-        else if ready && !didPresentOnce { player.play() }
+        else if ready && !loopSeekPending { player.play() }
     }
     func replay(allowStillFrame: Bool = false) {
         guard (!showsStillFrame || allowStillFrame), !paused, !videoFailed else { return }
@@ -97,20 +102,25 @@ import Combine
         load(url:sourceURL, previewStart:previewStart, showsStillFrame:false, paused:false)
     }
     private func fail(token: UUID) {
-        guard generation == token, !videoFailed, !didPresentOnce else { return }
+        guard generation == token, !videoFailed else { return }
         videoFailed = true; player.pause()
-        _ = onEvent(.failed(token))
+        // Once presented, a later media failure must not revoke readiness.
+        if !didPresentOnce { _ = onEvent(.failed(token)) }
     }
     private func seekAndPlay(_ seconds: Double, token: UUID) {
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        loopSeekPending = true
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
             Task { @MainActor in
-                guard let self, self.generation == token, !self.showsStillFrame, !self.paused, !self.videoFailed else { return }
+                guard let self, self.generation == token else { return }
+                self.loopSeekPending = false
+                guard finished, !self.showsStillFrame, !self.paused, !self.videoFailed else { return }
                 self.player.play()
             }
         }
     }
     func stop() {
         generation = UUID()
+        loopSeekPending = false
         watchdog?.cancel(); watchdog = nil
         posterTask?.cancel(); posterTask = nil
         generator?.cancelAllCGImageGeneration(); generator = nil
@@ -188,6 +198,7 @@ struct MovementInstructionVideo: View {
         .onAppear { load() }
         .onChange(of: paused) { _, value in playback.synchronize(showsStillFrame: showsStillFrame, paused: value) }
         .onChange(of: showsStillFrame) { _, value in playback.synchronize(showsStillFrame: value, paused: paused) }
+        .onChange(of: filename) { _, _ in load() }
         .onChange(of: missingMedia) { _, _ in load() }
         .onDisappear { playback.stop() }
     }

@@ -23,6 +23,19 @@ public static class ClimbGroundChecks
                     if(mesh==ground.Terrain)Check(cross.y>0,"Terrain faces the user above it");
                 }
             }
+            var rubble=ground.Stones.vertices;
+            const int verticesPerRock=6*3*3;
+            for(int rock=0;rock<rubble.Length;rock+=verticesPerRock) {
+                var center=rubble[rock]; // Center of each top fan, in the same local frame.
+                for(int i=rock;i<rock+verticesPerRock;i+=3) {
+                    var normal=Vector3.Cross(rubble[i+1]-rubble[i],rubble[i+2]-rubble[i]);
+                    if((i-rock)%9==0)Check(normal.y>0,"Rubble top faces upward");
+                    else {
+                        var radial=(rubble[i]+rubble[i+1]+rubble[i+2])/3-center;radial.y=0;
+                        Check(Vector3.Dot(normal,radial)>0,"Rubble sides face outward instead of disappearing through back-face culling");
+                    }
+                }
+            }
             var terrain=ground.Terrain.vertices;
             for(float x=-1;x<=1;x+=.25f)for(float z=-1;z<=1;z+=.25f) {
                 float y=Height(terrain,x,z);

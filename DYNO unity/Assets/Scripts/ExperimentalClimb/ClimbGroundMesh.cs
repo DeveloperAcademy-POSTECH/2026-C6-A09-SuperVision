@@ -106,7 +106,7 @@ namespace SuperVision.ExperimentalClimb
                 for(int k=0;k<6;k++) {
                     int next=(k+1)%6;
                     stones.Up(center+Vector3.up*height,top[k],top[next],Color.white);
-                    stones.Tri(ring[k],ring[next],top[next],Color.white);stones.Tri(ring[k],top[next],top[k],Color.white);
+                    stones.Tri(ring[k],top[next],ring[next],Color.white);stones.Tri(ring[k],top[k],top[next],Color.white);
                 }
             }
             var result=new Result {Terrain=terrain.Finish("Cliff foot terrain"),Foundation=foundation.Finish("Cliff lower connection"),Stones=stones.Finish("Sparse broken rubble"),FloorY=floor};

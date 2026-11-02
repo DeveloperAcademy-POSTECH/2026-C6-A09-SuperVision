@@ -8,13 +8,14 @@
 - `DevelopmentCourseChecks.Run`: 100시드 배치, 장갑/초크, 31획득·5.292m 정상 완료, 휴식/재개/재시작/타이틀, 10시드 암벽 검사 통과. 지면의 등반/정상 변환·머리 회전 독립성·초기 높이·표시량·파괴 시 메시/재질 정리를 함께 검사했다. 종료0.
 - 기존 SearchDatabase 인덱싱 `ArgumentOutOfRangeException`은 별도 Editor 환경 로그이며 검사 성공 로그/종료0과 구분한다.
 - 이후 바닥 중앙의 삼각형별 색차를 없애고 밑동 재질을 암벽과 공유하도록 외형만 조정했다. 지형 위치·판정·이동·수명 코드는 그대로다.
+- 최종 확대 화면에서 발견한 파쇄석 옆면의 역방향 면을 수정했다. `ClimbGroundChecks`에 윗면/옆면 방향 검사를 추가해 11시드의 돌198개(옆면2,376개 포함)와 기존 지면 검사를 다시 통과했다. 지형 위치·이동·수명에는 변경이 없다. 수정본 export·Simulator Debug/Release를 다시 통과했고 새 영상에서 옆면 누락이 사라진 것을 확인했다.
 
 ## 화면 및 빌드
 
 - 최종 외형에서 실제 URP 카메라 렌더 요청으로 단색/질감 미리보기와 두 시선·두 이동의 4개 비교를 통과했다. 지면과 카메라를 함께 이동했을 때 평균 픽셀 차이는 최대0.000128/255였다. Editor 렌더 검사이며 양안/Simulator 검사를 대신하지 않는다.
 - Unity `BuildOptions.None` 촬영용 export 및 Xcode Simulator Debug/Release 전체 빌드 통과. 임시 모의 손·자동 시작·시선 코드와 촬영 설정은 원본 소스에서 제거/복원했다. 설치된 촬영 앱에는 자동 재생이 포함된다.
 - visionOS 27 전용 Simulator에서 시작 아래/옆/뒤, 약1.5m·3.6m 등반 후 아래/좌우, 정상에서 내려다보기를 녹화했다. 시작 지면과 암벽 하단 연결, 지면/질감의 동반 이동, 아래로 멀어지는 지면을 화면에서 확인했다. 종료 로그는 31획득·5.292m·정상 완료이며 실제 손 입력이 아니다.
-- 최초 앱 실행은 Simulator 무응답으로 실패했다. 작업용 기기만 재시작한 다음 설치/실행/녹화가 성공했으며 원본146.33초, 녹화 종료0이다. 시작/중간/정상의 1배속 57초 발췌 영상(1080p/30fps, 전체 디코딩 종료0)은 로컬 `output/ground-62/starting-ground.mp4`에 보관한다. 정상에서는 기존 결과 창이 화면 중앙 일부를 가린다.
+- 최초 앱 실행은 Simulator 무응답으로 실패했다. 작업용 기기만 재시작한 다음 설치/실행/녹화가 성공했으며 최종 원본146.20초, 녹화 종료0이다. 시작/중간/정상의 1배속 57초 발췌 영상(1080p/30fps, 전체 디코딩 종료0)은 로컬 `output/ground-62/starting-ground.mp4`에 보관한다. 정상에서는 기존 결과 창이 화면 중앙 일부를 가린다.
 - 휴식·재시작·표시량·자원 정리는 위 자동 흐름 검사 범위다. 이번 영상이 모든 수동 UI 조작을 검증한 것은 아니다. 실제 손/양안·물리 바닥 높이 정렬·기기 성능·편안함은 미검증이다.
 
-근거 로그는 로컬 `.local-work/ground-flow.log`, `ground-render-final.log`, `ground62-export.log`, `ground62-Debug.log`, `ground62-Release.log`, `ground62-runtime.log` 및 `ground62-events.json`이다. 빌드 산출물·개인 경로·촬영용 코드는 커밋하지 않는다.
+근거 로그는 로컬 `.local-work/ground-flow.log`, `ground-render-final.log`, `ground-rubble-check.log`, `ground62-export.log`, `ground62-Debug.log`, `ground62-Release.log`, `ground62-runtime.log` 및 `ground62-events.json`이다. 빌드 산출물·개인 경로·촬영용 코드는 커밋하지 않는다.

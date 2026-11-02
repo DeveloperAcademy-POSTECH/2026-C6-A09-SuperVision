@@ -22,12 +22,16 @@ struct DevelopmentTitleView: View {
     @State private var countdown = 0
     @State private var pending = false
     @State private var opening = false
+    @State private var showSplash = true
     @State private var launchError: String?
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Group {
-            if measuring {
+            if showSplash {
+                DynoSplashView()
+                    .transition(.opacity)
+            } else if measuring {
                 ReachUnityRootView(onReturnToTitle: { measuring = false })
             } else {
                 VStack(spacing: 20) {
@@ -59,10 +63,18 @@ struct DevelopmentTitleView: View {
                         Text("측정 결과 형식과 개발용 입력 연결을 확인해 주세요.").font(.footnote)
                         Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                     }
-                }.padding(30).frame(width: 540, height: 380)
+                }
+                .padding(30)
+                .frame(width: 540, height: 380)
+                .glassBackgroundEffect()
             }
         }
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
+        .task {
+            try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+        }
         .onChange(of: phase) { _, value in
             if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
         }

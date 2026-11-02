@@ -25,6 +25,7 @@ public static class SuperVisionVisionOSPostprocessor
     private const string RequiredAppUIView = "RehabBridgeProbeViews.swift";
     private const string OldAppUIProjectPath = "SuperVision/RehabBridgeProbeViews.swift";
     private const string WindowMarker = "// SUPERVISION AUTO WINDOW GROUPS";
+    private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
     private const string AppDisplayName = "DYNO";
     private const string AppBundleIdentifier = "com.SuperVision.DYNO";
     private const string AppIconName = "DYNOAppIcon";
@@ -419,7 +420,7 @@ public static class SuperVisionVisionOSPostprocessor
             "WindowGroup\\s*\\(\\s*id\\s*:\\s*\"rehab-settings\"");
         bool hasResults = Regex.IsMatch(contents,
             "WindowGroup\\s*\\(\\s*id\\s*:\\s*\"rehab-results\"");
-        if (hasSettings && hasResults) return contents;
+        if (hasSettings && hasResults) return ConfigureSplashWindow(contents);
 
         var anchor = new Regex(@"(?m)^(?<indent>[ \t]*)unityVisionOSCompositorSpace[ \t]*$");
         MatchCollection matches = anchor.Matches(contents);
@@ -445,7 +446,31 @@ public static class SuperVisionVisionOSPostprocessor
                        indent + "}\n" +
                        indent + ".defaultSize(width: 520, height: 300)\n";
         }
-        return contents.Insert(match.Index + match.Length, newCode);
+        return ConfigureSplashWindow(contents.Insert(match.Index + match.Length, newCode));
+    }
+
+    // The splash has no panel or glass. Apply this idempotently so it also updates an
+    // existing Xcode export when the postprocessor is run again.
+    private static string ConfigureSplashWindow(string contents)
+    {
+        if (contents.Contains(PlainSplashWindowMarker)) return contents;
+
+        const string settingsWindow = "WindowGroup(id: \"rehab-settings\")";
+        const string resultsWindow = "WindowGroup(id: \"rehab-results\")";
+        int settingsIndex = contents.IndexOf(settingsWindow, StringComparison.Ordinal);
+        int resultsIndex = contents.IndexOf(resultsWindow, StringComparison.Ordinal);
+        int sizeIndex = settingsIndex < 0 ? -1 : contents.IndexOf(".defaultSize(", settingsIndex, StringComparison.Ordinal);
+        if (settingsIndex < 0 || sizeIndex < 0 || (resultsIndex >= 0 && sizeIndex > resultsIndex))
+            throw new InvalidOperationException("Cannot configure the SuperVision splash window; rehab-settings declaration changed.");
+
+        int lineStart = contents.LastIndexOf('\n', sizeIndex) + 1;
+        int indentEnd = lineStart;
+        while (indentEnd < contents.Length && (contents[indentEnd] == ' ' || contents[indentEnd] == '\t')) indentEnd++;
+        string indent = contents.Substring(lineStart, indentEnd - lineStart);
+        string settings = indent + PlainSplashWindowMarker + "\n" +
+            indent + ".windowStyle(.plain)\n" +
+            indent + ".windowResizability(.contentSize)\n";
+        return contents.Insert(lineStart, settings);
     }
 }
 #endif

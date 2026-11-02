@@ -62,6 +62,7 @@ struct DevelopmentTitleView: View {
                 }.padding(30).frame(width: 540, height: 380)
             }
         }
+        .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .onChange(of: phase) { _, value in
             if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
         }

@@ -34,13 +34,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
     Material markerMaterial,transparentMaterial; int route=-1;
-    bool previousBackground,demoInitialized; Matrix4x4 demoAnchor;
+    bool previousBackground,demoInitialized,reportedPlaneSnapshot; Matrix4x4 demoAnchor;
 #if UNITY_VISIONOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void RC_ReachPublishSensors([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
     [DllImport("__Internal")] static extern int RC_ReachReadControl();
     [DllImport("__Internal")] static extern int RC_ReachReadHands(IntPtr provider,[Out] int[] flags,[Out] float[] positions);
     [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
-    [DllImport("__Internal")] static extern int RC_ReachPlaneExtent(IntPtr anchor,[Out] float[] matrix,out float width,out float height);
+    [DllImport("__Internal")] static extern int RC_ReachCopyPlaneExtent(IntPtr provider,ulong idLow,ulong idHigh,[Out] float[] matrix,out float width,out float height);
     [DllImport("__Internal")] static extern int RC_ReachCopyRender([Out] byte[] bytes,int capacity);
     [DllImport("__Internal")] static extern void RC_MeasurementSetActive(int active);
     [DllImport("__Internal")] static extern void RC_OpenRehabSettings();
@@ -89,6 +89,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     public static float[] CanonicalMatrix(Matrix4x4 unity) {
         var flip=Matrix4x4.Scale(new Vector3(1,1,-1)); var value=flip*unity*flip;
         var output=new float[16]; for(int c=0;c<4;c++) for(int r=0;r<4;r++) output[c*4+r]=value[r,c]; return output;
+    }
+    public static Matrix4x4 PlaneSnapshotToWorld(Matrix4x4 tracking, float[] originFromExtent) {
+        if(originFromExtent==null || originFromExtent.Length!=16) throw new ArgumentException("Expected a 4x4 plane snapshot");
+        var extent=Matrix4x4.identity;
+        for(int c=0;c<4;c++) for(int r=0;r<4;r++) extent[r,c]=originFromExtent[c*4+r];
+        var flip=Matrix4x4.Scale(new Vector3(1,1,-1));
+        return tracking*flip*extent*flip;
     }
     static Vector3 UnityPoint(Point p) { return new Vector3(p.x,p.y,-p.z); }
     Hand ReadHand(XRHand hand, bool jointsUpdated) {
@@ -188,11 +195,11 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
                 float width=plane.size.x,depth=plane.size.y;
 #if UNITY_VISIONOS && !UNITY_EDITOR
                 var extentValues=new float[16];
-                if(RC_ReachPlaneExtent(plane.nativePtr,extentValues,out width,out depth)==0) continue;
-                var extent=Matrix4x4.identity;
-                for(int c=0;c<4;c++) for(int r=0;r<4;r++) extent[r,c]=extentValues[c*4+r];
-                var flip=Matrix4x4.Scale(new Vector3(1,1,-1));
-                matrix=plane.transform.localToWorldMatrix*flip*extent*flip;
+                if(trackingSpace==null || RC_ReachCopyPlaneExtent(ReachVisionOSNativeAccess.PlaneProvider,
+                    plane.trackableId.subId1,plane.trackableId.subId2,extentValues,out width,out depth)==0) continue;
+                // Native snapshot includes originFromAnchor * anchorFromExtent together.
+                matrix=PlaneSnapshotToWorld(trackingSpace.localToWorldMatrix,extentValues);
+                if(!reportedPlaneSnapshot) { reportedPlaneSnapshot=true; Debug.Log("[ReachUnity] Retained plane snapshot available"); }
 #endif
                 list.Add(new Surface { id=plane.trackableId.ToString(),kind=kind,matrix=CanonicalMatrix(matrix),width=width,depth=depth });
             }

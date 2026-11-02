@@ -81,7 +81,7 @@ def main():
             (build/name).write_text(code)
         binary = build/'audit'
         command = ['xcrun','swiftc','-O','-module-cache-path',str(build/'cache'),
-                   *[str(build/n) for n in names],str(harness),'-o',str(binary)]
+                   *[str(build/n) for n in names],str(repo/'Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift'),str(harness),'-o',str(binary)]
         subprocess.run(command,check=True)
         with (output/'audit.log').open('w') as log:
             subprocess.run([str(binary),str(output),'audit'],stdout=log,stderr=subprocess.STDOUT,check=True,timeout=120)

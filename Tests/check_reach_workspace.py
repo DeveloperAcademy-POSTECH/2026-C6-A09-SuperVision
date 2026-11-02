@@ -8,6 +8,6 @@ with tempfile.TemporaryDirectory(prefix='C6-Workspace-') as folder:
     temp = Path(folder)
     (temp/'ReachSession.swift').write_text((source/'ReachSession.swift').read_text().replace('private func tick(', 'func tick('))
     binary = temp/'checks'
-    sources = [source/name for name in ['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift']]
+    sources = [source/name for name in ['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift']] + [repo/'Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift']
     subprocess.run(['xcrun','swiftc','-module-cache-path',str(temp/'module-cache'),*map(str,sources),str(temp/'ReachSession.swift'),str(repo/'Tests/WorkspaceChecks.swift'),'-o',str(binary)],check=True)
     subprocess.run([str(binary),str(temp),str(repo/'Docs/ReachWorkspaceExamples')],check=True)

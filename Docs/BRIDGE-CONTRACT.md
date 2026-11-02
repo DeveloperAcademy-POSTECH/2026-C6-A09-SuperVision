@@ -267,3 +267,22 @@ UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reaso
 반환 1이면 matrix16은 **ARKit originFromAnchor × anchorFromExtent**의 column-major 4×4 행렬이며 폭/깊이는 미터입니다. C#은 tracking space를 적용하고 기존 handedness 변환/JSON 계약을 유지합니다. 반환 0(중단 provider, 없는 ID, 유효하지 않은 크기/행렬, 미지원 OS)이면 해당 평면은 제외하며 임의 평면으로 대체하지 않습니다. 이전 `RC_ReachPlaneExtent`와 입력/행렬 의미가 달라 호출부와 네이티브 파일을 함께 새로 빌드해야 합니다.
 
 타이틀·카운트다운·타이머·게임 메뉴의 첫 창은 프로세스당 한 번 `DevelopmentLaunchRecovery`를 실행합니다. 이전 실행의 게임 상태/명령/복귀 요청만 지우고, 복원된 게임 창에서는 타이틀을 열어 복구합니다. 현재 프로세스에서 새 게임 창이 열릴 때는 다시 초기화하지 않습니다. 설정과 저장된 측정 결과는 보존합니다.
+
+## 12. 가동범위 경계 기반 증폭 (#44) — Swift만 Current, C# 미연결
+
+구현: `Native/SwiftCore/ReachAmplification/` (UnityFramework). 상세: [REACH-AMPLIFICATION-KO.md](REACH-AMPLIFICATION-KO.md).
+**C# `DllImport`와 호출부는 아직 없어요.** 아래 심볼은 Swift에 존재하지만 Unity에서 호출하지 않아요.
+
+| 함수/심볼 | 호출 방향 | 기능 |
+|---|---|---|
+| `RC_ReachAmpLoadLatest(int hand) -> int` | Unity → Swift | 저장된 최신 완료 측정의 `boundaryModel` 설치 (−1 환측, 0 왼쪽, 1 오른쪽) |
+| `RC_ReachAmpLoadWorkspaceJSON(const char*, int hand) -> int` | Unity → Swift | `workspace.json` 텍스트에서 설치 (개발 fixture) |
+| `RC_ReachAmpConfigure(float, float, float, float)` | Unity → Swift | maxGain, onsetFraction, marginBase, marginExtra |
+| `RC_ReachAmpSetHolds(const float*, const float*, int) -> int` | Unity → Swift | 홀드 중심 xyz×n, 반경 n (뻗는 중엔 무시) |
+| `RC_ReachAmpUpdate(float, float, float, double, int, float*) -> int` | Unity → Swift | 매 프레임 환측 손바닥 → 가상 손바닥 xyz + G |
+| `RC_ReachAmpEndReach()` / `RC_ReachAmpReset()` | Unity → Swift | 터치·잡기 시 종료 / 오프셋 즉시 제거 |
+| `RC_ReachAmpBoundaryRayDistance(...) -> int` | Unity → Swift | 홀드 배치·디버그용 경계 거리 |
+
+- 좌표: 측정 좌표계 (미터, 원점 = 측정 시작 머리, +x 오른쪽, +y 위, −z 앞). C#이 게임 시작 머리 기준으로 변환해요.
+- 스레드: 내부 `NSLock`. 고빈도 손 좌표는 이 C ABI로만 전달하고 UserDefaults는 쓰지 않아요.
+- 데이터: `workspace.json`의 `arms[].boundaryModel` (선택 필드). 이 필드가 없는 이전 파일은 그대로 읽혀요.

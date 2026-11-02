@@ -33,7 +33,8 @@ namespace SuperVision.CourseStart
         Color previousBackground;
         public float RevealProgress { get; private set; }
         public bool IsPrepared => content != null;
-        public void Prepare()
+        public Pose PlacementPose { get; private set; }
+        public void Prepare(Pose placement)
         {
             Clear();
             camera = Camera.main;
@@ -64,12 +65,14 @@ namespace SuperVision.CourseStart
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
             }
             SetReveal(0);
-            if (Camera.main != null)
-            {
-                var head = Camera.main.transform;
-                var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-                if (forward.sqrMagnitude > .01f) content.transform.SetPositionAndRotation(head.position, Quaternion.LookRotation(forward));
-            }
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+            PlacementDiagnostics.Mark("course-before-placement");
+#endif
+            PlacementPose = placement;
+            content.transform.SetPositionAndRotation(placement.position, placement.rotation);
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+            PlacementDiagnostics.Mark("course-after-placement");
+#endif
         }
         GameObject Add(PrimitiveType type, Transform parent, Color color)
         {

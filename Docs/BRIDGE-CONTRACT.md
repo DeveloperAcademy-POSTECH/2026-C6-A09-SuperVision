@@ -258,3 +258,12 @@ UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reaso
 ## 개발용 산 미니맵 (#29)
 
 산/경로 도형과 인정된 등반 진행은 Unity 내부에서 직접 표시합니다. 창 안 모형에서 공간형 모형으로 전환하며 미니맵 전용 `RC_MinimapGeometry` / `RC_MinimapProgress`와 Swift 저장/표시 코드를 제거했습니다. 기존 측정·홀드·일시정지 통신은 변경하지 않습니다. [미니맵 구조](MOUNTAIN-MINIMAP-KO.md)를 참고하세요.
+
+
+### 실기기 평면 snapshot 수명 (#42)
+
+`RC_ReachCopyPlaneExtent(void *provider, uint64_t idLow, uint64_t idHigh, float *matrix16, float *width, float *depth) → int`는 Unity가 소유한 실행 중인 plane provider에서 ARC가 유지하는 anchor collection을 복사하고 Unity TrackableId와 같은 UUID의 평면을 찾습니다. `plane.nativePtr`는 콜백 밖에서 재사용하지 않습니다. 별도 ARKit 세션이나 업데이트 핸들러를 만들지 않습니다.
+
+반환 1이면 matrix16은 **ARKit originFromAnchor × anchorFromExtent**의 column-major 4×4 행렬이며 폭/깊이는 미터입니다. C#은 tracking space를 적용하고 기존 handedness 변환/JSON 계약을 유지합니다. 반환 0(중단 provider, 없는 ID, 유효하지 않은 크기/행렬, 미지원 OS)이면 해당 평면은 제외하며 임의 평면으로 대체하지 않습니다. 이전 `RC_ReachPlaneExtent`와 입력/행렬 의미가 달라 호출부와 네이티브 파일을 함께 새로 빌드해야 합니다.
+
+타이틀·카운트다운·타이머·게임 메뉴의 첫 창은 프로세스당 한 번 `DevelopmentLaunchRecovery`를 실행합니다. 이전 실행의 게임 상태/명령/복귀 요청만 지우고, 복원된 게임 창에서는 타이틀을 열어 복구합니다. 현재 프로세스에서 새 게임 창이 열릴 때는 다시 초기화하지 않습니다. 설정과 저장된 측정 결과는 보존합니다.

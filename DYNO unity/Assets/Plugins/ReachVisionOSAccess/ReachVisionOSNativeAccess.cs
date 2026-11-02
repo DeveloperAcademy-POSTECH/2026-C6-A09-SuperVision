@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine.XR.ARSubsystems;
 namespace UnityEngine.XR.VisionOS {
     // Compile beside the pinned visionOS package via asmref; do not edit PackageCache.
     // Only borrow Unity-owned providers. No provider or ARKitSession is created here.
@@ -10,6 +11,13 @@ namespace UnityEngine.XR.VisionOS {
                 foreach(var pair in VisionOSProviderRegistration.EnumerateProviders())
                     if(pair.Value is VisionOSHandProvider && pair.Value.ShouldBeActive) return pair.Value.CurrentProvider;
 #endif
+                return IntPtr.Zero;
+            }
+        }
+        public static IntPtr PlaneProvider {
+            get {
+                foreach(var pair in VisionOSProviderRegistration.EnumerateProviders())
+                    if(pair.Key == Feature.PlaneTracking && pair.Value.ShouldBeActive) return pair.Value.CurrentProvider;
                 return IntPtr.Zero;
             }
         }

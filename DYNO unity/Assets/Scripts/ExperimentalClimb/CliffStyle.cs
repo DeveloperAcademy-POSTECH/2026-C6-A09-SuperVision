@@ -8,6 +8,7 @@ namespace SuperVision.ExperimentalClimb
     public sealed class CliffStyle
     {
         public float sideMargin = .55f, bottomMargin = .6f, summitRise = .12f, summitDepth = 1.5f;
+        public float mountainShoulderWidth = 2.2f, mountainRelief = .35f;
         public float edgeVariation = .16f, sideTurnDepth = .48f;
         public float mountOverlap = .008f, outlineWidth = .002f;
         public Color rock = new Color(.38f, .43f, .36f);

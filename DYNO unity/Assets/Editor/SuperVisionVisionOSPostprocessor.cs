@@ -135,7 +135,7 @@ public static class SuperVisionVisionOSPostprocessor
             ConfigureMeasurementExport(exportRoot);
         }
 
-        ConfigureMeasurementImmersionSelection(exportRoot);
+        ConfigureMeasurementImmersionSelection(exportRoot, measurementOnly);
 
         string[] entrypoints = Directory.GetFiles(
             exportRoot, "UnityMetalMainApp.swift", SearchOption.AllDirectories);
@@ -321,12 +321,18 @@ public static class SuperVisionVisionOSPostprocessor
         }
     }
 
-    private static void ConfigureMeasurementImmersionSelection(string root)
+    private static void ConfigureMeasurementImmersionSelection(string root, bool hideFullHands)
     {
         foreach (string path in Directory.GetFiles(root, "UnityCompositorSpace.swift", SearchOption.AllDirectories))
         {
-            string code = File.ReadAllText(path);
-            if (code.Contains("// SUPERVISION MEASUREMENT IMMERSION")) continue;
+            File.WriteAllText(path, ConfigureMeasurementImmersionCode(File.ReadAllText(path), hideFullHands));
+        }
+    }
+
+    internal static string ConfigureMeasurementImmersionCode(string code, bool hideFullHands)
+    {
+        if (!code.Contains("// SUPERVISION MEASUREMENT IMMERSION"))
+        {
             const string declaration = "@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene {";
             const string selection = ".immersionStyle(selection: .constant(VisionOSImmersionStyle), in: VisionOSImmersionStyle)";
             if (!code.Contains(declaration) || !code.Contains(selection))
@@ -339,8 +345,21 @@ public static class SuperVisionVisionOSPostprocessor
             code = code.Replace(selection,
                 ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)");
             code += "\n}\n\n@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }\n";
-            File.WriteAllText(path, code);
         }
+        if (hideFullHands)
+        {
+            // The title/measurement profile uses full outside measurement. Keep its
+            // configured hands in mixed; hide only their image, never hand tracking.
+            const string visible = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
+            const string fullHidden = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            if (!code.Contains(fullHidden))
+            {
+                if (!code.Contains(visible))
+                    throw new InvalidOperationException("Unity compositor hand visibility changed; review full/mixed integration before exporting.");
+                code = code.Replace(visible, fullHidden);
+            }
+        }
+        return code;
     }
 
     internal static string AddTitleGameWindows(string entry)

@@ -6,7 +6,7 @@ Unity 게임 공간의 우하단에 산 모형·경로·현재 위치·정상 �
 
 - `MountainMapGeometry`: 저폴리 산 삼각형과 경로를 생성합니다. 모델 좌표는 +Y 위, +Z 관찰자 방향입니다.
 - `MountainMapProgress`: 승인된 상승량/목표를 0–1로 변환합니다. 비유한 수치와 0 이하 목표는 무효입니다.
-- `MountainMapPublisher`: 기존 등반 엔진의 `Motor.Height`와 `Layout.GoalHeight`를 읽어 Unity 표시 모듈에 전달합니다. 게임 입력·그립·엔진 상태를 변경하지 않습니다.
+- `MountainMapPublisher`: 코스의 `ProgressFraction`을 읽어 Unity 표시 모듈에 전달합니다. 정상 안착을 사용하는 코스는 일반 등반 90%, 양손 당김 4%, 자동 이동 6%로 진행하고 전진 안착 후 100%가 됩니다([정상 진입](SUMMIT-TOPOUT-KO.md)). 게임 입력·그립·엔진 상태를 변경하지 않습니다.
 - `MountainMapSceneView`: 산 메시·경로·표식·퍼센트를 Unity에서 그립니다. 게임 시작 시 머리 위치와 수평 정면 방향을 기준으로 독립 월드 위치를 정합니다. 머리/이동하는 절벽의 하위 오브젝트가 아닙니다.
 
 ## 초기 배치와 생명주기

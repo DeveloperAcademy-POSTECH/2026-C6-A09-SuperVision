@@ -24,7 +24,7 @@ struct GeometryChecks {
         check(ReachRoute.horizontalSweep.illustrationPoint(0, hand: .right).x > 0.99 && ReachRoute.horizontalSweep.illustrationPoint(1, hand: .right).x < -0.99, "Horizontal movement goes from arm side across the front")
         check(ReachRoute.horizontalSweep.illustrationPoint(0.5, hand: .right).z < -0.99, "Horizontal middle passes in front")
         check(ReachRoute.frontalArc.illustrationPoint(0.5, hand: .right).y > 0.99, "Frontal example passes above before crossing to opposite side")
-        check(ReachRoute.sagittalArc.illustrationPoint(0, hand: .right).y > 0.99 && ReachRoute.sagittalArc.illustrationPoint(1, hand: .right).y < -0.99, "Sagittal movement goes from high to low")
+        check(ReachRoute.sagittalArc.illustrationPoint(0, hand: .right).y < -0.99 && ReachRoute.sagittalArc.illustrationPoint(1, hand: .right).y > 0.99, "Step 4 sagittal example rises from low; roundTripPoint returns along the same path")
         check(ReachRoute.sagittalArc.illustrationPoint(0.5, hand: .right).z < -0.99, "Sagittal middle extends forward")
         let legacyRoute = try JSONDecoder().decode(ReachRoute.self, from: Data("\"verticalFront\"".utf8))
         check(legacyRoute == .verticalFront, "Prior route identifiers remain decodable")

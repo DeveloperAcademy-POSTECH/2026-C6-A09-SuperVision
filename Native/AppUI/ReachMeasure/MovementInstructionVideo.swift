@@ -2,54 +2,240 @@ import SwiftUI
 import AVKit
 import Combine
 
-@MainActor private final class InstructionVideoPlayback: ObservableObject {
+// Reports instruction presentation only; never completes a movement or saves data.
+@MainActor final class InstructionVideoPlayback: ObservableObject {
     let player = AVPlayer()
-    @Published var unavailable = false
+    @Published private(set) var poster: UIImage?
+    private(set) var posterActualTime: Double?
+    @Published private(set) var videoFailed = false
+    @Published private(set) var posterFailed = false
+    @Published private(set) var ready = false
+    @Published private(set) var didPresentOnce = false
+    private var watchdog: Task<Void, Never>?
+    private(set) var showsStillFrame = false
+    private(set) var paused = false
     private var status: NSKeyValueObservation?
-    func load(_ name: String) {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "mp4", subdirectory: "ReachInstructionVideos") else {
-            unavailable = true; return
-        }
-        let item = AVPlayerItem(url: url)
-        status = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-            let failed = item.status == .failed
-            Task { @MainActor in self?.unavailable = failed }
-        }
+    private var ended: NSObjectProtocol?
+    private var generator: AVAssetImageGenerator?
+    private var posterTask: Task<Void, Never>?
+    private(set) var generation = UUID()
+    var onEvent: (InstructionPlaybackEvent) -> Bool = { _ in true }
+    private var sourceURL: URL?
+    private var previewStart: Double = 0
+
+    func load(url: URL?, previewStart: Double, showsStillFrame: Bool, paused: Bool) {
+        let token = UUID()
+        if !showsStillFrame && !onEvent(.started(token)) { return }
+        stop(); generation = token; sourceURL = url
+        poster = nil; posterActualTime = nil; videoFailed = false; posterFailed = false; ready = false; didPresentOnce = false
+        self.previewStart = previewStart; self.showsStillFrame = showsStillFrame; self.paused = paused
+        guard let url else { posterFailed = true; fail(token:token); return }
+        let asset = AVURLAsset(url: url)
+        let item = AVPlayerItem(asset: asset)
         player.isMuted = true
+        status = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            let value = item.status
+            Task { @MainActor in
+                guard let self, self.generation == token else { return }
+                if value == .failed { self.fail(token:token) }
+                if value == .readyToPlay && !self.videoFailed && !self.didPresentOnce {
+                    self.ready = true
+                    self.seekAndPlay(self.previewStart, token: token)
+                }
+            }
+        }
+        ended = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == token, !self.showsStillFrame, !self.paused else { return }
+                guard !self.didPresentOnce, !self.videoFailed else { return }
+                self.didPresentOnce = true
+                self.player.pause()
+                _ = self.onEvent(.completed(token))
+            }
+        }
         player.replaceCurrentItem(with: item)
-        player.play()
+        watchdog = Task { [weak self] in
+            var stagnant = 0.0, previous = -1.0
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                guard let self, self.generation == token else { return }
+                if self.videoFailed || self.didPresentOnce { return }
+                if self.paused || self.showsStillFrame { stagnant = 0; continue }
+                let time = self.player.currentTime().seconds
+                stagnant = time.isFinite && time > previous+0.01 ? 0 : stagnant+0.25
+                previous = time
+                if stagnant >= 8 { self.fail(token:token); return }
+            }
+        }
+        let imageGenerator = AVAssetImageGenerator(asset: asset)
+        imageGenerator.appliesPreferredTrackTransform = true
+        imageGenerator.requestedTimeToleranceBefore = .zero
+        imageGenerator.requestedTimeToleranceAfter = .zero
+        imageGenerator.maximumSize = CGSize(width: 1280, height: 720)
+        generator = imageGenerator
+        posterTask = Task { [weak self] in
+            do {
+                let frame = try await imageGenerator.image(at: CMTime(seconds: previewStart, preferredTimescale: 600))
+                guard !Task.isCancelled, let self, self.generation == token else { return }
+                self.posterActualTime = frame.actualTime.seconds
+                self.poster = UIImage(cgImage: frame.image)
+            } catch {
+                guard !Task.isCancelled, let self, self.generation == token else { return }
+                self.posterFailed = true
+            }
+        }
     }
-    func stop() { player.pause(); status = nil; player.replaceCurrentItem(with: nil) }
+    func synchronize(showsStillFrame: Bool, paused: Bool) {
+        self.showsStillFrame = showsStillFrame; self.paused = paused
+        if showsStillFrame || paused || videoFailed { player.pause() }
+        else if ready && !didPresentOnce { player.play() }
+    }
+    func replay(allowStillFrame: Bool = false) {
+        guard (!showsStillFrame || allowStillFrame), !paused, !videoFailed else { return }
+        // A new item gives each replay its own observers, watchdog and immutable token.
+        // Notify the session synchronously before seeking or replacing the old item.
+        load(url:sourceURL, previewStart:previewStart, showsStillFrame:false, paused:false)
+    }
+    private func fail(token: UUID) {
+        guard generation == token, !videoFailed, !didPresentOnce else { return }
+        videoFailed = true; player.pause()
+        _ = onEvent(.failed(token))
+    }
+    private func seekAndPlay(_ seconds: Double, token: UUID) {
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == token, !self.showsStillFrame, !self.paused, !self.videoFailed else { return }
+                self.player.play()
+            }
+        }
+    }
+    func stop() {
+        generation = UUID()
+        watchdog?.cancel(); watchdog = nil
+        posterTask?.cancel(); posterTask = nil
+        generator?.cancelAllCGImageGeneration(); generator = nil
+        if let ended { NotificationCenter.default.removeObserver(ended) }; ended = nil
+        status = nil; player.pause(); player.replaceCurrentItem(with: nil)
+    }
+}
+
+// Explicit dependency injection for the separate QA app; normal app always uses bundled media.
+private struct ReachMissingInstructionMediaKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var reachMissingInstructionMedia: Bool {
+        get { self[ReachMissingInstructionMediaKey.self] }
+        set { self[ReachMissingInstructionMediaKey.self] = newValue }
+    }
 }
 
 struct MovementInstructionVideo: View {
     let route: ReachRoute
     let hand: AffectedHand
     var paused = false
+    var showsStillFrame = false
+    var mediaHeight: CGFloat = 280
+    var compact = false
+    var allowsReplay = false
+    var instructionEvent: (InstructionPlaybackEvent) -> Bool = { _ in true }
+    @Environment(\.reachMissingInstructionMedia) private var missingMedia
     @StateObject private var playback = InstructionVideoPlayback()
     private var filename: String {
         let plane = route == .horizontalSweep ? "horizontal" : (route == .frontalArc ? "frontal" : "sagittal")
         return "\(plane)-\(hand.rawValue)"
     }
+    private var previewStart: Double { 0 }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("\(hand.title) · \(route.title) 동작 영상").font(.headline)
-            if playback.unavailable {
-                Text("영상을 재생하지 못했어요. 아래 그림으로 동작을 확인할 수 있어요.")
-                    .font(.caption).foregroundStyle(ReachTheme.muted)
-                MovementSketch(route: route, hand: hand, animated: false, compact: true)
-            } else {
-                VideoPlayer(player: playback.player)
-                    .frame(height: 220).clipShape(.rect(cornerRadius: 14))
-                    .accessibilityLabel("\(hand.title) \(route.title) 동작 예시 영상")
-                Button("처음부터 다시 보기") {
-                    playback.player.seek(to: .zero)
-                    if !paused { playback.player.play() }
-                }.disabled(paused)
+        VStack(spacing: 10) {
+            Group {
+                if showsStillFrame || playback.videoFailed {
+                    if let poster = playback.poster {
+                        Image(uiImage: poster).resizable().scaledToFit()
+                    } else if playback.posterFailed {
+                        fallback
+                    } else { ProgressView("대표 장면을 준비하고 있어요") }
+                } else {
+                    ReachInstructionPlayer(player: playback.player)
+                }
             }
+            .frame(maxWidth: .infinity).frame(height: mediaHeight)
+            .background(.black.opacity(0.12), in: .rect(cornerRadius: 12))
+            .overlay(alignment: .bottomTrailing) {
+                if compact && allowsReplay && !playback.videoFailed {
+                    Button { playback.replay(allowStillFrame: allowsReplay) } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(.bordered).buttonBorderShape(.circle).disabled(paused)
+                        .accessibilityLabel("영상 다시 보기").padding(10)
+                }
+            }
+            .overlay(alignment: .top) {
+                if compact && playback.videoFailed {
+                    Text("영상 재생 불가 · 위 안내를 보고 진행할 수 있어요")
+                        .font(.caption).padding(8).background(.regularMaterial, in: .capsule).padding(8)
+                }
+            }
+            .clipShape(.rect(cornerRadius: 12))
+            .accessibilityIdentifier("reach.media")
+            .accessibilityLabel("\(hand.title) · \(route.title) · \(showsStillFrame ? "대표 정지 장면" : "동작 안내 영상")")
+            if !compact {
+                if playback.videoFailed {
+                    Text("영상을 재생하지 못했어요. 동작 안내를 읽고 손을 편하게 두면 자동으로 준비해요.")
+                        .font(.caption).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
+                } else if allowsReplay {
+                    Button("영상 다시 보기") { playback.replay(allowStillFrame: allowsReplay) }.font(.callout).disabled(paused)
+                }
+            }
+
         }
-        .onAppear { playback.load(filename); if paused { playback.player.pause() } }
-        .onChange(of: paused) { _, value in if value { playback.player.pause() } else { playback.player.play() } }
+        .onAppear { load() }
+        .onChange(of: paused) { _, value in playback.synchronize(showsStillFrame: showsStillFrame, paused: value) }
+        .onChange(of: showsStillFrame) { _, value in playback.synchronize(showsStillFrame: value, paused: paused) }
+        .onChange(of: missingMedia) { _, _ in load() }
         .onDisappear { playback.stop() }
     }
+    private var fallback: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "hand.raised").font(.system(size: 44))
+            Text("동작 안내를 읽고 가능한 범위에서 움직여주세요.").font(.callout).multilineTextAlignment(.center)
+        }.padding(24)
+    }
+    private func load() {
+        playback.onEvent = instructionEvent
+        let url = missingMedia ? nil : Bundle.main.url(forResource: filename, withExtension: "mp4", subdirectory: "ReachInstructionVideos")
+        playback.load(url: url, previewStart: previewStart, showsStillFrame: showsStillFrame, paused: paused)
+    }
+}
+
+// One presentation geometry for guidance, preparation and measuring. The original
+// clips are 1920:1080; both AVPlayer and UIImage fit inside this box without cropping.
+struct ReachMovementLayout {
+    static let aspect: CGFloat = 16.0 / 9.0
+    static let inset: CGFloat = 12
+    static let spacing: CGFloat = 10
+    static let progressHeight: CGFloat = 18
+    static let headingHeight: CGFloat = 76
+    static let statusHeight: CGFloat = 62
+    let available: CGSize
+    var mediaHeight: CGFloat {
+        let width = max(1, available.width - Self.inset * 2)
+        let fixed = Self.inset * 2 + Self.spacing * 3 + Self.progressHeight + Self.headingHeight + Self.statusHeight
+        return min(width / Self.aspect, max(120, available.height - fixed))
+    }
+    var mediaWidth: CGFloat { mediaHeight * Self.aspect }
+}
+
+// The guidance has only one replay action; avoid AVPlayerViewController's large
+// transport controls covering the demonstrated hand. Playback ownership stays above.
+private struct ReachInstructionPlayer: UIViewRepresentable {
+    let player: AVPlayer
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.player = player
+        return view
+    }
+    func updateUIView(_ view: PlayerView, context: Context) { view.playerLayer.player = player }
+    static func dismantleUIView(_ view: PlayerView, coordinator: ()) { view.playerLayer.player = nil }
 }

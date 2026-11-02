@@ -15,6 +15,8 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     case verticalFront, verticalOutward, verticalSide, verticalInward
     case horizontalLow, horizontalMiddle, horizontalHigh
     static let allCases: [ReachRoute] = [.horizontalSweep, .frontalArc, .sagittalArc]
+    // Existing report string carries protocol identity without adding JSON fields.
+    static let measurementProtocol = "ReachMeasure/three-plane-v2; left then right; fresh-hand robust automatic preparation after one instruction playback or text fallback; sagittal low-forward-up-and-return; head-fixed +x right +y up -z forward; no imposed shoulder angle or reach height"
     var id: String { rawValue }
     var isThreePlane: Bool { Self.allCases.contains(self) }
     var isRangeFinding: Bool { rangeDirection != nil }
@@ -34,7 +36,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .horizontalSweep: "팔 쪽 옆에서 시작해 몸 앞을 지나 반대쪽으로 크게 쓸어보세요. 가능한 높이에서 팔을 자연스럽게 뻗어요."
         case .frontalArc: "팔 쪽 옆에서 위로 올리고 반대쪽으로 큰 호를 그려보세요. 머리 위가 어렵다면 닿는 높이까지만 움직여요."
-        case .sagittalArc: "가능한 높은 곳에서 시작해 정면 앞으로 뻗으며 아래로 내려보세요. 다리와 의자는 피해요."
+        case .sagittalArc: "편한 낮은 위치에서 팔을 앞으로 들어 올린 뒤 같은 위치로 내려보세요. 가능한 높이까지만 움직여요."
         case .reachForward: "편안한 범위에서 손을 정면 앞으로 보내고, 팔꿈치를 자연스럽게 펴보세요."
         case .reachUp: "손을 앞쪽 위로 올려, 내가 편안하게 도달할 수 있는 높은 곳을 찾아보세요."
         case .reachOutward: "편안한 범위에서 손을 측정하는 팔 쪽 바깥으로 보내보세요."
@@ -53,7 +55,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .horizontalSweep: "측정하는 팔 쪽 옆의 편한 높이에서 시작해요. 반대쪽까지 꼭 도달할 필요는 없어요."
         case .frontalArc: "팔 쪽 옆에서 시작해요. 위를 지나 반대쪽으로 향하는 모양만 참고하고 가능한 만큼 움직여요."
-        case .sagittalArc: "손을 가능한 높은 곳에 편하게 두고 시작해요. 머리 위까지 올릴 필요는 없어요."
+        case .sagittalArc: "손이 보이는 몸 앞쪽의 편한 낮은 위치에서 시작해요. 몸 옆으로 완전히 내릴 필요는 없어요."
         default: instruction
         }
     }
@@ -70,7 +72,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .horizontalSweep: return [hand.sign * cos(a), 0, -sin(a)]
         case .frontalArc: return [hand.sign * cos(a), sin(a), 0]
-        case .sagittalArc: return [0, cos(a), -sin(a)]
+        case .sagittalArc: return [0, -cos(a), -sin(a)]
         default: return .zero
         }
     }
@@ -83,7 +85,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .horizontalSweep: "수평으로 크게 쓸기"
         case .frontalArc: "정면에서 큰 호 그리기"
-        case .sagittalArc: "위에서 정면 아래로 내리기"
+        case .sagittalArc: "앞으로 들어 올렸다 내리기"
         case .reachForward: "앞으로 뻗기"
         case .reachUp: "위로 뻗기"
         case .reachOutward: "바깥으로 뻗기"
@@ -566,6 +568,25 @@ struct RoundTripDetector {
     private(set) var dwell: Double = 0
     var returnRadius: Float { min(0.08, max(0.05, peak * 0.2)) }
     var hasExcursion: Bool { peak >= returnRadius + 0.02 }
+    // Read-only diagnostics. These values never enter measurement JSON or change thresholds.
+    struct Diagnostic: Encodable {
+        var start: Position3D?
+        var distance: Float?
+        var peak: Float
+        var returnRadius: Float
+        var hasExcursion: Bool
+        var returnTravel: Float
+        var returnObserved: Bool
+        var dwell: Double
+        var elapsed: Double?
+        var observationInterval: Double?
+    }
+    private var observationInterval: Double?
+    func diagnostic(at time: Double) -> Diagnostic {
+        Diagnostic(start:start.map(Position3D.init),distance:last?.1,peak:peak,returnRadius:returnRadius,
+            hasExcursion:hasExcursion,returnTravel:returnTravel,returnObserved:returnObserved,dwell:dwell,
+            elapsed:start != nil && began.isFinite ? max(0,time-began):nil,observationInterval:observationInterval)
+    }
     // Prime a pre-measurement stable start, but begin the minimum-duration clock
     // only with the first actual measurement observation (preparation does not count).
     mutating func prime(start: SIMD3<Float>) { self = Self(); self.start = start; began = .nan }
@@ -586,6 +607,7 @@ struct RoundTripDetector {
             return false
         }
         if began.isNaN { began = time }
+        observationInterval = last.map { time-$0.0 }
         if let last, time <= last.0 || time-last.0 > 0.4 { invalidateContinuity() }
         let distance = simd_distance(p,start)
         let step = last.map { min(max(time-$0.0,0),0.4) } ?? 0

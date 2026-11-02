@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-01",
+  "branch": "feat/#32-reach-measurement-flow",
+  "firstStepCommit": "53613e736ef358e194292b0c7f23b57e2a3917b1",
+  "firstStepCommitMessage": "[feat] 도달 가능 범위 측정의 자동 완료 오류 진단 및 수정",
+  "secondStepCommitPerformed": false,
+  "pushPerformed": false,
+  "mergePerformed": false,
+  "changedSourceSHA256": {
+    "DYNO unity/Assets/Editor/ReachMeasurementSetup.cs": "5aa65298f1b27ae39615074606f3d65488c5a73d689a023bcbd8352411ac71f7",
+    "DYNO unity/Assets/Editor/ReachUnityParityChecks.cs": "0d6368163133a48af52d410f4ab590f05a0af3c7974aa5cd0206e09f5a869cfa",
+    "DYNO unity/Assets/Editor/SuperVisionVisionOSPostprocessor.cs": "8fb5d6cfdf1aeb9484a3452d522bccd23021e3a6d1f969e329c79bedb25093ab",
+    "DYNO unity/Assets/Scenes/ReachMeasurement_Preview.unity": "d8dbc0a2fe0969161200d73a41a62997f042b79a9c505fd209b2583f2d64ebb0",
+    "DYNO unity/Assets/Scripts/ReachMeasurement/ReachUnityPlatformBridge.cs": "fdaee7e8cfc6085dc9bbccb91f12716bd27e94585e99e1c65f2fe2aa0250f6da",
+    "Tests/check_reach_mixed_export.py": "23713d4c7ee939df9700bf073cd454c717531afe80f0c0a438fb863694840205"
+  },
+  "nativeAndUnityReaderUnchangedFromFirstCommit": true,
+  "automaticChecks": {
+    "total": 58,
+    "failures": 0
+  },
+  "dataFlowRegression": "PASS 10 scenario groups",
+  "unityEditor": "PASS actual compile/play with synthetic adapter data",
+  "postprocessFixture": "PASS mixed/window/visible hands/idempotency/stale refusal/climbing settings preservation",
+  "freshUnityDeviceExport": "PASS",
+  "generatedExportChecks": 18,
+  "xcodeBuild": {
+    "status": "PASS",
+    "configuration": "Release",
+    "sdk": "xros26.5",
+    "codeSigningAllowed": false,
+    "newUnityIL2CPPExport": true,
+    "export": "/private/tmp/Reach32-Mixed-Export",
+    "derivedData": "/private/tmp/Reach32-Mixed-DerivedData"
+  },
+  "artifactDirectory": "/Users/ds/Documents/ChatGPT/C6(클라이밍)/Reach32-Mixed-Step2-2026-11-01",
+  "deviceStatus": "NOT TESTED",
+  "deviceUnchecked": [
+    "physical passthrough and upper limbs",
+    "real native hand/head/plane providers and permissions",
+    "guide depth/occlusion",
+    "physical world frame and round-trip accuracy",
+    "space lifecycle on headset"
+  ],
+  "warnings": [
+    "Unity QuickSearch SearchDatabase startup ArgumentOutOfRangeException; test/export exited 0",
+    "UnityFramework umbrella-header warnings, Unity selector/Void warnings, AppIntents metadata skipped, GameAssembly script phase warning"
+  ]
+}

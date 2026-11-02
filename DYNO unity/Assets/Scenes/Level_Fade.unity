@@ -2064,8 +2064,8 @@ MonoBehaviour:
   audioSource: {fileID: 1208016947}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   contactDustParticles: {fileID: 1895002470}
@@ -7458,8 +7458,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1
@@ -7493,8 +7493,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1
@@ -7528,8 +7528,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1
@@ -7563,8 +7563,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1
@@ -7598,8 +7598,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1
@@ -7633,8 +7633,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1
@@ -7668,8 +7668,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1
@@ -7703,8 +7703,8 @@ MonoBehaviour:
   visualProfile: {fileID: 11400000, guid: 6d5d591d4db249f3b3fb82a45fb2266c, type: 2}
   contactClip: {fileID: 8300000, guid: 2f094b7bcaeda4a4d9866589593bae34, type: 3}
   successClip: {fileID: 8300000, guid: 36af7a02c18974d9ba376da932edd7a6, type: 3}
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   createMissingAudioSource: 1
   createMissingContactDust: 1

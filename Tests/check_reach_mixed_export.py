@@ -50,7 +50,7 @@ def main():
     generated = root / 'Il2CppOutputProject/Source/il2cppOutput'
     require('IL2CPP plane lookup has two uint64 IDs, not pointer ABI', any('RC_ReachPlaneExtent(uint64_t, uint64_t,' in p.read_text() for p in generated.glob('Assembly-CSharp*.cpp')))
     hashes = {}
-    for name in ['ReachSession.swift', 'ReachGeometry.swift', 'HandTrackingService.swift', 'ReachUnityRootView.swift', 'ContentView.swift', 'ReachMeasurementCoordinator.swift', 'ReachWorkspaceStore.swift']:
+    for name in ['ReachVisualization.swift', 'ReachSession.swift', 'ReachGeometry.swift', 'HandTrackingService.swift', 'ReachUnityRootView.swift', 'ContentView.swift', 'ReachMeasurementCoordinator.swift', 'ReachWorkspaceStore.swift']:
         source = (repo / 'Native/AppUI/ReachMeasure' / name).read_bytes()
         exported = (root / 'SuperVision/AppUI/ReachMeasure' / name).read_bytes()
         require('canonical Native copy: ' + name, source == exported)

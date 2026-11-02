@@ -94,6 +94,21 @@ public static class ReachUnityParityChecks
             Require(old.source.trackingSpace.localToWorldMatrix==local && bridge.enabled,"Rendering preserves tracking transform and bridge");
             bridge.Render(new ReachUnityPlatformBridge.Display());
             Require(!start.gameObject.activeSelf && !old.transform.Find("Observed palm").gameObject.activeSelf,"Loss hides visuals");
+            using(var dotted=new ReachDottedTrail(old.transform,old.markerMaterial)) {
+                var line=new ReachUnityPlatformBridge.Display { showTrail=true,trailKey="left/one",trailSegments=new[]{0,0},
+                    trail=new[]{new ReachUnityPlatformBridge.Point(new Vector3(0,1,.4f)),new ReachUnityPlatformBridge.Point(new Vector3(1,1,.4f))} };
+                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"Observed dashed mesh");
+                var drawn=GameObject.Find("Reach observed dashed trail");
+                Require(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>.98f,"Full observed span");
+                Require(Mathf.Abs(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.center.z-.4f)<.002f,"Canonical Z converted exactly once");
+                line.showTrail=false;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0 && !drawn.activeSelf,"B hides mesh");
+                line.showTrail=true;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"A restores existing history");
+                line.trailSegments=new[]{0,1};line.trail=(ReachUnityPlatformBridge.Point[])line.trail.Clone();
+                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"No line across tracking gap");
+                line.trail=new[]{new ReachUnityPlatformBridge.Point(Vector3.zero),new ReachUnityPlatformBridge.Point(Vector3.right*1000)};
+                line.trailSegments=new[]{0,0};dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0 && dotted.DashCount<=ReachDottedTrail.MaximumDashes && drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>998,"Bounded full-span dash geometry");
+                line.trailKey="";dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"End releases movement mesh");
+            }
             Debug.Log("[ReachUnity] PARITY ADAPTER PLAY VERIFIED: scene, legacy isolation, handedness, rotation, native skeleton/joint validity, native coordinates/age, packets, return region, loss visibility. Synthetic inputs only.");
             EditorApplication.Exit(0);
         } catch(Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }

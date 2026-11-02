@@ -24,7 +24,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     }
     [Serializable] public class Display {
         public bool hasTarget,hasPalm,hasStart;
-        public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo;
+        public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
     }
     readonly List<XRHandSubsystem> handSystems=new List<XRHandSubsystem>();
     VisionOSLoader loader; bool originalHandsRunning; int lastControl=-1;
@@ -33,6 +33,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     int handPermission,worldPermission; float publishAt,planeAt; float diagnosticAt; Surface[] surfaces=Array.Empty<Surface>();
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
+    ReachDottedTrail dottedTrail;
     Material markerMaterial,transparentMaterial; int route=-1;
     IntPtr diagnosticStatePointer,diagnosticReadPointer; int diagnosticNativeState=-2,diagnosticReadResult=-2;
     bool previousBackground,demoInitialized; Matrix4x4 demoAnchor;
@@ -67,6 +68,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         var shader=markerMaterial!=null ? markerMaterial.shader : Shader.Find("Universal Render Pipeline/Unlit");
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
+        dottedTrail=new ReachDottedTrail(transform,markerMaterial);
         target=Dot("Reach target",0.024f,new Color(.514f,.89f,.804f));
         palm=Dot("Observed palm",0.016f,new Color(.514f,.89f,.804f));
         start=Dot("Movement start",0.024f,Color.blue);
@@ -281,6 +283,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         // The target duplicates the actual palm in three-plane measurement.
         Place(target,frame.target,false,.024f); Place(palm,frame.palm,frame.hasPalm,.016f);
         Place(start,frame.start,frame.hasStart,.024f); Place(region,frame.start,frame.hasStart,frame.radius*2);
+        dottedTrail?.Apply(frame,demoAnchor);
         Pool(trail,null,.005f,Color.white,"Observed trail");
         Pool(guides,null,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
     }
@@ -290,6 +293,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #endif
     }
     void OnDestroy() {
+        dottedTrail?.Dispose();
         Application.runInBackground=previousBackground;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if(originalHandsRunning && loader!=null) loader.StartHandSubsystem();

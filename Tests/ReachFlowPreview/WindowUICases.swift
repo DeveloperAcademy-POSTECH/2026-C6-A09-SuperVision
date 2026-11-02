@@ -145,6 +145,14 @@ extension PreviewDriver {
             try await snapshot("left-horizontal-preparing")
             try ready()
             try await snapshot("left-horizontal-measuring")
+            let visualRaw=try JSONEncoder().encode(session.rawObservations)
+            ReachVisualizationState.shared.mode = .dashed
+            try await snapshot("visualization-a")
+            ReachVisualizationState.shared.mode = .none
+            try await snapshot("visualization-b")
+            let unchangedVisualRaw=try JSONEncoder().encode(session.rawObservations)
+            try require(unchangedVisualRaw==visualRaw && session.phase == .measuring,"visualization-picker-preserves-session")
+
             for _ in 0..<40 { tick(nil) }
             try require(session.showHandRecovery && session.phase == .measuring,"tracking-loss-retains-task")
             try await snapshot("tracking-loss")

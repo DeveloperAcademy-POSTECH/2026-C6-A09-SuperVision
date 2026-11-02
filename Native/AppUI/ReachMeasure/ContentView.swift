@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
     @Environment(\.openImmersiveSpace) private var openSpace
+    @State private var visualFeedback = ReachVisualizationState.shared
     @State private var chosenHand: AffectedHand?
     @State private var showsDiagnostics = false
     @State private var showsTrackingDetails = false
@@ -280,6 +281,16 @@ struct ContentView: View {
             Button { session.toggleUserPause() } label: {
                 Label(session.isUserPaused ? "계속하기" : "잠시 쉬기", systemImage: session.isUserPaused ? "play.fill" : "pause.fill")
             }.buttonStyle(ReachAuxiliaryButton()).accessibilityIdentifier("reach.pause")
+            if session.phase == .measuring {
+                Menu {
+                    Picker("손 궤적 피드백", selection: $visualFeedback.mode) {
+                        Text("B · 표시 없음").tag(ReachVisualizationMode.none)
+                        Text("A · 점선 궤적").tag(ReachVisualizationMode.dashed)
+                    }
+                } label: {
+                    Label(visualFeedback.mode == .none ? "B · 표시 없음" : "A · 점선 궤적", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                }.buttonStyle(ReachAuxiliaryButton()).accessibilityIdentifier("reach.visualization-mode")
+            }
             Menu {
                 if session.phase == .calibrating || session.phase == .movementPreview {
                     Button(session.phase == .calibrating ? "수동으로 준비" : "출발점 다시 정하기") { session.confirmMovementStart() }.disabled(!session.canConfirmMovementStart)
@@ -352,6 +363,7 @@ struct ContentView: View {
         guard !session.isOpening, !session.spaceIsOpen, !measurement.hasUnsavedData else { return }
         measurement.affectedSide = chosenHand == .right ? .right : .left
         ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
+        visualFeedback.mode = .none
         measurement.begin(demo:demo)
         session.isOpening = true
         ReachMeasurementImmersion.setMeasuring(true)

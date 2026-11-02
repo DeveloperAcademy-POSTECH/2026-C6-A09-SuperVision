@@ -3,12 +3,6 @@ import UIKit
 import UnityFramework
 import QuartzCore
 
-private struct UnityDisplayFrame: Encodable {
-    var hasTarget: Bool; var hasPalm: Bool; var hasStart: Bool
-    var target: UnityVector?; var palm: UnityVector?; var start: UnityVector?
-    var radius: Float; var trail: [UnityVector]; var guides: [UnityVector]
-    var route: Int; var demo: Bool
-}
 @MainActor struct ReachUnityRootView: View {
     var onReturnToTitle: (() -> Void)? = nil
     private let coordinator = ReachUnityCoordinator.shared
@@ -65,6 +59,7 @@ private struct UnityDisplayFrame: Encodable {
                         runner = Task { await session.run() }
                     }
                     if session.phase == .completed || session.phase == .failed {
+                        publishDisplay() // Clear movement visuals before awaiting final persistence.
                         runner?.cancel()
                         if let runner { await runner.value }; runner = nil
                         let completion = await measurement.completeArmOrSession()
@@ -89,21 +84,7 @@ private struct UnityDisplayFrame: Encodable {
         }
     }
     private func publishDisplay() {
-        let targetVisible = session.palmWorld != nil &&
-            [.positioning,.calibrating,.checking,.spaceChecking,.movementPreview,.measuring,.returning].contains(session.phase)
-        let route = session.currentRoute
-        let current = session.samples.filter { $0.route == route }
-        let trail = current.count > 120 ? (0..<120).map { current[$0*(current.count-1)/119] } : current
-        let guidesVisible = !session.guideObstructed && !route.isThreePlane && !route.isRangeFinding &&
-            session.sweeps.hasObservedRange && [.measuring,.returning].contains(session.phase)
-        let packet = UnityDisplayFrame(hasTarget: targetVisible, hasPalm: session.palmWorld != nil,
-            hasStart: [.movementPreview,.measuring].contains(session.phase) && session.movementStartWorld != nil, target: targetVisible ? UnityVector(session.targetWorld) : nil,
-            palm: session.palmWorld.map(UnityVector.init),
-            start: [.movementPreview,.measuring].contains(session.phase) ? session.movementStartWorld.map(UnityVector.init) : nil,
-            radius: session.movementReturnRadius,
-            trail: session.active ? trail.map { UnityVector(session.worldPosition($0.position.vector)) } : [],
-            guides: guidesVisible ? (0..<48).map { UnityVector(session.worldPosition(route.offset(progress: Float($0)/47,hand:session.hand,sweeps:session.sweeps))) } : [],
-            route: session.routeIndex,demo: session.isDemo)
+        let packet = ReachVisualizationState.shared.frame(session: session)
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

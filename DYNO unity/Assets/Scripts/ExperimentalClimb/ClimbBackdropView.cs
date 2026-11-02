@@ -19,6 +19,8 @@ namespace SuperVision.ExperimentalClimb
         public float Opacity { get; private set; } = 1;
         public Vector3[] Mounts { get; private set; }
         public Mesh SurfaceMesh { get; private set; }
+        public ClimbGroundView Ground { get; private set; }
+        ClimbGroundStyle groundStyle;
         public float OutlineOpacity => outlineMaterial == null ? 0 : outlineMaterial.GetFloat("_Opacity");
         SeededClimbLayout layout;
         CliffStyle style;
@@ -30,9 +32,9 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentCliffOpacity();
 #endif
-        public void Configure(ExperimentalClimbRun run, CliffStyle appearance, bool visible)
+        public void Configure(ExperimentalClimbRun run, CliffStyle appearance, bool visible, ClimbGroundStyle ground = null)
         {
-            style = appearance; requested = visible ? 1 : 0; Opacity = requested;
+            style = appearance; groundStyle=ground??new ClimbGroundStyle(); requested = visible ? 1 : 0; Opacity = requested;
             StartCoroutine(BuildWhenReady(run));
         }
         IEnumerator BuildWhenReady(ExperimentalClimbRun run)
@@ -82,6 +84,9 @@ namespace SuperVision.ExperimentalClimb
             SummitLanding=new Vector3(centerX,SummitHeight,Mathf.Min(back-.25f,Mathf.Max(SummitEdgeStart.z,SummitEdgeEnd.z)+.55f));
             chalk=new GameObject("Summit grip chalk — central 60cm").AddComponent<SummitEdgeView>();
             chalk.transform.SetParent(transform,false);chalk.Build(SummitEdgeStart,SummitEdgeEnd,front.Slope.y);
+            Ground=new GameObject("Cliff starting ground").AddComponent<ClimbGroundView>();
+            Ground.transform.SetParent(transform,false);
+            Ground.Build(layout.Seed,groundStyle,geometry.BaseRim,back,surfaceMaterial);
             IsBuilt=true;Apply();
         }
         void ApplyRockTexture(Material material)
@@ -139,6 +144,7 @@ namespace SuperVision.ExperimentalClimb
         {
             if(surfaceMaterial==null)return;
             chalk?.SetReveal(reveal);
+            Ground?.SetAppearance(reveal,Opacity);
             surfaceMaterial.SetFloat("_Reveal",reveal);surfaceMaterial.SetFloat("_Opacity",Opacity);
             surfaceMaterial.SetFloat("_ZWrite",Opacity>=.999f?1:0);surfaceMaterial.renderQueue=Opacity>=.999f?2000:3000;
             face.enabled=Opacity>.001f && reveal>.001f;

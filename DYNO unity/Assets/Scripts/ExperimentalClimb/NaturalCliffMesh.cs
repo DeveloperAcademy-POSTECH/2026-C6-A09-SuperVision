@@ -7,7 +7,7 @@ namespace SuperVision.ExperimentalClimb
     // Sparse, connected rock faces. Layout poses and summit gameplay remain inputs.
     public static class NaturalCliffMesh
     {
-        public sealed class Result { public Mesh Mesh; public Vector3[] Left,Right,FoldLeft,FoldRight,Rim; }
+        public sealed class Result { public Mesh Mesh; public Vector3[] Left,Right,FoldLeft,FoldRight,Rim,BaseRim; }
         sealed class Face
         {
             public List<Vector2> Points;
@@ -160,12 +160,16 @@ namespace SuperVision.ExperimentalClimb
                     var key=a<b?(a,b):(b,a);boundary.TryGetValue(key,out int count);boundary[key]=count+1;
                 }
             }
+            var baseRim=new List<Vector3>();
             var rearCenter=new Vector3(cx,(bottom+summit)*.5f,back);
             foreach(var pair in boundary)if(pair.Value==1) {
                 int ia=pair.Key.Item1,ib=pair.Key.Item2;Vector3 a=world[ia],b=world[ib];
                 // Orient the exterior side from its location around the silhouette.
                 var edge=XY(b-a);var midpoint=(XY(a)+XY(b))*.5f;
                 if(Cross(edge,new Vector2(cx,(bottom+summit)*.5f)-midpoint)<0){var temp=a;a=b;b=temp;}
+                if(a.y<=bottom+.801f && b.y<=bottom+.801f) {
+                    if(!baseRim.Contains(a))baseRim.Add(a);if(!baseRim.Contains(b))baseRim.Add(b);
+                }
                 var ar=new Vector3(a.x,a.y,back);var br=new Vector3(b.x,b.y,back);
                 Tri(a,b,br);Tri(a,br,ar);Tri(rearCenter,ar,br);
             }
@@ -177,8 +181,9 @@ namespace SuperVision.ExperimentalClimb
             var l=new List<Vector3>();var r=new List<Vector3>();
             foreach(var p in outline){if(p.x<cx)l.Add(At(p,Depth(p)));else r.Add(At(p,Depth(p)));}
             l.Sort((a,b)=>a.y.CompareTo(b.y));r.Sort((a,b)=>a.y.CompareTo(b.y));
+            baseRim.Sort((a,b)=>a.x.CompareTo(b.x));
             var topLeft=new Vector2(cx-.65f,summit);var topRight=new Vector2(cx+.65f,summit);
-            return new Result {Mesh=mesh,Left=l.ToArray(),Right=r.ToArray(),FoldLeft=new Vector3[0],FoldRight=new Vector3[0],
+            return new Result {Mesh=mesh,BaseRim=baseRim.ToArray(),Left=l.ToArray(),Right=r.ToArray(),FoldLeft=new Vector3[0],FoldRight=new Vector3[0],
                 Rim=new[]{At(topLeft,Depth(topLeft)),At(topRight,Depth(topRight)),At(topRight,back),At(topLeft,back)}};
         }
         // Clipping can create submillimetre intersections. Weld numerical duplicates, then

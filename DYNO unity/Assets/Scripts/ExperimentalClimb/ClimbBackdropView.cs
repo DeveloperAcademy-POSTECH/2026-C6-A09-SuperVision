@@ -45,9 +45,9 @@ namespace SuperVision.ExperimentalClimb
                 var p=layout[i].position;
                 Mounts[i]=new Vector3(p.x,p.y,layout.FacetFor(i).Depth(p.x,p.y));
             }
-            Build(run.Layout);
+            Build(run.Layout,run.MinimumSummitHeight);
         }
-        void Build(SeededClimbLayout layout)
+        void Build(SeededClimbLayout layout,float minimumSummitHeight)
         {
             var shader = Resources.Load<Shader>("CliffSurface");
             surfaceMaterial = new Material(shader); surfaceMaterial.SetColor("_BaseColor", style.rock);
@@ -56,7 +56,7 @@ namespace SuperVision.ExperimentalClimb
             outlineMaterial.SetFloat("_Unlit", 1); outlineMaterial.SetFloat("_ZWrite", 0);
             outlineMaterial.renderQueue = 3100;
             float left=layout.Bounds.min.x-style.sideMargin,right=layout.Bounds.max.x+style.sideMargin;
-            SummitHeight=layout.Bounds.max.y+style.summitRise;
+            SummitHeight=Mathf.Max(layout.Bounds.max.y+style.summitRise,minimumSummitHeight);
             var y=new List<float>();
             var rowFacets=new List<CliffFacet>();
             foreach(var facet in layout.Facets) {

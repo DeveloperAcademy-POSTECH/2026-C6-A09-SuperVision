@@ -127,7 +127,7 @@ public static class DevelopmentCourseChecks
                 Check(controller.courseView.ClimbRun.Motor.Height==height,"Appearance does not move gameplay");
                 backdrop.SetVisible(true);
                 Check(backdrop.OutlineOpacity==0,"Full cliff hides outlines");
-                Check(backdrop.SummitHeight>controller.courseView.ClimbRun.Layout.Bounds.max.y,"Summit connects above final hold");
+                Check(backdrop.SummitHeight>=controller.courseView.ClimbRun.MinimumSummitHeight,"Summit clears actual normal hold contact bounds by 30cm");
                 controller.Pause();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.ClimbRun.IsPaused, "Pause state");
                 controller.Resume();

@@ -11,12 +11,17 @@ namespace SuperVision.ExperimentalClimb
         public static Result Build(SeededClimbLayout layout, CliffStyle style, float summit)
         {
             float bottom=layout.Bounds.min.y-style.bottomMargin;
-            float coreLeft=layout.Bounds.min.x-.16f,coreRight=layout.Bounds.max.x+.16f;
+            float coreLeft=layout.Bounds.min.x-.62f,coreRight=layout.Bounds.max.x+.72f;
             float shoulder=Mathf.Max(style.sideMargin,style.mountainShoulderWidth);
             float left=coreLeft-shoulder,right=coreRight+shoulder;
-            float back=layout.Bounds.max.z+style.summitDepth,phase=(layout.Seed%997)*.013f;
+            float back=layout.Bounds.max.z+style.summitDepth;
             var xs=new SortedSet<float>{left,right,coreLeft,coreRight};
             var ys=new SortedSet<float>{bottom,summit};
+            // Large joint boundaries are unrelated to the height/order of holds.
+            foreach(float t in new[]{.18f,.42f,.68f,.84f})ys.Add(Mathf.Lerp(bottom,summit,t));
+            foreach(float side in new[]{.10f,.16f,.17f,.25f,.33f,.46f,.61f,.66f,.67f,.72f,.78f,.80f,.90f,.94f}) {
+                xs.Add(coreLeft-shoulder*side);xs.Add(coreRight+shoulder*side);
+            }
             // Mount rectangles are explicit grid boundaries, so triangles cannot cut across them.
             for(float x=left+.24f;x<right-.05f;x+=.24f)xs.Add(x);
             for(float y=bottom+.23f;y<summit-.05f;y+=.23f)ys.Add(y);
@@ -40,29 +45,43 @@ namespace SuperVision.ExperimentalClimb
             for(int row=0;row<ny;row++)for(int col=0;col<nx;col++) {
                 float x=xValues[col],y=yValues[row],t=Mathf.InverseLerp(bottom,summit,y);
                 float side=x<coreLeft?(coreLeft-x)/shoulder:x>coreRight?(x-coreRight)/shoulder:0;
-                // Broad asymmetric shoulders taper with height; their rhythm is independent of holds.
-                float wave=Mathf.Sin(y*.82f+phase+(x<coreLeft?0:2.3f));
-                float taper=1.25f-.65f*t+.18f*wave;
+                // Straight fractured escarpments with a few broad changes of plane.
+                // No sinusoidal taper or radial mountain envelope.
+                bool isLeft=x<coreLeft;
+                float taper=isLeft?Profile(t,1.02f,1.09f,.98f,1.01f,.91f):Profile(t,1.07f,.98f,1.04f,.94f,1.00f);
                 float actualX=x<coreLeft?coreLeft+(x-coreLeft)*taper:x>coreRight?coreRight+(x-coreRight)*taper:x;
-                float mountain=layout.Bounds.center.z+.12f+style.sideTurnDepth*side;
-                mountain+=style.mountainRelief*(.55f*Mathf.Sin(x*2.1f+y*.73f+phase)+.3f*Mathf.Sin(x*4.7f-y*1.37f)+.15f*Mathf.Cos(x*8.1f+y*3.1f));
-                float support=0,depth=mountain;
+                float joint=isLeft?side+.23f*t:side-.16f*t;
+                float recess=isLeft?.45f*Ramp(joint,.16f,.25f)+.16f*Ramp(joint,.67f,.90f):.28f*Ramp(joint,.33f,.46f)+.40f*Ramp(joint,.72f,.80f);
+                recess*=Mathf.Lerp(.45f,1,Ramp(t,.10f,.48f));
+                // Intersecting planar cuts and narrow recesses suggest fractured rock rather than waves.
+                float plane=Mathf.Max(-.12f+.10f*x+.025f*y,.08f-.07f*x-.035f*y);
+                float fissure=.13f*Mathf.Max(0,1-Mathf.Abs(x-.19f*y-1.05f)/.10f);
+                float mountain=layout.Bounds.center.z+plane+(recess+fissure)*(style.mountainRelief/.35f);
+                float support=0,planeSum=0,weightSum=0;
                 for(int h=0;h<layout.Count;h++) {
                     var p=layout[h].position;
                     float dx=Mathf.Max(0,Mathf.Abs(x-p.x)-.095f);
                     float dy=Mathf.Max(0,Mathf.Abs(y-p.y)-.066f);
-                    float weight=1-Mathf.SmoothStep(0,1,Mathf.Sqrt(dx*dx+dy*dy)/.22f);
-                    if(weight>support){support=weight;depth=Mathf.Lerp(mountain,layout.FacetFor(h).Depth(x,y),weight);}
+                    float weight=1-Mathf.SmoothStep(0,1,Mathf.Sqrt(dx*dx+dy*dy)/.38f);
+                    float planeZ=layout.FacetFor(h).Depth(x,y);
+                    if(weight>=.999999f){support=1;planeSum=planeZ;weightSum=1;break;}
+                    support=Mathf.Max(support,weight);
+                    float influence=weight*weight*weight*weight;planeSum+=planeZ*influence;weightSum+=influence;
                 }
+                float depth=weightSum>0?Mathf.Lerp(mountain,planeSum/weightSum,support):mountain;
                 // Keep the complete top edge and landing plateau on the established summit contract.
                 float topBlend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(summit-.24f,summit,y));
-                float topDepth=Mathf.Lerp(PlaneDepth(x,y),layout.Bounds.center.z+style.sideTurnDepth,Mathf.Clamp01(side));
+                float topDepth=Mathf.Lerp(PlaneDepth(x,y),mountain,Mathf.Clamp01(side*4));
                 depth=Mathf.Lerp(depth,topDepth,topBlend);
-                // Outer silhouette remains continuous even through short mount rows.
-                float edge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.72f,1,side));
-                depth=Mathf.Lerp(depth,layout.Bounds.center.z+style.sideTurnDepth+.06f*Mathf.Sin(y*.9f+phase),edge);
+                // Finish the outermost broken edge on one plane; short mount sampling rows
+                // must not introduce depth spikes into the silhouette.
+                float outerDepth=layout.Bounds.center.z+style.sideTurnDepth+.17f+.03f*(y-bottom);
+                depth=Mathf.Lerp(depth,outerDepth,Ramp(side,.88f,1));
                 depth=Mathf.Min(depth,back-.25f);
-                float shoulderDrop=Mathf.Min((summit-bottom)*.35f,1.7f)*side*(.85f+.15f*Mathf.Cos(x*1.4f+phase));
+                // Broken terraces end abruptly at unequal heights on either side of the climbing face.
+                float shoulderDrop=Mathf.Min(summit-bottom,6f)*(isLeft?
+                    .07f*side+.30f*Ramp(side,.10f,.17f)+.05f*Ramp(side,.78f,.94f):
+                    .18f*side+.08f*Ramp(side,.61f,.66f));
                 float actualY=y-t*shoulderDrop;
                 front[row,col]=new Vector3(actualX,actualY,depth);rear[row,col]=new Vector3(actualX,actualY,back);
             }
@@ -93,6 +112,14 @@ namespace SuperVision.ExperimentalClimb
             for(int r=0;r<ny;r++){result.FoldLeft[r]=front[r,lc];result.FoldRight[r]=front[r,rc];result.Left[r]=front[r,0];result.Right[r]=front[r,nx-1];}
             for(int c=0;c<nx;c++){result.Rim[c]=front[ny-1,c];result.Rim[nx+c]=rear[ny-1,nx-1-c];}
             return result;
+        }
+        static float Ramp(float value,float start,float end)=>Mathf.Clamp01((value-start)/(end-start));
+        static float Profile(float t,float a,float b,float c,float d,float e)
+        {
+            if(t<.18f)return Mathf.Lerp(a,b,t/.18f);
+            if(t<.42f)return Mathf.Lerp(b,c,(t-.18f)/.24f);
+            if(t<.68f)return Mathf.Lerp(c,d,(t-.42f)/.26f);
+            return Mathf.Lerp(d,e,(t-.68f)/.32f);
         }
         static List<float> Compact(SortedSet<float> values,float step)
         {

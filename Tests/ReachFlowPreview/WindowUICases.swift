@@ -57,6 +57,15 @@ extension PreviewDriver {
                     let track = try await AVURLAsset(url: url!).loadTracks(withMediaType: .video).first!
                     let nativeSize = try await track.load(.naturalSize)
                     try require(abs(nativeSize.width/nativeSize.height-ReachMovementLayout.aspect)<0.001,"native-video-aspect-\(plane)-\(hand.rawValue)")
+                    var starts = 0, completions = 0
+                    media.onEvent = { event in
+                        switch event {
+                        case .started: starts += 1
+                        case .completed: completions += 1
+                        case .failed: break
+                        }
+                        return true
+                    }
                     media.load(url:url,previewStart:start,showsStillFrame:false,paused:false)
                     for _ in 0..<120 {
                         if media.ready && media.poster != nil && media.player.currentTime().seconds > start+0.15 { break }
@@ -75,7 +84,29 @@ extension PreviewDriver {
                     try require(media.player.rate == 0,"rest-paused-\(plane)-\(hand.rawValue)")
                     media.synchronize(showsStillFrame:false,paused:false)
                     for _ in 0..<240 { if media.didPresentOnce { break };try await Task.sleep(for:.milliseconds(50)) }
-                    try require(media.didPresentOnce && media.player.rate == 0,"instruction-once-\(plane)-\(hand.rawValue)")
+                    try require(media.didPresentOnce,"instruction-presented-\(plane)-\(hand.rawValue)")
+                    for _ in 0..<60 {
+                        if media.player.rate > 0 && media.player.currentTime().seconds > 0.1 && media.player.currentTime().seconds < 2 { break }
+                        try await Task.sleep(for:.milliseconds(50))
+                    }
+                    try require(media.player.rate > 0 && media.player.currentTime().seconds < 2,"instruction-loops-from-start-\(plane)-\(hand.rawValue)")
+                    // A second real end must keep the same token and readiness event.
+                    let token = media.generation
+                    let duration = try await media.player.currentItem!.asset.load(.duration)
+                    await media.player.seek(to: duration - CMTime(seconds:0.2,preferredTimescale:600), toleranceBefore:.zero,toleranceAfter:.zero)
+                    try await Task.sleep(for:.milliseconds(700))
+                    try require(media.player.rate > 0 && media.player.currentTime().seconds < 2 && media.generation == token && starts == 1 && completions == 1,"loop-does-not-reset-session-\(plane)-\(hand.rawValue)")
+                    media.synchronize(showsStillFrame:false,paused:true)
+                    let rested = media.player.currentTime().seconds
+                    try await Task.sleep(for:.milliseconds(150))
+                    try require(media.player.rate == 0 && abs(media.player.currentTime().seconds-rested)<0.05,"loop-rest-pauses-\(plane)-\(hand.rawValue)")
+                    media.synchronize(showsStillFrame:false,paused:false)
+                    try await Task.sleep(for:.milliseconds(150))
+                    try require(media.player.rate > 0,"loop-rest-resumes-\(plane)-\(hand.rawValue)")
+                    media.synchronize(showsStillFrame:true,paused:false)
+                    NotificationCenter.default.post(name:.AVPlayerItemDidPlayToEndTime,object:media.player.currentItem)
+                    try await Task.sleep(for:.milliseconds(150))
+                    try require(media.player.rate == 0 && completions == 1,"measurement-end-cannot-restart-\(plane)-\(hand.rawValue)")
                     media.stop();try require(media.player.currentItem == nil,"media-released-\(plane)-\(hand.rawValue)")
                 }
             }
@@ -141,7 +172,12 @@ extension PreviewDriver {
             try require(!session.canConfirmMovementStart,"video-error-text-reading-blocks-ready")
             for _ in 0..<95 { tick(palm) }
             try require(session.canConfirmMovementStart,"video-error-does-not-block-ready")
-            missingMedia=false;session.confirmMovementStart()
+            missingMedia=false
+            // Restoring live media starts a fresh presentation in preparation too.
+            // Yield to SwiftUI's onChange before waiting on the new readiness gate.
+            try await Task.sleep(for:.milliseconds(150))
+            try await waitForInstruction()
+            session.confirmMovementStart()
             try await snapshot("left-horizontal-preparing")
             try ready()
             try await snapshot("left-horizontal-measuring")

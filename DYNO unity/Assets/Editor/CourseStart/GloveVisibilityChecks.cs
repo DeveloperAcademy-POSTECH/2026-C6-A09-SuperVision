@@ -54,7 +54,7 @@ public static class GloveVisibilityChecks
             }
             // Allow deferred destruction from the previous visit to finish before entering again.
             Check(view.GetComponentsInChildren<VirtualGloveRig>(true).Length == 0, "Previous gloves disposed");
-            view.Prepare();
+            view.Prepare(new Pose(view.transform.position, view.transform.rotation));
             Check(sampleRenderer.forceRenderingOff, "Game must suppress the scene's duplicate sample hand");
             Check(sample.enabled == sampleEnabled && sample.gameObject.activeInHierarchy, "Sample tracking remains active");
             Check(alreadyHidden.forceRenderingOff && !alreadyHidden.gameObject.activeInHierarchy, "Inactive sample is not activated");

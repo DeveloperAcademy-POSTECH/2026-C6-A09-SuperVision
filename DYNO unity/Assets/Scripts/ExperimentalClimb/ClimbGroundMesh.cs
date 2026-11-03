@@ -28,7 +28,8 @@ namespace SuperVision.ExperimentalClimb
             public void Tri(Vector3 a, Vector3 b, Vector3 c, Color color)
             {
                 if (Vector3.Cross(b-a,c-a).sqrMagnitude < 1e-12f) return;
-                vertices.AddRange(new[] {a,b,c}); colors.AddRange(new[] {color,color,color});
+                vertices.Add(a); vertices.Add(b); vertices.Add(c);
+                colors.Add(color); colors.Add(color); colors.Add(color);
             }
             public void Up(Vector3 a, Vector3 b, Vector3 c, Color color)
             {
@@ -67,7 +68,11 @@ namespace SuperVision.ExperimentalClimb
                 rings[row,col]=new Vector3(x,y,z);
             }
             Color Tint() {float value=.92f+(float)rng.NextDouble()*.12f;return new Color(value,value,value,1);}
-            for(int col=0;col<segments;col++) {Tint();terrain.Up(new Vector3(0,floor,0),rings[0,col],rings[0,(col+1)%segments],Color.white);}
+            for(int col=0;col<segments;col++) {
+                // Preserve the seeded outer terrain/rubble sequence while the flat center stays white.
+                rng.NextDouble();
+                terrain.Up(new Vector3(0,floor,0),rings[0,col],rings[0,(col+1)%segments],Color.white);
+            }
             for(int row=0;row<radii.Length-1;row++) for(int col=0;col<segments;col++) {
                 int next=(col+1)%segments;
                 var a=rings[row,col];var b=rings[row,next];var c=rings[row+1,next];var d=rings[row+1,col];
@@ -109,8 +114,12 @@ namespace SuperVision.ExperimentalClimb
                     stones.Tri(ring[k],top[next],ring[next],Color.white);stones.Tri(ring[k],top[k],top[next],Color.white);
                 }
             }
-            var result=new Result {Terrain=terrain.Finish("Cliff foot terrain"),Foundation=foundation.Finish("Cliff lower connection"),Stones=stones.Finish("Sparse broken rubble"),FloorY=floor};
-            return result;
+            return new Result {
+                Terrain=terrain.Finish("Cliff foot terrain"),
+                Foundation=foundation.Finish("Cliff lower connection"),
+                Stones=stones.Finish("Sparse broken rubble"),
+                FloorY=floor
+            };
 
             float TerrainHeight(float x,float z)
             {

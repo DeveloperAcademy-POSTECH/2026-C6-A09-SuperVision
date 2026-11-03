@@ -1,5 +1,9 @@
 # 자연스러운 절벽 산체 (#51)
 
+## 현재 적용 형태 (2026-11-04)
+
+팀의 산·지면 외형 검토를 수용해 큰 암반 9개와 국소 부착 패치로 만든 3차 형태를 유지한다. 기본 `mountainShoulderWidth=2.2`, `mountainRelief=.35`이며, 이전 곡면의 사용하지 않는 설정과 빈 굴곡선 출력을 제거했다. 홀드 배치·판정은 유지하고 정상은 `MinimumSummitHeight` 하한을 반영한다. 시작 지면은 [#62 문서](CLIMB-GROUND-KO.md), develop 통합 및 최종 PR 검증은 [통합 검증 기록](../Tests/GROUND-DEVELOP-DEVICE-VERIFICATION.md)을 따른다. 아래 후보·계획은 구현 과정의 이력이며 현재 요구를 대체하지 않는다.
+
 ## 2026-11-03 시작 지면 추가 계획 이력
 
 사용자 확정 요구는 공중에서 시작하는 느낌을 없애기 위한 바닥 추가이며 당시 요청은 계획이었다. 후속 요청으로 이슈 #62를 생성하고 별도 브랜치에서 구현을 진행한다. 현재 범위와 검증은 [시작 지면](CLIMB-GROUND-KO.md)을 따른다. 현재 PlaceholderCourseView는 시작 머리 위치/yaw를 코스 원점으로 삼고, 암벽/홀드는 이동 부모 아래에, 먼 산/하늘은 고정 부모 아래에 둔다. MountainBackdrop의 하반구와 산 띠는 발밑 지면 메시가 아니다. 아래 형태·수치는 제안이며 구현 승인/검증 완료로 취급하지 않는다.
@@ -57,7 +61,7 @@ ClimbBackdropView는 새 메시와 외곽선/정상 테두리를 표시한다. �
 
 - 기준 좌표는 기존 코스 로컬 미터, +X 오른쪽/+Y 위/+Z 바위 안쪽이다.
 - 홀드 부착점과 facet 방향을 입력으로 보존한다. SeededClimbLayout/ExperimentalClimbRun/DevelopmentCourseController는 수정하지 않는다.
-- 중앙 정상 엣지 60cm와 안착 목표 산출은 기존 ClimbBackdropView 계약을 보존한다. #49의 가슴 기준 진입 및 정상 아래 홀드 배제 구현은 이 작업에 포함하지 않는다. 후속 정상 높이는 생성기 인자로 전달할 수 있다.
+- 중앙 정상 엣지 60cm와 안착 목표 산출은 기존 ClimbBackdropView 계약을 보존한다. develop에서 반영된 #49의 가슴 기준 진입과 정상 아래 홀드 간격을 유지하며 `MinimumSummitHeight`를 생성기 높이의 하한으로 사용한다.
 - 산체의 최대 깊이는 기존 bounds.max.z + summitDepth를 유지한다. 현재 미니맵 배치가 읽는 FrontDepth가 산체 폭 증가 때문에 달라지지 않는다. 최초 배치 타이밍 문제는 #47 범위다.
 - 장식 산체는 홀드와 같은 이동 부모를 따른다. 멀리 있는 MountainBackdrop은 고정 환경으로 유지한다.
 - #18의 개인화 홀드가 들어오면 최종 장착 footprint와 이 생성기의 보호 영역을 함께 검증해야 한다. 현재 고정 크기 홀드 검사 결과를 개인화 전체 검증으로 확대하지 않는다.

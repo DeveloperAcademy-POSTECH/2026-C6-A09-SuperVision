@@ -67,8 +67,6 @@ namespace SuperVision.ExperimentalClimb
             face.shadowCastingMode=ShadowCastingMode.Off;face.receiveShadows=false;
             Line("Cliff silhouette",geometry.Left,false);
             Line("Cliff silhouette",geometry.Right,false);
-            Line("Cliff fold",geometry.FoldLeft,false);
-            Line("Cliff fold",geometry.FoldRight,false);
             Line("Summit rim",geometry.Rim,true);
             float back=layout.Bounds.max.z+style.summitDepth;
             FrontDepth = SurfaceMesh.bounds.max.z;

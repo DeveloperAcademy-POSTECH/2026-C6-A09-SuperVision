@@ -7,7 +7,11 @@ namespace SuperVision.ExperimentalClimb
     // Sparse, connected rock faces. Layout poses and summit gameplay remain inputs.
     public static class NaturalCliffMesh
     {
-        public sealed class Result { public Mesh Mesh; public Vector3[] Left,Right,FoldLeft,FoldRight,Rim,BaseRim; }
+        public sealed class Result
+        {
+            public Mesh Mesh;
+            public Vector3[] Left, Right, Rim, BaseRim;
+        }
         sealed class Face
         {
             public List<Vector2> Points;
@@ -183,7 +187,7 @@ namespace SuperVision.ExperimentalClimb
             l.Sort((a,b)=>a.y.CompareTo(b.y));r.Sort((a,b)=>a.y.CompareTo(b.y));
             baseRim.Sort((a,b)=>a.x.CompareTo(b.x));
             var topLeft=new Vector2(cx-.65f,summit);var topRight=new Vector2(cx+.65f,summit);
-            return new Result {Mesh=mesh,BaseRim=baseRim.ToArray(),Left=l.ToArray(),Right=r.ToArray(),FoldLeft=new Vector3[0],FoldRight=new Vector3[0],
+            return new Result {Mesh=mesh,BaseRim=baseRim.ToArray(),Left=l.ToArray(),Right=r.ToArray(),
                 Rim=new[]{At(topLeft,Depth(topLeft)),At(topRight,Depth(topRight)),At(topRight,back),At(topLeft,back)}};
         }
         // Clipping can create submillimetre intersections. Weld numerical duplicates, then

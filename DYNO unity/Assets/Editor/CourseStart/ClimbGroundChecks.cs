@@ -57,6 +57,7 @@ public static class ClimbGroundChecks
             Check(ground.Stones.bounds.max.y<layout[0].position.y-.15f,"Rubble remains below starting holds");
             if(seed==20261031) {
                 string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local-work"));
+                Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir,"ground-terrain.json"),JsonUtility.ToJson(new NaturalCliffChecks.Snapshot{vertices=terrain,triangles=ground.Terrain.triangles}));
                 File.WriteAllText(Path.Combine(dir,"ground-rocks.json"),JsonUtility.ToJson(new NaturalCliffChecks.Snapshot{vertices=ground.Foundation.vertices,triangles=ground.Foundation.triangles}));
             }

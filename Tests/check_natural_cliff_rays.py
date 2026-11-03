@@ -1,16 +1,68 @@
-import json,sys,numpy as np
-s=json.load(open(sys.argv[1] if len(sys.argv)>1 else '.local-work/natural-mesh.json'));v=np.array([[p['x'],p['y'],p['z']] for p in s['vertices']]).reshape(-1,3,3);a=v[:,0];e1=v[:,1]-a;e2=v[:,2]-a
-fail=[];count=0
-for h,p in enumerate(s['holds']):
- target=np.array([p['x'],p['y'],p['z']-.08])
- for dx in [-.15,0,.15]:
-  for dy in [-.15,.15,.35]:
-   eye=np.array([dx,p['y']+dy,0]);d=target-eye
-   cross=np.cross(np.broadcast_to(d,e2.shape),e2);det=np.einsum('ij,ij->i',e1,cross);valid=abs(det)>1e-9;inv=np.divide(1,det,out=np.zeros_like(det),where=valid)
-   sv=eye-a;u=np.einsum('ij,ij->i',sv,cross)*inv;q=np.cross(sv,e1);w=q@d*inv;t=np.einsum('ij,ij->i',e2,q)*inv
-   hit=valid&(u>=0)&(w>=0)&(u+w<=1)&(t>0)&(t<1)
-   count+=1
-   if hit.any():fail.append((h,dx,dy))
-print('View ray samples:',count,'occluded:',len(fail));print(fail[:15])
+"""Check hold sightlines exported by NaturalCliffChecks.Run (standard library only)."""
+import argparse
+import json
+from pathlib import Path
 
-if fail: raise SystemExit(1)
+
+def subtract(a, b):
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def intersects(eye, direction, triangle):
+    """Two-sided Moller-Trumbore intersection, limited to eye-to-hold segment."""
+    a, edge1, edge2 = triangle
+    perpendicular = cross(direction, edge2)
+    determinant = dot(edge1, perpendicular)
+    if abs(determinant) <= 1e-9:
+        return False
+    relative = subtract(eye, a)
+    u = dot(relative, perpendicular) / determinant
+    q = cross(relative, edge1)
+    v = dot(q, direction) / determinant
+    distance = dot(edge2, q) / determinant
+    return u >= 0 and v >= 0 and u + v <= 1 and 0 < distance < 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", nargs="?", type=Path,
+                        default=Path(".local-work/natural-mesh.json"))
+    args = parser.parse_args()
+    snapshot = json.loads(args.snapshot.read_text())
+    vertices = [tuple(p[axis] for axis in "xyz") for p in snapshot["vertices"]]
+    indices = snapshot["triangles"]
+    if not indices or len(indices) % 3 or not snapshot["holds"]:
+        raise ValueError("Snapshot requires triangles and hold positions")
+    triangles = []
+    for i in range(0, len(indices), 3):
+        a, b, c = (vertices[index] for index in indices[i:i + 3])
+        triangles.append((a, subtract(b, a), subtract(c, a)))
+    failures = []
+    count = 0
+    for hold, point in enumerate(snapshot["holds"]):
+        target = (point["x"], point["y"], point["z"] - .08)
+        for dx in (-.15, 0, .15):
+            for dy in (-.15, .15, .35):
+                eye = (dx, point["y"] + dy, 0)
+                direction = subtract(target, eye)
+                count += 1
+                if any(intersects(eye, direction, triangle) for triangle in triangles):
+                    failures.append((hold, dx, dy))
+    print(f"View ray samples: {count}, occluded: {len(failures)}")
+    if failures:
+        print(failures[:15])
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

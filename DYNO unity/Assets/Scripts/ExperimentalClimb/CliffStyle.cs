@@ -9,7 +9,6 @@ namespace SuperVision.ExperimentalClimb
     {
         public float sideMargin = .55f, bottomMargin = .6f, summitRise = .12f, summitDepth = 1.5f;
         public float mountainShoulderWidth = 2.2f, mountainRelief = .35f;
-        public float edgeVariation = .16f, sideTurnDepth = .48f;
         public float mountOverlap = .008f, outlineWidth = .002f;
         // Keep the designer albedo close to its source colour. Use this only as a subtle art-direction tint.
         public Color rock = new Color(.94f, .96f, .94f);

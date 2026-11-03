@@ -25,18 +25,15 @@ public static class NaturalCliffChecks
     public static void Run()
     {
         try {
+            string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local-work"));
+            Directory.CreateDirectory(dir);
             int maximum=0;
             foreach(int seed in new[]{20261031,1,2,3,4,5,6,7,8,9,10}) {
                 var layout=new SeededClimbLayout(seed);var style=new CliffStyle();
                 var result=NaturalCliffMesh.Build(layout,style,layout.Bounds.max.y+style.summitRise);
                 var mesh=result.Mesh;var v=mesh.vertices;maximum=Math.Max(maximum,v.Length/3);
-                if(seed==20261031) {
-                    var initialHolds=new Vector3[layout.Count];for(int h=0;h<layout.Count;h++)initialHolds[h]=layout[h].position;
-                    string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local-work"));Directory.CreateDirectory(folder);
-                    File.WriteAllText(Path.Combine(folder,"block-debug.json"),JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles,holds=initialHolds}));
-                }
                 try {CheckTopology(mesh);}catch(Exception e) {
-                    string dump=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local-work/block-failed.json"));
+                    string dump=Path.Combine(dir,"block-failed.json");
                     File.WriteAllText(dump,JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles}));
                     throw new Exception("seed="+seed+" "+e.Message);
                 }
@@ -60,19 +57,15 @@ public static class NaturalCliffChecks
                 }
                 if(seed==20261031) {
                     var holds=new Vector3[layout.Count];for(int h=0;h<holds.Length;h++)holds[h]=layout[h].position;
-                    string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local-work"));Directory.CreateDirectory(dir);
                     File.WriteAllText(Path.Combine(dir,"natural-mesh.json"),JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles,holds=holds}));
                 }
                 UnityEngine.Object.DestroyImmediate(mesh);
             }
-            // Same layout and shader-independent geometry for the two visual candidates.
+            // Lower relief must also preserve a closed, nondegenerate surface.
             foreach(float relief in new[]{.22f,.35f}) {
                 var layout=new SeededClimbLayout(20261031);var style=new CliffStyle{mountainRelief=relief};
                 var mesh=NaturalCliffMesh.Build(layout,style,layout.Bounds.max.y+style.summitRise).Mesh;
                 CheckTopology(mesh);
-                var holds=new Vector3[layout.Count];for(int h=0;h<holds.Length;h++)holds[h]=layout[h].position;
-                string name=relief<.3f?"block-weak.json":"block-strong.json";
-                File.WriteAllText(Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local-work/"+name)),JsonUtility.ToJson(new Snapshot{vertices=mesh.vertices,triangles=mesh.triangles,holds=holds}));
                 UnityEngine.Object.DestroyImmediate(mesh);
             }
             Debug.Log("NATURAL_CLIFF_PASSED seeds=11 footprint=3168 normals/occlusion/depth/width maxTriangles="+maximum);

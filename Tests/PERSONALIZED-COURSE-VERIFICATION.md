@@ -2,6 +2,16 @@
 
 기준: develop `e5cfec4`, 로컬 `feat/#18-personalized-course`. 원격 푸시·PR 없음.
 
+## PR #71·#74·#76 로컬 통합 (2026-11-04)
+
+- 사용자 지정 세 PR을 `feat/#18-pr-integration`에 병합했다. #71 `d2166d9`(사운드), #74 `25e3b25`(환측 전용 측정), #76 `21b3c70`(절벽·지면). 최종 빌드 전에 GitHub head가 동일한 것을 재확인했다. 원격 PR 병합/푸시는 하지 않았다.
+- 사운드 재개·결과 재생과 기존 증폭 전환·합성 표시를 함께 보존했다. 새 측정 v2는 건측 자료가 없으므로 양손 실험을 거절하고 더미 테스트 안내를 표시한다. 반대 손 자료를 복제하거나 이전 revision으로 대체하지 않는다.
+- 기존 합성 예제의 빈 `completionReasons`가 #74 Reader에서 거절됐다. 세 합성 경로의 표본 수·거리·모의 완료 메타데이터를 보충했다. 지원 영역·원래 좌표·65%/92% 비율은 변경하지 않았다.
+- `NaturalCliffMesh`가 공통 layout을 받도록 연결했다. 개인화의 단일 장착 면을 13×10cm로 맞추고, 정면 장착 영역이 겹치는 후보도 배제한다. 근접 면 용접으로 생긴 정반대 방향 중복 삼각형 쌍은 제거한다.
+- `NaturalCliffChecks`: 일반 11개 + 생성 가능한 개인화 10개, 총21개 코스의 폐쇄 메시·퇴화/비다양체 면·장착 면/법선·가림·깊이 검사 통과(최대2,356 삼각형). 개인화 1개 seed는 연결 후보 부족으로 정상 거절했다. 원래 일반 코스11개·낮은 relief 검사도 유지했다.
+- `PersonalizedCourseChecks`:154개 통과. `PersonalizedPlayChecks`: 실제 모델 접점·A/B 색상·refresh 유지·두 B 획득·일시정지/재획득·전체 모의 등반 통과. 기존 SearchDatabase 예외는 별도이며 이 검사는 최종 통과했다.
+- Swift 최신 workspace 선택/동일 frame 증폭 연결 검사 및 `check_reach_amplification.py` 통과.
+
 ## Simulator 녹화 (2026-11-04)
 
 - 사용자 요청으로 색상 반영 버전 `13e52b3`을 별도 촬영 앱 `com.dyno.personalized18.recording`으로 빌드하고 전용 Simulator에서 녹화했다. 일반 Unity Simulator export·배치153개 검사·Xcode Debug 빌드 성공.

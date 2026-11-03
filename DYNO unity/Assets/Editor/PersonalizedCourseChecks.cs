@@ -22,6 +22,9 @@ public static class PersonalizedCourseChecks {
             Check(Vector3.Distance(plan[pair.B].position-Vector3.up*pair.Cap,plan.LocalTargets[pair.B])<.0001f,"B is evaluated after A pull");
         }
         for(int i=0;i<plan.Count;i++)for(int j=i+1;j<plan.Count;j++)Check(Vector3.Distance(plan[i].position,plan[j].position)>=.125f,"No overlapping holds");
+        data.schemaVersion=2;
+        bool singleArmRejected=false;try{new PersonalizedCourse(data,1,-.4f);}catch(InvalidOperationException e){singleArmRejected=e.Message.Contains("환측 한쪽");}
+        Check(singleArmRejected,"New affected-only protocol explains bilateral experiment requirement");data.schemaVersion=1;
         data.GetArm("left").workflowStatus="notStarted";
         bool rejected=false;try{new PersonalizedCourse(data,1,-.4f);}catch(InvalidOperationException){rejected=true;}Check(rejected,"Missing hand refused");
         data.GetArm("left").workflowStatus="completed";data.GetArm("left").assumedRegion.status="insufficient";

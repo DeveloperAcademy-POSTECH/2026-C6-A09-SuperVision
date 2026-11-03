@@ -45,6 +45,8 @@ namespace SuperVision.ExperimentalClimb
         readonly System.Random random;
         static Vector3 Flip(Vector3 p)=>new Vector3(p.x,p.y,-p.z);
         public PersonalizedCourse(Result input,int seed,float endHeight) {
+            if(input?.schemaVersion==2)
+                throw new InvalidOperationException("이번 측정은 환측 한쪽 자료입니다. A/B 실험은 양손 자료가 필요하므로 타이틀에서 더미 데이터로 테스트해 주세요.");
             if(input==null||input.workflowStatus!="completed"||input.frame==null||
                 input.arms.Any(a=>a.workflowStatus!="completed"||a.assumedRegion?.status!="partialCandidate"))
                 throw new InvalidOperationException("양손 측정 자료가 부족합니다. 측정을 짧게 재확인해 주세요.");
@@ -108,7 +110,10 @@ namespace SuperVision.ExperimentalClimb
             int start=random.Next(candidates.Count);
             for(int n=0;n<candidates.Count;n++) {
                 var local=candidates[(start+n)%candidates.Count];var position=local+Vector3.up*height;
-                if(positions.Any(p=>Vector3.Distance(p,position)<.125f))continue;
+                // Separate front-projected mounting footprints as well as 3D contacts.
+                // Different depths alone must not permit two holds to share the same rock face.
+                if(positions.Any(p=>Vector3.Distance(p,position)<.125f ||
+                    (Mathf.Abs(p.x-position.x)<.14f && Mathf.Abs(p.y-position.y)<.11f)))continue;
                 positions.Add(position);LocalTargets.Add(local);ArrivalHeights.Add(height);RecommendedHands.Add(hand);Evidence.Add("assumedReachable");return Count-1;
             }
             throw new InvalidOperationException("홀드가 겹쳐 코스를 연결하지 못했습니다. 측정과 기준 높이를 재확인해 주세요.");

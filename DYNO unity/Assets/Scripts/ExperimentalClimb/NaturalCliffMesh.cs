@@ -33,7 +33,7 @@ namespace SuperVision.ExperimentalClimb
         static Vector3 At(Vector2 p,float z)=>new Vector3(p.x,p.y,z);
         static Vector2 Snap(Vector2 p)=>new Vector2(Mathf.Round(p.x*1000000)/1000000,Mathf.Round(p.y*1000000)/1000000);
 
-        public static Result Build(SeededClimbLayout layout,CliffStyle style,float summit)
+        public static Result Build(IClimbLayout layout,CliffStyle style,float summit)
         {
             float bottom=layout.Bounds.min.y-style.bottomMargin, height=summit-bottom;
             float cx=layout.Bounds.center.x;
@@ -88,7 +88,10 @@ namespace SuperVision.ExperimentalClimb
             foreach(var facet in layout.Facets) {
                 Vector2 min=XY(layout[facet.First].position),max=min;
                 for(int h=facet.First;h<facet.First+facet.Count;h++){var p=XY(layout[h].position);min=Vector2.Min(min,p);max=Vector2.Max(max,p);}
-                mounts.Add(new MountPatch{Center=(min+max)*.5f,Half=(max-min)*.5f+new Vector2(.095f,.066f),Facet=facet});
+                // Individual personalized mounts are closer than the grouped seeded rows.
+                // Keep their planar backing around the same 12 × 9 cm hold footprint.
+                var padding=facet.Count==1?new Vector2(.065f,.05f):new Vector2(.095f,.066f);
+                mounts.Add(new MountPatch{Center=(min+max)*.5f,Half=(max-min)*.5f+padding,Facet=facet});
             }
             var polygons=new List<List<Vector2>>();
             foreach(var face in faces) {
@@ -213,12 +216,18 @@ namespace SuperVision.ExperimentalClimb
                     parents[from]=to;changed=true;
                 }
             }
-            var result=new List<Vector3>();
+            // Welding a narrow clipped polygon can leave a coincident, oppositely wound
+            // pair. Cancel that zero-thickness fold instead of retaining four-face edges.
+            var faces=new HashSet<(int a,int b,int c)>();
             for(int i=0;i<triangles.Count;i+=3) {
                 int a=Root(triangles[i]),b=Root(triangles[i+1]),c=Root(triangles[i+2]);
                 if(a==b||b==c||a==c)continue;
-                result.Add(points[a]);result.Add(points[b]);result.Add(points[c]);
+                if(b<a&&b<c){int old=a;a=b;b=c;c=old;}
+                else if(c<a&&c<b){int old=a;a=c;c=b;b=old;}
+                if(!faces.Remove((a,c,b)))faces.Add((a,b,c));
             }
+            var result=new List<Vector3>();
+            foreach(var face in faces){result.Add(points[face.a]);result.Add(points[face.b]);result.Add(points[face.c]);}
             return result;
         }
         static List<Vector2> Hull(List<Vector2> input)

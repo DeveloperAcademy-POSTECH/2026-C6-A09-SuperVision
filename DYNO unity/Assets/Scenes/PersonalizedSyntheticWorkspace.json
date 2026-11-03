@@ -8969,7 +8969,24 @@
         "status" : "partial"
       },
       "completionReasons" : [
-
+        {
+          "route": "horizontalSweep",
+          "endReason": "userConfirmed",
+          "sampleCount": 111,
+          "observedDistance": 2.003789469923738
+        },
+        {
+          "route": "frontalArc",
+          "endReason": "userConfirmed",
+          "sampleCount": 111,
+          "observedDistance": 1.5304699441433955
+        },
+        {
+          "route": "sagittalArc",
+          "endReason": "userConfirmed",
+          "sampleCount": 111,
+          "observedDistance": 1.8217849588626356
+        }
       ],
       "hand" : "left",
       "workflowStatus" : "completed",
@@ -25685,7 +25702,24 @@
         "status" : "partial"
       },
       "completionReasons" : [
-
+        {
+          "route": "horizontalSweep",
+          "endReason": "userConfirmed",
+          "sampleCount": 111,
+          "observedDistance": 1.6030316071595219
+        },
+        {
+          "route": "frontalArc",
+          "endReason": "userConfirmed",
+          "sampleCount": 111,
+          "observedDistance": 1.2243759852669354
+        },
+        {
+          "route": "sagittalArc",
+          "endReason": "userConfirmed",
+          "sampleCount": 111,
+          "observedDistance": 1.457427995661971
+        }
       ],
       "hand" : "right",
       "workflowStatus" : "completed",

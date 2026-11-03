@@ -86,7 +86,7 @@ import QuartzCore
         }
     }
     private func publishDisplay() {
-        let packet = ReachVisualizationState.shared.frame(session: session)
+        let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

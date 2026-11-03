@@ -23,6 +23,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         public Surface[] planes=Array.Empty<Surface>(); public int handPermission,worldPermission; public string error="";
     }
     [Serializable] public class Display {
+        public ReachSpatialProgressState spatialProgress;
         public bool hasTarget,hasPalm,hasStart,hasGuidanceBall;
         public Point guidanceBall; public double guidanceProgress; public string guidanceState;
         public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
@@ -42,6 +43,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
     ReachDottedTrail dottedTrail;
+    public ReachSpatialProgressStyle progressStyle=new ReachSpatialProgressStyle();
+    ReachSpatialProgress spatialProgress;
+    readonly ReachSpatialProgressInbox progressInbox=new ReachSpatialProgressInbox();
     Material markerMaterial,transparentMaterial; int route=-1;
     IntPtr diagnosticStatePointer,diagnosticReadPointer; int diagnosticNativeState=-2,diagnosticReadResult=-2;
     bool previousBackground,demoInitialized,reportedPlaneSnapshot; Matrix4x4 demoAnchor;
@@ -293,6 +297,15 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             demoAnchor=Matrix4x4.TRS(headCamera.transform.position,headCamera.transform.rotation,Vector3.one)*Matrix4x4.Translate(Vector3.down*1.35f); demoInitialized=true;
         }
         if(!frame.demo) demoInitialized=false;
+        var now=ReachSpatialProgressInbox.Now;
+        progressInbox.Receive(frame.spatialProgress,now);
+        if(spatialProgress==null)spatialProgress=new ReachSpatialProgress(transform,progressStyle);
+        spatialProgress.Apply(progressInbox.Current(now),frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity);
+        if(headCamera!=null) {
+            if(frame.hasGuidanceBall)AvoidPanelOcclusion(frame.guidanceBall,frame.demo);
+            if(frame.hasPalm)AvoidPanelOcclusion(frame.palm,frame.demo);
+            if(frame.showTrail&&frame.trail!=null)foreach(var point in frame.trail)AvoidPanelOcclusion(point,frame.demo);
+        }
         // Keep sensor packets and reference transforms intact; this is visibility only.
         // Autonomous guide and actual hand remain separate; neither writes sensor input.
         Place(target,frame.guidanceBall,frame.hasGuidanceBall,.05f); Place(palm,frame.palm,frame.hasPalm,.016f);
@@ -307,12 +320,19 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         Pool(trail,null,.005f,Color.white,"Observed trail");
         Pool(guides,null,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
     }
+    void AvoidPanelOcclusion(Point point,bool demo) {
+        if(point==null)return;var world=UnityPoint(point);
+        if(demo&&demoInitialized)world=demoAnchor.MultiplyPoint3x4(world);
+        spatialProgress.AvoidOccluding(headCamera.transform.position,world);
+    }
+    void OnDisable() {spatialProgress?.Hide();}
     void OnApplicationPause(bool paused) {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if(paused) RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
 #endif
     }
     void OnDestroy() {
+        spatialProgress?.Dispose();
         dottedTrail?.Dispose();
         Application.runInBackground=previousBackground;
 #if UNITY_VISIONOS && !UNITY_EDITOR

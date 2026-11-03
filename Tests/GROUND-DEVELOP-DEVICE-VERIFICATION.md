@@ -1,5 +1,7 @@
 # #62 최신 develop 통합 및 실기기 빌드
 
+최신 PR 준비 검증은 아래 **2026-11-04 최종 코드 검토** 절을 따른다. 이전 빌드·설치·원격 작업 상태는 각 시점의 이력이다.
+
 2026-11-03. 사용자 요청으로 `feat/#62-ground-develop-device`에서 기존 암벽·바닥 `eb09cb6`과 조회 시점의 `origin/develop=713744e`를 통합했다. 로컬 merge commit은 `dd2dccb`다. 원래 `feat/#62-climbing-ground` 브랜치는 보존했다.
 
 ## 파트 5·6·9 — 통합 범위
@@ -31,3 +33,16 @@
 `origin/develop=e5cfec4`의 `[hotfix] 글로브 재배치시 파라미터 추가`를 현재 통합 브랜치에 병합했다. 기존 로컬 fixture 수정과 겹친 한 곳을 develop의 `Prepare(new Pose(view.transform.position, view.transform.rotation))`로 통일했다. 해당 검사 파일은 develop과 동일하다.
 
 Unity `GloveVisibilityChecks.Run`을 다시 실행해 실제 측정 장면의 양손 표시·반복 방문·휴식·추적 회복·복귀 복원 검사를 통과했다(종료0, `.local-work/ground62-hotfix-gloves.log`). 기존 SearchDatabase 인덱싱 예외는 별도 환경 로그다. 변경은 Editor 검사에 한정되며 런타임/리소스/빌드 설정은 그대로여서 전체 앱 재빌드·설치 재시도는 하지 않았다. 위 서명된 기기 앱과 설치 미완료 상태는 유지한다. 원격 푸시는 하지 않았다.
+
+## 2026-11-04 최종 코드 검토 — 파트 5·12–13
+
+대상 코드 `b15bdef`, develop `e5cfec4`. 사용자가 팀의 산·지면 외형 검토 결과를 전달하고 코드 정리 후 PR 발행을 요청했다. 이는 실제 손/양안·성능을 자동 검증했다는 뜻이 아니다.
+
+- 이전 곡면용 `edgeVariation`·`sideTurnDepth`, 빈 굴곡선 배열/호출과 중복 후보 JSON 출력을 제거했다. 지면 삼각형마다 만들던 임시 배열을 없애고 재질 소유/해제 코드를 정리했다. 난수 순서를 보존해 돌 배치와 색을 유지한다.
+- 새 체크아웃에서 검사 출력 폴더가 없어 실패할 수 있는 경로를 수정했다. 시선 검사는 별도 numpy 설치 없이 Python 표준 라이브러리로 실행한다. 앞쪽 가림·목표 뒤·눈 뒤·평행 광선의 판별도 확인했다.
+- `NaturalCliffChecks.Run` 종료0: 11시드, 부착면3,168지점, 법선/가림/닫힘/폭/최대 깊이, 최대2,356삼각형. `python3 Tests/check_natural_cliff_rays.py`: 대표 코스 시선288개, 가림0.
+- `DevelopmentCourseChecks.Run` 종료0: 지면11시드(평탄부891·주변3,960지점·최대1,164삼각형), 배치100시드, 장갑/초크, 31획득·5.292m 정상, 휴식/재개/재시작/종료/시간초과/타이틀·지연 자원 정리, 실제 암벽10시드와 정상 높이 하한. 기존 SearchDatabase 인덱싱 예외는 별도 환경 로그다.
+- 최종 소스의 일반 `BuildOptions.None`/Device 새 출력과 Xcode27.1·xros27.0 **Debug/Release 전체 빌드가 모두 성공**했다(서명 비활성). 출력은 `.local-work/pr-review-device-export`, 빌드 로그는 `pr-review-Debug.log`·`pr-review-Release.log`다. 이번에는 서명/설치/실행을 하지 않았으며 이전 서명 앱은 정리 전 소스의 산출물로 보존한다. 기존 최소 OS2.0/SDK27.0 링크 경고는 남고 이전 OS 호환성은 미검증이다.
+- 정리 전후 대표 암벽·지면·연결부 JSON의 정점/삼각형 데이터가 동일했다. 새 Simulator 화면 검증/녹화는 하지 않았으며 기존 영상은 develop 통합 전 모의 입력 결과다.
+
+재현: Unity 6000.3.27f1의 batch/VisionOS에서 위 `-executeMethod`를 각각 실행한다. 검사가 생성한 `.local-work/natural-mesh.json`을 저장소 루트에서 Python 시선 검사에 전달한다. 로컬 근거는 `.local-work/pr-review-{baseline,geometry,flow,export}.log`, `pr-review-evidence.json`이다.

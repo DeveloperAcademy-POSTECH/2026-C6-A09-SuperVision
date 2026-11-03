@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix="ReachAdapter-") as folder:
         copy = root/original.name
         copy.write_text(original.read_text().replace("import UnityFramework", ""))
         sources.append(str(copy))
+    sources.append(str(repo/"Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift"))
     exe = root/"checks"
     subprocess.run(["xcrun", "swiftc", "-parse-as-library", "-module-cache-path", str(root/"cache"),
                     *sources, "-o", str(exe)], check=True)

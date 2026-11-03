@@ -9,8 +9,11 @@ def main():
     repo=a.repo.resolve();out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
     src=repo/'Native/AppUI/ReachMeasure'
     names=['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift']
+    names += ['ReachBoundaryModel.swift']
+    def source_path(name):
+        return 'Native/SwiftCore/ReachAmplification/'+name if name == 'ReachBoundaryModel.swift' else 'Native/AppUI/ReachMeasure/'+name
     resolved=subprocess.check_output(['git','rev-parse',a.ref+'^{commit}'],cwd=repo,text=True).strip() if a.ref else None
-    sources={n:subprocess.check_output(['git','show',resolved+':Native/AppUI/ReachMeasure/'+n],cwd=repo) if resolved else (src/n).read_bytes() for n in names}
+    sources={n:subprocess.check_output(['git','show',resolved+':'+source_path(n)],cwd=repo) if resolved else (repo/source_path(n)).read_bytes() for n in names}
     if b'movementSaveRequestCount' not in sources['ReachMeasurementCoordinator.swift']:
         raise RuntimeError('Selected code has no Issue #30 data-flow policy. Use --ref <policy commit>; current branch stays untouched.')
     if b'func demoPalmPosition' not in sources['ReachSession.swift']:

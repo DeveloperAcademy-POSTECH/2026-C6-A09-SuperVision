@@ -11,6 +11,9 @@
 - `NaturalCliffChecks`: 일반 11개 + 생성 가능한 개인화 10개, 총21개 코스의 폐쇄 메시·퇴화/비다양체 면·장착 면/법선·가림·깊이 검사 통과(최대2,356 삼각형). 개인화 1개 seed는 연결 후보 부족으로 정상 거절했다. 원래 일반 코스11개·낮은 relief 검사도 유지했다.
 - `PersonalizedCourseChecks`:154개 통과. `PersonalizedPlayChecks`: 실제 모델 접점·A/B 색상·refresh 유지·두 B 획득·일시정지/재획득·전체 모의 등반 통과. 기존 SearchDatabase 예외는 별도이며 이 검사는 최종 통과했다.
 - Swift 최신 workspace 선택/동일 frame 증폭 연결 검사 및 `check_reach_amplification.py` 통과.
+- 최종 Unity 일반 Simulator export 성공, Xcode Debug/Release 빌드 모두 성공(서명 비활성). Release 앱은 `.local-work/integration-release-build/Build/Products/Release-xrsimulator/DYNOtest.app`이며 이번 화면 검증/실행 유지 대상은 Debug다. 프로젝트: `.local-work/integration-export/Unity-VisionOS.xcodeproj`. 설치 앱: `.local-work/integration-build/Build/Products/Debug-xrsimulator/DYNOtest.app` (`com.dyno.personalized18`). 생성 SwiftUI와 원본 일치, 촬영용 자동 명령 미포함을 확인했다.
+- Xcode 27의 Device Hub에서 전용 `DYNO Personalized 18` Simulator를 별도 창으로 열고 일반 앱을 설치·실행했다. 자동 마우스/키 입력은 visionOS 내부 버튼에 전달되지 않았다. 앱 실행 인자 `-DYNO.Personalized.syntheticExample YES`로 더미 선택 상태를 켜고 타이틀 표시를 직접 확인했다. 게임 진입/새 절벽의 Simulator 수동 검증은 완료하지 못했으며, 위 Editor 모의 플레이 검사와 구분한다.
+- 시작 화면 녹화: `.local-work/personalized-pr-integration-20261104.mp4`,18.43초/1600×900/30fps. 전체 디코딩과12초 프레임 확인 완료. 스크린샷 `.local-work/integration-simulator.png`. 이 영상은 시작 화면 확인용이며 A/B 플레이 영상이 아니다. 이전30초 A/B 영상은 PR 통합 전 버전이다. 앱과 Simulator를 실행 상태로 유지했다.
 
 ## Simulator 녹화 (2026-11-04)
 

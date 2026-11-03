@@ -146,3 +146,11 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 - 게임/글로브/미니맵 코드는 `UNITY_VISIONOS`에서도 컴파일하여 Development Build 해제 시 누락되지 않는다.
 - 기존 Unity 출력에 게임 컨트롤러가 없다면 Swift 재적용은 명시적으로 거부한다. **Unity에서 새 폴더로 Build한 뒤 Xcode를 빌드**해야 한다.
 - `TitleEntryBuildVerification.Run`은 일반 빌드와 두 번 재적용 후 동일한 시작 화면/창 선언을 검사한다. 새 C ABI나 창 ID는 추가하지 않았다.
+
+## #50 full에서 현실 손 숨김
+
+타이틀/측정 프로필의 같은 CompositorSpace에서 측정 중 mixed는 기존 `VisionOSUpperLimbVisibility`를 사용하고, 그 외 full은 `.hidden`을 요청한다. 전역 VisionOS 설정·장갑 좌표·손 추적은 변경하지 않는다. 기존 Fade/Scroll/Sphere 프로필도 원래 표시 설정을 유지한다.
+
+기존 mixed/full 후처리가 적용된 출력에도 새 정책을 추가하며 반복 적용해도 결과가 같아야 한다. Unity의 상지 표시 선언이 달라지면 출력 적용을 실패시켜 재검토한다. `ImmersiveHandsVerification.Run`은 새/기존 출력의 동일 정책, 반복 적용, 기존 프로필 보존 및 실제 출력 재적용을 검사한다(`DYNO_HANDS_EXPORT`에 검증용 출력 사본 지정).
+
+현재 게임 컨트롤러가 포함된 같은 소스 버전의 출력은 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...` 후 Xcode에서 다시 빌드할 수 있다. 기존에 설치된 앱은 소스 변경만으로 갱신되지 않는다. 실제 양안 손 숨김·mixed 왕복·추적 유지 여부는 Vision Pro에서 확인한다.

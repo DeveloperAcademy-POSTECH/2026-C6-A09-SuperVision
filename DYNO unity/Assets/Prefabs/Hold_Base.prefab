@@ -96,8 +96,8 @@ MonoBehaviour:
   holdingCompress: 0.08
   completionBounce: 0.1
   bounceDuration: 0.24
-  contactVolume: 0.3
-  successVolume: 0.5
+  contactVolume: 0.55
+  successVolume: 0.7
   useProceduralGripSound: 1
   useProceduralCompletionSound: 1
   createMissingAudioSource: 1

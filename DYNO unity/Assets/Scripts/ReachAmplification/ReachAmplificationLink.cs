@@ -1,0 +1,207 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+using UnityEngine;
+using UnityEngine.XR.Hands;
+using SuperVision.ExperimentalClimb;
+using SuperVision.VirtualGloves;
+
+namespace SuperVision.ReachAmplification
+{
+    // #44: boundary-based amplification of the paretic hand.
+    // The Swift amplifier (Native/SwiftCore/ReachAmplification) does all math; this only
+    // converts coordinates and applies the offset to
+    //   - the displayed paretic glove (all joints), and
+    //   - the grab CONTACT point (ClimbXRInput.ContactOffsetWorld): a hold is grabbed where
+    //     the amplified glove touches it.
+    // The wrist stays real, so rise and fast-pull checks use the patient's real movement.
+    // While the paretic hand holds, the offset is frozen; after release it fades.
+    //
+    // Frames: the game frame is the course root placed at the head with a horizontal
+    // forward at game start (+z forward). The measurement frame is the same idea with
+    // −z forward, so only z flips. Assumes the user sits where they sat when measuring.
+    //
+    // Unity Editor: no Swift, so this stays inactive and the glove is shown 1:1.
+    public sealed class ReachAmplificationLink : MonoBehaviour, IGlovePoseMapping
+    {
+        public float maxGain = 1.4f;
+        public float onsetFraction = 0f;
+        public float marginBase = .01f, marginExtra = .03f;
+        public bool showDebug = true;
+
+        public bool Active { get; private set; }
+        /// 0 left, 1 right, -1 none (amplification off).
+        public int PareticHand { get; private set; } = -1;
+        public Vector3 WorldOffset { get; private set; }
+        public float Gain { get; private set; } = 1;
+        public int Phase { get; private set; }
+
+        static readonly int WristIndex = XRHandJointID.Wrist.ToIndex();
+        static readonly int KnuckleIndex = XRHandJointID.MiddleProximal.ToIndex();
+        const float HoldRadius = ExperimentalClimbRun.HoldVisualSize * .5f;
+
+        Transform frame;
+        ExperimentalClimbRun run;
+        readonly float[] output = new float[4];
+        float[] centers = new float[0], radii = new float[0];
+        float nextHoldSync;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        int lastHeld = -1;
+#endif
+        bool paused = true;
+        Vector3 realPalm;
+        bool palmVisible;
+        GameObject debugRoot;
+        Transform realMarker;
+        TextMesh label;
+        Material debugMaterial;
+
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadLatest(int hand);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpModelHand();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpConfigure(float maxGain, float onsetFraction, float marginBase, float marginExtra);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpSetHolds(float[] centers, float[] radii, int count);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpUpdate(float x, float y, float z, double time, int tracked, float[] output);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpSetHolding(int holding);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpReset();
+#endif
+
+        /// gameFrame: course root (head at game start, horizontal forward). material: base for debug markers.
+        public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material)
+        {
+            frame = gameFrame; run = climb;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            Active = RC_ReachAmpLoadLatest(-1) == 1;
+            PareticHand = Active ? RC_ReachAmpModelHand() : -1;
+            Active = Active && PareticHand >= 0;
+            if (Active) { RC_ReachAmpConfigure(maxGain, onsetFraction, marginBase, marginExtra); RC_ReachAmpReset(); }
+#endif
+            Debug.Log(Active ? $"[ReachAmp] boundary loaded; amplifying {(PareticHand == 0 ? "left" : "right")} hand"
+                             : "[ReachAmp] off: no completed measurement with a usable boundary (or Editor)");
+            // ClimbXRInput lives on the same course root (added by ExperimentalClimbRun.Initialize).
+            var input = climb != null ? climb.GetComponent<ClimbXRInput>() : null;
+            if (input != null) input.ContactOffsetWorld = ContactOffset;
+            if (showDebug) CreateDebug(material);
+        }
+
+        /// World offset for a hand's grab contact: the paretic glove offset, zero otherwise.
+        public Vector3 ContactOffset(int hand) => Active && !paused && hand == PareticHand ? WorldOffset : Vector3.zero;
+
+        // Called by VirtualGlovePresenter for each tracked update (Dynamic and BeforeRender).
+        public void Map(int hand, IReadOnlyGlovePose source, GlovePose destination)
+        {
+            destination.Reset(source.Tracked, source.Timestamp);
+            Vector3 offset = hand == PareticHand ? Amplify(source) : Vector3.zero;
+            for (int i = 0; i < GlovePose.JointCount; i++)
+                if (source.TryGetJoint(i, out var pose)) destination.SetJoint(i, new Pose(pose.position + offset, pose.rotation));
+        }
+
+        Vector3 Amplify(IReadOnlyGlovePose source)
+        {
+            WorldOffset = Vector3.zero; Gain = 1;
+            if (!Active || paused || frame == null) { palmVisible = false; return Vector3.zero; }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            if (!source.Tracked || !source.TryGetJoint(WristIndex, out var wrist) || !source.TryGetJoint(KnuckleIndex, out var knuckle))
+            {
+                RC_ReachAmpUpdate(0, 0, 0, source.Timestamp, 0, output);
+                palmVisible = false; return Vector3.zero;
+            }
+            // Same palm definition as the measurement: wrist–middle knuckle midpoint.
+            realPalm = (wrist.position + knuckle.position) * .5f; palmVisible = true;
+            var m = ToMeasurement(realPalm);
+            Phase = RC_ReachAmpUpdate(m.x, m.y, m.z, source.Timestamp, 1, output);
+            if (Phase < 0) return Vector3.zero;
+            Gain = output[3];
+            WorldOffset = FromMeasurement(new Vector3(output[0], output[1], output[2])) - realPalm;
+#endif
+            return WorldOffset;
+        }
+
+        void LateUpdate()
+        {
+            if (!Active || run == null) { UpdateDebug(); return; }
+            bool nowPaused = run.IsPaused;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            // Pause/countdown/completion: drop the offset at once (no motion is rewarded then).
+            if (nowPaused && !paused) { RC_ReachAmpReset(); lastHeld = -1; }
+            if (!nowPaused)
+            {
+                // Grabbed (with the amplified contact): freeze the offset. Released: let it fade.
+                var grips = run.Summit != null ? run.Summit.Grips : run.Motor?.Grips;
+                int held = grips != null ? grips.Held(PareticHand) : -1;
+                if (held >= 0 && lastHeld < 0) RC_ReachAmpSetHolding(1);
+                else if (held < 0 && lastHeld >= 0) RC_ReachAmpSetHolding(0);
+                lastHeld = held;
+                if (Time.unscaledTime >= nextHoldSync) { SyncHolds(); nextHoldSync = Time.unscaledTime + .2f; }
+            }
+#endif
+            paused = nowPaused;
+            UpdateDebug();
+        }
+
+        // Holds move with the scenery while climbing; Swift ignores updates during a reach.
+        void SyncHolds()
+        {
+            int count = 0;
+            foreach (var hold in run.Holds) if (hold != null && hold.gameObject.activeInHierarchy) count++;
+            if (centers.Length != count * 3) { centers = new float[count * 3]; radii = new float[count]; }
+            int i = 0;
+            foreach (var hold in run.Holds)
+            {
+                if (hold == null || !hold.gameObject.activeInHierarchy) continue;
+                var p = ToMeasurement(hold.transform.position);
+                centers[i * 3] = p.x; centers[i * 3 + 1] = p.y; centers[i * 3 + 2] = p.z; radii[i] = HoldRadius; i++;
+            }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_ReachAmpSetHolds(centers, radii, count);
+#endif
+        }
+
+        Vector3 ToMeasurement(Vector3 world) { var l = frame.InverseTransformPoint(world); return new Vector3(l.x, l.y, -l.z); }
+        Vector3 FromMeasurement(Vector3 m) => frame.TransformPoint(new Vector3(m.x, m.y, -m.z));
+
+        void CreateDebug(Material material)
+        {
+            debugRoot = new GameObject("Reach amplification debug");
+            debugRoot.transform.SetParent(transform, false);
+            var marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(marker.GetComponent<Collider>());
+            marker.name = "Real paretic palm";
+            marker.transform.SetParent(debugRoot.transform, false);
+            marker.transform.localScale = Vector3.one * .02f;
+            if (material != null) { debugMaterial = new Material(material) { color = Color.white }; marker.GetComponent<Renderer>().material = debugMaterial; }
+            realMarker = marker.transform;
+            var text = new GameObject("Amplification status");
+            text.transform.SetParent(debugRoot.transform, false);
+            label = text.AddComponent<TextMesh>();
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.font = font; text.GetComponent<MeshRenderer>().material = font.material;
+            label.fontSize = 48; label.characterSize = .004f; label.anchor = TextAnchor.LowerCenter; label.color = Color.white;
+        }
+
+        void UpdateDebug()
+        {
+            if (debugRoot == null) return;
+            var head = Camera.main != null ? Camera.main.transform : null;
+            bool hand = Active && palmVisible && !paused;
+            realMarker.gameObject.SetActive(hand && WorldOffset.sqrMagnitude > 1e-6f);
+            if (hand) realMarker.position = realPalm;
+            // English only: the built-in font has no Hangul.
+            string state = Phase == 2 ? "reaching" : Phase == 1 ? "resting" : "idle";
+            label.text = !Active ? "AMP OFF\nno completed measurement" :
+                $"AMP {(PareticHand == 0 ? "L" : "R")}  G {Gain:F2}  {state}\noffset {WorldOffset.magnitude * 100f:F1} cm";
+            Vector3 anchor = hand ? realPalm + WorldOffset + Vector3.up * .09f
+                : frame != null ? frame.TransformPoint(new Vector3(0, -.3f, .6f)) : transform.position;
+            label.transform.position = anchor;
+            if (head != null) label.transform.rotation = Quaternion.LookRotation(anchor - head.position, Vector3.up);
+        }
+
+        void OnDestroy()
+        {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            if (Active) RC_ReachAmpReset();
+#endif
+            if (debugMaterial != null) Destroy(debugMaterial);
+            if (debugRoot != null) Destroy(debugRoot);
+        }
+    }
+}
+#endif

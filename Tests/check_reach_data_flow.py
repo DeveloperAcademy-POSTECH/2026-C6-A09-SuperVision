@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory(prefix='ReachDataFlow-') as folder:
              'AssumedReachRegion.swift', 'ReachWorkspaceStore.swift', 'ReachMeasurementCoordinator.swift']
     binary = temp / 'checks'
     subprocess.run(['xcrun', 'swiftc', '-module-cache-path', str(temp / 'module-cache'),
-                    *[str(source / name) for name in names], str(temp / 'ReachSession.swift'),
+                    *[str(source / name) for name in names], str(repo / 'Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift'),
+                    str(temp / 'ReachSession.swift'),
                     str(repo / 'Tests/ReachDataFlowChecks.swift'), '-o', str(binary)], check=True)
     subprocess.run([str(binary), str(temp), *([str(args.output.resolve())] if args.output else [])], check=True)

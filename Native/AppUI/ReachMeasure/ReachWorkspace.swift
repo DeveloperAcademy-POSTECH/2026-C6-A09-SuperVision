@@ -1,5 +1,10 @@
 import Foundation
 import simd
+// ReachBoundaryModel lives in Native/SwiftCore (UnityFramework) so the game can load it.
+// Mac checks compile that file into the same module instead.
+#if canImport(UnityFramework)
+import UnityFramework
+#endif
 
 // Pure data API. No SwiftUI, ReachSession or scene dependency.
 enum ReachAffectedSide: String, Codable, CaseIterable { case left, right }
@@ -166,6 +171,8 @@ struct ReachWorkspace: Codable {
 struct ReachWorkspaceArm: Codable {
     var hand: AffectedHand; var workflowStatus: String; var completionReasons: [RouteObservation]; var workspace: ReachWorkspace?
     var assumedRegion: AssumedReachRegion? = nil
+    // Directional boundary for reach amplification. Built only from a usable assumedRegion.
+    var boundaryModel: ReachBoundaryModel? = nil
 }
 struct ReachWorkspaceResult: Codable {
     var schemaVersion = 1
@@ -247,7 +254,14 @@ enum ReachWorkspaceBuilder {
                     hasBounds:!points.isEmpty,minimumHeight:points.map(\.position.y).min(),maximumHeight:points.map(\.position.y).max(),minimumDepth:points.map(\.position.z).min(),maximumDepth:points.map(\.position.z).max())
             }
             let assumed = try arm.flatMap { arm in try raw.frame.flatMap { frame in try AssumedReachBuilder.build(arm:arm,frameID:frame.id,parameters:assumedParameters) } }
-            result.arms.append(.init(hand:hand,workflowStatus:arm?.workflowStatus ?? "notStarted",completionReasons:arm?.report?.routes ?? [],workspace:workspace,assumedRegion:assumed))
+            // Same boundary proxies and fitted center as assumedRegion; no new evidence selection.
+            let boundary = try assumed.flatMap { region -> ReachBoundaryModel? in
+                guard region.status == "partialCandidate", let center = region.center else { return nil }
+                return try ReachBoundaryModel.build(hand:hand.rawValue,frameID:region.frameID,center:center.vector,
+                    centerSource:"assumedRegion.center (geometric sphere-center fit; not an observed shoulder)",
+                    samples:region.boundarySamples.map(\.position.vector))
+            }
+            result.arms.append(.init(hand:hand,workflowStatus:arm?.workflowStatus ?? "notStarted",completionReasons:arm?.report?.routes ?? [],workspace:workspace,assumedRegion:assumed,boundaryModel:boundary))
         }
         return result
     }

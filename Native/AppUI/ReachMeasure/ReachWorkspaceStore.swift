@@ -45,6 +45,10 @@ enum ReachWorkspaceIO {
                 try assumed.validate()
                 guard assumed.hand==arm.hand,assumed.frameID==result.frame?.id else { throw ReachDataError.invalid("assumed-region frame / hand") }
             }
+            if let boundary=arm.boundaryModel {
+                do { try boundary.validate() } catch { throw ReachDataError.invalid("boundary model") }
+                guard boundary.hand==arm.hand.rawValue,boundary.frameID==result.frame?.id,arm.assumedRegion != nil else { throw ReachDataError.invalid("boundary-model frame / hand") }
+            }
             if let w = arm.workspace {
                 try w.parameters.validate()
                 guard w.algorithm == "ObservedTrajectoryGraph",w.algorithmVersion == 1,!w.fullVolumeReconstructed,
@@ -252,8 +256,12 @@ actor ReachWorkspaceStore {
             return Snapshot(raw: raw, result: result, mode: metadata.mode)
         }
         // Old v1 snapshots have no sidecar: retain the original raw/result validation.
-        let rebuilt = try ReachWorkspaceBuilder.build(raw, parameters: result.arms.compactMap(\.workspace?.parameters).first ?? .init(),
+        var rebuilt = try ReachWorkspaceBuilder.build(raw, parameters: result.arms.compactMap(\.workspace?.parameters).first ?? .init(),
             assumedParameters: result.arms.compactMap(\.assumedRegion?.parameters).first ?? .init())
+        // Files written before boundaryModel existed stay valid; the derived field is additive.
+        if result.arms.allSatisfy({ $0.boundaryModel == nil }) {
+            for i in rebuilt.arms.indices { rebuilt.arms[i].boundaryModel = nil }
+        }
         guard try ReachWorkspaceIO.encoder().encode(rebuilt) == ReachWorkspaceIO.encoder().encode(result) else { throw ReachDataError.invalid("raw/workspace mismatch") }
         return Snapshot(raw: raw, result: result, mode: .derived)
     }

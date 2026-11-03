@@ -8,6 +8,9 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ClimbXRInput : MonoBehaviour
     {
         public Transform gameFrame;
+        // #44: world-space offset added to the CONTACT point only (grab where the amplified
+        // glove is). The wrist stays real, so rise and fast-pull checks use real movement.
+        public System.Func<int,Vector3> ContactOffsetWorld;
         readonly List<XRHandSubsystem> systems=new List<XRHandSubsystem>();
         readonly ClimbHandFrame[] frames=new ClimbHandFrame[2];
         readonly bool[] squeezed=new bool[2];
@@ -33,6 +36,7 @@ namespace SuperVision.ExperimentalClimb
                 {
                     Vector3 worldWrist=origin!=null?origin.TransformPoint(wrist.position):wrist.position;
                     Vector3 worldContact=origin!=null?origin.TransformPoint(finger.position):finger.position;
+                    if(ContactOffsetWorld!=null)worldContact+=ContactOffsetWorld(h);
                     frame.wrist=gameFrame.InverseTransformPoint(worldWrist);frame.contact=gameFrame.InverseTransformPoint(worldContact);frame.tracked=true;
                     if(hand.GetJoint(XRHandJointID.MiddleProximal).TryGetPose(out var knuckle))
                     {

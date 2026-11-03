@@ -30,6 +30,10 @@ fileprivate struct GameSnapshot {
     var ending: String { reason == 3 ? "완등 성공!" : reason == 2 ? "시간 종료!" : "등반 종료" }
 }
 private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey: "DYNO.Development.command") }
+@MainActor private func playedGameCommand(_ value: Int) {
+    AppAudio.shared.playButton()
+    gameCommand(value)
+}
 // Let Unity consume the exit while its immersive update loop is still running.
 @MainActor func prepareDevelopmentReturnToTitle() async {
     gameCommand(2)
@@ -65,8 +69,9 @@ struct DevelopmentPausePanel: View {
                 .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
                 .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             Button {
-                if game.phase == 3 { gameCommand(4) }
+                if game.phase == 3 { playedGameCommand(4) }
                 else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
+                    AppAudio.shared.playButton()
                     openWindow(id: "development-game-menu")
                 }
             } label: {
@@ -194,6 +199,7 @@ fileprivate struct DevelopmentGameMenu: View {
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
                         .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {
+                        AppAudio.shared.playButton()
                         Task {
                             await titleReturn.perform {
                                 for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
@@ -220,7 +226,7 @@ fileprivate struct DevelopmentGameMenu: View {
             if GameSnapshot().phase != game.phase { pending = false }
         }
     }
-    private func send(_ value: Int) { guard !pending && !titleReturn.isPending else { return }; pending = true; gameCommand(value) }
+    private func send(_ value: Int) { guard !pending && !titleReturn.isPending else { return }; pending = true; playedGameCommand(value) }
     private func action(_ title: String, _ symbol: String, _ command: Int) -> some View {
         Button { send(command) } label: {
             Label(title, systemImage: symbol).font(.system(size: 19, weight: .bold))

@@ -215,6 +215,9 @@ public static class SuperVisionVisionOSPostprocessor
         SyncAssetCatalog(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/DYNOAppIcon.xcassets"),
             "SuperVision/DYNOAppIcon.xcassets", appTarget);
+        SyncFolderReference(project, exportRoot,
+            Path.Combine(repoRoot, "Native/Assets/AppAudio"),
+            "SuperVision/AppAudio", appTarget);
         if (measurementOnly)
         {
             string videoSource = Path.Combine(repoRoot, "Native/Assets/ReachInstructionVideos");
@@ -321,6 +324,22 @@ public static class SuperVisionVisionOSPostprocessor
         }
         if (project.ContainsFileByProjectPath(destinationPath)) return false;
         string guid = project.AddFile(destinationPath, destinationPath, PBXSourceTree.Source);
+        project.AddFileToBuild(targetGuid, guid);
+        return true;
+    }
+
+    private static bool SyncFolderReference(PBXProject project, string exportRoot, string source, string destinationPath, string targetGuid)
+    {
+        if (!Directory.Exists(source)) throw new DirectoryNotFoundException(source);
+        foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string relative = file.Substring(source.Length).TrimStart(Path.DirectorySeparatorChar);
+            string output = Path.Combine(exportRoot, destinationPath, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
+            File.Copy(file, output, true);
+        }
+        if (project.ContainsFileByProjectPath(destinationPath)) return false;
+        string guid = project.AddFolderReference(destinationPath, destinationPath, PBXSourceTree.Source);
         project.AddFileToBuild(targetGuid, guid);
         return true;
     }

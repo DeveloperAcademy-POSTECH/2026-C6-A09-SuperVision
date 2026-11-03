@@ -17,9 +17,9 @@ namespace SuperVision.CourseStart
         public int EndReason { get; private set; } // 1=quit, 2=timeout, 3=completed
         public bool SimulatedEnd { get; private set; }
         float endingSeconds;
-        [SerializeField] AudioClip backgroundMusic;
-        AudioSource music;
+        ClimbingAudioDirector courseAudio;
         float effectsVolume = 1;
+        bool countdownCuePlayed, timeWarningPlayed;
         public TextAsset syntheticInput;
         public TextAsset personalizedExample;
         public PlaceholderCourseView courseView;
@@ -40,7 +40,7 @@ namespace SuperVision.CourseStart
         }
         bool PlacementStillValid()=>placement.StillUsable(ReadPlacementSample());
         void ClearPreparationAttempt() {
-            if(music!=null){music.Stop();Destroy(music);music=null;}
+            courseAudio?.StopClimb();
             if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
             courseView?.Clear();Countdown=0;CurrentPhase=Phase.Preparing;
         }
@@ -68,10 +68,14 @@ namespace SuperVision.CourseStart
             if (command == 2) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn);
             else HandleCommand(command);
             effectsVolume = RC_DevelopmentVolume(1);
-            if (music != null) music.volume = RC_DevelopmentVolume(0);
+            courseAudio?.SetVolumes(RC_DevelopmentVolume(0), effectsVolume);
         }
 #endif
-        void Awake() { gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>(); }
+        void Awake()
+        {
+            gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
+            courseAudio = gameObject.AddComponent<ClimbingAudioDirector>();
+        }
         void Update()
         {
             // Deferred Destroy has finished. Complete the consumed request before reading another.
@@ -86,7 +90,7 @@ namespace SuperVision.CourseStart
             if (titleReturnAcknowledgment == null) ReadNativeCommands();
 #endif
             if (courseView != null) foreach (var source in courseView.GetComponentsInChildren<AudioSource>())
-                if (source != music) source.volume = effectsVolume;
+                source.volume = effectsVolume;
         }
         // Run after the climb motor so a final pull and timeout in one frame have a stable order.
         void LateUpdate()
@@ -117,7 +121,13 @@ namespace SuperVision.CourseStart
         public void AdvanceSession(float delta)
         {
             if (CurrentPhase == Phase.Playing) {
+                float previousRemaining = RemainingSeconds;
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
+                if (!timeWarningPlayed && previousRemaining > 10f && RemainingSeconds <= 10f)
+                {
+                    timeWarningPlayed = true;
+                    courseAudio?.PlayTimeWarning();
+                }
                 // A completed course wins if both terminal conditions arrive in this frame.
                 if (courseView.ClimbRun != null && courseView.ClimbRun.IsCompleted) EndSession(3);
                 else if (RemainingSeconds <= 0) EndSession(2);
@@ -131,6 +141,8 @@ namespace SuperVision.CourseStart
             if (CurrentPhase != Phase.Playing && CurrentPhase != Phase.Paused) return;
             if (reason < 1 || reason > 3) return;
             EndReason = reason; SimulatedEnd = simulated || (courseView?.ClimbRun?.UsedSimulatedInput ?? false) || (courseView?.ClimbRun?.Layout is PersonalizedCourse plan && plan.Input.isSynthetic); endingSeconds = 0;
+            courseAudio?.StopClimb();
+            courseAudio?.PlayOutcome(reason == 3);
             courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Ending;
         }
         void OnApplicationPause(bool paused) { if (paused) Pause(); }
@@ -138,6 +150,7 @@ namespace SuperVision.CourseStart
         {
             if (CurrentPhase != Phase.Title) return;
             RemainingSeconds = 180; EndReason = 0; SimulatedEnd = false;
+            countdownCuePlayed = false; timeWarningPlayed = false;
             preparation = StartCoroutine(Prepare());
         }
         IEnumerator Prepare()
@@ -198,18 +211,22 @@ namespace SuperVision.CourseStart
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.SetReveal(1);
-                if(backgroundMusic!=null){music=gameObject.AddComponent<AudioSource>();music.clip=backgroundMusic;music.loop=true;music.Play();}
                 controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);
                 elapsed=0;
                 while(elapsed<3.6f && PlacementStillValid()) {
-                    if(elapsed<3){CurrentPhase=Phase.Countdown;Countdown=Mathf.CeilToInt(3-elapsed);controls.ShowCountdown(Countdown);}
+                    if(elapsed<3){
+                        if(!countdownCuePlayed) { countdownCuePlayed = true; courseAudio?.PlayStartCountdown(); }
+                        CurrentPhase=Phase.Countdown;Countdown=Mathf.CeilToInt(3-elapsed);controls.ShowCountdown(Countdown);
+                    }
                     else {Countdown=0;CurrentPhase=Phase.Starting;}
                     elapsed+=Time.unscaledDeltaTime;
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 if(PersonalizedExperiment.Enabled&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("홀드 접점 준비를 완료하지 못했습니다. 다시 시작해 주세요.");yield break;}
-                Countdown=0;controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
+                Countdown=0;
+                courseAudio?.BeginClimb();
+                controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
                 yield break;
             }
             PreparationFailed("정면을 바라보고 공간 추적이 준비된 뒤 다시 시작해 주세요.");
@@ -218,15 +235,16 @@ namespace SuperVision.CourseStart
         public void Pause()
         {
             if (CurrentPhase != Phase.Playing) return;
+            courseAudio?.PauseClimb();
             courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Paused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
-        public void Resume() { if (CurrentPhase == Phase.Paused) { if(PersonalizedExperiment.Enabled)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; } }
+        public void Resume() { if (CurrentPhase == Phase.Paused) { if(PersonalizedExperiment.Enabled)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; } }
         public void RequestReturnToTitle(Action acknowledgment)
         {
-            titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls, music };
+            titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls };
             ReturnToTitle();
             titleReturnAcknowledgment = acknowledgment;
             titleReturnFrame = Time.frameCount;
@@ -235,7 +253,7 @@ namespace SuperVision.CourseStart
         {
             if(guide!=null){Destroy(guide.gameObject);guide=null;}
             if (preparation != null) StopCoroutine(preparation);
-            if (music != null) { music.Stop(); Destroy(music); music = null; }
+            courseAudio?.StopClimb();
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;
         }
     }

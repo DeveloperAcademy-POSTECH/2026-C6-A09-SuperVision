@@ -25,3 +25,9 @@
 서명된 앱은 로컬 `.local-work/ground62-device-derived/Build/Products/Debug-xros/DYNOtest.app`에 보존했다. 소스/설치 식별 정보는 `ground62-integrated-build.json`, 빌드 로그는 `ground62-integrated-device-{Debug,Release}.log`, 연결/설치 실패는 `ground62-ddi.json`, `ground62-ddi-after-restart.json`, `ground62-device-install.json`, `ground62-device-install-retry.json`에 있다(모두 `.local-work/`). 연결 복구 후 이 서명 앱으로 설치를 재개할 수 있으며 새 코드 변경이 없다면 재빌드는 필요하지 않다.
 
 원격 푸시/PR/병합은 수행하지 않았다. 이전 57초 Simulator 영상은 develop 통합 전 결과이며 이번 실기기 빌드의 검증 영상으로 사용하지 않는다.
+
+## 2026-11-03 후속 develop 핫픽스 — 파트 12–13
+
+`origin/develop=e5cfec4`의 `[hotfix] 글로브 재배치시 파라미터 추가`를 현재 통합 브랜치에 병합했다. 기존 로컬 fixture 수정과 겹친 한 곳을 develop의 `Prepare(new Pose(view.transform.position, view.transform.rotation))`로 통일했다. 해당 검사 파일은 develop과 동일하다.
+
+Unity `GloveVisibilityChecks.Run`을 다시 실행해 실제 측정 장면의 양손 표시·반복 방문·휴식·추적 회복·복귀 복원 검사를 통과했다(종료0, `.local-work/ground62-hotfix-gloves.log`). 기존 SearchDatabase 인덱싱 예외는 별도 환경 로그다. 변경은 Editor 검사에 한정되며 런타임/리소스/빌드 설정은 그대로여서 전체 앱 재빌드·설치 재시도는 하지 않았다. 위 서명된 기기 앱과 설치 미완료 상태는 유지한다. 원격 푸시는 하지 않았다.

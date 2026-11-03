@@ -111,7 +111,7 @@ namespace SuperVision.Climbing
         private void OnDisable() { ResetFeedback(); }
         private void OnDestroy()
         {
-            foreach (var material in chalkMaterials) if (material != null) Destroy(material);
+            ReleaseChalkMaterials();
             if (contactDustMaterial != null) Destroy(contactDustMaterial);
             if (proceduralGripClip != null) Destroy(proceduralGripClip);
             if (proceduralCompletionClip != null) Destroy(proceduralCompletionClip);
@@ -121,6 +121,10 @@ namespace SuperVision.Climbing
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        private static readonly int BumpMapId = Shader.PropertyToID("_BumpMap");
+        private static readonly int BumpScaleId = Shader.PropertyToID("_BumpScale");
+        private static readonly int ParallaxMapId = Shader.PropertyToID("_ParallaxMap");
+        private static readonly int ParallaxId = Shader.PropertyToID("_Parallax");
         private static readonly int ChalkMaskId = Shader.PropertyToID("_ChalkMask");
         private static readonly int ChalkStrengthId = Shader.PropertyToID("_ChalkStrength");
         private static readonly int ChalkCenterWsId = Shader.PropertyToID("_ChalkCenterWS");
@@ -156,9 +160,10 @@ namespace SuperVision.Climbing
                 contactDustTexture = visualProfile.ContactDustTexture;
 
             HideChalkResidue();
-            chalkSurfaceShaderApplied = false;
+            ReleaseChalkMaterials();
             CacheVisualRenderers(true);
             ApplyVisualProfile();
+            EnsureChalkSurfaceShader();
             ApplyStateColor();
         }
 
@@ -188,19 +193,21 @@ namespace SuperVision.Climbing
             EnsureContactDust();
 
             ApplyVisualProfile();
+            EnsureChalkSurfaceShader();
             ConfigureContactDust();
             HideChalkResidue();
         }
 
         private void OnEnable()
         {
-            chalkSurfaceShaderApplied = false;
+            ReleaseChalkMaterials();
             state = HoldFeedbackState.Idle;
             completedAt = -100f;
             presentationAlpha = 1f;
             if (scaleIsValid && visualRoot != null)
                 visualRoot.localScale = baseScale;
             ApplyVisualProfile();
+            EnsureChalkSurfaceShader();
             ApplyStateColor();
         }
 
@@ -213,9 +220,10 @@ namespace SuperVision.Climbing
         public void RefreshVisualModelAndProfile()
         {
             HideChalkResidue();
-            chalkSurfaceShaderApplied = false;
+            ReleaseChalkMaterials();
             CacheVisualRenderers(true);
             ApplyVisualProfile();
+            EnsureChalkSurfaceShader();
             ApplyStateColor();
         }
 
@@ -734,12 +742,41 @@ namespace SuperVision.Climbing
                 {
                     if (materials[i] == null) continue;
                     materials[i] = new Material(materials[i]) { shader = shader };
+                    ApplyHoldSurfaceDetail(materials[i]);
                     chalkMaterials.Add(materials[i]);
                 }
                 renderer.materials = materials;
             }
             chalkSurfaceShaderApplied = true;
             return true;
+        }
+
+        private static void ApplyHoldSurfaceDetail(Material material)
+        {
+            if (material == null)
+                return;
+
+            Texture2D normal = Resources.Load<Texture2D>("HoldTextures/grey_plaster_nor_gl_2k");
+            Texture2D height = Resources.Load<Texture2D>("HoldTextures/grey_plaster_bump_2k");
+            if (normal != null)
+            {
+                material.SetTexture(BumpMapId, normal);
+                material.SetFloat(BumpScaleId, 0.35f);
+            }
+            if (height != null)
+            {
+                material.SetTexture(ParallaxMapId, height);
+                material.SetFloat(ParallaxId, 0.006f);
+            }
+        }
+
+        private void ReleaseChalkMaterials()
+        {
+            foreach (Material material in chalkMaterials)
+                if (material != null)
+                    Destroy(material);
+            chalkMaterials.Clear();
+            chalkSurfaceShaderApplied = false;
         }
 
 

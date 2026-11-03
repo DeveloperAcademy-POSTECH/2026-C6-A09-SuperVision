@@ -6,6 +6,8 @@ Shader "SuperVision/Climbing/Hold Chalk Surface"
         [MainColor] _BaseColor("Base Color", Color) = (1,1,1,1)
         [Normal] _BumpMap("Normal Map", 2D) = "bump" {}
         _BumpScale("Normal Scale", Range(0,2)) = 1
+        [NoScaleOffset] _ParallaxMap("Bump Height", 2D) = "gray" {}
+        _Parallax("Bump Height Scale", Range(0,0.02)) = 0.006
         _Metallic("Metallic", Range(0,1)) = 0
         _Smoothness("Smoothness", Range(0,1)) = 0.35
         [NoScaleOffset] _ChalkMask("Chalk Contact Mask", 2D) = "black" {}
@@ -42,6 +44,7 @@ Shader "SuperVision/Climbing/Hold Chalk Surface"
                 float4 _BaseMap_ST;
                 half4 _BaseColor;
                 half _BumpScale;
+                half _Parallax;
                 half _Metallic;
                 half _Smoothness;
                 half4 _ChalkColor;
@@ -57,6 +60,8 @@ Shader "SuperVision/Climbing/Hold Chalk Surface"
             SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);
             SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_ParallaxMap);
+            SAMPLER(sampler_ParallaxMap);
             TEXTURE2D(_ChalkMask);
             SAMPLER(sampler_ChalkMask);
 
@@ -99,12 +104,16 @@ Shader "SuperVision/Climbing/Hold Chalk Surface"
             half4 frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv), _BumpScale);
+                half3 viewWS = SafeNormalize(GetWorldSpaceViewDir(input.positionWS));
+                half3 viewTS = half3(dot(viewWS, input.tangentWS), dot(viewWS, input.bitangentWS), dot(viewWS, input.normalWS));
+                half height = SAMPLE_TEXTURE2D(_ParallaxMap, sampler_ParallaxMap, input.uv).r;
+                float2 surfaceUv = input.uv + (height - 0.5h) * _Parallax * viewTS.xy / max(abs(viewTS.z), 0.2h);
+                half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, surfaceUv), _BumpScale);
                 half3 surfaceNormal = normalize(
                     input.tangentWS * normalTS.x +
                     input.bitangentWS * normalTS.y +
                     input.normalWS * normalTS.z);
-                half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+                half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, surfaceUv) * _BaseColor;
 
                 // Project the powder only onto nearby surface pixels. Unlike an
                 // overlay mesh, this can never render beyond the hold silhouette.

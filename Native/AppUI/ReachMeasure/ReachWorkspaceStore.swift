@@ -6,13 +6,19 @@ enum ReachWorkspaceIO {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]; return encoder
     }
     static func validate(_ raw: ReachRawRecord) throws {
-        guard raw.schemaVersion == 1 else { throw ReachDataError.unsupportedVersion(raw.schemaVersion) }
+        try ReachMeasurementProtocol.validate(version: raw.schemaVersion, identifier: raw.measurementProtocol)
         let statuses = ["notStarted","inProgress","completed","interrupted","recalibrated","failed"]
         guard UUID(uuidString:raw.sessionID) != nil, UUID(uuidString:raw.attemptID) != nil,
               ISO8601DateFormatter().date(from:raw.createdAt) != nil, ISO8601DateFormatter().date(from:raw.updatedAt) != nil,
               statuses.contains(raw.workflowStatus), raw.arms.count == 2, Set(raw.arms.map(\.hand)).count == 2 else { throw ReachDataError.invalid("session header / arms") }
+        guard raw.workflowStatus != "completed" || raw.requiredArmsCompleted else { throw ReachDataError.invalid("incomplete required arms") }
         try raw.frame?.validate()
         for arm in raw.arms {
+            if !raw.requiredHands.contains(arm.hand) {
+                guard arm.workflowStatus == "notStarted", arm.observations.isEmpty, arm.events.isEmpty, arm.report == nil else {
+                    throw ReachDataError.invalid("unmeasured arm contains data")
+                }
+            }
             guard statuses.contains(arm.workflowStatus) else { throw ReachDataError.invalid("arm status") }
             var previous = -1
             var ids = Set<String>()
@@ -37,10 +43,20 @@ enum ReachWorkspaceIO {
     }
     static func decodeResult(_ data: Data) throws -> ReachWorkspaceResult {
         let result = try JSONDecoder().decode(ReachWorkspaceResult.self,from:data)
-        guard result.schemaVersion == 1 else { throw ReachDataError.unsupportedVersion(result.schemaVersion) }
+        try ReachMeasurementProtocol.validate(version: result.schemaVersion, identifier: result.measurementProtocol)
         guard result.arms.count == 2, Set(result.arms.map(\.hand)).count == 2 else { throw ReachDataError.invalid("workspace arms") }
         try result.frame?.validate()
         for arm in result.arms {
+            if result.measurementProtocol == .affectedThreePlaneV1 && arm.hand.rawValue != result.affectedSide.rawValue {
+                guard arm.workflowStatus == "notStarted", arm.completionReasons.isEmpty, arm.workspace == nil, arm.assumedRegion == nil, arm.boundaryModel == nil else {
+                    throw ReachDataError.invalid("unmeasured arm contains results")
+                }
+            }
+            if result.workflowStatus == "completed" && (result.measurementProtocol == nil || arm.hand.rawValue == result.affectedSide.rawValue) {
+                guard arm.workflowStatus == "completed", arm.completionReasons.map(\.route) == ReachRoute.allCases else {
+                    throw ReachDataError.invalid("incomplete result routes")
+                }
+            }
             if let assumed=arm.assumedRegion {
                 try assumed.validate()
                 guard assumed.hand==arm.hand,assumed.frameID==result.frame?.id else { throw ReachDataError.invalid("assumed-region frame / hand") }
@@ -64,7 +80,7 @@ enum ReachWorkspaceIO {
     }
 }
 
-// Revision directories preserve the v1 raw/result contract. Only current.json is replaced.
+// Revision directories hold v1 or v2 raw/results. Only current.json is replaced.
 actor ReachWorkspaceStore {
     enum SaveMode: String, Codable { case checkpoint, final, derived }
     struct Pointer: Codable {
@@ -72,7 +88,7 @@ actor ReachWorkspaceStore {
         var revision: String
         var previousRevision: String? = nil
     }
-    // Sidecar metadata: final raw/workspace JSON and Unity DTOs stay unchanged.
+    // Sidecar metadata validates the exact bytes of each raw/workspace schema version.
     private struct SnapshotState: Codable {
         var schemaVersion = 1
         var mode: SaveMode
@@ -110,15 +126,15 @@ actor ReachWorkspaceStore {
         self.root = root; self.beforeWrite = beforeWrite
     }
     // `derived` preserves the old API for explicit legacy/partial result generation.
-    // Production checkpoints never use it; only the sixth completed movement uses `final`.
+    // Production checkpoints never use it; protocol completion uses `final`.
     @discardableResult func save(_ raw: ReachRawRecord, assumedParameters: AssumedReachParameters = .init(), mode: SaveMode = .derived, requestID: UUID = UUID()) throws -> Receipt {
         try ReachWorkspaceIO.validate(raw)
         if mode == .checkpoint && raw.workflowStatus == "completed" {
             throw ReachDataError.invalid("completed sessions require a final workspace save")
         }
         if mode == .final {
-            guard raw.workflowStatus == "completed", raw.arms.allSatisfy({ $0.workflowStatus == "completed" }) else {
-                throw ReachDataError.invalid("final save requires both completed arms")
+            guard raw.workflowStatus == "completed", raw.requiredArmsCompleted else {
+                throw ReachDataError.invalid("final save requires all protocol movements")
             }
         }
         let result: ReachWorkspaceResult
@@ -166,7 +182,7 @@ actor ReachWorkspaceStore {
     }
     private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
     static func deferredResult(_ raw: ReachRawRecord) -> ReachWorkspaceResult {
-        ReachWorkspaceResult(sessionID: raw.sessionID, attemptID: raw.attemptID, affectedSide: raw.affectedSide,
+        ReachWorkspaceResult(schemaVersion: raw.schemaVersion, measurementProtocol: raw.measurementProtocol, sessionID: raw.sessionID, attemptID: raw.attemptID, affectedSide: raw.affectedSide,
             createdAt: raw.createdAt, generatedAt: raw.updatedAt, isSynthetic: raw.isSynthetic,
             workflowStatus: raw.workflowStatus == "completed" ? "inProgress" : raw.workflowStatus, frame: raw.frame,
             arms: raw.arms.map { .init(hand: $0.hand, workflowStatus: $0.workflowStatus,
@@ -244,13 +260,15 @@ actor ReachWorkspaceStore {
         if FileManager.default.fileExists(atPath: stateURL.path) {
             let metadata = try JSONDecoder().decode(SnapshotState.self, from: Data(contentsOf: stateURL))
             guard metadata.schemaVersion == 1, metadata.rawSHA256 == Self.hash(rawData), metadata.workspaceSHA256 == Self.hash(resultData),
-                  raw.sessionID == result.sessionID, raw.attemptID == result.attemptID else { throw ReachDataError.invalid("snapshot integrity") }
+                  raw.sessionID == result.sessionID, raw.attemptID == result.attemptID,
+                  raw.schemaVersion == result.schemaVersion, raw.measurementProtocol == result.measurementProtocol,
+                  raw.affectedSide == result.affectedSide, raw.workflowStatus == result.workflowStatus else { throw ReachDataError.invalid("snapshot integrity") }
             if metadata.mode == .checkpoint {
                 guard try ReachWorkspaceIO.encoder().encode(result) == ReachWorkspaceIO.encoder().encode(Self.deferredResult(raw)) else { throw ReachDataError.invalid("checkpoint contains a derived workspace") }
                 return Snapshot(raw: raw, result: nil, mode: .checkpoint)
             }
             if metadata.mode == .final {
-                guard raw.workflowStatus == "completed", raw.arms.allSatisfy({ $0.workflowStatus == "completed" }),
+                guard raw.workflowStatus == "completed", raw.requiredArmsCompleted,
                       result.workflowStatus == "completed" else { throw ReachDataError.invalid("incomplete final snapshot") }
             }
             return Snapshot(raw: raw, result: result, mode: metadata.mode)

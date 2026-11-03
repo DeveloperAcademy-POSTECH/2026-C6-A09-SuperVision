@@ -46,7 +46,7 @@ final class ReachMeasurementCoordinator {
         completedRequests.removeAll(); movementSaveRequestCount = 0; savedAttemptID = nil
         worldEpochID = UUID().uuidString
         let now = ISO8601DateFormatter().string(from: Date())
-        record = .init(sessionID: UUID().uuidString, attemptID: UUID().uuidString, affectedSide: affectedSide,
+        record = .init(schemaVersion: 2, measurementProtocol: .affectedThreePlaneV1, sessionID: UUID().uuidString, attemptID: UUID().uuidString, affectedSide: affectedSide,
             createdAt: now, updatedAt: now, isSynthetic: demo, workflowStatus: "inProgress", frame: nil,
             arms: AffectedHand.allCases.map { .init(hand: $0, workflowStatus: $0 == measuredHand ? "inProgress" : "notStarted", observations: [], events: [], report: nil) })
         result = nil; selectedResultHand = measuredHand; storageState = .idle; storageMessage = ""
@@ -72,7 +72,7 @@ final class ReachMeasurementCoordinator {
         movementSaveRequestCount += 1
         capture()
         guard var snapshot = record else { return }
-        let final = snapshot.arms.allSatisfy { $0.workflowStatus == "completed" }
+        let final = snapshot.requiredArmsCompleted
         if final { snapshot.workflowStatus = "completed"; record = snapshot }
         enqueue(snapshot, mode: final ? .final : .checkpoint)
     }
@@ -167,7 +167,7 @@ final class ReachMeasurementCoordinator {
             // Keep its raw/report for history, but do not publish it as a final Unity result.
             result = snapshot.commitVerified ? snapshot.result : nil
             affectedSide = snapshot.raw.affectedSide
-            selectedResultHand = snapshot.raw.arms.first(where: { $0.report != nil })?.hand ?? .left
+            selectedResultHand = snapshot.raw.arms.first(where: { $0.report != nil })?.hand ?? (snapshot.raw.affectedSide == .left ? .left : .right)
             isViewingSavedRecord = true; savedRecordCommitVerified = snapshot.commitVerified
             session.reset(); session.phase = .completed
             storageState = snapshot.commitVerified ? .saved : .idle

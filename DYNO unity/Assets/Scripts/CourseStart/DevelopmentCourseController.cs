@@ -22,6 +22,26 @@ namespace SuperVision.CourseStart
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
         Coroutine preparation;
+        CourseHeadSample placement;
+#if UNITY_EDITOR
+        public Func<CourseHeadSample> PlacementSampleOverride;
+#endif
+        CourseHeadSample ReadPlacementSample() {
+#if UNITY_EDITOR
+            if(PlacementSampleOverride!=null)return PlacementSampleOverride();
+#endif
+            return CourseHeadSample.Read();
+        }
+        bool PlacementStillValid()=>placement.StillUsable(ReadPlacementSample());
+        void ClearPreparationAttempt() {
+            if(music!=null){music.Stop();Destroy(music);music=null;}
+            if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
+            courseView?.Clear();Countdown=0;CurrentPhase=Phase.Preparing;
+        }
+        void PreparationFailed(string reason) {
+            ClearPreparationAttempt();CurrentPhase=Phase.Error;preparation=null;
+            Debug.LogWarning("[DevelopmentCourse] "+reason);
+        }
         SpatialGameControls controls;
         Action titleReturnAcknowledgment;
         int titleReturnFrame;
@@ -74,6 +94,9 @@ namespace SuperVision.CourseStart
         // The same command path is used by SwiftUI and the development flow checks.
         public void HandleCommand(int command)
         {
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+            PlacementDiagnostics.Mark("command", command);
+#endif
             if (command == 1) { ReturnToTitle(); Begin(); }
             else if (command == 2) ReturnToTitle();
             else if (command == 3) Resume();
@@ -112,6 +135,9 @@ namespace SuperVision.CourseStart
         IEnumerator Prepare()
         {
             CurrentPhase = Phase.Preparing;
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+            PlacementDiagnostics.Mark("prepare-begin");
+#endif
             yield return null;
             try
             {
@@ -121,35 +147,52 @@ namespace SuperVision.CourseStart
                 if (result.arms == null || result.arms.Length != 2 || Array.Exists(result.arms,
                     arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
                     throw new InvalidOperationException("Bilateral observation data required for this development fixture");
-                courseView.Prepare();
-                courseView.ClimbRun.Completed += () => EndSession(3);
+
             }
             catch (Exception error)
             {
                 Debug.LogWarning("[DevelopmentCourse] " + error.Message);
                 courseView?.Clear(); CurrentPhase = Phase.Error; preparation = null; yield break;
             }
-            CurrentPhase = Phase.Dissolving;
-            const float duration = .8f;
-            float elapsed = 0;
-            while (elapsed < duration)
+            double deadline=Time.realtimeSinceStartupAsDouble+20;
+            while(Time.realtimeSinceStartupAsDouble<deadline)
             {
-                elapsed += Time.unscaledDeltaTime;
-                courseView.SetReveal(Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / duration)));
-                yield return null;
+                var gate=new CoursePlacementGate();
+                bool ready=false;
+                while(Time.realtimeSinceStartupAsDouble<deadline) {
+                    if(gate.Observe(ReadPlacementSample(),Time.realtimeSinceStartupAsDouble,out placement)){ready=true;break;}
+                    yield return null;
+                }
+                if(!ready)break;
+                bool built=false;
+                try { courseView.Prepare(placement.pose);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                catch(Exception error){PreparationFailed(error.Message);}
+                if(!built)yield break;
+                CurrentPhase=Phase.Dissolving;
+                float elapsed=0;
+                while(elapsed<.8f && PlacementStillValid()) {
+                    elapsed+=Time.unscaledDeltaTime;
+                    courseView.SetReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/.8f)));
+                    yield return null;
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                courseView.SetReveal(1);
+                if(backgroundMusic!=null){music=gameObject.AddComponent<AudioSource>();music.clip=backgroundMusic;music.loop=true;music.Play();}
+                controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);
+                elapsed=0;
+                while(elapsed<3.6f && PlacementStillValid()) {
+                    if(elapsed<3){CurrentPhase=Phase.Countdown;Countdown=Mathf.CeilToInt(3-elapsed);controls.ShowCountdown(Countdown);}
+                    else {Countdown=0;CurrentPhase=Phase.Starting;}
+                    elapsed+=Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                Countdown=0;controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
+                yield break;
             }
-            courseView.SetReveal(1);
-            if (backgroundMusic != null) {
-                music = gameObject.AddComponent<AudioSource>(); music.clip = backgroundMusic;
-                music.loop = true; music.Play();
-            }
-            controls = gameObject.AddComponent<SpatialGameControls>(); controls.Initialize(this, courseView.material);
-            CurrentPhase = Phase.Countdown;
-            for (int i = 3; i > 0; i--) { Countdown = i; controls.ShowCountdown(i); yield return new WaitForSecondsRealtime(1); }
-            Countdown = 0; CurrentPhase = Phase.Starting;
-            yield return new WaitForSecondsRealtime(.6f);
-            controls.BeginPlaying(); courseView.SetPaused(false); CurrentPhase = Phase.Playing; preparation = null;
+            PreparationFailed("정면을 바라보고 공간 추적이 준비된 뒤 다시 시작해 주세요.");
         }
+
         public void Pause()
         {
             if (CurrentPhase != Phase.Playing) return;

@@ -65,6 +65,7 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
             } else {
                 for id in developmentOpenWindows { EnvironmentValues().dismissWindow(id: id) }
                 developmentOpenWindows.removeAll()
+                if phase == 4 { EnvironmentValues().openWindow(id: "rehab-settings") }
             }
         }
     }

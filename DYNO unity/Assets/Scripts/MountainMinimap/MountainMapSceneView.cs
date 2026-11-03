@@ -22,29 +22,17 @@ namespace SuperVision.MountainMinimap
             float depth=Mathf.Min(1,Mathf.Max(.15f,wallDepth-.24f));
             transform.SetPositionAndRotation(placement.position+facing*new Vector3(.34f,-.55f,depth),Quaternion.LookRotation(-forward));
             transform.localScale = Vector3.one * ModelScale;
-            geometry = MountainMapGeometry.Create();
-            var palette = new[] { new Color(.27f,.37f,.26f), new Color(.42f,.50f,.34f), new Color(.57f,.62f,.46f), new Color(.91f,.91f,.91f) };
-            for (int band=0; band<4; band++) {
-                var vertices = new List<Vector3>();
-                for(int i=0;i<geometry.triangles.Length;i+=3) {
-                    var a=geometry.vertices[geometry.triangles[i]]; var b=geometry.vertices[geometry.triangles[i+1]]; var c=geometry.vertices[geometry.triangles[i+2]];
-                    int color=(a.y+b.y+c.y)/3 > 1.18f ? 3 : (i/3)%3;
-                    if(color==band)vertices.AddRange(new[]{a,b,c});
-                }
-                var indices=new int[vertices.Count]; for(int i=0;i<indices.Length;i++)indices[i]=i;
-                var mesh=new Mesh { name="Minimap terrain" }; mesh.SetVertices(vertices); mesh.triangles=indices; mesh.RecalculateNormals(); mesh.RecalculateBounds(); meshes.Add(mesh);
-                var obj=new GameObject("Mountain surface");obj.transform.SetParent(transform,false);
-                obj.AddComponent<MeshFilter>().sharedMesh=mesh;obj.AddComponent<MeshRenderer>().sharedMaterial=TerrainMaterial(palette[band]);
-            }
+            var prefab = Resources.Load<GameObject>("DioramaMinimap");
+            if (prefab == null) throw new System.InvalidOperationException("Diorama minimap prefab missing");
+            var model = Instantiate(prefab, transform, false);
+            geometry = new MountainMapGeometry { route = model.GetComponent<DioramaMapAsset>().route };
+            restingRotation = transform.rotation;
             var lime=new Color(.78f,.96f,.38f);
             for(int i=1;i<geometry.route.Length;i++) {
                 var path=Primitive(PrimitiveType.Cube,"Route",Color.gray);PoseRod(path,geometry.route[i-1],geometry.route[i],.018f);
                 fills.Add(Primitive(PrimitiveType.Cube,"Climbed route",lime));
             }
             marker=Primitive(PrimitiveType.Sphere,"Current position",lime);marker.localScale=Vector3.one*.11f;
-            var summit=geometry.route[geometry.route.Length-1];
-            PoseRod(Primitive(PrimitiveType.Cube,"Summit pole",Color.white),summit,summit+Vector3.up*.22f,.015f);
-            var flag=Primitive(PrimitiveType.Cube,"Summit flag",lime);flag.localPosition=summit+new Vector3(.07f,.18f,0);flag.localScale=new Vector3(.14f,.09f,.012f);
             var label=new GameObject("Progress percentage");label.transform.SetParent(transform,false);
             label.transform.localPosition=new Vector3(0,-.18f,.25f);label.transform.localRotation=Quaternion.Euler(0,180,0);
             percentage=label.AddComponent<TextMesh>();percentage.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -52,6 +40,23 @@ namespace SuperVision.MountainMinimap
             label.GetComponent<MeshRenderer>().sharedMaterial=percentage.font.material;
             ShowProgress(0);
         }
+        Quaternion restingRotation;
+        public static Quaternion BillboardRotation(Quaternion rest, Vector3 mapPosition, Vector3 headPosition, float amount) {
+            var direction = headPosition - mapPosition; direction.y = 0;
+            if (direction.sqrMagnitude < .0001f || !float.IsFinite(amount)) return rest;
+            return Quaternion.Slerp(rest, Quaternion.LookRotation(direction), Mathf.Clamp01(amount));
+        }
+        public void UpdateBillboard(Vector3 headPosition, float amount, float deltaTime) {
+            var target = BillboardRotation(restingRotation, transform.position, headPosition, amount);
+            transform.rotation = Quaternion.Slerp(transform.rotation, target, 1 - Mathf.Exp(-6 * Mathf.Max(0, deltaTime)));
+        }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_MinimapBillboardAmount();
+        void LateUpdate() {
+            var head = Camera.main;
+            if (head != null) UpdateBillboard(head.transform.position, RC_MinimapBillboardAmount(), Time.unscaledDeltaTime);
+        }
+#endif
         Material TerrainMaterial(Color color) {
             var m = new Material(Resources.Load<Shader>("MountainMinimapSurface"));
             color.a = .8f;

@@ -80,6 +80,7 @@ namespace SuperVision.ExperimentalClimb {
         ExperimentalClimbRun run;
         PersonalizedCourse plan;
         TextMesh[] labels;
+        static readonly Color ChallengeAccent = new Color(.55f,.38f,.95f,1f);
         [Serializable] sealed class Snapshot {
             public string sessionID,attemptID,frameID,generatedAt,registration="userConfirmedHeadYawRebase";
             public bool synthetic;public int seed;public float endHeight;
@@ -94,6 +95,10 @@ namespace SuperVision.ExperimentalClimb {
         string eventPath;
         public void Initialize(ExperimentalClimbRun value,PersonalizedCourse course) {
             run=value;plan=course;labels=new TextMesh[run.Count];
+            foreach(var pair in plan.Pairs) {
+                run.Holds[pair.A].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(ChallengeAccent);
+                run.Holds[pair.B].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(ChallengeAccent);
+            }
             try {
                 var folder=Path.Combine(Application.persistentDataPath,"PersonalizedCourses");Directory.CreateDirectory(folder);
                 var id=DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff");
@@ -113,7 +118,9 @@ namespace SuperVision.ExperimentalClimb {
             for(int i=0;i<labels.Length;i++) {
                 var obj=new GameObject("Recommended hand");obj.transform.SetParent(run.Holds[i].transform,false);
                 labels[i]=obj.AddComponent<TextMesh>();labels[i].font=font;obj.GetComponent<MeshRenderer>().material=font.material;
-                labels[i].fontSize=48;labels[i].characterSize=.002f;labels[i].anchor=TextAnchor.LowerCenter;
+                labels[i].fontSize=48;
+                labels[i].characterSize=Array.Exists(plan.Pairs,p=>p.A==i||p.B==i)?.012f:.008f;
+                labels[i].anchor=TextAnchor.LowerCenter;
             }
         }
         void LateUpdate() {

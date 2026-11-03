@@ -41,11 +41,8 @@ public func personalizedSetting(_ setting: Int32) -> Float {
     case 1: return d.object(forKey: "DYNO.Personalized.amplification") == nil || d.bool(forKey: "DYNO.Personalized.amplification") ? 1 : 0
     case 2: return min(0.65, max(0.15, (d.object(forKey: "DYNO.Personalized.chestDrop") as? NSNumber)?.floatValue ?? 0.4))
     case 3:
-#if targetEnvironment(simulator)
-        return d.bool(forKey: "DYNO.Personalized.syntheticExample") ? 1 : 0
-#else
-        return 0
-#endif
+        return Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true &&
+            d.bool(forKey: "DYNO.Personalized.syntheticExample") ? 1 : 0
     default: return 0
     }
 }

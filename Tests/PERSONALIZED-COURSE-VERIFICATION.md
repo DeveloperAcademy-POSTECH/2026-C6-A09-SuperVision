@@ -2,7 +2,14 @@
 
 기준: develop `e5cfec4`, 로컬 `feat/#18-personalized-course`. 원격 푸시·PR 없음.
 
-## 확인한 것
+## 후속: 더미 기기 선택·도전 색상 (2026-11-03)
+
+- 사용자 정정에 따라 **A/B 둘 다 일반 홀드와 다른 보라색**으로 표시한다. A와 B끼리 다른 색으로 나누지 않는다. 도전 표면은 기존 피드백 소유 컴포넌트의 인스턴스 색으로 적용해 모델 교체·초크·잡기 밝기를 유지한다. 일반 홀드의 공용 재질/프리팹은 바꾸지 않았다. A/B·L/R 글자는 초기 버전보다 키웠다.
+- 실험 앱에서 기기/Simulator 공통으로 **더미 데이터로 테스트**를 직접 선택할 수 있다. 첫 설치의 초기값은 꺼짐이며 실측 부재 시 자동으로 켜지지 않는다. 더미의 형상은 기존 타원 궤적 그대로이며 일반인 평균 ROM 데이터가 아니다. 타이틀·일시정지·결과/기록에서 합성임을 구분한다.
+- Unity `PersonalizedPlayChecks.Run` 통과: 실제 모델 교체/맞춤 뒤 일반 홀드와 도전 색 분리, A/B 동일 색, 잡기 밝기 반응, 모델 refresh 후 색 유지, 두 B 획득·모의 전체 등반. `.local-work/challenge-colors-preview.png`를 직접 확인했다. 이는 Unity Editor의 전체 코스 렌더이며 실제 HMD 시야나 새 Simulator 녹화가 아니다.
+- 최신 Swift workspace 검사와 배치/상한153개 검사 통과. 일반 Device export 및 Xcode Device Debug/Release 빌드 **성공**(서명 전). 원본과 Export의 Swift 소스 일치·앱/Framework 식별자 분리·실험 플래그·촬영 자동 명령 미포함을 확인했다. 최신 Release 앱은 `.local-work/Builds/Device/DYNO-AB-18.app`, 프로젝트는 `.local-work/device-export/Unity-VisionOS.xcodeproj`다. 실제 기기 설치·실행은 하지 않았다. 아래 Simulator 영상/앱은 이 색상 변경 전 첫 버전의 검증 기록이다.
+
+## 첫 빌드에서 확인한 것
 
 - `PersonalizedCourseChecks.Run`: Unity 실제 JSON reader로 합성 예제를 읽어 **153개 통과**. 동일 seed 재현, 좌우 권장 분리, 명치 끝점의 A/B 좌표 관계, 홀드 겹침 배제, 한 손 미완료/영역 부족 거절, B 선획득/뒤 B 선획득, 재획득 상한, 초과 이동 버림, 해제 후 새 이동만 반영.
 - `PersonalizedPlayChecks.Run`: **통과**. 팀 홀드 실제 모델의 크기 맞춤·접점 장착, 절벽 생성, 권장 표시 생성, 양쪽 B 획득, 매 홀드 사이 휴식/재획득, 약1.979m 코스의 실제 motor 완료. 모의 입력을 공개 입력 어댑터로 넣으며 높이/성공 플래그를 직접 쓰지 않는다. 화면 녹화/실제 손 검사가 아니다.
@@ -14,7 +21,7 @@
 - Xcode Simulator Release: 저장 공간 부족으로 패키징 중 한 번 실패. 이번 작업의 오래된 Debug 산출물을 정리한 뒤 빌드/설치 성공. 촬영용 SwiftUI 자동 명령은 생성된 Export에만 임시 삽입했고 최종 일반 앱에서는 제거했다. 원본/Export의 TitleView 일치를 확인했다. 이후 준비 단계에서 기존 타이틀 창을 중복 open하던 부분도 원본에서 제거하고 최종 Release를 재빌드했다.
 - Unity Device Export: 일반 빌드 및 개인화 153개 검사 통과. Xcode `Debug / generic visionOS / xros 27.0` **BUILD SUCCEEDED**, 서명 비활성화. 앱/Framework의 Bundle ID 분리, 실험 플래그, 원본/Export TitleView 일치, 촬영 자동 명령 미포함을 확인했다. 실제 기기 설치·실행은 하지 않았다. Release 검증은 위 Simulator 대상이며 Device Release를 실행한 것으로 간주하지 않는다.
 
-## Simulator 화면 확인
+## 첫 빌드의 Simulator 화면 확인
 
 전용 `DYNO Personalized 18`에서 실험 앱 `com.dyno.personalized18`을 설치했다. 합성 예제·자동 UI 명령으로 게임 진입, 권장 손 표시, 일시정지, 증폭 OFF의 `AMP OFF · 1:1`/꺼진 스위치, ON 복원, 동일 홀드 위치와 재개를 화면/영상에서 확인했다. 촬영 후 앱을 지우고 자동 명령 없는 최종 일반 Release 앱을 다시 설치·실행했다.
 

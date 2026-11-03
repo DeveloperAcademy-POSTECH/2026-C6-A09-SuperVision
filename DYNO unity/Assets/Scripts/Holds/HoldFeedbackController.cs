@@ -81,6 +81,7 @@ namespace SuperVision.Climbing
         private bool availableForActiveHand = true;
         private float completedAt = -100f;
         private float presentationAlpha = 1f;
+        private Color? courseAccent;
         private MaterialPropertyBlock propertyBlock;
         private Material contactDustMaterial;
         private AudioClip proceduralGripClip;
@@ -134,6 +135,13 @@ namespace SuperVision.Climbing
         private static readonly int ChalkSizeId = Shader.PropertyToID("_ChalkSize");
 
         public HoldFeedbackState State => state;
+
+        /// <summary>Optional per-instance course marker. Model refresh, chalk and grab feedback retain it.</summary>
+        public void SetCourseAccent(Color? accent)
+        {
+            courseAccent = accent;
+            ApplyStateColor();
+        }
 
         /// <summary>Dims holds that do not match the hand currently selected by the course.</summary>
         public void SetHandAvailability(bool available)
@@ -473,6 +481,9 @@ namespace SuperVision.Climbing
                     HoldFeedbackState.Completed => completedColor,
                     _ => idleColor
                 };
+            if (courseAccent.HasValue)
+                color = Color.Lerp(courseAccent.Value, Color.white,
+                    state == HoldFeedbackState.Holding ? 0.35f : state == HoldFeedbackState.Completed ? 0.15f : 0f);
             if (!availableForActiveHand)
                 color = Color.Lerp(color, new Color(0.10f, 0.12f, 0.14f, 1f), 0.78f);
             color.a *= presentationAlpha;

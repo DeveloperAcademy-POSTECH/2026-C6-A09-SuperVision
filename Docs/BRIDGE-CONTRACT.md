@@ -296,7 +296,7 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | C ABI | 계약 |
 |---|---|
 | `RC_PersonalizedReadWorkspace(uint8_t* buffer, int32 capacity) -> int32` | 최신 비합성 current revision JSON을 한 번 복사. UTF-8 바이트 수 반환, 실패/용량 부족 0. capacity에는 종료 NUL 포함. caller 소유 버퍼를 보관하지 않는다. 완료·양손·영역 검사는 Unity reader/planner가 수행한다. |
-| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 눈 아래 기준선 거리(0.15–0.65m, 기본0.4), 3 Simulator 명시적 합성 예제 선택(기기는0). |
+| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 눈 아래 기준선 거리(0.15–0.65m, 기본0.4), 3 실험 앱의 명시적 더미 선택(Simulator/기기 공통, 일반 앱은0). |
 | `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
 | `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
 

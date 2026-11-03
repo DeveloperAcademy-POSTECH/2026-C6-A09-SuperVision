@@ -131,6 +131,7 @@ fileprivate struct DevelopmentGameMenu: View {
     @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
     @AppStorage("DYNO.Personalized.amplification") private var amplification = true
     @AppStorage("DYNO.Personalized.status") private var personalizedStatus = ""
+    @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
     private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
@@ -159,9 +160,10 @@ fileprivate struct DevelopmentGameMenu: View {
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     Divider().padding(.vertical, 16)
                     if personalized {
+                        if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }
                         Toggle("움직임 증폭", isOn: $amplification)
                         Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
-                        Text("홀드 위치는 유지됩니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
+                        Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
                     }
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)

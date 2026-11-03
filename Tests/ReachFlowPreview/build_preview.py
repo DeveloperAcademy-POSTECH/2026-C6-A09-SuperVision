@@ -71,7 +71,7 @@ def main():
         if any(abs(a-b)>0.0001 for a,b in zip(actual,expected)):
             raise RuntimeError('Compiled color differs from design token: '+colorset.stem+'; use decimal strings such as 1.000 instead of integer 1')
         validated_colors[colorset.stem]=actual
-    for name in ['ReachWelcome','ReachPalmCheck','ReachRecognizeLeft','ReachRecognizeRight']:
+    for name in ['ReachWelcome','ReachPalmCheck','ReachRecognizeLeft','ReachRecognizeRight','ReachBallGlow']:
         assert any(row.get('Name')==name and row.get('SizeOnDisk',0)>0 for row in compiled_assets),name
     shutil.copytree(repo/'Native/Assets/ReachInstructionVideos',app/'ReachInstructionVideos')
     run(['codesign','--force','--sign','-',str(app)])

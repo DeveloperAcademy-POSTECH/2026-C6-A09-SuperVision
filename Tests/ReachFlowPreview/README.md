@@ -1,3 +1,9 @@
+# Issue #75 공 안내 QA
+
+`check_reach_ball_guidance.py --output <folder>`는 production 경로·clock·첫 버튼·이후 자동 준비·추적 누락·휴식·실제 손 왕복·최종 저장을 좌우별로 검증하고 `display.json`을 생성한다. Unity Editor에서 production `ReachUnityPlatformBridge`/`ReachDottedTrail`와 `Tests/ReachBallRenderingChecks.cs`를 컴파일하고 `REACH_BALL_DISPLAY=<folder>/display.json -executeMethod ReachBallRenderingChecks.Run`으로 실제 DTO·구 분리·좌표 변환·점선 gap/reset/config를 검증한다. 실측 센서·실기기 또는 Unity Player 실행 검증은 아니다.
+
+Full autoplay는 첫 동작의 준비 완료 후 한 번만 `startFirstMovement`를 호출한다. 후속 두 동작은 이 호출 없이 준비 조건으로 자동 시작해야 한다. 기존 #69의 격리 자동 완료 테스트는 `usesBallGuidance=false`인 self-paced API를 계속 검증한다. Figma 690:1229 패널을 영상 위에 추가했고 기존 영상은 그대로 유지한다.
+
 # ReachMeasure flow QA (visionOS Simulator)
 
 Issue #73 full autoplay first recognizes both hands and captures the unaffected hand

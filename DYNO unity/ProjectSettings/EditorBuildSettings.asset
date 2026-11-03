@@ -6,9 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/Lv_Background_360_Test.unity
+    path: Assets/Scenes/Lv_Forest.unity
     guid: 437138035b63241a5add5c3f6b6653e3
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Lv_Background.unity
     guid: 75e656aef279f4d9495d6ae03c539589
   m_configObjects:

@@ -73,8 +73,8 @@ final class PreviewDiskFault: @unchecked Sendable {
                 let next = await measurement.completeArmOrSession()
                 if case .success(false) = next {
                     session.spaceIsOpen = false
-                    note("FINAL saved=\(measurement.storageState == .saved) synthetic=\(measurement.record?.isSynthetic == true) six=\(measurement.movementSaveRequestCount)")
-                    let output:[String:Any] = ["simulated":true,"unityPlayer":false,"requests":measurement.movementSaveRequestCount,"writes":await store.writeCount,"workspaceBuilds":await store.workspaceBuildCount,"saved":measurement.storageState == .saved,"leftRoutes":measurement.record?.arms[0].report?.routes.count ?? 0,"rightRoutes":measurement.record?.arms[1].report?.routes.count ?? 0,"automaticReasons":measurement.record?.arms.flatMap { $0.report?.routes.map { $0.endReason.rawValue } ?? [] } ?? []]
+                    note("FINAL saved=\(measurement.storageState == .saved) synthetic=\(measurement.record?.isSynthetic == true) requests=\(measurement.movementSaveRequestCount)")
+                    let output:[String:Any] = ["schemaVersion":measurement.record?.schemaVersion ?? 0,"measurementProtocol":measurement.record?.measurementProtocol?.rawValue ?? "legacy-bilateral","simulated":true,"unityPlayer":false,"requests":measurement.movementSaveRequestCount,"writes":await store.writeCount,"workspaceBuilds":await store.workspaceBuildCount,"saved":measurement.storageState == .saved,"leftRoutes":measurement.record?.arms[0].report?.routes.count ?? 0,"rightRoutes":measurement.record?.arms[1].report?.routes.count ?? 0,"automaticReasons":measurement.record?.arms.flatMap { $0.report?.routes.map { $0.endReason.rawValue } ?? [] } ?? []]
                     if let data=try? JSONSerialization.data(withJSONObject:output,options:[.prettyPrinted,.sortedKeys]) { try? data.write(to:folder.appendingPathComponent("preview-result.json"),options:.atomic) }
                 }
             }

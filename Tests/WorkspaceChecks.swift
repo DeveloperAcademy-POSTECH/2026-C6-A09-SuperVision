@@ -30,10 +30,10 @@ import simd
             // Use one shared session in the real coordinator.
             let flow = ReachMeasurementCoordinator(session:s,store:store)
             flow.affectedSide=side; flow.begin(demo:false); s.spaceIsOpen = true
-            precondition(s.hand == .left)
+            precondition(s.hand.rawValue == side.rawValue)
             tick(s,palm); s.confirmSeatReference()
             let originalFrame = s.measurementFrame(worldEpochID:"test-world")!
-            for hand in AffectedHand.allCases {
+            for hand in [s.hand] {
                 precondition(s.hand == hand)
                 for route in ReachRoute.allCases {
                     precondition(s.currentRoute == route)
@@ -52,13 +52,29 @@ import simd
                     for _ in 0..<32 { tick(s,palm) }
                     precondition(s.routeObservations.last?.endReason == .automaticRoundTrip)
                 }
-                if hand == .left { let next = try await flow.completeArmOrSession().get(); precondition(next); precondition(s.hand == .right && s.frameID == originalFrame.id && s.baseline == SIMD3<Float>(0,1.35,0)) }
-                else { let next = try await flow.completeArmOrSession().get(); precondition(!next) }
+                let next = try await flow.completeArmOrSession().get()
+                precondition(!next && s.phase == .completed && s.frameID == originalFrame.id)
             }
             let raw = flow.record!, result=flow.result!
             precondition(raw.affectedSide==side && raw.workflowStatus=="completed" && raw.arms.count==2)
-            precondition(raw.arms.allSatisfy { $0.report?.completed==true && $0.report?.routes.map(\.route)==ReachRoute.allCases })
+            precondition(raw.requiredArmsCompleted && raw.schemaVersion == 2 && raw.measurementProtocol == .affectedThreePlaneV1)
             precondition(Set(raw.arms.flatMap(\.observations).map(\.frameID)) == [originalFrame.id])
+            var missingProtocol = raw; missingProtocol.measurementProtocol = nil
+            precondition((try? ReachWorkspaceIO.decodeRaw(ReachWorkspaceIO.encoder().encode(missingProtocol))) == nil)
+            var wrongVersion = raw; wrongVersion.schemaVersion = 1
+            precondition((try? ReachWorkspaceIO.decodeRaw(ReachWorkspaceIO.encoder().encode(wrongVersion))) == nil)
+            var incomplete = raw; incomplete.arms[incomplete.arms.firstIndex { $0.hand == s.hand }!].workflowStatus = "inProgress"
+            precondition((try? ReachWorkspaceIO.decodeRaw(ReachWorkspaceIO.encoder().encode(incomplete))) == nil)
+            var fabricated = raw; fabricated.arms[fabricated.arms.firstIndex { $0.hand != s.hand }!].workflowStatus = "completed"
+            precondition((try? ReachWorkspaceIO.decodeRaw(ReachWorkspaceIO.encoder().encode(fabricated))) == nil)
+            var mixedRaw = raw
+            let healthyIndex = mixedRaw.arms.firstIndex { $0.hand != s.hand }!
+            var healthyObservation = mixedRaw.arms.first { $0.hand == s.hand }!.observations.first!
+            healthyObservation.hand = mixedRaw.arms[healthyIndex].hand
+            mixedRaw.arms[healthyIndex].observations = [healthyObservation]
+            precondition((try? ReachWorkspaceIO.decodeRaw(ReachWorkspaceIO.encoder().encode(mixedRaw))) == nil, "healthy observations cannot be attached to an affected-only attempt")
+            var fabricatedResult = result; fabricatedResult.arms[fabricatedResult.arms.firstIndex { $0.hand != s.hand }!].workflowStatus = "completed"
+            precondition((try? ReachWorkspaceIO.decodeResult(ReachWorkspaceIO.encoder().encode(fabricatedResult))) == nil)
             let a=try ReachWorkspaceIO.encoder().encode(ReachWorkspaceBuilder.build(raw)), b=try ReachWorkspaceIO.encoder().encode(ReachWorkspaceBuilder.build(raw))
             precondition(a==b,"Deterministic derivation")
             await flow.flush()
@@ -66,10 +82,13 @@ import simd
             let loaded=try await store.load(folder.appendingPathComponent("store").appendingPathComponent(raw.attemptID))
             try check(ReachWorkspaceIO.encoder().encode(loaded.0)==ReachWorkspaceIO.encoder().encode(raw))
             precondition(loaded.1.affectedSide==side)
+            let healthy = raw.arms.first { $0.hand != s.hand }!
+            precondition(healthy.workflowStatus == "notStarted" && healthy.observations.isEmpty && healthy.events.isEmpty && healthy.report == nil)
+            precondition(result.arm(healthy.hand)?.workspace == nil && result.arm(healthy.hand)?.assumedRegion == nil && result.arm(healthy.hand)?.boundaryModel == nil)
             if side == .right {
-                try ReachWorkspaceIO.encoder().encode(raw).write(to:folder.appendingPathComponent("bilateral-raw.json"))
+                try ReachWorkspaceIO.encoder().encode(raw).write(to:folder.appendingPathComponent("affected-raw.json"))
                 var fixture = result; fixture.isSynthetic = true
-                try ReachWorkspaceIO.encoder().encode(fixture).write(to:folder.appendingPathComponent("bilateral-workspace.json"))
+                try ReachWorkspaceIO.encoder().encode(fixture).write(to:folder.appendingPathComponent("affected-workspace.json"))
             }
         }
         // Preparation time must never satisfy the 3-second measurement clock.
@@ -118,15 +137,21 @@ import simd
         do { _ = try await store.load(stored); preconditionFailure("Corrupt file accepted") } catch {}
         raw.schemaVersion=99
         do { try ReachWorkspaceIO.validate(raw); preconditionFailure() } catch ReachDataError.unsupportedVersion(99) {}
-        // Recalibration archives prior data and restarts left with a fresh frame.
+        // Recalibration archives prior data and restarts the selected right side with a fresh frame.
         let s=ReachSession()
-        let c=ReachMeasurementCoordinator(session:s,store:store); c.begin(demo:false); tick(s,palm);s.confirmSeatReference();ready(s);tick(s,palm)
+        let c=ReachMeasurementCoordinator(session:s,store:store); c.affectedSide = .right; c.begin(demo:false); tick(s,palm);s.confirmSeatReference();ready(s);tick(s,palm)
         let oldFrame=s.frameID, oldAttempt=c.record!.attemptID
-        s.recalibrateSeat(); precondition(c.record!.attemptID != oldAttempt && s.hand == .left && s.phase == .positioning)
+        s.recalibrateSeat(); precondition(c.record!.attemptID != oldAttempt && s.hand == .right && s.phase == .positioning)
         tick(s,palm);s.confirmSeatReference();precondition(s.frameID != oldFrame)
         await c.flush()
         let archived = try await store.load(folder.appendingPathComponent("store").appendingPathComponent(oldAttempt))
-        precondition(archived.0.workflowStatus == "recalibrated" && archived.0.frame?.id == oldFrame && !archived.0.arms[0].observations.isEmpty)
+        precondition(archived.0.workflowStatus == "recalibrated" && archived.0.frame?.id == oldFrame && !archived.0.arms[1].observations.isEmpty)
+        ready(s);tick(s,palm);c.capture()
+        // Observation IDs are arm/sequence scoped; frame and attempt identify evidence across recordings.
+        let oldEvidence = Set(archived.0.arms.flatMap(\.observations).map { "\($0.frameID)/\($0.id)" })
+        let newObservations = c.record!.arms.flatMap(\.observations)
+        precondition(!newObservations.isEmpty && oldEvidence.isDisjoint(with: newObservations.map { "\($0.frameID)/\($0.id)" }))
+        precondition(newObservations.allSatisfy { $0.frameID != oldFrame && $0.hand == .right } && c.record!.arms[0].observations.isEmpty)
         if CommandLine.arguments.count > 2 {
             let examples=URL(fileURLWithPath:CommandLine.arguments[2])
             for name in ["partial","bilateral"] {
@@ -135,8 +160,33 @@ import simd
                 let workspace=try ReachWorkspaceIO.decodeResult(Data(contentsOf:bundle.appendingPathComponent("workspace.json")))
                 let derived=try ReachWorkspaceBuilder.build(raw)
                 try check(ReachWorkspaceIO.encoder().encode(workspace)==ReachWorkspaceIO.encoder().encode(derived),"Example raw/workspace pair")
+                precondition(raw.schemaVersion == 1 && raw.measurementProtocol == nil && workspace.measurementProtocol == nil)
+                let legacyStore = ReachWorkspaceStore(root: folder.appendingPathComponent("legacy-"+name))
+                let previous = try await legacyStore.save(raw)
+                let latest = try await legacyStore.save(raw)
+                let legacyFolder = legacyStore.root.appendingPathComponent(raw.attemptID)
+                try FileManager.default.removeItem(at: legacyFolder.appendingPathComponent(previous.revision).appendingPathComponent("state.json"))
+                try Data("{}".utf8).write(to: legacyFolder.appendingPathComponent(latest.revision).appendingPathComponent("raw.json"))
+                let recovered = try await legacyStore.loadSnapshot(legacyFolder)
+                precondition(recovered.recoveredPrevious && recovered.commitVerified && recovered.raw.measurementProtocol == nil)
+                let history = ReachMeasurementCoordinator(session: ReachSession(), store: legacyStore)
+                await history.load(legacyFolder)
+                precondition(history.isViewingSavedRecord && (history.selectedReport != nil) == raw.arms.contains { $0.report != nil })
+                try check(ReachWorkspaceIO.encoder().encode(history.record!) == ReachWorkspaceIO.encoder().encode(recovered.raw), "legacy history never invents a missing report")
+                if name == "bilateral" {
+                    var legacyPartial = raw; legacyPartial.attemptID = UUID().uuidString
+                    legacyPartial.affectedSide = .right; legacyPartial.workflowStatus = "interrupted"
+                    legacyPartial.arms[1] = .init(hand: .right, workflowStatus: "notStarted", observations: [], events: [], report: nil)
+                    _ = try await legacyStore.save(legacyPartial)
+                    let partialHistory = ReachMeasurementCoordinator(session: ReachSession(), store: legacyStore)
+                    await partialHistory.load(legacyStore.root.appendingPathComponent(legacyPartial.attemptID))
+                    precondition(partialHistory.isViewingSavedRecord && partialHistory.selectedResultHand == .left && partialHistory.selectedReport?.hand == .left, "legacy partial history selects the available report even when the affected side is right")
+                }
+
+                try check(ReachWorkspaceIO.encoder().encode(recovered.result!) == ReachWorkspaceIO.encoder().encode(derived), "v1 recovery keeps the original bilateral geometry")
+
             }
         }
-        print("PASS bilateral flow, affected side, common frame, pre-start, automatic round trips, rest/loss, deterministic graph, sparse/unknown/excluded, JSON/store, transform guards, recalibration")
+        print("PASS affected-only flow for both selections, legacy bilateral fixtures, affected side, common frame, pre-start, automatic round trips, rest/loss, deterministic graph, sparse/unknown/excluded, JSON/store, transform guards, recalibration")
     }
 }

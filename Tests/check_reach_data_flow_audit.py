@@ -87,7 +87,7 @@ def main():
             subprocess.run([str(binary),str(output),'audit'],stdout=log,stderr=subprocess.STDOUT,check=True,timeout=120)
         print((output/'audit.log').read_text(),flush=True)
         crashes=[]
-        for prior,new in [('one','two'),('five','six')]:
+        for prior,new in [('one','two'),('two','three')]:
             for hook in ['after-raw','after-workspace','after-state','after-move','after-pointer']:
                 case=output/f'crash-{prior}-{hook}'; case.mkdir()
                 for name in [prior,new]:
@@ -95,8 +95,8 @@ def main():
                 subprocess.run([str(binary),str(case),'crash-write',prior],check=True)
                 terminated=subprocess.run([str(binary),str(case),'crash-write',new],env={**os.environ,'REACH_AUDIT_CRASH':hook})
                 recovered=subprocess.run([str(binary),str(case),'crash-read'],capture_output=True,text=True)
-                expected = (2 if new=='two' else 6) if hook=='after-pointer' else (1 if prior=='one' else 5)
-                expected_mode='final' if expected==6 else 'checkpoint'
+                expected = (2 if new=='two' else 3) if hook=='after-pointer' else (1 if prior=='one' else 2)
+                expected_mode='final' if expected==3 else 'checkpoint'
                 good=terminated.returncode==77 and recovered.returncode==0 and f'SNAPSHOT {expected_mode} {expected} ' in recovered.stdout
                 crashes.append({'id':f'{prior}-{hook}','status':'PASS' if good else 'FAIL',
                                 'expectedCompleted':expected,'exitCode':terminated.returncode,'recovered':recovered.stdout.strip(),
@@ -125,9 +125,9 @@ def main():
         print('Crash boundaries:',json.dumps(crashes),flush=True)
         metrics=[]
         if not args.skip_benchmarks:
-            scenarios=[('moving',seconds) for seconds in [1,5,10,20]] + [('six',seconds) for seconds in [1,5,10,20]]
+            scenarios=[('moving',seconds) for seconds in [1,5,10,20]] + [('three',seconds) for seconds in [1,5,10,20]]
             if args.stress:
-                scenarios += [('preparation',600),('guidance',300),('rest',600),('stationary',300),('moving',660),('loss',660),('six',600)]
+                scenarios += [('preparation',600),('guidance',300),('rest',600),('stationary',300),('moving',660),('loss',660),('three',600)]
             for scenario,seconds in scenarios:
                 case=output/f'bench-{scenario}-{seconds}'; case.mkdir()
                 started=time.monotonic()
@@ -135,9 +135,9 @@ def main():
                     run=subprocess.run([str(binary),str(case),'benchmark',scenario,str(seconds)],capture_output=True,text=True,timeout=180)
                     files=list(case.glob('metric-*.json'))
                     row=json.loads(files[0].read_text()) if files else {'scenario':scenario,'seconds':seconds,'status':'FAIL','output':run.stderr[-3000:]}
-                    expected_raw = 0 if scenario in ['preparation','guidance','rest'] else seconds*30*(6 if scenario=='six' else 1)
-                    expected_builds = 1 if scenario=='six' else 0
-                    expected_writes = 6 if scenario=='six' else (0 if expected_raw==0 else 1)
+                    expected_raw = 0 if scenario in ['preparation','guidance','rest'] else seconds*30*(3 if scenario=='three' else 1)
+                    expected_builds = 1 if scenario=='three' else 0
+                    expected_writes = 3 if scenario=='three' else (0 if expected_raw==0 else 1)
                     row['status'] = 'PASS' if (run.returncode == 0 and row.get('rawCount') == expected_raw
                         and row.get('builds') == expected_builds and row.get('writes') == expected_writes) else 'FAIL'
                 except subprocess.TimeoutExpired:

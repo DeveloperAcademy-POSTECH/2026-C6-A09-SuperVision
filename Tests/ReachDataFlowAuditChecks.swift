@@ -247,17 +247,17 @@ struct AuditMetric: Codable {
         for _ in ReachRoute.allCases { finish(closed) }
         closed.spaceClosed()
         let advancesClosed = try await closedFlow.completeArmOrSession().get()
-        check("closed-space-arm-switch",!advancesClosed && closed.hand == .left && !closed.spaceIsOpen && closedFlow.record!.workflowStatus == "interrupted" && closedFlow.record!.arms[1].workflowStatus == "notStarted","closed space archives left completion; right arm never starts; UIKit timing remains device-only")
+        check("closed-space-arm-switch",!advancesClosed && closed.hand == .left && !closed.spaceIsOpen && closedFlow.record!.workflowStatus == "completed" && closedFlow.record!.arms[1].workflowStatus == "notStarted","affected completion stays final after space closes; healthy arm never starts; UIKit timing remains device-only")
         try await closedFlow.flush().get()
-        // Full six-task fixture is emitted from the actual Swift store for parser/crash tests.
+        // Full three-task fixture is emitted from the actual Swift store for parser/crash tests.
         let (fs,fc,fstore) = make(folder.appendingPathComponent("fixtures"))
         var checkpoints:[ReachRawRecord] = []
-        for _ in AffectedHand.allCases {
+        for _ in [fs.hand] {
             for _ in ReachRoute.allCases { finish(fs); try await fc.flush().get(); checkpoints.append(fc.record!) }
             _ = try await fc.completeArmOrSession().get()
         }
         let finalBuilds = await fstore.workspaceBuildCount
-        check("six-boundary-final",fc.movementSaveRequestCount == 6 && finalBuilds==1 && fc.storageState == .saved,"six tasks, final flush and exactly one workspace calculation")
+        check("three-boundary-final",fc.movementSaveRequestCount == 3 && finalBuilds==1 && fc.storageState == .saved,"three affected tasks, final flush and exactly one workspace calculation")
         let finalFolder = fstore.root.appendingPathComponent(fc.record!.attemptID)
         let finalView = ReachMeasurementCoordinator(session:ReachSession(),store:fstore)
         await finalView.load(finalFolder)
@@ -266,10 +266,10 @@ struct AuditMetric: Codable {
         let unknownView = ReachMeasurementCoordinator(session:ReachSession(),store:fstore)
         await unknownView.load(finalFolder)
         check("unverified-final-history-only",unknownView.isViewingSavedRecord && !unknownView.savedRecordCommitVerified && unknownView.result == nil && unknownView.storageState != .saved,"pointerless final-shaped data remains history, never a published final result")
-        for (name,value) in [("one",checkpoints[0]),("two",checkpoints[1]),("five",checkpoints[4]),("six",checkpoints[5])] {
+        for (name,value) in [("one",checkpoints[0]),("two",checkpoints[1]),("three",checkpoints[2])] {
             try ReachWorkspaceIO.encoder().encode(value).write(to:folder.appendingPathComponent(name+".json"))
         }
-        for (label,value,saveMode) in [("checkpoint",checkpoints[0],ReachWorkspaceStore.SaveMode.checkpoint),("final",checkpoints[5],.final)] {
+        for (label,value,saveMode) in [("checkpoint",checkpoints[0],ReachWorkspaceStore.SaveMode.checkpoint),("final",checkpoints[2],.final)] {
             let output = folder.appendingPathComponent("unity/"+label)
             try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
             let exportStore = ReachWorkspaceStore(root:output.appendingPathComponent("store"))
@@ -295,8 +295,8 @@ struct AuditMetric: Codable {
                 tick(s,scenario == "preparation" ? nil:palm)
             }
             generated = clock()-started
-        } else if scenario == "six" {
-            for hand in AffectedHand.allCases {
+        } else if scenario == "three" {
+            for hand in [s.hand] {
                 for _ in ReachRoute.allCases {
                     finish(s,ticks:seconds*30,moving:true)
                     let t=clock(); try await c.flush().get(); saved += clock()-t
@@ -327,7 +327,7 @@ struct AuditMetric: Codable {
         memory["beforeExtraEncode"]=rss()
         if let raw=c.record, jsonBytes==0 { jsonBytes=try ReachWorkspaceIO.encoder().encode(raw).count }
         let listStart = clock(); let entries = try await store.listEntries(); let listTime = clock()-listStart
-        let row = AuditMetric(scenario:scenario,simulatedSeconds:Double(seconds*(scenario == "six" ? 6:1)),rawCount:s.rawObservations.count+(scenario == "six" ? c.record!.arms[0].observations.count:0),generationSeconds:generated,captureSeconds:capture,encodeSeconds:scenario == "six" ? (await store.auditEncodeSeconds):encoding,saveSeconds:saved,finalSeconds:scenario == "six" ? (await store.auditWorkspaceSeconds):final,writes:await store.writeCount,builds:await store.workspaceBuildCount,jsonBytes:jsonBytes,peakRSSBytes:rss(),memoryCheckpoints:memory,listSeconds:listTime,listCount:entries.count)
+        let row = AuditMetric(scenario:scenario,simulatedSeconds:Double(seconds*(scenario == "three" ? 3:1)),rawCount:c.record!.arms.reduce(0) { $0+$1.observations.count },generationSeconds:generated,captureSeconds:capture,encodeSeconds:scenario == "three" ? (await store.auditEncodeSeconds):encoding,saveSeconds:saved,finalSeconds:scenario == "three" ? (await store.auditWorkspaceSeconds):final,writes:await store.writeCount,builds:await store.workspaceBuildCount,jsonBytes:jsonBytes,peakRSSBytes:rss(),memoryCheckpoints:memory,listSeconds:listTime,listCount:entries.count)
         try JSONEncoder().encode(row).write(to:folder.appendingPathComponent("metric-\(scenario)-\(seconds).json"))
         print(String(data:try JSONEncoder().encode(row),encoding:.utf8)!)
     }

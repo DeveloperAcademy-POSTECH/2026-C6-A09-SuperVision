@@ -259,25 +259,28 @@ struct FlowCase: Codable { var name:String; var status:String; var detail:String
         check("diagnostic-rest",diagnostic.automaticCompletionDiagnostic?.blocker == "userPaused","rest cannot contribute return dwell")
         diagnostic.toggleUserPause();tick(diagnostic,palm,dt:0.5)
         check("diagnostic-poll-gap",(diagnostic.automaticCompletionDiagnostic?.tickInterval ?? 0)>0.4,"unclamped sensor polling interval remains visible in diagnostics")
-        // All six movements must finish via automaticRoundTrip and use production storage callbacks.
-        let s=ReachSession(),store=ReachWorkspaceStore(root:output.appendingPathComponent("records")),flow=ReachMeasurementCoordinator(session:s,store:store)
-        flow.begin(demo:true);s.spaceIsOpen=true
-        for hand in AffectedHand.allCases {
-            check("hand-order-\(hand.rawValue)",s.hand == hand,"left then right, common frozen frame")
-            for route in ReachRoute.allCases {
+        // Each selected side independently completes three automatic movements.
+        for side in ReachAffectedSide.allCases {
+            let s=ReachSession(),store=ReachWorkspaceStore(root:output.appendingPathComponent("records-"+side.rawValue)),flow=ReachMeasurementCoordinator(session:s,store:store)
+            flow.affectedSide=side;flow.begin(demo:true);s.spaceIsOpen=true
+            let hand: AffectedHand = side == .left ? .left : .right
+            check("selected-hand-\(side.rawValue)",s.hand == hand,"selected affected hand starts")
+            for (index,route) in ReachRoute.allCases.enumerated() {
                 ready(s)
                 for i in 0..<450 {
                     if s.phase != .measuring {break}
                     tick(s,s.demoPalmPosition(progress:Float(min(Double(i)/30/12,1))))
                 }
-                check("auto-\(hand.rawValue)-\(route.rawValue)",s.routeObservations.last?.endReason == .automaticRoundTrip,"no requestDirectionComplete called for six-task replay")
+                check("auto-\(hand.rawValue)-\(route.rawValue)",s.hand == hand && s.routeObservations.last?.endReason == .automaticRoundTrip,"production automatic detector; no manual completion")
                 try await flow.flush().get()
                 let n=flow.movementSaveRequestCount,builds=await store.workspaceBuildCount
-                check("storage-boundary-\(n)",n>0 && builds == (n==6 ? 1:0),"callback requested checkpoint/final after raw final tick; final builds=\(builds)")
+                check("storage-\(side.rawValue)-\(n)",n == index+1 && builds == (n==3 ? 1:0),"one checkpoint per prior movement; one final build")
             }
-            let next=try await flow.completeArmOrSession().get();check("arm-transition-\(hand.rawValue)",next == (hand == .left),"right arm only after all left routes")
+            let next=try await flow.completeArmOrSession().get()
+            let healthy=flow.record!.arms.first { $0.hand != hand }!
+            check("three-auto-final-\(side.rawValue)",!next && s.phase == .completed && flow.record?.isSynthetic == true && flow.result?.workflowStatus == "completed" && flow.storageState == .saved && flow.movementSaveRequestCount == 3,"three automatic reasons terminate and save selected side")
+            check("healthy-unmeasured-\(side.rawValue)",healthy.workflowStatus == "notStarted" && healthy.observations.isEmpty && healthy.report == nil && flow.result?.arm(healthy.hand)?.workspace == nil,"healthy hand has no fabricated evidence or completion")
         }
-        check("six-auto-final",flow.record?.isSynthetic == true && flow.result?.workflowStatus == "completed" && flow.storageState == .saved && flow.movementSaveRequestCount == 6,"all six automatic reasons and synthetic final saved")
         try JSONEncoder().encode(rows).write(to:output.appendingPathComponent("automatic-cases.json"))
         print("AUTOMATIC CHECKS: \(rows.count), FAILURES: \(rows.filter{$0.status == "FAIL"}.count)")
         if rows.contains(where:{$0.status == "FAIL"}){exit(1)}

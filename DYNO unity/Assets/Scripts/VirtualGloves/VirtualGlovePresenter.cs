@@ -1,5 +1,7 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using UnityEngine;
+using UnityEngine.XR.Hands;
+using System.Collections.Generic;
 
 namespace SuperVision.VirtualGloves
 {
@@ -8,6 +10,7 @@ namespace SuperVision.VirtualGloves
     {
         readonly GlovePose[] display = { new GlovePose(), new GlovePose() };
         readonly VirtualGloveRig[] rigs = new VirtualGloveRig[2];
+        readonly Dictionary<Renderer, bool> sceneHandVisibility = new Dictionary<Renderer, bool>();
         IGlovePoseMapping mapping = new IdentityGlovePoseMapping();
         GloveTrackingSource source;
         public bool UsesSimulatedInput { get; private set; }
@@ -22,6 +25,24 @@ namespace SuperVision.VirtualGloves
                 rigs[h].Initialize(h == 0 ? left : right, material, h == 0 ? new Color(.10f, .65f, .85f) : new Color(1f, .52f, .16f));
             }
             source = gameObject.AddComponent<GloveTrackingSource>(); source.Updated += OnTrackedPose;
+            HideSceneHands();
+        }
+        void HideSceneHands()
+        {
+            // The measurement scene also owns an XR Hands sample model. Keep its tracking
+            // alive, but prevent it drawing over the game gloves for this visit.
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+                foreach (var driver in root.GetComponentsInChildren<XRHandSkeletonDriver>(true))
+                {
+                    if (driver.GetComponentInParent<VirtualGloveRig>(true) != null) continue;
+                    foreach (var renderer in driver.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (sceneHandVisibility.ContainsKey(renderer)) continue;
+                        sceneHandVisibility.Add(renderer, renderer.forceRenderingOff);
+                        // XRHandMeshController updates enabled when tracking changes.
+                        renderer.forceRenderingOff = true;
+                    }
+                }
         }
         public void SetMapping(IGlovePoseMapping value) => mapping = value ?? new IdentityGlovePoseMapping();
         void OnTrackedPose(int hand, IReadOnlyGlovePose pose)
@@ -47,6 +68,9 @@ namespace SuperVision.VirtualGloves
         {
             if (source != null) { source.Updated -= OnTrackedPose; source.enabled = false; }
             foreach (var rig in rigs) if (rig != null) rig.SetVisible(false);
+            foreach (var item in sceneHandVisibility)
+                if (item.Key != null) item.Key.forceRenderingOff = item.Value;
+            sceneHandVisibility.Clear();
         }
     }
 }

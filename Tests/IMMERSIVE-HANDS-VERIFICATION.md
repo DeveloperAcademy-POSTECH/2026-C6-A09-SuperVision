@@ -24,3 +24,24 @@ Unity 검사 로그: `.local-work/hands50-unity-final.log`.
 실제 Vision Pro에서 full 진입 후 현실 손이 숨겨지고 가상 장갑이 표시되는지, 측정 mixed 왕복과 열기 취소·재진입 시 기존 손 표시로 복귀하는지, 양손 관절 추적이 계속되는지 확인해야 한다. `.hidden`은 시스템에 대한 표시 선호 요청이며 실제 양안 결과를 빌드 성공으로 대신하지 않는다.
 
 Simulator 화면 실행·새 녹화·기기 설치·실손 검증·원격 발행은 하지 않았다. 장갑 하단 오프셋의 추가 계측·보정은 사용자 요청에 따라 보류다.
+
+## 2026-11-03 오른손 가상 장갑 중복 수정
+
+`ReachMeasurement_Preview`에는 XR Hands 샘플 오른손이 있고 게임 진입 시 별도 양손 장갑이 생성된다. `VirtualGlovePresenter`는 게임 방문 동안 같은 Scene의 샘플 손 Renderer만 `forceRenderingOff`로 숨기고, 비활성화/종료 시 원래 값을 복원한다. 게임용 `VirtualGloveRig`는 제외한다. XR 추적 컴포넌트·샘플의 `Renderer.enabled`는 계속 동작하므로 추적 유실/복구에도 중복 모델이 나타나지 않으며 측정 복귀 때 최신 추적 가시성을 유지한다. 기존 숨김 상태·비활성 오브젝트를 보존하고 Scene/Prefab 원본은 수정하지 않는다. 장갑 좌표·매핑·증폭·그립 규칙은 변경하지 않는다.
+
+### 검사 방법과 확인 범위
+
+- `GloveVisibilityChecks.Run`: 실제 측정 Scene에 타이틀 구성을 추가한 Editor Play 검사. 수정 전에는 `Game must suppress the scene's duplicate sample hand`에서 실패(exit 1), 수정 후에는 통과(exit 0).
+- 양손 모의 관절 입력과 기존 장갑 매핑/원본 좌표 보존/추적 유실·복구 검사, 게임 방문 3회, 일시정지, 샘플 렌더러 재활성화, 비활성화와 Clear 정리 시 원상 복원을 확인했다. 미리 숨긴 비활성 샘플과 일반 Scene 물체도 보존된다.
+- 로그: `.local-work/glove-visibility-before.log`, `.local-work/glove-visibility-after.log`. 수정 후 검사 도중 Unity Editor SearchDatabase 초기 인덱싱에서 `ArgumentOutOfRangeException`이 별도로 기록됐지만 검사는 끝까지 실행돼 성공 마커와 exit 0을 남겼다. 실제 앱 코드 예외로 분류하지 않는다.
+- 이번 수정은 런타임 C#이므로 **Unity 새 export와 앱 재빌드/재설치가 필요하다.** 기존 출력에 Swift 후처리만 다시 적용해서는 중복 장갑 수정이 반영되지 않는다.
+
+### 새 앱 출력·빌드
+
+- Unity 6000.3.27f1 `TitleEntryBuildVerification.Run`: 일반 타이틀/측정 Scene, `BuildOptions.None`, Device SDK로 새 export 성공(exit 0). 원본 후처리 두 번 재적용의 동일성도 통과했다.
+- 새 IL2CPP 출력에서 `VirtualGlovePresenter.HideSceneHands`와 렌더링 숨김/복원 코드 포함을 확인했다.
+- Xcode 27.1 / xros SDK 27.0, generic visionOS, 서명 비활성화의 **새 출력 Debug·Release 전체 빌드 모두 성공(exit 0)**.
+- `DevelopmentCourseChecks.Run` 전체 Editor 모의 회귀 exit 0: 32홀드/31획득/5.292m 완등, 정상 일시정지/재개, 재시작·중도 종료·시간 초과·결과·지연 정리 후 타이틀 복귀, 절벽 10시드 검사 통과. 로그 `.local-work/glove50-course-regression.log`에도 같은 Editor SearchDatabase 인덱싱 예외가 별도로 기록됐다.
+- 로그: `.local-work/glove50-export.log`, `.local-work/glove50-device-Debug.log`, `.local-work/glove50-device-Release.log`.
+
+실제 Vision Pro 양안의 자글거림 해소·손 추적·측정 왕복은 별도 확인 대상이다. Editor 모의 검사는 실제 손/화면 검증을 대신하지 않는다.

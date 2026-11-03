@@ -2,7 +2,7 @@
 
 이슈: https://github.com/DeveloperAcademy-POSTECH/2026-C6-A09-SuperVision/issues/62
 
-시작할 때 발밑에 흙·암반 지면이 보이고, 등반하면 출발 지면이 암벽과 함께 아래로 멀어진다. #51 큰 암반 및 #52/PR #54 질감 비교본의 로컬 텍스처 고정 수정 위에서 이어가는 별도 기능이다. 브랜치는 `feat/#62-climbing-ground`이며 develop 통합이나 실기기 검증 완료를 뜻하지 않는다.
+시작할 때 발밑에 흙·암반 지면이 보이고, 등반하면 출발 지면이 암벽과 함께 아래로 멀어진다. #51 큰 암반 및 #52/PR #54 질감 비교본의 로컬 텍스처 고정 수정 위에서 이어가는 별도 기능이다. 최초 브랜치는 `feat/#62-climbing-ground`이며 아래 설계/Simulator 기록은 그 기준이다. 후속 사용자 요청으로 최신 develop을 `feat/#62-ground-develop-device`에 통합했다. 기기용 빌드·설치의 실제 상태는 [통합 검증 기록](../Tests/GROUND-DEVELOP-DEVICE-VERIFICATION.md)을 따른다.
 
 ## 파트 5·6 — 형태와 시작 기준
 

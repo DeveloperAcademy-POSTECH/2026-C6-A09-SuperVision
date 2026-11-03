@@ -179,6 +179,9 @@ struct ContentView: View {
         [.calibrating, .movementPreview, .measuring].contains(session.phase)
     }
     private var movementInstruction: String {
+        if session.usesBallGuidance {
+            return session.phase == .measuring ? "공을 따라 손을 움직이세요" : "공을 향해 팔을 뻗어주세요"
+        }
         switch session.currentRoute {
         case .horizontalSweep: return "팔을 몸 앞에서 좌우로 크게 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요."
         case .frontalArc: return "팔을 위로 가능한 만큼 큰 호로 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요."
@@ -190,26 +193,42 @@ struct ContentView: View {
         if needsHandRecovery { return "손목을 보이게 해주세요. 인식되면 같은 동작을 이어갑니다." }
         if session.phase == .calibrating { return "영상 안내 후 손을 편한 출발 위치에 두면 자동으로 준비해요." }
         if session.phase == .movementPreview {
+            if session.canStartFirstMovement { return "준비됐어요. ‘측정 시작’을 눌러주세요." }
             return session.preparationNeedsReturn ? "파란 출발 영역으로 돌아와주세요. 필요하면 출발점을 다시 정할 수 있어요." : "\(session.preparationRemaining)초 후 시작 · 지금 출발 영역에서 준비해주세요."
         }
         if !session.environmentWarning.isEmpty {
             return session.environmentHasObservation ? "손 주변 물건을 확인해주세요." : "주변 면 인식을 기다리고 있어요."
         }
+        if session.usesBallGuidance && session.ballGuidance.state == .finished { return "공 안내가 끝났어요. 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요." }
         return session.movementReturnInstruction
     }
     private func movementWindow(size: CGSize) -> some View {
         let layout = ReachMovementLayout(available: size)
         let instruction = session.instructionID
         return VStack(spacing: ReachMovementLayout.spacing) {
-            HStack {
-                Text("환측 측정").font(.caption)
-                ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
+            if session.usesBallGuidance {
+                ZStack(alignment:.topLeading) {
+                    Image("ReachBallGlow").resizable().frame(width:500,height:91).blur(radius:30)
+                        .frame(width:500,height:250,alignment:.bottom).accessibilityHidden(true)
+                    HStack(spacing:0) {
+                        Text("\(session.routeIndex+1)").foregroundStyle(Color("ReachGuideLime"))
+                        Text("/3").foregroundStyle(ReachTheme.muted)
+                    }.font(.system(size:17,weight:.semibold)).padding(.horizontal,16).padding(.vertical,6)
+                        .background(.white.opacity(0.16),in:.capsule).padding(20)
+                        .accessibilityIdentifier("reach.ball-progress")
+                    Text(movementInstruction).font(.system(size:24,weight:.semibold))
+                        .multilineTextAlignment(.center).frame(width:500,height:250)
+                        .accessibilityIdentifier("reach.movement-heading")
+                }.frame(width:500,height:250).clipShape(.rect(cornerRadius:36)).glassBackgroundEffect(in:.rect(cornerRadius:36))
+            } else {
+                HStack {
+                    Text("환측 측정").font(.caption)
+                    ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
+                }.frame(height:ReachMovementLayout.progressHeight)
+                Text(movementInstruction).font(.system(size:26,weight:.bold)).lineSpacing(3)
+                    .multilineTextAlignment(.center).frame(maxWidth:.infinity)
+                    .frame(height:ReachMovementLayout.headingHeight).accessibilityIdentifier("reach.movement-heading")
             }
-                .frame(height: ReachMovementLayout.progressHeight)
-            Text(movementInstruction).font(.system(size: 26, weight: .bold)).lineSpacing(3)
-                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                .frame(height: ReachMovementLayout.headingHeight)
-                .accessibilityIdentifier("reach.movement-heading")
             MovementInstructionVideo(route: session.currentRoute, hand: session.hand,
                 paused: session.isUserPaused, showsStillFrame: ![.calibrating, .movementPreview].contains(session.phase),
                 mediaHeight: layout.mediaHeight, compact: true,
@@ -315,6 +334,10 @@ struct ContentView: View {
     }
     private var movementActions: some View {
         HStack(spacing: 12) {
+            if session.usesBallGuidance && session.routeIndex == 0 && session.phase != .measuring {
+                Button("측정 시작") { session.startFirstMovement() }.buttonStyle(ReachPrimaryButton())
+                    .disabled(!session.canStartFirstMovement).accessibilityIdentifier("reach.measurement-start")
+            }
             Button { session.toggleUserPause() } label: {
                 Label(session.isUserPaused ? "계속하기" : "잠시 쉬기", systemImage: session.isUserPaused ? "play.fill" : "pause.fill")
             }.buttonStyle(ReachAuxiliaryButton()).accessibilityIdentifier("reach.pause")
@@ -412,6 +435,7 @@ struct ContentView: View {
         guard !session.isOpening, !session.spaceIsOpen, !measurement.hasUnsavedData else { return }
         measurement.affectedSide = chosenHand == .right ? .right : .left
         ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
+        session.usesBallGuidance = true
         measurement.beginWithUnaffected(demo:demo)
         session.isOpening = true
         ReachMeasurementImmersion.setMeasuring(true)

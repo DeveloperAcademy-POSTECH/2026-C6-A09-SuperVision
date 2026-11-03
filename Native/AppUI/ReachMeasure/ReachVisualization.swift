@@ -10,6 +10,7 @@ struct UnityDisplayFrame: Encodable {
     var target: ReachDisplayPoint?; var palm: ReachDisplayPoint?; var start: ReachDisplayPoint?
     var radius: Float=0
     var trail: [ReachDisplayPoint]=[]; var guides: [ReachDisplayPoint]=[]
+    var hasGuidanceBall=false; var guidanceBall: ReachDisplayPoint?; var guidanceProgress=0.0; var guidanceState="waiting"
     var route=0; var demo=false
     var showTrail=false; var trailSegments: [Int]=[]; var trailKey=""
 }
@@ -25,10 +26,13 @@ struct UnityDisplayFrame: Encodable {
         let measuring=session.spaceIsOpen && session.phase == .measuring
         let preparing: Set<ReachSession.Phase> = [.positioning,.checking,.spaceChecking,.calibrating,.movementPreview]
         var result=UnityDisplayFrame()
-        result.hasPalm=session.spaceIsOpen && preparing.contains(session.phase) && session.palmWorld != nil && !session.isUserPaused
+        result.hasPalm=session.spaceIsOpen && (preparing.contains(session.phase) || (session.usesBallGuidance && measuring)) && session.palmWorld != nil && !session.isUserPaused
         result.palm=session.palmWorld.map(ReachDisplayPoint.init)
         result.hasStart=[.movementPreview,.measuring].contains(session.phase) && session.movementStartWorld != nil
         result.start=session.movementStartWorld.map(ReachDisplayPoint.init)
+        result.hasGuidanceBall=session.usesBallGuidance && session.ballConfiguration.isValid && session.spaceIsOpen && !session.waitingForBothHands && [.calibrating,.movementPreview,.measuring].contains(session.phase)
+        result.guidanceBall=result.hasGuidanceBall ? ReachDisplayPoint(session.ballPosition) : nil
+        result.guidanceProgress=session.ballGuidance.progress; result.guidanceState=session.ballGuidance.state.rawValue
         result.radius=session.movementReturnRadius; result.route=session.routeIndex; result.demo=session.isDemo
         guard measuring else { key=""; count = -1; points=[]; segments=[]; return result }
         let observations=session.rawObservations

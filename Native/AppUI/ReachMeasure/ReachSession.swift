@@ -21,6 +21,28 @@ final class ReachSession {
     }
     var hand: AffectedHand = .right
     var configuration = ReachConfiguration()
+    // UI policy only. Isolated #69 callers retain their original self-paced start.
+    var usesBallGuidance = false
+    var ballPaths: [ReachRoute: ReachBallPathConfiguration] = [:]
+    private(set) var ballGuidance = ReachBallGuidance()
+    private var ballKey = ""
+    private var ballAttempt = UUID()
+    private var firstMovementRequested = false
+    private(set) var firstMovementReady = false
+    var ballConfiguration: ReachBallPathConfiguration { ballPaths[currentRoute] ?? .defaults(for:currentRoute) }
+    var ballPosition: SIMD3<Float> { worldPosition(ballConfiguration.position(route:currentRoute,hand:hand,progress:ballGuidance.progress)) }
+    var canStartFirstMovement: Bool { usesBallGuidance && spaceIsOpen && !waitingForBothHands && routeIndex == 0 && firstMovementReady && canConfirmMovementStart && !preparationNeedsReturn }
+    func startFirstMovement() {
+        guard canStartFirstMovement else { return }
+        firstMovementRequested = true; beginMovement()
+    }
+    private func updateBallGuidance(now: Double, valid: Bool) {
+        let visible = usesBallGuidance && spaceIsOpen && !waitingForBothHands && [.calibrating,.movementPreview,.measuring].contains(phase)
+        let key = visible ? "\(ballAttempt)/\(hand.rawValue)/\(currentRoute.rawValue)" : ""
+        if key != ballKey { ballGuidance.reset(); ballKey = key }
+        guard visible else { return }
+        ballGuidance.update(now:now,advancing:phase == .measuring && valid && !isUserPaused,configuration:ballConfiguration)
+    }
     var isDemo = false
     var spaceIsOpen = false
     var isOpening = false
@@ -289,6 +311,7 @@ final class ReachSession {
         samples = []; report = nil; events = []; errorMessage = nil
         routeObservations = []; validTrackingSeconds = 0; missingTrackingSeconds = 0
         returnStartProgress = 1; routeEndReason = .pathExplored
+        ballAttempt = UUID(); ballKey = ""; ballGuidance.reset(); firstMovementRequested = false; firstMovementReady = false
         phase = .positioning; currentDevice = nil; baselineHead = .zero; routeIndex = 0; routeProgress = 0
         stableTime = 0; checkProgress = 0; stablePalm = nil; lastRaw = nil
         resumeRequested = false; sampleStartForRoute = 0
@@ -388,6 +411,7 @@ final class ReachSession {
     }
 
     private func tick(now: Double, dt: Double, palm: SIMD3<Float>?, device: simd_float4x4?, environment: EnvironmentSnapshot? = nil, trackingState: HandTrackingState? = nil, sourceTime: Double? = nil) {
+        firstMovementReady = false
         let tickInterval = lastTickTime > 0 ? now-lastTickTime : nil
         lastTickTime = now
         observationRejection = nil
@@ -436,6 +460,7 @@ final class ReachSession {
                 updateAutomaticDiagnostic(now:now,tickInterval:tickInterval,accepted:accepted,reason:lossReason,state:state,completed:shouldAdvance)
             }
             if shouldAdvance { completeMovement(reason: .automaticRoundTrip) }
+            updateBallGuidance(now:now,valid:accepted && !guideObstructed && observedRoute == currentRoute && ReachGeometry.isFresh(now:now,timestamp:preparationTime,maximumAge:configuration.staleSeconds))
         }
         latestEnvironment = environment ?? (isDemo ? .demoClear : tracker.environmentSnapshot)
         environmentHasObservation = latestEnvironment.hasObservation; detectedSurfaceCount = latestEnvironment.surfaces.count
@@ -497,7 +522,10 @@ final class ReachSession {
             // Reacquisition contributes no countdown until fresh observations are sustained.
             guard preparationTime - preparationValidSince! >= 0.35 else { return }
             routeElapsed += min(max(interval,0),0.06)
-            if routeElapsed >= 3 { beginMovement() }
+            if routeElapsed >= 3 {
+                firstMovementReady = true
+                if !usesBallGuidance || routeIndex > 0 || firstMovementRequested { beginMovement() }
+            }
             return
         }
         if phase == .completed { return }
@@ -637,7 +665,8 @@ final class ReachSession {
         routeElapsed = 0; returnElapsed = 0
     }
     func beginMovement() {
-        guard phase == .movementPreview, !instructionPlaying, !isUserPaused, let start = movementStartWorld else { return }
+        guard phase == .movementPreview, !instructionPlaying, !isUserPaused, let start = movementStartWorld,
+              !usesBallGuidance || routeIndex > 0 || firstMovementRequested else { return }
         sampleStartForRoute = samples.count
         resetObservationProgress()
         lastRecord = 0; lastRaw = nil; lastSourceTime = nil; preparationPositions.removeAll(keepingCapacity: true)

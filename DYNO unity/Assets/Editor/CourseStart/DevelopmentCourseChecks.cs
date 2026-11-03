@@ -227,7 +227,8 @@ public static class DevelopmentCourseChecks
             {
                 var run = controller.courseView.ClimbRun;
                 Check(controller.RemainingSeconds > 179 && run.Motor.Height == 0 && run.UsedHoldCount == 0 && !run.UsedSimulatedInput,
-                    "Restart resets time, height, used holds and simulated input");
+                    "Restart resets time, height, used holds and simulated input: " +
+                    $"time={controller.RemainingSeconds}, height={run.Motor.Height}, used={run.UsedHoldCount}, simulated={run.UsedSimulatedInput}");
                 if (stage == 10)
                 {
                     controller.HandleCommand(4); controller.HandleCommand(5);

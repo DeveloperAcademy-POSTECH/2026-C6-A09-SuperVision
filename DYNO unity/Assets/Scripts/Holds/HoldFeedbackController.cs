@@ -42,8 +42,8 @@ namespace SuperVision.Climbing
         [SerializeField] private AudioSource audioSource;
         [SerializeField] private AudioClip contactClip;
         [SerializeField] private AudioClip successClip;
-        [SerializeField, Range(0f, 1f)] private float contactVolume = 0.3f;
-        [SerializeField, Range(0f, 1f)] private float successVolume = 0.5f;
+        [SerializeField, Range(0f, 1f)] private float contactVolume = 0.55f;
+        [SerializeField, Range(0f, 1f)] private float successVolume = 0.70f;
         [Tooltip("Builds a short, low contact thud followed by dry resin ticks. The assigned contact clip remains a fallback.")]
         [SerializeField] private bool useProceduralGripSound = true;
         [Tooltip("Uses a short physical settling clatter on completion instead of the assigned success effect.")]
@@ -289,21 +289,25 @@ namespace SuperVision.Climbing
                 return;
 
             audioSource.pitch = Random.Range(0.97f, 1.03f);
-            audioSource.PlayOneShot(clip, successVolume * 0.72f);
+            audioSource.PlayOneShot(clip, successVolume);
         }
 
         private void EnsureAudioSource()
         {
             if (audioSource == null)
                 audioSource = GetComponent<AudioSource>();
-            if (audioSource != null || !createMissingAudioSource)
+            if (audioSource == null && createMissingAudioSource)
+                audioSource = gameObject.AddComponent<AudioSource>();
+            if (audioSource == null)
                 return;
 
-            audioSource = gameObject.AddComponent<AudioSource>();
-            audioSource.spatialBlend = 1f;
+            // Keep a slight positional cue, but do not let a distant climbing hold
+            // disappear under visionOS simulator/device room audio.
+            audioSource.volume = 1f;
+            audioSource.spatialBlend = 0.45f;
             audioSource.rolloffMode = AudioRolloffMode.Logarithmic;
-            audioSource.minDistance = 0.25f;
-            audioSource.maxDistance = 4f;
+            audioSource.minDistance = 1.5f;
+            audioSource.maxDistance = 10f;
             audioSource.dopplerLevel = 0f;
             audioSource.playOnAwake = false;
         }
@@ -345,8 +349,10 @@ namespace SuperVision.Climbing
                 float scrapeTime = Mathf.Max(0f, time - 0.012f);
                 float scrape = lowPassedNoise * Mathf.Exp(-scrapeTime * 18f) * 0.042f;
 
-                samples[i] = Mathf.Clamp(palmContact + fingerTickA + fingerTickB + fingerTickC + grit + scrape, -0.62f, 0.62f);
+                samples[i] = palmContact + fingerTickA + fingerTickB + fingerTickC + grit + scrape;
             }
+
+            NormalizePeak(samples, 0.80f);
 
             AudioClip clip = AudioClip.Create("Hold_Grip_Runtime", sampleCount, 1, sampleRate, false);
             clip.SetData(samples, 0);
@@ -366,8 +372,10 @@ namespace SuperVision.Climbing
                 float settle = ResonantTap(time, 0f, 0.12f, 155f, 52f);
                 float tickA = ResonantTap(time, 0.024f, 0.075f, 290f, 78f);
                 float tickB = ResonantTap(time, 0.061f, 0.038f, 230f, 70f);
-                samples[i] = Mathf.Clamp(settle + tickA + tickB, -0.42f, 0.42f);
+                samples[i] = settle + tickA + tickB;
             }
+
+            NormalizePeak(samples, 0.76f);
 
             AudioClip clip = AudioClip.Create("Hold_CompletionClatter_Runtime", sampleCount, 1, sampleRate, false);
             clip.SetData(samples, 0);
@@ -383,6 +391,19 @@ namespace SuperVision.Climbing
             float body = Mathf.Sin(localTime * frequency * Mathf.PI * 2f);
             float overtone = Mathf.Sin(localTime * frequency * 2.08f * Mathf.PI * 2f) * 0.16f;
             return (body + overtone) * Mathf.Exp(-localTime * damping) * volume;
+        }
+
+        private static void NormalizePeak(float[] samples, float targetPeak)
+        {
+            float peak = 0f;
+            foreach (float sample in samples)
+                peak = Mathf.Max(peak, Mathf.Abs(sample));
+            if (peak < 0.0001f)
+                return;
+
+            float gain = targetPeak / peak;
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = Mathf.Clamp(samples[i] * gain, -1f, 1f);
         }
 
         public bool OwnsVisualRenderer(Renderer renderer)

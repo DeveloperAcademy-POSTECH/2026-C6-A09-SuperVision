@@ -407,6 +407,16 @@
                 "type": "null"
               }
             ]
+          },
+          "boundaryModel": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/boundaryModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -816,6 +826,188 @@
         "maximumExtensionVerified",
         "fullDirectionalCoverage",
         "assumptions"
+      ],
+      "additionalProperties": false
+    },
+    "boundaryModel": {
+      "description": "Directional reach boundary for amplification (Native/SwiftCore/ReachAmplification). Built from assumedRegion boundary proxies and center. Optional; files written before it existed omit it.",
+      "type": "object",
+      "properties": {
+        "model": {
+          "const": "DirectionalRadialBoundary"
+        },
+        "modelVersion": {
+          "const": 1
+        },
+        "hand": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "frameID": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "partial",
+            "insufficient"
+          ]
+        },
+        "center": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "additionalProperties": false
+        },
+        "centerSource": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "binDegrees": {
+              "type": "number"
+            },
+            "maximumGapDegrees": {
+              "type": "number"
+            },
+            "kernelDegrees": {
+              "type": "number"
+            },
+            "cutoffDegrees": {
+              "type": "number"
+            },
+            "minimumRadius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minimumObservedBins": {
+              "type": "integer",
+              "minimum": 3
+            }
+          },
+          "required": [
+            "binDegrees",
+            "maximumGapDegrees",
+            "kernelDegrees",
+            "cutoffDegrees",
+            "minimumRadius",
+            "minimumObservedBins"
+          ],
+          "additionalProperties": false
+        },
+        "bins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "azimuthIndex": {
+                "type": "integer"
+              },
+              "elevationIndex": {
+                "type": "integer"
+              },
+              "direction": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false
+              },
+              "radius": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "confidence": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1
+              },
+              "status": {
+                "enum": [
+                  "observed",
+                  "inferred"
+                ]
+              },
+              "sampleCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "azimuthIndex",
+              "elevationIndex",
+              "direction",
+              "radius",
+              "confidence",
+              "status",
+              "sampleCount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "observedBinCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inferredBinCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maximumExtensionVerified": {
+          "const": false
+        },
+        "fullDirectionalCoverage": {
+          "const": false
+        },
+        "caution": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "modelVersion",
+        "hand",
+        "frameID",
+        "status",
+        "center",
+        "centerSource",
+        "parameters",
+        "bins",
+        "observedBinCount",
+        "inferredBinCount",
+        "maximumExtensionVerified",
+        "fullDirectionalCoverage",
+        "caution"
       ],
       "additionalProperties": false
     }

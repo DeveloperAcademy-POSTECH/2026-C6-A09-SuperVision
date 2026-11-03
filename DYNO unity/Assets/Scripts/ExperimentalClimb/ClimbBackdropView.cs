@@ -47,9 +47,9 @@ namespace SuperVision.ExperimentalClimb
                 var p=layout[i].position;
                 Mounts[i]=new Vector3(p.x,p.y,layout.FacetFor(i).Depth(p.x,p.y));
             }
-            Build(run.Layout);
+            Build(run.Layout,run.MinimumSummitHeight);
         }
-        void Build(SeededClimbLayout layout)
+        void Build(SeededClimbLayout layout,float minimumSummitHeight)
         {
             var shader = Resources.Load<Shader>("CliffSurface");
             if (shader == null) throw new System.InvalidOperationException("Resources/CliffSurface shader missing");
@@ -59,7 +59,7 @@ namespace SuperVision.ExperimentalClimb
             outlineMaterial = new Material(shader); outlineMaterial.SetColor("_BaseColor", style.outline);
             outlineMaterial.SetFloat("_Unlit", 1); outlineMaterial.SetFloat("_ZWrite", 0);
             outlineMaterial.renderQueue = 3100;
-            SummitHeight=layout.Bounds.max.y+style.summitRise;
+            SummitHeight=Mathf.Max(layout.Bounds.max.y+style.summitRise,minimumSummitHeight);
             var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight);
             SurfaceMesh=geometry.Mesh;
             gameObject.AddComponent<MeshFilter>().sharedMesh=SurfaceMesh;

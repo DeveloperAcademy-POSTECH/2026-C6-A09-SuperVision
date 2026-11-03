@@ -8,12 +8,13 @@ namespace SuperVision.ExperimentalClimb
     public sealed class SummitTopOut : IClimbContacts
     {
         public const float Width = .6f;
-        public float PullDistance {get;}
+        public float PullDistance => Mathf.Max(.001f,EdgeStart.y-ChestHeight);
+        public float ChestHeight {get;}
         public float TravelSeconds {get;}
         public enum Stage { Waiting, Pulling, Automatic, Landed }
         public Stage Phase { get; private set; }
-        public Vector3 EdgeStart { get; }
-        public Vector3 EdgeEnd { get; }
+        public Vector3 EdgeStart { get; private set; }
+        public Vector3 EdgeEnd { get; private set; }
         public Vector3 Offset { get; private set; }
         public float Pull { get; private set; }
         public float Travel { get; private set; }
@@ -24,13 +25,20 @@ namespace SuperVision.ExperimentalClimb
         readonly ClimbHandFrame[] previous = new ClimbHandFrame[2];
         readonly bool[] baseline = new bool[2];
         readonly float[] stable = new float[2];
-        readonly Vector3 landing;
+        Vector3 landing;
         Vector3 automaticStart;
-        public SummitTopOut(Vector3 start,Vector3 end,Vector3 landingOffset,ClimbPrototypeSettings settings,IClimbGripProvider grips,float pullDistance=.15f,float travelSeconds=2.5f)
+        public SummitTopOut(Vector3 start,Vector3 end,Vector3 landingOffset,ClimbPrototypeSettings settings,IClimbGripProvider grips,float chestHeight=-.30f,float travelSeconds=2.5f)
         {
-            if(!Finite(pullDistance)||pullDistance<=0||!Finite(travelSeconds)||travelSeconds<=0)throw new ArgumentException("Invalid summit timing");
-            PullDistance=pullDistance;TravelSeconds=travelSeconds;
+            if(!Finite(chestHeight)||!Finite(travelSeconds)||travelSeconds<=0)throw new ArgumentException("Invalid summit timing");
+            ChestHeight=chestHeight;TravelSeconds=travelSeconds;
             this.settings=settings;settings.Validate();Grips=grips;
+            EdgeStart=start;EdgeEnd=end;landing=landingOffset;
+        }
+        // Used only before a hand owns the edge; preserve sensor baselines while the wall moves.
+        public void UpdateApproach(Vector3 start,Vector3 end,Vector3 landingOffset)
+        {
+            if(Grips.Held(0)>=0 || Grips.Held(1)>=0 || Pull>0 || Phase==Stage.Automatic || Completed)
+                throw new InvalidOperationException("Summit already engaged");
             EdgeStart=start;EdgeEnd=end;landing=landingOffset;
         }
         public float Height(int hold)=>EdgeStart.y;
@@ -84,9 +92,9 @@ namespace SuperVision.ExperimentalClimb
             Phase=both?Stage.Pulling:Stage.Waiting;
             if(!both||!wasBoth||!Pulling(moves[0])||!Pulling(moves[1]))return;
             // Common movement, never the sum. A stationary hand cannot earn bilateral rise.
-            Pull=Mathf.Min(PullDistance,Pull+Mathf.Min(-moves[0].delta.y,-moves[1].delta.y));
+            Pull+=Mathf.Min(-moves[0].delta.y,-moves[1].delta.y);
             Offset=Vector3.down*Pull;
-            if(Pull>=PullDistance){Phase=Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
+            if(Point(.5f).y<=ChestHeight){Phase=Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
         }
     }
 }

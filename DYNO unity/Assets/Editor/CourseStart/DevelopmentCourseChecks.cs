@@ -130,7 +130,7 @@ public static class DevelopmentCourseChecks
                 backdrop.SetVisible(true);
                 Check(backdrop.Ground.IsVisible,"Ground follows full cliff visibility");
                 Check(backdrop.OutlineOpacity==0,"Full cliff hides outlines");
-                Check(backdrop.SummitHeight>controller.courseView.ClimbRun.Layout.Bounds.max.y,"Summit connects above final hold");
+                Check(backdrop.SummitHeight>=controller.courseView.ClimbRun.MinimumSummitHeight,"Summit clears actual normal hold contact bounds by 30cm");
                 controller.Pause();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.ClimbRun.IsPaused, "Pause state");
                 controller.Resume();
@@ -308,6 +308,7 @@ public static class DevelopmentCourseChecks
     {
         var backdrop=controller.courseView.Backdrop;var ground=backdrop.Ground;var run=controller.courseView.ClimbRun;
         Check(ground!=null && ground.Geometry!=null,"Ground built with cliff");
+        Check(backdrop.SummitHeight>=run.MinimumSummitHeight-.0001f,"Natural cliff preserves the latest summit hold clearance");
         Check(ground.transform.parent==backdrop.transform && ground.transform.localPosition==Vector3.zero,"Ground inherits the cliff frame");
         var point=new Vector3(0,ground.Geometry.FloorY,0);
         var expected=run.transform.TransformPoint(point-Vector3.up*run.Motor.Height+(run.Summit?.Offset??Vector3.zero));

@@ -7,16 +7,19 @@ enum ReachTheme {
     static let muted = Color("ReachMuted")
     static let accent = Color("AccentColor")
     static let amber = Color("ReachAmber")
+    static let title = Font.system(size: 24, weight: .bold)
 }
 
+// Figma's 19pt SF Pro capsule controls, with native hover/disabled behavior.
 struct ReachPrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 20, weight: .bold))
-            .padding(.horizontal, 26).padding(.vertical, 15)
-            .foregroundStyle(Color(red: 0.063, green: 0.173, blue: 0.161))
-            .background(ReachTheme.accent.opacity(configuration.isPressed ? 0.7 : 1), in: .capsule)
+            .font(.system(size: 19, weight: .bold))
+            .padding(.horizontal, 24).padding(.vertical, 16)
+            .foregroundStyle(ReachTheme.ink)
+            .background(.white.opacity(configuration.isPressed ? 0.22 : 0.12), in: .capsule)
+            .overlay(Capsule().strokeBorder(.white.opacity(0.13)))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(isEnabled ? 1 : 0.35)
             .hoverEffect()
@@ -27,7 +30,49 @@ struct ReachCard<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content.frame(maxWidth: .infinity, alignment: .leading)
-            .padding(28)
-            .background(ReachTheme.room.opacity(0.9), in: .rect(cornerRadius: 20))
+            .padding(20)
+            .background(ReachTheme.room, in: .rect(cornerRadius: 20))
+    }
+}
+
+struct ReachWindowHeading: View {
+    let title: String
+    let subtitle: String
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(title).font(ReachTheme.title).lineSpacing(4)
+            if !subtitle.isEmpty { Text(subtitle).font(.system(size: 17)).foregroundStyle(ReachTheme.muted).lineSpacing(3) }
+        }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct ReachWindowProgress: View {
+    let hand: AffectedHand
+    let routeIndex: Int
+    var body: some View {
+        HStack(spacing: 14) {
+            Text("\(hand == .left ? "왼팔" : "오른팔") · \(routeIndex + 1)/3 동작").font(.system(size: 15, weight: .semibold))
+            Spacer()
+            ForEach(0..<6) { index in
+                let current = (hand == .left ? 0 : 3) + routeIndex
+                Capsule().fill(index <= current ? ReachTheme.ink : .white.opacity(0.18))
+                    .frame(width: index == current ? 24 : 8, height: 6)
+            }
+        }.foregroundStyle(ReachTheme.muted)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(hand == .left ? "왼팔" : "오른팔"), \(routeIndex + 1)번째 동작. 왼팔 세 동작 뒤 오른팔 세 동작")
+    }
+}
+
+// Supporting actions keep native targets while leaving the demonstration dominant.
+struct ReachAuxiliaryButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 17, weight: .semibold))
+            .padding(.horizontal, 18).padding(.vertical, 10).frame(minHeight: 44)
+            .foregroundStyle(ReachTheme.ink)
+            .background(.white.opacity(configuration.isPressed ? 0.20 : 0.08), in: .capsule)
+            .opacity(isEnabled ? 1 : 0.35).hoverEffect()
     }
 }

@@ -1,0 +1,104 @@
+import SwiftUI
+import RealityKit
+import QuartzCore
+import simd
+
+// Geometry probes are injected only into temporary QA compiler copies by the builder.
+@MainActor enum PreviewLayoutProbe {
+    static var frames: [String: CGRect] = [:]
+    static func record(_ name: String, _ rect: CGRect) { frames[name] = rect }
+    static var json: [String: [Double]] {
+        frames.mapValues { [Double($0.minX),Double($0.minY),Double($0.width),Double($0.height)] }
+    }
+}
+
+// QA-only target, never copied to Native or Unity Assets. No real sensor permissions.
+@MainActor enum ReachUnityTransport {
+    static func configure(right: Bool, running: Bool) {}
+    static func readSensors() -> (Data,Double) { (Data(),0) }
+}
+final class PreviewDiskFault: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fails = false
+    private var delay = 0.0
+    func set(fails: Bool, delay: Double = 0) { lock.lock(); self.fails=fails; self.delay=delay; lock.unlock() }
+    func write() throws {
+        lock.lock(); let fail=fails, wait=delay; lock.unlock()
+        if wait > 0 { Thread.sleep(forTimeInterval:wait) }
+        if fail { throw CocoaError(.fileWriteOutOfSpace) }
+    }
+}
+@MainActor @Observable final class PreviewDriver {
+    let session: ReachSession
+    let measurement: ReachMeasurementCoordinator
+    let store: ReachWorkspaceStore
+    let folder: URL
+    let disk: PreviewDiskFault
+    var missingMedia = false
+    var status = "실제 ContentView · 합성 입력 대기"
+    private var events: [[String:String]] = []
+    init() {
+        session = ReachSession()
+        folder = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+        let disk = PreviewDiskFault(); self.disk = disk
+        store = ReachWorkspaceStore(root:folder.appendingPathComponent("SyntheticPreviewRecords"),beforeWrite:{ try disk.write() })
+        measurement = ReachMeasurementCoordinator(session:session,store:store)
+    }
+    func note(_ message: String) {
+        status = message
+        events.append(["time":ISO8601DateFormatter().string(from:Date()),"state":message])
+        if let data = try? JSONSerialization.data(withJSONObject:events,options:[.prettyPrinted,.sortedKeys]) {
+            try? data.write(to:folder.appendingPathComponent("preview-trace.json"),options:.atomic)
+        }
+    }
+    func run() async {
+        if ProcessInfo.processInfo.arguments.contains("--flow-preview-ui-cases") {
+            await runWindowUICases(); return
+        }
+        var lastPhase = ""
+        var runner: Task<Void,Never>?
+        defer { runner?.cancel() }
+        note("QA source UI / simulated input / no Unity player")
+        while !Task.isCancelled {
+            if session.spaceIsOpen && session.active && runner == nil {
+                // Real production run(), including its synthetic sensor generator and timing.
+                runner = Task { await session.run() }
+            }
+            let phase = "\(session.phase) / \(session.hand.rawValue) / \(session.currentRoute.rawValue) / requests=\(measurement.movementSaveRequestCount)"
+            if phase != lastPhase { note(phase); lastPhase = phase }
+            if session.spaceIsOpen && session.phase == .completed {
+                runner?.cancel()
+                if let runner { await runner.value }
+                runner = nil
+                let next = await measurement.completeArmOrSession()
+                if case .success(false) = next {
+                    session.spaceIsOpen = false
+                    note("FINAL saved=\(measurement.storageState == .saved) synthetic=\(measurement.record?.isSynthetic == true) six=\(measurement.movementSaveRequestCount)")
+                    let output:[String:Any] = ["simulated":true,"unityPlayer":false,"requests":measurement.movementSaveRequestCount,"writes":await store.writeCount,"workspaceBuilds":await store.workspaceBuildCount,"saved":measurement.storageState == .saved,"leftRoutes":measurement.record?.arms[0].report?.routes.count ?? 0,"rightRoutes":measurement.record?.arms[1].report?.routes.count ?? 0,"automaticReasons":measurement.record?.arms.flatMap { $0.report?.routes.map { $0.endReason.rawValue } ?? [] } ?? []]
+                    if let data=try? JSONSerialization.data(withJSONObject:output,options:[.prettyPrinted,.sortedKeys]) { try? data.write(to:folder.appendingPathComponent("preview-result.json"),options:.atomic) }
+                }
+            }
+            try? await Task.sleep(for:.milliseconds(33))
+        }
+    }
+}
+@main struct ReachFlowPreviewApp: App {
+    @State private var driver = PreviewDriver()
+    var body: some SwiftUI.Scene {
+        WindowGroup {
+            ContentView().environment(driver.session).environment(driver.measurement)
+                .environment(\.reachMissingInstructionMedia, driver.missingMedia)
+                .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("QA · 합성 손/머리 입력 · 실측 아님 · Unity 플레이어 미포함").font(.headline).foregroundStyle(.yellow)
+                        Text(driver.status).font(.caption.monospaced())
+                    }.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(0.85))
+                }
+                .task { await driver.run() }
+        }.defaultSize(width:880,height:750)
+        // A transparent QA space satisfies the original ContentView open/close action.
+        // This does NOT demonstrate production hand tracking in a Window-only app.
+        ImmersiveSpace(id:"CompositorSpace") { RealityView { _ in } }
+            .immersionStyle(selection:.constant(.mixed),in:.mixed)
+    }
+}

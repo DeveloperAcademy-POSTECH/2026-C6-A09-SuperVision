@@ -135,7 +135,9 @@ fileprivate struct DevelopmentGameMenu: View {
     var body: some View {
         ZStack {
         Group {
-            if game.phase == 2 || game.phase == 9 {
+            if game.phase == 1 {
+                ProgressView("정면을 보고 잠시 기다려 주세요")
+            } else if game.phase == 2 || game.phase == 9 {
                 VStack(spacing: 12) {
                     if game.phase == 2 { Text("시작까지").font(.system(size: 36, weight: .semibold)) }
                     Text(game.phase == 9 ? "시작!" : "\(game.countdown)")

@@ -22,12 +22,16 @@ struct DevelopmentTitleView: View {
     @State private var countdown = 0
     @State private var pending = false
     @State private var opening = false
+    @State private var showSplash = true
     @State private var launchError: String?
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Group {
-            if measuring {
+            if showSplash {
+                DynoSplashView()
+                    .transition(.opacity)
+            } else if measuring {
                 ReachUnityRootView(onReturnToTitle: { measuring = false })
             } else {
                 VStack(spacing: 20) {
@@ -45,7 +49,7 @@ struct DevelopmentTitleView: View {
                         Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
                     case 1:
-                        ProgressView("코스 준비 중")
+                        ProgressView("정면을 보고 잠시 기다려 주세요")
                     case 5:
                         ProgressView("게임 공간으로 전환 중")
                     case 2, 6, 7, 8, 9:
@@ -56,13 +60,21 @@ struct DevelopmentTitleView: View {
                         Button("창 닫기") { dismissWindow(id: "rehab-settings") }
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
-                        Text("측정 결과 형식과 개발용 입력 연결을 확인해 주세요.").font(.footnote)
+                        Text("편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
                         Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                     }
-                }.padding(30).frame(width: 540, height: 380)
+                }
+                .padding(30)
+                .frame(width: 540, height: 380)
+                .glassBackgroundEffect()
             }
         }
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
+        .task {
+            try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+        }
         .onChange(of: phase) { _, value in
             if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
         }
@@ -99,7 +111,7 @@ struct DevelopmentTitleView: View {
                 if Task.isCancelled { await dismissSpace(); return }
                 let (data, received) = ReachUnityTransport.readSensors()
                 if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
-                   let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady {
+                   let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
                     ReachUnityTransport.configure(right: true, running: true)
                     send(1); return
                 }

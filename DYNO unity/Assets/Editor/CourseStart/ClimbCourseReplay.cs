@@ -19,12 +19,13 @@ public sealed class ClimbCourseReplay
     public void Tick(float deltaTime, double now)
     {
         float dt = Mathf.Min(deltaTime, .04f);
-        if(run.Summit!=null) {
+        var summit=run.AvailableSummit;
+        if(summit!=null && (run.Summit!=null || run.Motor.Completed)) {
             if(!run.IsPaused) for(int h=0;h<2;h++) {
-                if(run.Summit.Phase==SummitTopOut.Stage.Automatic || run.Summit.Completed)continue;
-                if(run.Summit.Grips.Held(0)>=0 && run.Summit.Grips.Held(1)>=0)
+                if(summit.Phase==SummitTopOut.Stage.Automatic || summit.Completed)continue;
+                if(summit.Grips.Held(0)>=0 && summit.Grips.Held(1)>=0)
                     hands[h]+=Vector3.down*.22f*dt;
-                else hands[h]=Vector3.MoveTowards(hands[h],run.Summit.Point(h==0?.2f:.8f),.6f*dt);
+                else hands[h]=Vector3.MoveTowards(hands[h],summit.Point(h==0?.2f:.8f),.6f*dt);
             }
             run.SetSimulatedHands(Frame(0,now),Frame(1,now));return;
         }

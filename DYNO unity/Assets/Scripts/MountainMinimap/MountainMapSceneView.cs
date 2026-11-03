@@ -14,14 +14,13 @@ namespace SuperVision.MountainMinimap
         TextMesh percentage;
         Material template;
         const float ModelScale = .175f; // 70% of the previous size.
-        public void Initialize(Transform head, float wallDepth, Material material)
+        public void Initialize(Pose placement, float wallDepth, Material material)
         {
             template = material;
-            var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
-            if (forward.sqrMagnitude < .01f) forward = Vector3.forward;
-            var facing = Quaternion.LookRotation(forward);
-            float depth = Mathf.Min(1, Mathf.Max(.35f, wallDepth - .24f));
-            transform.SetPositionAndRotation(head.position + facing * new Vector3(.34f, -.55f, depth), Quaternion.LookRotation(-forward));
+            var facing=placement.rotation;
+            var forward=facing*Vector3.forward;
+            float depth=Mathf.Min(1,Mathf.Max(.15f,wallDepth-.24f));
+            transform.SetPositionAndRotation(placement.position+facing*new Vector3(.34f,-.55f,depth),Quaternion.LookRotation(-forward));
             transform.localScale = Vector3.one * ModelScale;
             geometry = MountainMapGeometry.Create();
             var palette = new[] { new Color(.27f,.37f,.26f), new Color(.42f,.50f,.34f), new Color(.57f,.62f,.46f), new Color(.91f,.91f,.91f) };

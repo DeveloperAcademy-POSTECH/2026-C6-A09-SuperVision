@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-01",
+  "branch": "feat/#32-reach-measurement-flow",
+  "baseCommit": "6bfcd28580bea502da1143aa7e63b54a477a7fed",
+  "productionSHA256": {
+    "ReachGeometry.swift": "d08c4827a1888d39bb912dda285f4d0d50652f92a5b1042fbe518c72f0d85fe2",
+    "ReachEnvironment.swift": "70b8967caf64ea8d1fbdeea27c7a0d1ed3be2d30fa32208302a1ef0908069152",
+    "ReachWorkspace.swift": "478ff928ffc1f3db3707e3200184e9d856c781da47ccff579b127dd027a6f664",
+    "AssumedReachRegion.swift": "be8b5d853142e6c970957f01bab18879945ad5c453f397525b8fed4c63c4c65b",
+    "ReachWorkspaceStore.swift": "5afdb0d14fd6d11e152c47b0a70df9da87d10d6f55dd600ce72f502716e99f93",
+    "ReachMeasurementCoordinator.swift": "e48f03d7e27d0b7a7c98fdec5bfa3c540a88fdd1c944512c74abb5ca16327be4",
+    "ReachSession.swift": "10c18e75621693c665f1d429c50bd8e8ac0761e1a1e8188469dcaad863461871"
+  },
+  "automaticChecks": {
+    "total": 58,
+    "failures": 0
+  },
+  "beforeEnvironmentRegression": {
+    "ref": "6bfcd28580bea502da1143aa7e63b54a477a7fed",
+    "status": "FAIL",
+    "case": "brief-environment-loss-clears-dwell",
+    "fixture": "measurement dwell interrupted for one tick between legacy record samples"
+  },
+  "afterEnvironmentRegression": "PASS",
+  "dataFlowRegression": "PASS 10 scenario groups",
+  "stateGeometryRegression": "PASS state scenarios and 1474 geometry checks",
+  "workspaceRegression": "PASS",
+  "simulatorBuild": {
+    "status": "PASS",
+    "runtime": "visionOS 26.5",
+    "unityPlayer": false,
+    "warning": "clang sysroot/target warning"
+  },
+  "simulatorResult": {
+    "automaticReasons": [
+      "automaticRoundTrip",
+      "automaticRoundTrip",
+      "automaticRoundTrip",
+      "automaticRoundTrip",
+      "automaticRoundTrip",
+      "automaticRoundTrip"
+    ],
+    "leftRoutes": 3,
+    "requests": 6,
+    "rightRoutes": 3,
+    "saved": true,
+    "simulated": true,
+    "unityPlayer": false,
+    "workspaceBuilds": 1,
+    "writes": 6
+  },
+  "artifacts": "/Users/ds/Documents/ChatGPT/C6(클라이밍)/ReachAuto32-Step1-2026-11-01",
+  "deviceStatus": "NOT TESTED",
+  "patientRootCause": "NOT TESTED",
+  "schemaChanged": false,
+  "thresholdsChanged": false,
+  "environmentNoObservationPolicyChanged": false,
+  "commitPerformed": false,
+  "pushPerformed": false,
+  "scope": "First-step verification snapshot before user-authorized commit; later commit status is reported separately."
+}

@@ -9,7 +9,7 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;
-        public SeededClimbLayout Layout {get;private set;}
+        public IClimbLayout Layout {get;private set;}
         public bool VisualsFitted {get;private set;}
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
@@ -36,6 +36,8 @@ namespace SuperVision.ExperimentalClimb
         public bool UsedSimulatedInput {get;private set;}
         public event Action Completed;
         ClimbHandFrame mockLeft,mockRight;
+        ClimbHandFrame latestLeft,latestRight;
+        public ClimbHandFrame LatestHand(int hand)=>hand==0?latestLeft:latestRight;
         bool completionSent;
         public int Count=>Holds.Count;
         public int UsedHoldCount=>usedHolds.Count;
@@ -44,7 +46,7 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
-        public void Initialize(GameObject prefab,Transform scenery,SeededClimbLayout layout,float overlap=.008f)
+        public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
             movingRoot=scenery;mountOverlap=overlap;
@@ -64,6 +66,7 @@ namespace SuperVision.ExperimentalClimb
 #endif
             gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
+            if(layout is PersonalizedCourse personal)Motor.Challenge=new ChallengeGate(personal.Pairs);
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
         }
@@ -100,7 +103,10 @@ namespace SuperVision.ExperimentalClimb
             }
             for(int i=0;i<Holds.Count;i++) {
                 var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
-                contact.Fit();contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);contacts.Add(contact);
+                contact.Fit();
+                if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,mountOverlap);
+                else contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);
+                contacts.Add(contact);
             }
             MinimumSummitHeight=Layout.Bounds.max.y;
             foreach(var contact in contacts) {
@@ -118,12 +124,13 @@ namespace SuperVision.ExperimentalClimb
         {
             if(Motor==null || IsPaused || completionSent)return;
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
+            latestLeft=left;latestRight=right;
             double now=Time.realtimeSinceStartupAsDouble;
             float previousHeight=Motor.Height;
             if(Summit==null) {
                 Motor.Step(left,right,now);
                 if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
-                if(HasSummit && summitBackdrop.IsBuilt) {
+                if(HasSummit && summitBackdrop.IsBuilt && (Motor.Challenge?.Complete??true)) {
                     var a=summitBackdrop.SummitEdgeStart-Vector3.up*Motor.Height;
                     var b=summitBackdrop.SummitEdgeEnd-Vector3.up*Motor.Height;
                     // Seat-relative eye clearance; movement of scenery preserves live HMD tracking.

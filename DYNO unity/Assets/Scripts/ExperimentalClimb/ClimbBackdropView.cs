@@ -20,7 +20,7 @@ namespace SuperVision.ExperimentalClimb
         public Vector3[] Mounts { get; private set; }
         public Mesh SurfaceMesh { get; private set; }
         public float OutlineOpacity => outlineMaterial == null ? 0 : outlineMaterial.GetFloat("_Opacity");
-        SeededClimbLayout layout;
+        IClimbLayout layout;
         CliffStyle style;
         Material surfaceMaterial, outlineMaterial;
         MeshRenderer face;
@@ -47,7 +47,7 @@ namespace SuperVision.ExperimentalClimb
             }
             Build(run.Layout,run.MinimumSummitHeight);
         }
-        void Build(SeededClimbLayout layout,float minimumSummitHeight)
+        void Build(IClimbLayout layout,float minimumSummitHeight)
         {
             var shader = Resources.Load<Shader>("CliffSurface");
             if (shader == null) throw new System.InvalidOperationException("Resources/CliffSurface shader missing");

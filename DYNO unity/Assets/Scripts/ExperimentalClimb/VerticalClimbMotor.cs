@@ -13,6 +13,7 @@ namespace SuperVision.ExperimentalClimb
         readonly ClimbHandFrame[] previous = new ClimbHandFrame[2];
         readonly bool[] baseline = new bool[2];
         readonly float[] stable = new float[2];
+        public ChallengeGate Challenge { get; set; }
         public float Height { get; private set; }
         public int Owner { get; private set; } = -1;
         public bool Completed { get; private set; }
@@ -55,6 +56,7 @@ namespace SuperVision.ExperimentalClimb
             var frames=new[]{left,right};var moves=new[]{Motion(0,left,now),Motion(1,right,now)};
             var oldHeld=new[]{grips.Held(0),grips.Held(1)};
             for(int h=0;h<2;h++)grips.Step(h,frames[h],moves[h],contacts);
+            for(int h=0;h<2;h++) if(grips.Held(h)>=0) Challenge?.Acquire(grips.Held(h),h);
             int old=Owner;
             int selected=old>=0&&grips.Held(old)>=0?old:-1;
             for(int h=0;h<2;h++) if(grips.Held(h)>=0 && (selected<0 || contacts.Height(grips.Held(h))>contacts.Height(grips.Held(selected))+.01f)) selected=h;
@@ -64,8 +66,8 @@ namespace SuperVision.ExperimentalClimb
             if(grips.Held(other)>=0 && contacts.Height(grips.Held(other))<=contacts.Height(grips.Held(Owner))) grips.Release(other,ClimbRelease.SupportChanged);
             var move=moves[Owner];
             if(!move.valid || move.downSpeed<settings.minimumPullSpeed || move.downSpeed>=settings.fastPullSpeed || move.delta.magnitude<=0 || -move.delta.y/move.delta.magnitude<settings.minimumDownFraction) return;
-            Height=Mathf.Min(GoalHeight,Height-move.delta.y);
-            if(grips.Held(Owner)==FinalHold && Height>=GoalHeight) { Height=GoalHeight;Completed=true; }
+            Height=Mathf.Min(Mathf.Min(GoalHeight,Challenge?.Limit??float.PositiveInfinity),Height-move.delta.y);
+            if((Challenge==null?grips.Held(Owner)==FinalHold:Challenge.Complete) && Height>=GoalHeight) { Height=GoalHeight;Completed=true; }
         }
     }
 }

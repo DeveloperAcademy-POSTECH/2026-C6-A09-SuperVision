@@ -288,3 +288,16 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 - 좌표: 측정 좌표계 (미터, 원점 = 측정 시작 머리, +x 오른쪽, +y 위, −z 앞). C#이 게임 시작 머리 기준으로 변환해요.
 - 스레드: 내부 `NSLock`. 고빈도 손 좌표는 이 C ABI로만 전달하고 UserDefaults는 쓰지 않아요.
 - 데이터: `workspace.json`의 `arms[].boundaryModel` (선택 필드). 이 필드가 없는 이전 파일은 그대로 읽혀요.
+
+## #18 개인화 실험 (별도 Export 플래그)
+
+`PersonalizedCourseExperiment=true`일 때만 개인화 시작·준비선·증폭 비교 UI를 사용한다. 단위 m, 기존 측정 -Z 앞/게임 +Z 앞 변환을 유지한다. 사용자가 앉은 자세와 정면을 확인한 뒤 고정 head/yaw 기준에 다시 맞추며 자동 AR world 재등록으로 표시하지 않는다.
+
+| C ABI | 계약 |
+|---|---|
+| `RC_PersonalizedReadWorkspace(uint8_t* buffer, int32 capacity) -> int32` | 최신 비합성 current revision JSON을 한 번 복사. UTF-8 바이트 수 반환, 실패/용량 부족 0. capacity에는 종료 NUL 포함. caller 소유 버퍼를 보관하지 않는다. 완료·양손·영역 검사는 Unity reader/planner가 수행한다. |
+| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 눈 아래 기준선 거리(0.15–0.65m, 기본0.4), 3 Simulator 명시적 합성 예제 선택(기기는0). |
+| `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
+| `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
+
+기존 개발 phase에 10=기준선 준비, command9=기준 확인을 추가한다. 준비 중에만 command9를 소비하며 game 타이머는 진행하지 않는다. `DYNO.Personalized.amplification`, `.chestDrop`, `.syntheticExample`은 저빈도 설정이며 손 좌표를 전달하지 않는다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.

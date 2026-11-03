@@ -44,10 +44,10 @@ namespace SuperVision.ExperimentalClimb
     // Layout data only. Adapted from the local experiment's SeededClimbCourse;
     // no ledges, grip offsets, wall mesh, measurement or hand-order rules.
     // Metres in the fixed initial-head/yaw game frame: +X right, +Y up, +Z forward.
-    public sealed class SeededClimbLayout
+    public sealed class SeededClimbLayout : IClimbLayout
     {
         readonly Pose[] holds;
-        public readonly List<CliffFacet> Facets = new List<CliffFacet>();
+        public List<CliffFacet> Facets {get;} = new List<CliffFacet>();
         readonly int[] facetIndices;
         public CliffFacet FacetFor(int hold) => Facets[facetIndices[hold]];
         public int Seed { get; }

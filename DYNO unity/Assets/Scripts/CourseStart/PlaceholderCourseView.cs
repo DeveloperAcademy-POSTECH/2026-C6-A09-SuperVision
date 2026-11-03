@@ -16,6 +16,8 @@ namespace SuperVision.CourseStart
         public GameObject leftGlovePrefab, rightGlovePrefab;
         public VirtualGlovePresenter Gloves { get; private set; }
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
+        public string PersonalizedWorkspaceJSON;
+        public float PersonalizedEndHeight;
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
@@ -46,7 +48,8 @@ namespace SuperVision.CourseStart
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            var layout = new SeededClimbLayout(courseSeed, courseSettings);
+            IClimbLayout layout = PersonalizedWorkspaceJSON==null ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
+                new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,PersonalizedEndHeight);
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
             var wall = new GameObject("Procedural cliff");
@@ -54,6 +57,7 @@ namespace SuperVision.CourseStart
             Backdrop = wall.AddComponent<ClimbBackdropView>();
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
+            if(layout is PersonalizedCourse personalized)content.AddComponent<ChallengePresentation>().Initialize(climbRun,personalized);
             var environment=environmentPrefab!=null?Instantiate(environmentPrefab,content.transform):new GameObject("Temporary mountain environment");
             environment.transform.SetParent(content.transform,false);EnvironmentRoot=environment.transform;
             if(environmentPrefab==null){mountainBackdrop=environment.AddComponent<MountainBackdrop>();mountainBackdrop.Build(courseSeed);}
@@ -66,7 +70,7 @@ namespace SuperVision.CourseStart
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
                 Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
-                Amplification.Initialize(content.transform, climbRun, material);
+                Amplification.Initialize(content.transform, climbRun, material, PersonalizedWorkspaceJSON);
                 Gloves.SetMapping(Amplification);
             }
             SetReveal(0);

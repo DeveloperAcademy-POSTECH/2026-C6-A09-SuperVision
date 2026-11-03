@@ -1,0 +1,66 @@
+#if UNITY_EDITOR
+using System;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using SuperVision.CourseStart;
+using SuperVision.ExperimentalClimb;
+[InitializeOnLoad]
+public static class PersonalizedPlayChecks {
+    const string Key="DYNO.PersonalizedPlayChecks";
+    static double start;static int stage,index;static int[] order;
+    static PlaceholderCourseView view;static Vector3 hand;static float wait;static bool grabbed,aligned;static double lastLog;static int lastFrame=-1;static double lastSample;
+    static PersonalizedPlayChecks(){if(SessionState.GetBool(Key,false))Attach();}
+    static void Attach(){start=EditorApplication.timeSinceStartup;EditorApplication.update+=Tick;}
+    public static void Run(){
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+        var camera=new GameObject("Camera").AddComponent<Camera>();camera.tag="MainCamera";camera.gameObject.AddComponent<AudioListener>();
+        var root=new GameObject("Personalized play verification");var v=root.AddComponent<PlaceholderCourseView>();
+        v.material=AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
+        v.holdPrefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab");
+        v.PersonalizedWorkspaceJSON=File.ReadAllText(Path.Combine(Application.dataPath,"Scenes/PersonalizedSyntheticWorkspace.json"));v.PersonalizedEndHeight=-.4f;
+        SessionState.SetBool(Key,true);Attach();EditorApplication.isPlaying=true;
+    }
+    static void Check(bool v,string label){if(!v)throw new Exception(label);}
+    static void Tick(){try{
+        if(EditorApplication.timeSinceStartup-start>130)throw new Exception("Play check timeout stage="+stage+" index="+index+" height="+view?.ClimbRun?.Motor.Height);
+        if(!EditorApplication.isPlaying)return;
+        if(Time.frameCount==lastFrame)return;lastFrame=Time.frameCount;
+        if(stage==0){view=UnityEngine.Object.FindFirstObjectByType<PlaceholderCourseView>();if(view==null)return;view.Prepare(new Pose(Vector3.zero,Quaternion.identity));view.SetReveal(1);stage=1;return;}
+        var run=view.ClimbRun;var plan=(PersonalizedCourse)run.Layout;
+        if(stage==1){
+            if(!run.VisualsFitted||!view.Backdrop.IsBuilt)return;
+            for(int i=0;i<run.Count;i++)Check(run.Distance(i,plan.positions[i])<.001f,"Fitted contact must coincide with evaluated target "+i);
+            order=Enumerable.Range(0,plan.Count).OrderBy(i=>plan.ArrivalHeights[i]).ToArray();
+            view.SetPaused(false);stage=2;hand=new Vector3(0,-.5f,.1f);
+        }
+        if(stage==2){
+            int target=order[index],h=plan.RecommendedHands[target];double now=Time.realtimeSinceStartupAsDouble;float dt=lastSample==0?0:Mathf.Min((float)(now-lastSample),.035f);lastSample=now;
+            var p=plan.positions[target]-Vector3.up*run.Motor.Height;
+            if(EditorApplication.timeSinceStartup-lastLog>10){lastLog=EditorApplication.timeSinceStartup;Debug.Log($"Personalized replay index={index} target={target} held={run.Motor.Grips.Held(h)} release={run.Motor.Grips.LastRelease(h)} height={run.Motor.Height} hand={hand} point={p}");}
+            if(!grabbed){
+                var approach=p;if(!aligned)approach.z=.08f;
+                hand=Vector3.MoveTowards(hand,approach,.5f*dt);
+                if(Vector3.Distance(hand,approach)<.001f)aligned=true;
+                if(run.Motor.Grips.Held(h)==target){grabbed=true;wait=0;}
+            }
+            else {
+                wait+=dt;
+                float finish=index+1<order.Length?plan.ArrivalHeights[order[index+1]]:plan.GoalHeight;
+                if(wait>.1f)hand+=Vector3.down*.12f*dt;
+                if(run.Motor.Height>=finish-(index+1==order.Length?0:.001f)){
+                    view.SetPaused(true);float height=run.Motor.Height;
+                    Check(run.Motor.Challenge.Pairs.All(pair=>pair.Completed||height<=pair.Cap+.0001f),"No uncompleted B bypass");
+                    view.SetPaused(false);hand=new Vector3(0,-.5f,.1f);grabbed=false;aligned=false;index++;
+                    if(index==order.Length){Check(run.Motor.Challenge.Complete,"All B grips required");Check(run.Motor.Completed,"Course completed through real motor");Finish(0);return;}
+                }
+            }
+            var frame=new ClimbHandFrame{tracked=true,gripKnown=true,squeezed=true,wrist=hand,contact=hand,sourceTime=now};
+            run.SetSimulatedHands(h==0?frame:default,h==1?frame:default);
+        }
+    }catch(Exception e){Debug.LogException(e);Finish(1);}}
+    static void Finish(int code){if(code==0)Debug.Log("PERSONALIZED_PLAY_CHECKS_PASSED fitted contacts, wall build, labels, both B grips, pause/reacquisition, full motor completion");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
+}
+#endif

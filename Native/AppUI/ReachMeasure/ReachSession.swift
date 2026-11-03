@@ -175,6 +175,8 @@ final class ReachSession {
         return "편안하게 움직일 수 있는 만큼 크게 쓸어보세요."
     }
     private var events: [SessionEvent] = []
+    var waitingForBothHands = false
+    var onRecognitionTick: ((Double) -> Void)?
     var onRecalibration: (() -> Void)?
     var onMovementCompleted: ((ReachRoute) -> Void)?
     var onReferenceLocked: (() -> Void)?
@@ -297,6 +299,12 @@ final class ReachSession {
         resetObservationProgress()
     }
 
+    // Full-flow recognition supplies the head transform from the same provider packet.
+    // Reuse the original frozen-head coordinate construction without changing #69's action.
+    func confirmRecognitionReference(_ device: simd_float4x4) {
+        guard phase == .positioning, (0..<4).allSatisfy({ column in (0..<4).allSatisfy { device[column][$0].isFinite } }) else { return }
+        currentDevice = device; confirmSeatReference()
+    }
     func confirmSeatReference() {
         guard phase == .positioning, let device = currentDevice else { return }
         baselineHead = SIMD3<Float>(device.columns.3.x, device.columns.3.y, device.columns.3.z)
@@ -383,6 +391,7 @@ final class ReachSession {
         let tickInterval = lastTickTime > 0 ? now-lastTickTime : nil
         lastTickTime = now
         observationRejection = nil
+        if waitingForBothHands { onRecognitionTick?(now) }
         let state = trackingState ?? (isDemo ? HandTrackingState(providerRunning: true, handTracked: palm != nil,
             skeletonAvailable: palm != nil, wristTracked: palm != nil, middleFingerKnuckleTracked: palm != nil) : tracker.trackingState)
         currentTrackingState = state
@@ -441,6 +450,7 @@ final class ReachSession {
             if isDemo && now - startedAt > 1 { confirmSeatReference() }
             return
         }
+        if waitingForBothHands { return }
         if isUserPaused {
             interruptPreparation()
             lastRaw = nil; handSpeed = 0; palmWorld = nil

@@ -42,7 +42,9 @@ import QuartzCore
                     }
                     let (data, received) = ReachUnityTransport.readSensors()
                     let frame = try? JSONDecoder().decode(UnitySensorFrame.self,from: data)
-                    let fresh = CACurrentMediaTime()-received < 0.25
+                    let now = CACurrentMediaTime()
+                    measurement.observeHands(frame.map { HandTrackingService.observations(frame:$0,received:received,now:now) } ?? [:], now:now, head:frame.flatMap { $0.headValid ? unityMatrix($0.head) : nil })
+                    let fresh = now-received >= 0 && now-received < 0.25
                     let ready = fresh && frame?.immersiveReady == true
                     if ready { sawSpace = true }
                     // Unity can stop sending frames when the system closes its space.

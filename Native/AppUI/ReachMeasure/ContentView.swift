@@ -20,13 +20,15 @@ struct ContentView: View {
                         if session.isDemo {
                             Text("시뮬레이션 · 실제 환자 측정이 아닙니다").font(.caption).foregroundStyle(ReachTheme.amber)
                         }
-                        switch session.phase {
+                        if measurement.protocolStage != .affected && session.active {
+                            bothHandsRecognition
+                        } else { switch session.phase {
                         case .welcome: welcome(height: min(340, geometry.size.height * 0.48))
                         case .setup: setup
                         case .completed: results
                         case .failed: failure
                         default: liveControls(mediaHeight: min(330, max(190, geometry.size.height * 0.43)))
-                        }
+                        } }
                     }
                     .padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 20)
                     .frame(maxWidth: 820).frame(maxWidth: .infinity)
@@ -53,7 +55,7 @@ struct ContentView: View {
 
     private func welcome(height: CGFloat) -> some View {
         VStack(spacing: 28) {
-            ReachWindowHeading(title: "팔을 움직일 수 있는 범위를 확인해요.\n시작하기 전 바른 자세로 앉아주세요.", subtitle: "왼팔부터 오른팔까지, 각각 세 가지 동작을 측정합니다.")
+            ReachWindowHeading(title: "팔을 움직일 수 있는 범위를 확인해요.\n시작하기 전 바른 자세로 앉아주세요.", subtitle: "양손을 확인한 뒤 건측과 환측을 순서대로 측정합니다.")
             Image("ReachWelcome").resizable().scaledToFit().frame(height: height)
                 .clipShape(.rect(cornerRadius: 12)).accessibilityLabel("의자에 바르게 앉은 동작 안내 인물")
             DisclosureGroup("저장된 측정 결과") {
@@ -67,9 +69,40 @@ struct ContentView: View {
         }
     }
 
+    private var bothHandsRecognition: some View {
+        VStack(spacing: 0) {
+            if measurement.protocolStage == .recognitionComplete {
+                Spacer()
+                Image(systemName:"checkmark.circle.fill").font(.system(size:40))
+                Text("인식 완료").font(.system(size:28,weight:.bold)).padding(.top,20)
+                Text("건측 리치를 기록하고 모델 기반 추정 공간을 준비하고 있어요.").font(.callout).padding(.top,12)
+                Spacer()
+            } else {
+            Text("앉아서 양 팔을 앞으로 뻗어주세요.")
+                .font(.system(size:28,weight:.bold)).multilineTextAlignment(.center).frame(height:82)
+            Spacer(minLength:40)
+            HStack(spacing:112) {
+                recognitionHand(.left, asset:"ReachRecognizeLeft")
+                recognitionHand(.right, asset:"ReachRecognizeRight")
+            }
+            Spacer(minLength:40)
+            Text("편안한 범위에서 최대한 앞으로 뻗어주세요. 팔꿈치의 완전한 신전 여부는 확인하지 않아요.").font(.caption).foregroundStyle(ReachTheme.muted)
+            }
+        }.frame(minHeight:500).accessibilityIdentifier("reach.both-hands")
+    }
+    private func recognitionHand(_ hand: AffectedHand, asset: String) -> some View {
+        VStack(spacing:14) {
+            Image(asset).resizable().scaledToFit().frame(width:209,height:243)
+                .scaleEffect(x: hand == .right ? -1 : 1, y:1)
+                .opacity(measurement.handIsValid(hand) ? 1 : 0.45)
+            Text("\(hand.title) · \(hand == measurement.affectedHand ? "환측" : "건측")")
+            Label(measurement.handIsValid(hand) ? "인식 완료" : "손을 확인하고 있어요", systemImage:measurement.handIsValid(hand) ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(measurement.handIsValid(hand) ? ReachTheme.accent : ReachTheme.muted)
+        }.font(.callout).accessibilityIdentifier("reach.hand-"+hand.rawValue)
+    }
     private var setup: some View {
         VStack(spacing: 26) {
-            ReachWindowHeading(title: "어느 쪽 팔이 환측인가요?", subtitle: "환측을 선택해도 측정은 왼팔 → 오른팔 순서로 진행합니다.")
+            ReachWindowHeading(title: "어느 쪽 팔이 환측인가요?", subtitle: "반대쪽 건측을 먼저 측정한 뒤, 선택한 환측의 세 동작을 측정합니다.")
             HStack(spacing: 20) {
                 ForEach(AffectedHand.allCases) { hand in
                     Button {
@@ -166,7 +199,10 @@ struct ContentView: View {
         let layout = ReachMovementLayout(available: size)
         let instruction = session.instructionID
         return VStack(spacing: ReachMovementLayout.spacing) {
-            ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
+            HStack {
+                Text("환측 측정").font(.caption)
+                ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
+            }
                 .frame(height: ReachMovementLayout.progressHeight)
             Text(movementInstruction).font(.system(size: 26, weight: .bold)).lineSpacing(3)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity)
@@ -295,7 +331,10 @@ struct ContentView: View {
         }.frame(maxWidth: .infinity).accessibilityIdentifier("reach.movement-actions")
     }
     @ViewBuilder private var measurementButtons: some View {
-        if session.phase == .positioning {
+        if measurement.protocolStage != .affected {
+            Button("다시 인식하기") { session.recalibrateSeat() }.buttonStyle(ReachPrimaryButton())
+        }
+        if session.phase == .positioning && measurement.protocolStage == .affected {
             Button("여기서 시작") {
                 ReachDeviceDiagnostics.event("seat tapped enabled=\(session.canConfirmSeat) phase=\(session.phase)")
                 session.confirmSeatReference()
@@ -354,7 +393,7 @@ struct ContentView: View {
         guard !session.isOpening, !session.spaceIsOpen, !measurement.hasUnsavedData else { return }
         measurement.affectedSide = chosenHand == .right ? .right : .left
         ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
-        measurement.begin(demo:demo)
+        measurement.beginWithUnaffected(demo:demo)
         session.isOpening = true
         ReachMeasurementImmersion.setMeasuring(true)
         defer { session.isOpening = false }

@@ -4,6 +4,14 @@ import Observation
 
 @MainActor @Observable
 final class ReachMeasurementCoordinator {
+    enum ProtocolStage { case recognizingBothHands, recognitionComplete, affected }
+    private(set) var protocolStage: ProtocolStage = .affected
+    private(set) var recognizedHands: [AffectedHand: ReachHandObservation] = [:]
+    private(set) var recognitionTime = 0.0
+    private(set) var forwardReach: ReachForwardReachMeasurement?
+    private var recognitionTask: Task<Void, Never>?
+    var affectedHand: AffectedHand { affectedSide == .left ? .left : .right }
+    var unaffectedHand: AffectedHand { affectedSide == .left ? .right : .left }
     enum StorageState: Equatable { case idle, saving, saved, failed(String) }
     private struct SaveRequest {
         let id = UUID()
@@ -40,8 +48,16 @@ final class ReachMeasurementCoordinator {
         session.onRecalibration = { [weak self] in self?.recalibrate() }
         session.onMovementCompleted = { [weak self] route in self?.movementCompleted(route) }
         session.onReferenceLocked = { [weak self] in self?.referenceLocked() }
+        session.onRecognitionTick = { [weak self] now in
+            guard let self, self.session.isDemo else { return }
+            let valid = HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
+            self.observeHands(Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map {
+                ($0, ReachHandObservation(position:[$0.sign*0.12,1.23,-0.65],time:now,tracking:valid))
+            }), now:now)
+        }
     }
     func begin(demo: Bool) {
+        protocolStage = .affected; session.waitingForBothHands = false; forwardReach = nil
         let measuredHand: AffectedHand = affectedSide == .left ? .left : .right
         completedRequests.removeAll(); movementSaveRequestCount = 0; savedAttemptID = nil
         worldEpochID = UUID().uuidString
@@ -52,6 +68,51 @@ final class ReachMeasurementCoordinator {
         result = nil; selectedResultHand = measuredHand; storageState = .idle; storageMessage = ""
         isViewingSavedRecord = false; savedRecordCommitVerified = true
         session.hand = measuredHand; session.prepare(demo: demo)
+    }
+    // Full production flow; begin(demo:) remains the isolated #69 affected protocol API.
+    func beginWithUnaffected(demo: Bool) {
+        begin(demo: demo)
+        record = nil; result = nil
+        startRecognition(demo: demo)
+    }
+    private func startRecognition(demo: Bool) {
+        forwardReach = nil; recognizedHands = [:]; protocolStage = .recognizingBothHands
+        session.hand = unaffectedHand; session.prepare(demo: demo); session.waitingForBothHands = true
+    }
+    func observeHands(_ hands: [AffectedHand: ReachHandObservation], now: Double, head: simd_float4x4? = nil) {
+        recognizedHands = hands; recognitionTime = now
+        guard protocolStage == .recognizingBothHands, session.active,
+              AffectedHand.allCases.allSatisfy({ handIsValid($0) }) else { return }
+        if session.phase == .positioning {
+            if let head { session.confirmRecognitionReference(head) } else { session.confirmSeatReference() }
+        }
+        guard session.phase != .positioning else { return }
+        guard let frame = session.measurementFrame(worldEpochID: worldEpochID),
+              let selected = hands[unaffectedHand]?.position else { return }
+        let position = session.headLocalPosition(selected)
+        let pose = AffectedHand.allCases.compactMap { hand -> ReachRecognizedHand? in
+            guard let value = hands[hand], let point = value.position, let time = value.time else { return nil }
+            return .init(hand:hand,position:Position3D(session.headLocalPosition(point)),sourceTime:time,tracking:value.tracking)
+        }
+        let measurement = ReachForwardReachMeasurement(hand:unaffectedHand,position:Position3D(position),forwardDistance:-position.z,
+            headToHandDistance:simd_length(position),frame:frame,capturedAt:ISO8601DateFormatter().string(from:Date()),
+            monotonicTime:now,maximumSourceAge:session.configuration.staleSeconds,recognitionHands:pose)
+        guard (try? measurement.validate()) != nil else { return }
+        forwardReach = measurement; protocolStage = .recognitionComplete
+        // Keep the sensor session gated: no healthy-arm trajectory or repeated movement.
+        recognitionTask = Task { [weak self] in
+            guard let self, self.forwardReach?.id == measurement.id, self.protocolStage == .recognitionComplete else { return }
+            self.startAffected(after:measurement)
+        }
+    }
+    private func startAffected(after measurement: ReachForwardReachMeasurement) {
+        let demo = session.isDemo, epoch = worldEpochID
+        begin(demo:demo); forwardReach = measurement; worldEpochID = epoch
+        record?.frame = measurement.frame; session.useReference(measurement.frame)
+        needsRunnerRestart = true
+    }
+    func handIsValid(_ hand: AffectedHand) -> Bool {
+        recognizedHands[hand]?.isValid(now:recognitionTime,maximumAge:session.configuration.staleSeconds) == true
     }
     func capture() {
         guard !isViewingSavedRecord, var raw = record, raw.workflowStatus == "inProgress" else { return }
@@ -80,6 +141,7 @@ final class ReachMeasurementCoordinator {
     // but the actor performs computation/IO off the main actor and the UI can show "saving".
     func completeArmOrSession() async -> Result<Bool, Error> {
         guard !isViewingSavedRecord else { return .success(false) }
+        if protocolStage != .affected { return .success(false) }
         guard record?.workflowStatus == "inProgress" || record?.workflowStatus == "completed" else { return .success(false) }
         if record?.workflowStatus == "inProgress" {
             // A closed space or explicit stop preserves diagnostic data as a checkpoint.
@@ -144,6 +206,9 @@ final class ReachMeasurementCoordinator {
     }
     func recalibrate() {
         guard !isViewingSavedRecord else { return }
+        if protocolStage != .affected {
+            startRecognition(demo: session.isDemo); needsRunnerRestart = true; return
+        }
         capture()
         if var raw = record {
             raw.workflowStatus = "recalibrated"
@@ -162,6 +227,7 @@ final class ReachMeasurementCoordinator {
         guard !session.active, !session.spaceIsOpen, !hasUnsavedData else { return }
         do {
             let snapshot = try await store.loadSnapshot(url)
+            protocolStage = .affected; session.waitingForBothHands = false
             record = snapshot.raw
             // An intact revision without a trustworthy pointer may be an uncommitted orphan.
             // Keep its raw/report for history, but do not publish it as a final Unity result.
@@ -186,6 +252,7 @@ final class ReachMeasurementCoordinator {
     var selectedReport: ReachReport? { record?.arms.first { $0.hand == selectedResultHand }?.report }
     func reset() {
         guard !hasUnsavedData else { storageMessage = "저장 중이거나 실패한 데이터가 있어요. 저장을 완료한 뒤 처음으로 돌아가주세요."; return }
+        protocolStage = .affected; session.waitingForBothHands = false; recognizedHands = [:]; forwardReach = nil
         record = nil; result = nil; isViewingSavedRecord = false; savedRecordCommitVerified = true
         storageState = .idle; storageMessage = ""; session.reset()
     }

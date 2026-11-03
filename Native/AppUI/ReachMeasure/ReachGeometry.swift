@@ -623,3 +623,58 @@ struct RoundTripDetector {
         return time-began >= 3 && dwell >= 0.6
     }
 }
+
+// A provider observation for one hand. Validity is evaluated independently per source timestamp.
+struct ReachHandObservation {
+    var position: SIMD3<Float>?
+    var time: Double?
+    var tracking: HandTrackingState
+    func isValid(now: Double, maximumAge: Double) -> Bool {
+        guard let position, position.allFinite, let time else { return false }
+        return tracking.providerRunning == true && tracking.handTracked == true && tracking.skeletonAvailable == true &&
+            tracking.wristTracked == true && tracking.middleFingerKnuckleTracked == true &&
+            ReachGeometry.isFresh(now: now, timestamp: time, maximumAge: maximumAge)
+    }
+}
+
+// One recognition pose, never a movement trajectory. Head-relative distances are not arm lengths.
+struct ReachRecognizedHand: Codable {
+    var hand: AffectedHand
+    var position: Position3D
+    var sourceTime: Double
+    var tracking: HandTrackingState
+}
+struct ReachForwardReachMeasurement: Codable {
+    var id = UUID().uuidString
+    var hand: AffectedHand
+    var position: Position3D
+    var forwardDistance: Float
+    var headToHandDistance: Float
+    var frame: ReachFrame
+    var capturedAt: String
+    var monotonicTime: Double
+    var maximumSourceAge: Double
+    var recognitionHands: [ReachRecognizedHand]
+    var maximumExtensionVerified = false
+    var interpretation = "User instructed to extend both arms forward maximally; elbow/shoulder extension is not observed. Distances are relative to initial head, not anatomical arm length."
+    func validate() throws {
+        try frame.validate()
+        guard UUID(uuidString:id) != nil, ISO8601DateFormatter().date(from:capturedAt) != nil,
+              position.vector.allFinite, forwardDistance.isFinite, forwardDistance > 0,
+              abs(forwardDistance + position.z) < 0.00001,
+              headToHandDistance.isFinite, abs(headToHandDistance - simd_length(position.vector)) < 0.00001,
+              monotonicTime.isFinite, maximumSourceAge.isFinite, maximumSourceAge > 0, maximumSourceAge <= 1,
+              !maximumExtensionVerified, recognitionHands.count == 2, Set(recognitionHands.map(\.hand)).count == 2 else {
+            throw ReachDataError.invalid("forward reach measurement")
+        }
+        for value in recognitionHands {
+            guard value.position.z < 0,
+                  ReachHandObservation(position:value.position.vector,time:value.sourceTime,tracking:value.tracking).isValid(now:monotonicTime,maximumAge:maximumSourceAge) else {
+                throw ReachDataError.invalid("simultaneous hand recognition")
+            }
+        }
+        guard let selected = recognitionHands.first(where: { $0.hand == hand }), simd_distance(selected.position.vector, position.vector) < 0.00001 else {
+            throw ReachDataError.invalid("forward reach hand")
+        }
+    }
+}

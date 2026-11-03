@@ -31,8 +31,9 @@ def main():
                 run('io',a.device,'screenshot',str(out/'final-result.png'))
                 print(json.dumps(result,ensure_ascii=False),flush=True)
                 assert result['schemaVersion']==2 and result['measurementProtocol']=='affected-three-plane-v1'
+                assert result['unaffectedSaved'] and result['unaffectedPoints']>0 and result['unaffectedAttempt']!=result['affectedAttempt']
                 assert result['leftRoutes']==0 and result['rightRoutes']==3
-                assert result['saved'] and result['requests']==3 and result['workspaceBuilds']==1
+                assert result['saved'] and result['requests']==3 and result['workspaceBuilds']==2
                 assert result['automaticReasons']==['automaticRoundTrip']*3
                 return
             time.sleep(1)

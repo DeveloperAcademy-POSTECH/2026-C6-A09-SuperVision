@@ -1,5 +1,13 @@
 # ReachMeasure flow QA (visionOS Simulator)
 
+Issue #73 full autoplay first recognizes both hands and captures the unaffected hand
+in that same pose. It saves an independent model prior, then runs the unchanged
+affected three movements. The full app must build two results (one model, one graph)
+with different attempts. `check_unaffected_reach.py` verifies recognition, inference,
+source parameters and storage. The older #69 isolated automatic harness still tests
+only the affected protocol, including its single final graph build.
+
+
 Issue #69: new sessions measure only the selected affected arm's three movements.
 The automatic harness independently runs both affected-side selections; each must
 produce three automatic completions, two checkpoints and one final workspace.

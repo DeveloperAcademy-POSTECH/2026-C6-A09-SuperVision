@@ -199,7 +199,7 @@ extension PreviewDriver {
             session.requestDirectionComplete();try await measurement.flush().get()
             try require(session.currentRoute == .frontalArc && measurement.movementSaveRequestCount == 1,"manual-completion-one-callback")
             try await snapshot("manual-next-guide")
-            for hand in AffectedHand.allCases {
+            for hand in [session.hand] {
                 try require(session.hand == hand,"hand-order-\(hand.rawValue)")
                 let start = hand == .left ? 1:0
                 for index in start..<3 {
@@ -210,17 +210,12 @@ extension PreviewDriver {
                     try await waitForInstruction()
                     session.confirmMovementStart();try await snapshot(prefix+"-preparing")
                     try ready();tick(palm);try await snapshot(prefix+"-measuring")
-                    if hand == .right && index == 2 { disk.set(fails:true) }
+                    if index == 2 { disk.set(fails:true) }
                     session.requestDirectionComplete()
-                    if !(hand == .right && index == 2) { try await measurement.flush().get() }
+                    if index != 2 { try await measurement.flush().get() }
                 }
                 let outcome=await measurement.completeArmOrSession()
-                if hand == .left {
-                    try require(try outcome.get(),"same-frame-arm-transition");session.previewResetClock(time)
-                    try await snapshot("right-hand-check")
-                } else {
-                    if case .success = outcome { try require(false,"final-failure-not-swallowed") }
-                }
+                if case .success = outcome { try require(false,"final-failure-not-swallowed") }
             }
             try require(measurement.canRetrySave && measurement.hasUnsavedData && measurement.result == nil,"final-save-failure-retained")
             let attempt=measurement.record!.attemptID
@@ -237,6 +232,22 @@ extension PreviewDriver {
             let builds=await store.workspaceBuildCount
             try require(builds == 1,"retry-no-extra-workspace-build")
             try await snapshot("retry-success")
+            // A separate right affected attempt preserves all six media/layout checks.
+            let previousAttempt = measurement.record!.attemptID
+            measurement.affectedSide = .right;measurement.begin(demo:true)
+            session.spaceIsOpen=true;session.previewResetClock(time)
+            try require(session.hand == .right && measurement.record!.attemptID != previousAttempt && session.rawObservations.isEmpty,"independent-right-attempt")
+            tick(palm);session.confirmSeatReference();try await snapshot("right-hand-check")
+            for plane in ["horizontal","frontal","sagittal"] {
+                for _ in 0..<600 { if session.phase == .calibrating { break };tick(palm) }
+                let prefix="right-"+plane
+                try await snapshot(prefix+"-guide");try await waitForInstruction()
+                session.confirmMovementStart();try await snapshot(prefix+"-preparing")
+                try ready();tick(palm);try await snapshot(prefix+"-measuring")
+                session.requestDirectionComplete();try await measurement.flush().get()
+            }
+            let rightNext=try await measurement.completeArmOrSession().get()
+            try require(!rightNext && measurement.storageState == .saved && measurement.record!.arms[0].report == nil,"right-only-final")
             for hand in AffectedHand.allCases {
                 for plane in ["horizontal","frontal","sagittal"] {
                     let prefix=hand.rawValue+"-"+plane

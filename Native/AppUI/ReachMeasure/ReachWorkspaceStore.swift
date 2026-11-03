@@ -13,6 +13,19 @@ enum ReachWorkspaceIO {
               statuses.contains(raw.workflowStatus), raw.arms.count == 2, Set(raw.arms.map(\.hand)).count == 2 else { throw ReachDataError.invalid("session header / arms") }
         guard raw.workflowStatus != "completed" || raw.requiredArmsCompleted else { throw ReachDataError.invalid("incomplete required arms") }
         try raw.frame?.validate()
+        if raw.measurementProtocol == .unaffectedForwardKinematicsV1 {
+            try raw.kinematicParameters?.validate()
+            if let pose = raw.forwardReach {
+                try pose.validate()
+                guard pose.hand == raw.requiredHands.first, let frame = raw.frame,
+                      try encoder().encode(pose.frame) == encoder().encode(frame), raw.kinematicParameters != nil else {
+                    throw ReachDataError.invalid("unaffected recognition frame / hand")
+                }
+            }
+            guard raw.arms.allSatisfy({ $0.observations.isEmpty && $0.events.isEmpty && $0.report == nil }) else {
+                throw ReachDataError.invalid("recognition pose cannot contain a trajectory/report")
+            }
+        } else if raw.forwardReach != nil || raw.kinematicParameters != nil { throw ReachDataError.invalid("kinematics mixed into measured protocol") }
         for arm in raw.arms {
             if !raw.requiredHands.contains(arm.hand) {
                 guard arm.workflowStatus == "notStarted", arm.observations.isEmpty, arm.events.isEmpty, arm.report == nil else {
@@ -33,7 +46,7 @@ enum ReachWorkspaceIO {
                 previous = p.sequence
             }
             guard arm.events.allSatisfy({ $0.time.isFinite && $0.time>=0 }), arm.report?.hand == nil || arm.report?.hand == arm.hand else { throw ReachDataError.invalid("events / report hand") }
-            if arm.workflowStatus == "completed" {
+            if arm.workflowStatus == "completed" && raw.measurementProtocol != .unaffectedForwardKinematicsV1 {
                 guard arm.report?.completed == true, arm.report?.routes.map(\.route) == ReachRoute.allCases else { throw ReachDataError.invalid("completed routes") }
             }
         }
@@ -46,14 +59,24 @@ enum ReachWorkspaceIO {
         try ReachMeasurementProtocol.validate(version: result.schemaVersion, identifier: result.measurementProtocol)
         guard result.arms.count == 2, Set(result.arms.map(\.hand)).count == 2 else { throw ReachDataError.invalid("workspace arms") }
         try result.frame?.validate()
+        if result.measurementProtocol == .unaffectedForwardKinematicsV1 {
+            if let model = result.modeledReach {
+                try model.validate()
+                guard model.hand == result.measuredHand, model.frameID == result.frame?.id else { throw ReachDataError.invalid("kinematic frame / hand") }
+            }
+            guard result.workflowStatus != "completed" || result.modeledReach != nil,
+                  result.arms.allSatisfy({ $0.workspace == nil && $0.assumedRegion == nil && $0.boundaryModel == nil && $0.completionReasons.isEmpty }) else {
+                throw ReachDataError.invalid("modeled reach cannot contain measured/assumed trajectory geometry")
+            }
+        } else if result.modeledReach != nil { throw ReachDataError.invalid("kinematics mixed into measured result") }
         for arm in result.arms {
-            if result.measurementProtocol == .affectedThreePlaneV1 && arm.hand.rawValue != result.affectedSide.rawValue {
+            if result.measurementProtocol != nil && arm.hand != result.measuredHand {
                 guard arm.workflowStatus == "notStarted", arm.completionReasons.isEmpty, arm.workspace == nil, arm.assumedRegion == nil, arm.boundaryModel == nil else {
                     throw ReachDataError.invalid("unmeasured arm contains results")
                 }
             }
-            if result.workflowStatus == "completed" && (result.measurementProtocol == nil || arm.hand.rawValue == result.affectedSide.rawValue) {
-                guard arm.workflowStatus == "completed", arm.completionReasons.map(\.route) == ReachRoute.allCases else {
+            if result.workflowStatus == "completed" && (result.measurementProtocol == nil || arm.hand == result.measuredHand) {
+                guard arm.workflowStatus == "completed", result.measurementProtocol == .unaffectedForwardKinematicsV1 || arm.completionReasons.map(\.route) == ReachRoute.allCases else {
                     throw ReachDataError.invalid("incomplete result routes")
                 }
             }
@@ -108,10 +131,12 @@ actor ReachWorkspaceStore {
         var folder: URL
         var mode: SaveMode
         var workflowStatus: String
+        var measurementProtocol: ReachMeasurementProtocol?
         var commitVerified: Bool
         var label: String {
             if !commitVerified { return "저장 완료 확인 불가 · 기록" }
             if mode == .checkpoint { return "중간 기록 · 조회 전용" }
+            if measurementProtocol == .unaffectedForwardKinematicsV1 { return workflowStatus == "completed" ? "건측 모델 추정 결과" : "건측 인식 중간 기록" }
             return workflowStatus == "completed" ? "완료 결과" : "일부 결과 · 조회 전용"
         }
     }
@@ -197,7 +222,7 @@ actor ReachWorkspaceStore {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         return folders.compactMap { folder in
             guard let snapshot = try? loadSnapshot(folder) else { return nil }
-            return Listing(folder: folder, mode: snapshot.mode, workflowStatus: snapshot.raw.workflowStatus,
+            return Listing(folder: folder, mode: snapshot.mode, workflowStatus: snapshot.raw.workflowStatus, measurementProtocol: snapshot.raw.measurementProtocol,
                            commitVerified: snapshot.commitVerified)
         }
     }
@@ -263,6 +288,13 @@ actor ReachWorkspaceStore {
                   raw.sessionID == result.sessionID, raw.attemptID == result.attemptID,
                   raw.schemaVersion == result.schemaVersion, raw.measurementProtocol == result.measurementProtocol,
                   raw.affectedSide == result.affectedSide, raw.workflowStatus == result.workflowStatus else { throw ReachDataError.invalid("snapshot integrity") }
+            if let model = result.modeledReach {
+                guard model.measurementID == raw.forwardReach?.id,
+                      model.calibrationPosition.x == raw.forwardReach?.position.x, model.calibrationPosition.y == raw.forwardReach?.position.y, model.calibrationPosition.z == raw.forwardReach?.position.z,
+                      try ReachWorkspaceIO.encoder().encode(model.parameters) == ReachWorkspaceIO.encoder().encode(raw.kinematicParameters) else {
+                    throw ReachDataError.invalid("kinematic calibration reference")
+                }
+            }
             if metadata.mode == .checkpoint {
                 guard try ReachWorkspaceIO.encoder().encode(result) == ReachWorkspaceIO.encoder().encode(Self.deferredResult(raw)) else { throw ReachDataError.invalid("checkpoint contains a derived workspace") }
                 return Snapshot(raw: raw, result: nil, mode: .checkpoint)

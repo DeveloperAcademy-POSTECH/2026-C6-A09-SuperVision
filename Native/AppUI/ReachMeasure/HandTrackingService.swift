@@ -117,7 +117,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
     }
     // Unity already publishes both hands in the same packet. Never configure a second provider.
     static func observations(frame: UnitySensorFrame, received: Double, now: Double) -> [AffectedHand: ReachHandObservation] {
-        guard ReachGeometry.isFresh(now: now, timestamp: received, maximumAge: 0.25) else { return [:] }
+        guard frame.immersiveReady, ReachGeometry.isFresh(now: now, timestamp: received, maximumAge: 0.25) else { return [:] }
         let headValid = frame.headValid && unityMatrix(frame.head) != nil
         return Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map { hand in
             let source = hand == .left ? frame.left : frame.right

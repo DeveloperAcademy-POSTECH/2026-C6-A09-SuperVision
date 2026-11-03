@@ -12,9 +12,10 @@ enum ReachAffectedSide: String, Codable, CaseIterable { case left, right }
 // New protocols must opt in explicitly; never infer completion from empty arm slots.
 enum ReachMeasurementProtocol: String, Codable {
     case affectedThreePlaneV1 = "affected-three-plane-v1"
+    case unaffectedForwardKinematicsV1 = "unaffected-forward-kinematics-v1"
     static func validate(version: Int, identifier: Self?) throws {
-        guard version == 1 || version == 2 else { throw ReachDataError.unsupportedVersion(version) }
-        guard (version == 1 && identifier == nil) || (version == 2 && identifier == .affectedThreePlaneV1) else {
+        guard version == 1 || version == 2 || version == 3 else { throw ReachDataError.unsupportedVersion(version) }
+        guard (version == 1 && identifier == nil) || (version == 2 && identifier == .affectedThreePlaneV1) || (version == 3 && identifier == .unaffectedForwardKinematicsV1) else {
             throw ReachDataError.invalid("schema / measurement protocol")
         }
     }
@@ -96,6 +97,8 @@ struct ReachRawArm: Codable {
 struct ReachRawRecord: Codable {
     var schemaVersion = 1
     var measurementProtocol: ReachMeasurementProtocol? = nil
+    var forwardReach: ReachForwardReachMeasurement? = nil
+    var kinematicParameters: ReachKinematicParameters? = nil
     var sessionID: String
     var attemptID: String
     var affectedSide: ReachAffectedSide
@@ -106,10 +109,14 @@ struct ReachRawRecord: Codable {
     var frame: ReachFrame?
     var arms: [ReachRawArm]
     var requiredHands: [AffectedHand] {
-        measurementProtocol == .affectedThreePlaneV1 ? [affectedSide == .left ? .left : .right] : AffectedHand.allCases
+        if measurementProtocol == .unaffectedForwardKinematicsV1 { return [affectedSide == .left ? .right : .left] }
+        return measurementProtocol == .affectedThreePlaneV1 ? [affectedSide == .left ? .left : .right] : AffectedHand.allCases
     }
     var requiredArmsCompleted: Bool {
-        requiredHands.allSatisfy { hand in
+        if measurementProtocol == .unaffectedForwardKinematicsV1 {
+            return forwardReach != nil && kinematicParameters != nil && requiredHands.allSatisfy { hand in arms.first { $0.hand == hand }?.workflowStatus == "completed" }
+        }
+        return requiredHands.allSatisfy { hand in
             guard let arm = arms.first(where: { $0.hand == hand }) else { return false }
             return arm.workflowStatus == "completed" && arm.report?.completed == true && arm.report?.routes.map(\.route) == ReachRoute.allCases
         }
@@ -198,12 +205,16 @@ struct ReachWorkspaceArm: Codable {
 struct ReachWorkspaceResult: Codable {
     var schemaVersion = 1
     var measurementProtocol: ReachMeasurementProtocol? = nil
+    var modeledReach: ReachKinematicEstimate? = nil
     var sessionID: String; var attemptID: String; var affectedSide: ReachAffectedSide
     var createdAt: String; var generatedAt: String; var isSynthetic: Bool; var workflowStatus: String
     var rawRecordRef = "raw.json"
     var frame: ReachFrame?
     var arms: [ReachWorkspaceArm]
     func arm(_ hand: AffectedHand) -> ReachWorkspaceArm? { arms.first { $0.hand == hand } }
+    var measuredHand: AffectedHand {
+        measurementProtocol == .unaffectedForwardKinematicsV1 ? (affectedSide == .left ? .right : .left) : (affectedSide == .left ? .left : .right)
+    }
     var affectedArm: ReachWorkspaceArm? { arm(affectedSide == .left ? .left : .right) }
 }
 enum ReachDataError: Error, LocalizedError {
@@ -220,6 +231,13 @@ enum ReachWorkspaceBuilder {
         try ReachMeasurementProtocol.validate(version: raw.schemaVersion, identifier: raw.measurementProtocol)
         var result = ReachWorkspaceResult(schemaVersion:raw.schemaVersion,measurementProtocol:raw.measurementProtocol,sessionID:raw.sessionID,attemptID:raw.attemptID,affectedSide:raw.affectedSide,
             createdAt:raw.createdAt,generatedAt:raw.updatedAt,isSynthetic:raw.isSynthetic,workflowStatus:raw.workflowStatus,frame:raw.frame,arms:[])
+        if raw.measurementProtocol == .unaffectedForwardKinematicsV1 {
+            if let measurement = raw.forwardReach, let parameters = raw.kinematicParameters {
+                result.modeledReach = try ReachKinematicBuilder.build(measurement,parameters:parameters)
+            }
+            result.arms = raw.arms.map { .init(hand:$0.hand,workflowStatus:$0.workflowStatus,completionReasons:[],workspace:nil) }
+            return result
+        }
         for hand in AffectedHand.allCases {
             let arm = raw.arms.first { $0.hand == hand }
             var workspace: ReachWorkspace?
@@ -287,5 +305,141 @@ enum ReachWorkspaceBuilder {
             result.arms.append(.init(hand:hand,workflowStatus:arm?.workflowStatus ?? "notStarted",completionReasons:arm?.report?.routes ?? [],workspace:workspace,assumedRegion:assumed,boundaryModel:boundary))
         }
         return result
+    }
+}
+
+// Research-derived kinematic prior, NOT a measured workspace or the full DAS3 simulator.
+// DAS3 d6f2ff0d49ada37bd6c3c1edbacc101ea8d9af92, model/das3.osim:
+// GH_y / GH_z / GH_yy rotations Y-Z-Y; EL_x axis and ranges; hu/ur/rc offsets.
+// See Docs/UNAFFECTED-REACH-MODEL.md for sources, frame mapping and non-identifiability.
+struct ReachKinematicParameters: Codable {
+    var sourceRevision = "DAS3/d6f2ff0d49ada37bd6c3c1edbacc101ea8d9af92"
+    var lower: [Float] = [-2.9671, -0.5236, -3.0892, 0.08726646]
+    var upper: [Float] = [3.0543, 1.4661, 3.1241, 2.44346095]
+    var intervals = [12, 8, 8, 8]
+    // Engineering calibration posture, not an observation of the subject's joints.
+    // Elbow is the source model's 5-degree reference, not assumed fully extended.
+    var calibrationAngles: [Float] = [0, 1.4661, 0, 0.08726646]
+    var shoulderMethod = "forward-pose projection to initial-head coronal plane; unvalidated prior"
+    var clipping = "elbow and hand anterior to estimated shoulder coronal plane; incomplete torso exclusion"
+    static var referenceUpper: Float { simd_length(SIMD3<Float>(0.0058,-0.2907,0.0049)) }
+    static var referenceDistal: Float {
+        // Elbow -> ulna/radius joint -> capitate/wrist proxy at source PS_y reference.
+        // This is NOT a measured forearm/palm-midpoint length; scale absorbs the proxy mismatch.
+        simd_length(SIMD3<Float>(0.0171,-0.0133,-0.0163) + simd_quatf(angle:0.08726646,axis:[0,1,0]).act([0.0169,-0.2251,-0.0712]))
+    }
+    func validate() throws {
+        let reference = Self()
+        guard sourceRevision == reference.sourceRevision, shoulderMethod == reference.shoulderMethod, clipping == reference.clipping,
+              lower.count == 4, upper.count == 4, intervals.count == 4, calibrationAngles.count == 4 else { throw ReachDataError.invalid("kinematic parameters") }
+        for i in 0..<4 {
+            guard lower[i].isFinite, upper[i].isFinite, calibrationAngles[i].isFinite,
+                  lower[i] >= reference.lower[i], upper[i] <= reference.upper[i], lower[i] < upper[i],
+                  calibrationAngles[i] >= lower[i], calibrationAngles[i] <= upper[i], (1...24).contains(intervals[i]) else {
+                throw ReachDataError.invalid("joint limits / calibration posture")
+            }
+        }
+        guard intervals.reduce(1, { $0 * ($1+1) }) <= 100_000 else { throw ReachDataError.invalid("sampling budget") }
+    }
+}
+struct ReachKinematicPoint: Codable {
+    var position: Position3D
+    var jointAngles: [Float] // radians: GH_y, GH_z, GH_yy, EL_x; source local Y-Z-Y / oblique elbow axis
+}
+struct ReachKinematicEstimate: Codable {
+    var modelID = "UnilateralForwardCalibratedFK"
+    var modelVersion = 1
+    var evidence = "modelBasedEstimateFromSingleRecognitionPose"
+    var clinicallyValidated = false
+    var fullDirectionalCoverage = false
+    var measurementID: String
+    var hand: AffectedHand
+    var frameID: String
+    var calibrationPosition: Position3D
+    var shoulderCenter: Position3D
+    var upperArmLength: Float
+    var forearmHandProxyLength: Float
+    var calibrationScale: Float
+    var parameters: ReachKinematicParameters
+    var assumptions: [String]
+    var points: [ReachKinematicPoint] // sampled poses only; no hull, voxel interiors or observed labels
+    func validate() throws {
+        try parameters.validate()
+        guard modelID == "UnilateralForwardCalibratedFK", modelVersion == 1,
+              evidence == "modelBasedEstimateFromSingleRecognitionPose", !clinicallyValidated, !fullDirectionalCoverage,
+              UUID(uuidString:measurementID) != nil, !frameID.isEmpty, calibrationPosition.vector.allFinite, calibrationPosition.z < 0, shoulderCenter.vector.allFinite,
+              simd_distance(shoulderCenter.vector,[calibrationPosition.x,calibrationPosition.y,0]) < 0.00001,
+              upperArmLength.isFinite, upperArmLength > 0, forearmHandProxyLength.isFinite, forearmHandProxyLength > 0,
+              calibrationScale.isFinite, calibrationScale > 0, !assumptions.isEmpty, !points.isEmpty, points.count <= 100_001,
+              abs(upperArmLength - ReachKinematicParameters.referenceUpper*calibrationScale) < 0.00001,
+              abs(forearmHandProxyLength - ReachKinematicParameters.referenceDistal*calibrationScale) < 0.00001 else { throw ReachDataError.invalid("kinematic estimate") }
+        let reference = ReachKinematicBuilder.sourcePose(parameters.calibrationAngles,upper:ReachKinematicParameters.referenceUpper,distal:ReachKinematicParameters.referenceDistal)
+        guard abs(calibrationScale - (-calibrationPosition.z / simd_length(reference.hand))) < 0.00001,
+              points[0].jointAngles == parameters.calibrationAngles,
+              simd_distance(points[0].position.vector,calibrationPosition.vector) < 0.00001 else { throw ReachDataError.invalid("model calibration") }
+        for p in points {
+            guard p.jointAngles.count == 4, p.position.vector.allFinite,
+                  (0..<4).allSatisfy({ p.jointAngles[$0].isFinite && p.jointAngles[$0] >= parameters.lower[$0] && p.jointAngles[$0] <= parameters.upper[$0] }) else {
+                throw ReachDataError.invalid("sampled joint pose")
+            }
+            let pose = ReachKinematicBuilder.pose(p.jointAngles, scale:calibrationScale, hand:hand, shoulder:shoulderCenter.vector, parameters:parameters)
+            guard pose.elbow.z <= shoulderCenter.z+0.000001, pose.hand.z <= shoulderCenter.z+0.000001,
+                  simd_distance(pose.hand,p.position.vector) < 0.00001 else { throw ReachDataError.invalid("forward kinematics / torso clipping") }
+        }
+    }
+}
+enum ReachKinematicBuilder {
+    // Source +X anterior, +Y superior, +Z right -> project +x right,+y up,-z forward.
+    // Left arm is a reflection of the right-arm prior; angle bounds stay in source convention.
+    static func sourcePose(_ q: [Float], upper: Float, distal: Float) -> (elbow:SIMD3<Float>, hand:SIMD3<Float>) {
+        let shoulder = simd_quatf(angle:q[0],axis:[0,1,0]) * simd_quatf(angle:q[1],axis:[0,0,1]) * simd_quatf(angle:q[2],axis:[0,1,0])
+        let elbowRotation = simd_quatf(angle:q[3],axis:simd_normalize([0.99976612,0.008446,-0.019909]))
+        let u = SIMD3<Float>(0,-upper,0), f = SIMD3<Float>(0,-distal,0)
+        return (shoulder.act(u), shoulder.act(u + elbowRotation.act(f)))
+    }
+    static func pose(_ q: [Float], scale: Float, hand: AffectedHand, shoulder: SIMD3<Float>, parameters: ReachKinematicParameters) -> (elbow:SIMD3<Float>, hand:SIMD3<Float>) {
+        let reference = sourcePose(parameters.calibrationAngles,upper:ReachKinematicParameters.referenceUpper,distal:ReachKinematicParameters.referenceDistal)
+        // Single-vector fit leaves anatomical orientation unobserved. Minimal rotation is an explicit prior.
+        let alignment = simd_quatf(from:simd_normalize(reference.hand),to:SIMD3<Float>(1,0,0))
+        let sample = sourcePose(q,upper:ReachKinematicParameters.referenceUpper*scale,distal:ReachKinematicParameters.referenceDistal*scale)
+        func map(_ p: SIMD3<Float>) -> SIMD3<Float> {
+            let v = alignment.act(p)
+            return shoulder + SIMD3<Float>(hand.sign*v.z,v.y,-v.x)
+        }
+        return (map(sample.elbow),map(sample.hand))
+    }
+    static func build(_ measured: ReachForwardReachMeasurement, parameters: ReachKinematicParameters = .init()) throws -> ReachKinematicEstimate {
+        try measured.validate(); try parameters.validate()
+        let p = measured.position.vector
+        // Hand x/y approximate shoulder x/y ONLY under the instructed forward pose.
+        // Shoulder depth is fixed to the initial-head coronal plane, not measured by hand tracking.
+        let shoulder = SIMD3<Float>(p.x,p.y,0)
+        let reference = sourcePose(parameters.calibrationAngles,upper:ReachKinematicParameters.referenceUpper,distal:ReachKinematicParameters.referenceDistal)
+        let scale = simd_distance(p,shoulder) / simd_length(reference.hand)
+        guard scale.isFinite, scale > 0 else { throw ReachDataError.invalid("forward-reach calibration") }
+        var points: [ReachKinematicPoint] = []
+        func append(_ q: [Float]) {
+            let value = pose(q,scale:scale,hand:measured.hand,shoulder:shoulder,parameters:parameters)
+            guard value.elbow.z <= shoulder.z+0.000001, value.hand.z <= shoulder.z+0.000001 else { return }
+            points.append(.init(position:Position3D(value.hand),jointAngles:q))
+        }
+        append(parameters.calibrationAngles)
+        var q = [Float](repeating:0,count:4)
+        func sample(_ joint: Int) {
+            if joint == 4 { append(q); return }
+            for i in 0...parameters.intervals[joint] {
+                q[joint] = i == parameters.intervals[joint] ? parameters.upper[joint] : parameters.lower[joint] + (parameters.upper[joint]-parameters.lower[joint])*Float(i)/Float(parameters.intervals[joint])
+                sample(joint+1)
+            }
+        }
+        sample(0)
+        let result = ReachKinematicEstimate(measurementID:measured.id,hand:measured.hand,frameID:measured.frame.id,calibrationPosition:measured.position,
+            shoulderCenter:Position3D(shoulder),upperArmLength:ReachKinematicParameters.referenceUpper*scale,
+            forearmHandProxyLength:ReachKinematicParameters.referenceDistal*scale,calibrationScale:scale,parameters:parameters,
+            assumptions:[measured.interpretation,parameters.shoulderMethod,"DAS3 reference segment ratio; distal link uses a wrist/capitate proxy, not measured forearm/palm anatomy.",
+                "Frozen shoulder girdle and wrist/pronation; calibration joint angles are an assumed reference pose, not detected patient angles.",
+                "Single-vector minimal rotation aligns the assumed posture; one hand point does not identify anatomy or joint limits.",parameters.clipping,
+                "Independent joint intervals omit coupled anatomical restrictions. Discrete anterior samples are incomplete; no clinical accuracy or exhaustive reachability claim."],points:points)
+        try result.validate(); return result
     }
 }

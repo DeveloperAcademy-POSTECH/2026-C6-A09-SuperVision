@@ -673,6 +673,10 @@ struct ReachForwardReachMeasurement: Codable {
                 throw ReachDataError.invalid("simultaneous hand recognition")
             }
         }
+        guard let left = recognitionHands.first(where: { $0.hand == .left }),
+              let right = recognitionHands.first(where: { $0.hand == .right }), left.position.x < right.position.x else {
+            throw ReachDataError.invalid("parallel forward recognition pose")
+        }
         guard let selected = recognitionHands.first(where: { $0.hand == hand }), simd_distance(selected.position.vector, position.vector) < 0.00001 else {
             throw ReachDataError.invalid("forward reach hand")
         }

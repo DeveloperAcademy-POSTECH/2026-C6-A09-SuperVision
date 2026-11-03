@@ -8,6 +8,7 @@ struct ContentView: View {
     @Environment(\.openImmersiveSpace) private var openSpace
     @State private var chosenHand: AffectedHand?
     @State private var showsDiagnostics = false
+    @State private var showsTrackingDetails = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -209,7 +210,8 @@ struct ContentView: View {
             }
             if session.phase == .spaceChecking { EnvironmentFeedback().environment(session) }
             stateIndicator
-            DisclosureGroup("인식 상태 자세히") { trackingDetails }
+            DisclosureGroup("인식 상태 자세히", isExpanded: $showsTrackingDetails) { trackingDetails }
+                .onChange(of: showsTrackingDetails) { _, expanded in ReachDeviceDiagnostics.event("tracking-details expanded=\(expanded)") }
         }
     }
     private var stateIndicator: some View {
@@ -286,7 +288,7 @@ struct ContentView: View {
                 if session.phase == .measuring {
                     Button("돌아오기 어렵다면 · 이 동작 마치기") { session.requestDirectionComplete() }.disabled(session.isUserPaused)
                 }
-                Button("종료", role: .destructive) { session.finish(completed: false) }
+                Button("종료", role: .destructive) { ReachDeviceDiagnostics.event("finish tapped phase=\(session.phase)"); session.finish(completed: false) }
             } label: { Label("더 보기", systemImage: "ellipsis") }
                 .buttonStyle(ReachAuxiliaryButton())
                 .popover(isPresented: $showsDiagnostics) { trackingDetails }
@@ -294,7 +296,11 @@ struct ContentView: View {
     }
     @ViewBuilder private var measurementButtons: some View {
         if session.phase == .positioning {
-            Button("여기서 시작") { session.confirmSeatReference() }.buttonStyle(ReachPrimaryButton()).disabled(!session.canConfirmSeat)
+            Button("여기서 시작") {
+                ReachDeviceDiagnostics.event("seat tapped enabled=\(session.canConfirmSeat) phase=\(session.phase)")
+                session.confirmSeatReference()
+                ReachDeviceDiagnostics.event("seat handled phase=\(session.phase)")
+            }.buttonStyle(ReachPrimaryButton()).disabled(!session.canConfirmSeat)
         }
         if session.phase == .calibrating || session.phase == .movementPreview {
             Button(session.phase == .calibrating ? "이 위치에서 준비" : "출발점 다시 정하기") { session.confirmMovementStart() }
@@ -306,7 +312,7 @@ struct ContentView: View {
         if [.calibrating, .movementPreview, .measuring].contains(session.phase) {
             Button(session.isUserPaused ? "계속하기" : "잠시 쉬기") { session.toggleUserPause() }.buttonStyle(ReachPrimaryButton())
         }
-        Button("종료", role: .destructive) { session.finish(completed: false) }.buttonStyle(ReachPrimaryButton())
+        Button("종료", role: .destructive) { ReachDeviceDiagnostics.event("finish tapped phase=\(session.phase)"); session.finish(completed: false) }.buttonStyle(ReachPrimaryButton())
     }
 
     private var results: some View {
@@ -345,12 +351,14 @@ struct ContentView: View {
     private func start(demo: Bool) async {
         guard !session.isOpening, !session.spaceIsOpen, !measurement.hasUnsavedData else { return }
         measurement.affectedSide = chosenHand == .right ? .right : .left
+        ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
         measurement.begin(demo:demo)
         session.isOpening = true
         ReachMeasurementImmersion.setMeasuring(true)
         defer { session.isOpening = false }
         switch await openMeasurementSpace() {
         case .opened:
+            ReachDeviceDiagnostics.event("space opened")
             session.spaceIsOpen = true
             session.mainWindowHidden = false
         case .userCancelled:

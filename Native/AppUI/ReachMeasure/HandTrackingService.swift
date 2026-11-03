@@ -38,8 +38,22 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
     private(set) var environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
     private var hand: AffectedHand = .right
     private var running = false
+    private let diagnosticsEnabled = ProcessInfo.processInfo.arguments.contains("--reach-device-diagnostics")
+    private var diagnosticNextLog = 0.0
+    private var diagnosticLastPacket: Double?
+    private var diagnosticLastValidHand: Double?
+    private var diagnosticLastValidReceipt: Double?
+    // Logging only. "valid hand" means a fresh selected-hand source and valid head/points.
+    private func diagnose(time: Double, received: Double, bytes: Int, stage: String) {
+        guard diagnosticsEnabled, time >= diagnosticNextLog else { return }
+        diagnosticNextLog = time + 1
+        func age(_ value: Double?) -> String { value.map { String(format: "%.3f", time-$0) } ?? "never" }
+        print("[ReachDevice][Tracking] stage=\(stage) running=\(running) hand=\(hand.rawValue) bytes=\(bytes) packetAge=\(time-received) lastDecodedAt=\(diagnosticLastPacket.map { String($0) } ?? "never") lastDecodedAge=\(age(diagnosticLastPacket)) lastValidHandReceivedAt=\(diagnosticLastValidReceipt.map { String($0) } ?? "never") lastValidSourceAge=\(age(diagnosticLastValidHand)) head=\(deviceTransform != nil) status=\(statusMessage)")
+    }
+
     func start(hand: AffectedHand) async throws {
         self.hand = hand; running = true; latest = nil; errorMessage = nil
+        diagnosticLastPacket = nil; diagnosticLastValidHand = nil; diagnosticLastValidReceipt = nil; diagnosticNextLog = 0
         ReachUnityTransport.configure(right: hand == .right, running: true)
         refreshDevice(at: CACurrentMediaTime())
     }
@@ -50,8 +64,12 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
               let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data) else {
             latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
             environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
-            statusMessage = "Unity 추적 좌표의 갱신을 기다리고 있어요"; return
+            statusMessage = "Unity 추적 좌표의 갱신을 기다리고 있어요"
+            let reason = data.isEmpty ? "transport-empty" : (time < received ? "receipt-after-tick" : (time-received >= 0.25 ? "transport-stale" : "decode-failed"))
+            diagnose(time:time, received:received, bytes:data.count, stage:reason)
+            return
         }
+        if diagnosticsEnabled { diagnosticLastPacket = received }
         if frame.handPermission == 2 { errorMessage = "손 추적 권한이 거부됐어요. 기기 설정에서 손 추적 접근을 허용해주세요." }
         if frame.worldPermission == 2 { errorMessage = "주변 공간 접근이 거부됐어요. 기기 설정에서 주변 공간 접근을 허용해주세요." }
         if !frame.error.isEmpty { errorMessage = frame.error }
@@ -76,6 +94,18 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
             else if !selected.sourceAge.isFinite || selected.sourceAge < 0 || selected.sourceAge >= 0.25 { statusMessage = "손의 원본 관측 갱신을 기다리고 있어요" }
             else if !selected.wristValid { statusMessage = "손목 위치를 확인하지 못했어요" }
             else { statusMessage = "가운데손가락 시작 관절을 확인하고 있어요" }
+        }
+        if diagnosticsEnabled {
+            let freshHand = latest.map { ReachGeometry.isFresh(now:time, timestamp:$0.time, maximumAge:0.25) } ?? false
+            if frame.providerRunning, deviceTransform != nil, freshHand { diagnosticLastValidHand = latest?.time; diagnosticLastValidReceipt = received }
+            let stage = !frame.providerRunning ? "native-provider-not-running" :
+                (deviceTransform == nil ? "head-invalid" :
+                (!selected.tracked ? "selected-hand-not-tracked" :
+                (!selected.skeletonKnown || !selected.skeletonAvailable ? "skeleton-unavailable" :
+                (!selected.wristValid ? "wrist-invalid" :
+                (!selected.knuckleValid ? "knuckle-invalid" :
+                (!freshHand ? "source-stale-or-invalid" : "accepted"))))))
+            diagnose(time:time, received:received, bytes:data.count, stage:stage)
         }
         environmentSnapshot = EnvironmentSnapshot(isRunning: frame.planesRunning, surfaces: frame.planes.compactMap { p in
             guard let matrix = unityMatrix(p.matrix), p.width.isFinite, p.depth.isFinite, p.width > 0.02, p.depth > 0.02 else { return nil }

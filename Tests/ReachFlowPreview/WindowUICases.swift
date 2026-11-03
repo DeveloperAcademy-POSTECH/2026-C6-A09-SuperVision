@@ -181,6 +181,13 @@ extension PreviewDriver {
             try await snapshot("left-horizontal-preparing")
             try ready()
             try await snapshot("left-horizontal-measuring")
+            let visualRaw=try JSONEncoder().encode(session.rawObservations)
+            let feedback = ReachVisualizationState.shared.frame(session:session)
+            try require(feedback.showTrail && !feedback.hasPalm,"measured-trail-visible")
+            try await snapshot("measured-trail")
+            let unchangedVisualRaw=try JSONEncoder().encode(session.rawObservations)
+            try require(unchangedVisualRaw==visualRaw && session.phase == .measuring,"trail-render-preserves-session")
+
             for _ in 0..<40 { tick(nil) }
             try require(session.showHandRecovery && session.phase == .measuring,"tracking-loss-retains-task")
             try await snapshot("tracking-loss")

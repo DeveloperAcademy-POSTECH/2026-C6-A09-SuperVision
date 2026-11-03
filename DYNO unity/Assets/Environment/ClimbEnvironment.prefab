@@ -1,0 +1,106 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3912070849352049987
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3174764999097271680}
+  - component: {fileID: 1993673841970402715}
+  m_Layer: 0
+  m_Name: ClimbEnvironment
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3174764999097271680
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3912070849352049987}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1993673841970402715
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3912070849352049987}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d1a0e72f41d45e1956567bf4c200b3f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SuperVision.CourseStart.ForestClimbEnvironment
+  skybox: {fileID: 2100000, guid: 6f412f15ac99445c9a57be44c9c0c7b7, type: 2}
+  applyFog: 0
+  fogMode: 1
+  fogColor: {r: 0.34, g: 0.38, b: 0.32, a: 1}
+  fogDensity: 0.01
+  fogStartDistance: 38
+  fogEndDistance: 82
+  applyAmbientLight: 1
+  ambientMode: 0
+  ambientSky: {r: 0.43, g: 0.47, b: 0.42, a: 1}
+  ambientEquator: {r: 0.25, g: 0.29, b: 0.23, a: 1}
+  ambientGround: {r: 0.12, g: 0.14, b: 0.1, a: 1}
+  ambientIntensity: 1
+  terrainData: {fileID: 15600000, guid: 835ed320c917a4850a53177d49f2082d, type: 2}
+  terrainMaterial: {fileID: 2100000, guid: c5d3a6fa080414f0ca34d0d71af3e2f4, type: 2}
+  terrainPosition: {x: -60, y: 0, z: -60}
+  terrainPixelError: 5
+  alignFloorToCliffBase: 1
+  floorOffset: 0
+  addDirectionalLight: 1
+  directionalLightColor: {r: 1, g: 1, b: 1, a: 1}
+  directionalLightIntensity: 2
+  directionalLightEuler: {x: 50, y: -30, z: 0}
+  volumeProfile: {fileID: 11400000, guid: 10fc4df2da32a41aaa32d77bc913491c, type: 2}
+  rocks:
+  - label: Left cliff outcrop
+    prefab: {fileID: 4170886747115205740, guid: 4f3d0b14f0fbddf4da81e9fde7a8b703, type: 3}
+    position: {x: -34.514, y: 5.94, z: 24.114}
+    rotation: {x: -0.057020426, y: -0.95163906, z: -0.14232187, w: 0.2662261}
+    scale: {x: 6.1312675, y: 6.1312675, z: 6.1312675}
+    snapToFloor: 0
+    floorOffset: 0
+  - label: Left rear boulder
+    prefab: {fileID: 4442996023627617474, guid: 0da19635f19a70848a41d8bf91491e68, type: 3}
+    position: {x: -26.807, y: 2.583, z: 38.352}
+    rotation: {x: 0, y: 0.22085139, z: 0, w: 0.9753075}
+    scale: {x: 5.218281, y: 5.218281, z: 5.218281}
+    snapToFloor: 0
+    floorOffset: 0
+  - label: Right cliff outcrop
+    prefab: {fileID: 3213720918472383910, guid: af87dae3611540f498bd04a3e8955a58, type: 3}
+    position: {x: 44.71592, y: 2.4, z: -15.9022}
+    rotation: {x: 0.04356146, y: 0.13310616, z: 0.14990613, w: 0.9787304}
+    scale: {x: 10.091226, y: 11.469687, z: 10.091226}
+    snapToFloor: 0
+    floorOffset: 0
+  - label: Left distant boulder
+    prefab: {fileID: 4170886747115205740, guid: 4f3d0b14f0fbddf4da81e9fde7a8b703, type: 3}
+    position: {x: -41, y: -6, z: -41.4}
+    rotation: {x: -0.10793266, y: -0.4230882, z: -0.18871975, w: 0.8796203}
+    scale: {x: 8.11883, y: 8.11883, z: 8.11883}
+    snapToFloor: 0
+    floorOffset: 0
+  - label: Right distant boulder
+    prefab: {fileID: 3213720918472383910, guid: af87dae3611540f498bd04a3e8955a58, type: 3}
+    position: {x: -30.685, y: 1.7905, z: 30.964}
+    rotation: {x: 0.011930266, y: -0.26712608, z: -0.00008410611, w: -0.9635877}
+    scale: {x: 9.7344, y: 12.211734, z: 9.7344}
+    snapToFloor: 0
+    floorOffset: 0

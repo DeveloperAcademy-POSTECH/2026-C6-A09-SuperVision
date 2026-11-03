@@ -23,6 +23,7 @@ namespace SuperVision.CourseStart
         public ClimbBackdropView Backdrop { get; private set; }
         public GameObject environmentPrefab;
         public Transform EnvironmentRoot { get; private set; }
+        ForestClimbEnvironment forestEnvironment;
         MountainBackdrop mountainBackdrop;
         ExperimentalClimbRun climbRun;
         readonly List<GameObject> spawnedHolds = new List<GameObject>();
@@ -56,8 +57,10 @@ namespace SuperVision.CourseStart
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
             var environment=environmentPrefab!=null?Instantiate(environmentPrefab,content.transform):new GameObject("Temporary mountain environment");
             environment.transform.SetParent(content.transform,false);EnvironmentRoot=environment.transform;
+            forestEnvironment=environment.GetComponent<ForestClimbEnvironment>();
             if(environmentPrefab==null){mountainBackdrop=environment.AddComponent<MountainBackdrop>();mountainBackdrop.Build(courseSeed);}
             Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall);
+            forestEnvironment?.AnchorToCliff(Backdrop);
             climbRun.EnableSummit(Backdrop);
             foreach(var hold in climbRun.Holds) { spawnedHolds.Add(hold.gameObject); hold.gameObject.SetActive(false); }
             if (leftGlovePrefab != null && rightGlovePrefab != null)
@@ -93,6 +96,10 @@ namespace SuperVision.CourseStart
         public void SetReveal(float value)
         {
             RevealProgress = Mathf.Clamp01(value);
+            // The forest profile is a skybox, so keep the pre-game black screen until the course begins.
+            if (camera != null && forestEnvironment != null)
+                camera.clearFlags = RevealProgress > .001f ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+            forestEnvironment?.SetReveal(RevealProgress);
             Backdrop?.SetReveal(RevealProgress);
             mountainBackdrop?.SetReveal(RevealProgress);
             foreach (var item in colors) if (item.material != null) item.material.color = Color.Lerp(Color.black, item.color, RevealProgress);
@@ -103,11 +110,12 @@ namespace SuperVision.CourseStart
         {
             if (content == null) return;
             if (camera != null) { camera.clearFlags = previousFlags; camera.backgroundColor = previousBackground; camera = null; }
+            forestEnvironment?.Restore();
             foreach (var item in colors) if (item.material != null) Destroy(item.material);
             colors.Clear(); spawnedHolds.Clear(); if (climbRun != null) { climbRun.SetPaused(true); climbRun.enabled = false; climbRun = null; } RevealProgress = 0;
             if (Gloves != null) { Gloves.enabled = false; Gloves = null; }
             Amplification = null; // destroyed with content; OnDestroy resets the Swift amplifier
-            Destroy(content); content = null; Backdrop = null; mountainBackdrop=null;EnvironmentRoot=null;
+            Destroy(content); content = null; Backdrop = null; forestEnvironment=null; mountainBackdrop=null;EnvironmentRoot=null;
         }
         void OnDestroy() { Clear(); }
     }

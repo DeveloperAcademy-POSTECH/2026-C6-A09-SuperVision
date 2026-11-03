@@ -42,15 +42,16 @@ final class ReachMeasurementCoordinator {
         session.onReferenceLocked = { [weak self] in self?.referenceLocked() }
     }
     func begin(demo: Bool) {
+        let measuredHand: AffectedHand = affectedSide == .left ? .left : .right
         completedRequests.removeAll(); movementSaveRequestCount = 0; savedAttemptID = nil
         worldEpochID = UUID().uuidString
         let now = ISO8601DateFormatter().string(from: Date())
         record = .init(sessionID: UUID().uuidString, attemptID: UUID().uuidString, affectedSide: affectedSide,
             createdAt: now, updatedAt: now, isSynthetic: demo, workflowStatus: "inProgress", frame: nil,
-            arms: AffectedHand.allCases.map { .init(hand: $0, workflowStatus: $0 == .left ? "inProgress" : "notStarted", observations: [], events: [], report: nil) })
-        result = nil; selectedResultHand = .left; storageState = .idle; storageMessage = ""
+            arms: AffectedHand.allCases.map { .init(hand: $0, workflowStatus: $0 == measuredHand ? "inProgress" : "notStarted", observations: [], events: [], report: nil) })
+        result = nil; selectedResultHand = measuredHand; storageState = .idle; storageMessage = ""
         isViewingSavedRecord = false; savedRecordCommitVerified = true
-        session.hand = .left; session.prepare(demo: demo)
+        session.hand = measuredHand; session.prepare(demo: demo)
     }
     func capture() {
         guard !isViewingSavedRecord, var raw = record, raw.workflowStatus == "inProgress" else { return }
@@ -75,17 +76,11 @@ final class ReachMeasurementCoordinator {
         if final { snapshot.workflowStatus = "completed"; record = snapshot }
         enqueue(snapshot, mode: final ? .final : .checkpoint)
     }
-    // The sensor runner must be stopped before switching arms. Final persistence is awaited,
+    // The sensor runner must be stopped before finalizing. Final persistence is awaited,
     // but the actor performs computation/IO off the main actor and the UI can show "saving".
     func completeArmOrSession() async -> Result<Bool, Error> {
         guard !isViewingSavedRecord else { return .success(false) }
         guard record?.workflowStatus == "inProgress" || record?.workflowStatus == "completed" else { return .success(false) }
-        if session.spaceIsOpen, session.hand == .left, session.report?.completed == true, let frame = record?.frame {
-            record?.arms[1].workflowStatus = "inProgress"
-            let demo = session.isDemo
-            session.hand = .right; session.prepare(demo: demo); session.useReference(frame)
-            return .success(true)
-        }
         if record?.workflowStatus == "inProgress" {
             // A closed space or explicit stop preserves diagnostic data as a checkpoint.
             // This record is history only after restart; no partial workspace is built.

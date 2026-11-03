@@ -18,8 +18,12 @@ namespace SuperVision.ExperimentalClimb
         ClimbPrototypeSettings gripSettings;
         ClimbBackdropView summitBackdrop;
         public SummitTopOut Summit {get;private set;}
+        SummitTopOut approachingSummit;
+        public SummitTopOut AvailableSummit => Summit ?? approachingSummit;
+        public float MinimumSummitHeight {get;private set;}
+        public const float SummitHoldClearance=.30f;
         public bool IsCompleted => completionSent;
-        public float summitPullDistance=.15f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
+        public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
         public float ProgressFraction => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
         public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop;}
@@ -68,7 +72,7 @@ namespace SuperVision.ExperimentalClimb
             if(IsPaused==paused)return;
             IsPaused=paused;
             // Reset history on both edges: no paused motion or stale velocity earns rise.
-            Motor?.Suspend();Summit?.Suspend();
+            Motor?.Suspend();AvailableSummit?.Suspend();
             RefreshFeedback();
         }
         // Explicit development input adapter. Never enabled by ordinary app startup.
@@ -98,6 +102,15 @@ namespace SuperVision.ExperimentalClimb
                 var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
                 contact.Fit();contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);contacts.Add(contact);
             }
+            MinimumSummitHeight=Layout.Bounds.max.y;
+            foreach(var contact in contacts) {
+                var bounds=contact.LocalBounds;
+                for(int c=0;c<8;c++) {
+                    var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((c&1)==0?-1:1,(c&2)==0?-1:1,(c&4)==0?-1:1));
+                    float top=movingRoot.InverseTransformPoint(contact.transform.TransformPoint(corner)).y;
+                    MinimumSummitHeight=Mathf.Max(MinimumSummitHeight,top+gripSettings.contactPadding+SummitHoldClearance);
+                }
+            }
             Physics.SyncTransforms();
             VisualsFitted = true;
         }
@@ -110,13 +123,18 @@ namespace SuperVision.ExperimentalClimb
             if(Summit==null) {
                 Motor.Step(left,right,now);
                 if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
-                if(Motor.Completed && HasSummit && summitBackdrop.IsBuilt) {
+                if(HasSummit && summitBackdrop.IsBuilt) {
                     var a=summitBackdrop.SummitEdgeStart-Vector3.up*Motor.Height;
                     var b=summitBackdrop.SummitEdgeEnd-Vector3.up*Motor.Height;
                     // Seat-relative eye clearance; movement of scenery preserves live HMD tracking.
                     var landing=new Vector3(0,-(a.y+summitEyeClearance),-summitBackdrop.SummitLanding.z);
-                    Summit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),summitPullDistance,summitTravelSeconds);
-                    Motor.Suspend();
+                    if(approachingSummit==null)
+                        approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest,summitTravelSeconds);
+                    else approachingSummit.UpdateApproach(a,b,landing);
+                    approachingSummit.Step(left,right,now,Time.unscaledDeltaTime);
+                    if(approachingSummit.Grips.Held(0)>=0 || approachingSummit.Grips.Held(1)>=0) {
+                        Summit=approachingSummit;Motor.Suspend();
+                    }
                 }
             } else Summit.Step(left,right,now,Time.unscaledDeltaTime);
             movingRoot.localPosition=Vector3.down*Motor.Height+(Summit?.Offset??Vector3.zero);

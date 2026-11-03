@@ -1,0 +1,1322 @@
+{
+  "date": "2026-11-01",
+  "baseCommit": "e17e057625de719be1d53557b3c0fe49ced98e4a",
+  "committed": false,
+  "step4Started": false,
+  "deviceTested": false,
+  "figma": {
+    "fileKey": "XFqmpdaKSC7aayQHEtN2zK",
+    "node": "688:1021",
+    "windowNode": "688:1024",
+    "session": "3582dcb1-610b-4499-864e-14d96dae1b5f"
+  },
+  "windowPoints": [
+    880,
+    750
+  ],
+  "sourceVideoPixels": [
+    1920,
+    1080
+  ],
+  "normalMediaPoints": [
+    800,
+    450
+  ],
+  "layoutProbe": {
+    "affected-side": {
+      "reach.window": [
+        0,
+        0,
+        880,
+        645
+      ]
+    },
+    "head-reference": {
+      "reach.window": [
+        0,
+        0,
+        880,
+        645
+      ]
+    },
+    "left-frontal-guide": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-frontal-measuring": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-frontal-preparing": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        408.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-hand-check": {
+      "reach.window": [
+        0,
+        0,
+        880,
+        645
+      ]
+    },
+    "left-horizontal-guide": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-horizontal-measuring": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-horizontal-preparing": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        408.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-sagittal-guide": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-sagittal-measuring": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "left-sagittal-preparing": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        408.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "manual-next-guide": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "rest": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        322.75,
+        694,
+        115,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "retry-saving": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        567.3818359375
+      ]
+    },
+    "retry-success": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        627
+      ]
+    },
+    "right-frontal-guide": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-frontal-measuring": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-frontal-preparing": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        408.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-hand-check": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        627
+      ]
+    },
+    "right-horizontal-guide": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-horizontal-measuring": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-horizontal-preparing": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        408.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-sagittal-guide": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-sagittal-measuring": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "right-sagittal-preparing": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        408.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "save-failure": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        512
+      ]
+    },
+    "tracking-loss": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        321.25,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "video-failure": {
+      "reach.media": [
+        40,
+        126,
+        800,
+        450
+      ],
+      "reach.movement-actions": [
+        20,
+        694,
+        840,
+        44
+      ],
+      "reach.movement-heading": [
+        12,
+        40,
+        856,
+        76
+      ],
+      "reach.movement-status": [
+        12,
+        586,
+        856,
+        62
+      ],
+      "reach.pause": [
+        401,
+        694,
+        118,
+        44
+      ],
+      "reach.window": [
+        0,
+        0,
+        880,
+        660
+      ]
+    },
+    "welcome": {
+      "reach.window": [
+        0,
+        0,
+        880,
+        645
+      ]
+    }
+  },
+  "tests": {
+    "windowUI": {
+      "checks": [
+        "native-video-aspect-horizontal-left",
+        "media-ready-horizontal-left",
+        "poster-time-horizontal-left",
+        "preview-playing-horizontal-left",
+        "measurement-frozen-horizontal-left",
+        "rest-paused-horizontal-left",
+        "media-released-horizontal-left",
+        "native-video-aspect-frontal-left",
+        "media-ready-frontal-left",
+        "poster-time-frontal-left",
+        "preview-playing-frontal-left",
+        "measurement-frozen-frontal-left",
+        "rest-paused-frontal-left",
+        "media-released-frontal-left",
+        "native-video-aspect-sagittal-left",
+        "media-ready-sagittal-left",
+        "poster-time-sagittal-left",
+        "preview-playing-sagittal-left",
+        "measurement-frozen-sagittal-left",
+        "rest-paused-sagittal-left",
+        "media-released-sagittal-left",
+        "native-video-aspect-horizontal-right",
+        "media-ready-horizontal-right",
+        "poster-time-horizontal-right",
+        "preview-playing-horizontal-right",
+        "measurement-frozen-horizontal-right",
+        "rest-paused-horizontal-right",
+        "media-released-horizontal-right",
+        "native-video-aspect-frontal-right",
+        "media-ready-frontal-right",
+        "poster-time-frontal-right",
+        "preview-playing-frontal-right",
+        "measurement-frozen-frontal-right",
+        "rest-paused-frontal-right",
+        "media-released-frontal-right",
+        "native-video-aspect-sagittal-right",
+        "media-ready-sagittal-right",
+        "poster-time-sagittal-right",
+        "preview-playing-sagittal-right",
+        "measurement-frozen-sagittal-right",
+        "rest-paused-sagittal-right",
+        "media-released-sagittal-right",
+        "missing-media-fallback",
+        "invalid-media-fallback",
+        "left-first-guidance",
+        "video-error-does-not-block-ready",
+        "tracking-loss-retains-task",
+        "rest-excludes-raw",
+        "manual-completion-one-callback",
+        "hand-order-left",
+        "same-frame-arm-transition",
+        "hand-order-right",
+        "final-save-failure-retained",
+        "retry-saving-state",
+        "retry-success-state",
+        "retry-preserves-raw",
+        "retry-no-extra-workspace-build",
+        "fixed-layout-left-horizontal-reach.media",
+        "fixed-layout-left-horizontal-reach.movement-heading",
+        "fixed-layout-left-horizontal-reach.movement-status",
+        "fixed-layout-left-horizontal-reach.movement-actions",
+        "large-uncropped-media-left-horizontal",
+        "visible-pause-actions-left-horizontal",
+        "production-window-width-left-horizontal",
+        "fixed-layout-left-frontal-reach.media",
+        "fixed-layout-left-frontal-reach.movement-heading",
+        "fixed-layout-left-frontal-reach.movement-status",
+        "fixed-layout-left-frontal-reach.movement-actions",
+        "large-uncropped-media-left-frontal",
+        "visible-pause-actions-left-frontal",
+        "production-window-width-left-frontal",
+        "fixed-layout-left-sagittal-reach.media",
+        "fixed-layout-left-sagittal-reach.movement-heading",
+        "fixed-layout-left-sagittal-reach.movement-status",
+        "fixed-layout-left-sagittal-reach.movement-actions",
+        "large-uncropped-media-left-sagittal",
+        "visible-pause-actions-left-sagittal",
+        "production-window-width-left-sagittal",
+        "fixed-layout-right-horizontal-reach.media",
+        "fixed-layout-right-horizontal-reach.movement-heading",
+        "fixed-layout-right-horizontal-reach.movement-status",
+        "fixed-layout-right-horizontal-reach.movement-actions",
+        "large-uncropped-media-right-horizontal",
+        "visible-pause-actions-right-horizontal",
+        "production-window-width-right-horizontal",
+        "fixed-layout-right-frontal-reach.media",
+        "fixed-layout-right-frontal-reach.movement-heading",
+        "fixed-layout-right-frontal-reach.movement-status",
+        "fixed-layout-right-frontal-reach.movement-actions",
+        "large-uncropped-media-right-frontal",
+        "visible-pause-actions-right-frontal",
+        "production-window-width-right-frontal",
+        "fixed-layout-right-sagittal-reach.media",
+        "fixed-layout-right-sagittal-reach.movement-heading",
+        "fixed-layout-right-sagittal-reach.movement-status",
+        "fixed-layout-right-sagittal-reach.movement-actions",
+        "large-uncropped-media-right-sagittal",
+        "visible-pause-actions-right-sagittal",
+        "production-window-width-right-sagittal"
+      ],
+      "deviceTested": false,
+      "simulated": true,
+      "status": "PASS"
+    },
+    "automaticCompletion": {
+      "status": "PASS",
+      "count": 58
+    },
+    "dataFlow": {
+      "status": "PASS",
+      "groups": 10
+    },
+    "parity": {
+      "status": "PASS",
+      "geometryChecks": 1474
+    },
+    "realSwiftUIDemoSyntheticInput": {
+      "automaticReasons": [
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip"
+      ],
+      "leftRoutes": 3,
+      "requests": 6,
+      "rightRoutes": 3,
+      "saved": true,
+      "simulated": true,
+      "unityPlayer": false,
+      "workspaceBuilds": 1,
+      "writes": 6
+    },
+    "VisionPro": {
+      "status": "NOT TESTED"
+    },
+    "fullUnityPlayerDeviceBuild": {
+      "status": "NOT TESTED"
+    }
+  },
+  "unchangedSources": [
+    "ReachSession.swift",
+    "ReachGeometry.swift",
+    "ReachMeasurementCoordinator.swift",
+    "ReachWorkspaceStore.swift",
+    "ReachUnityRootView.swift",
+    "HandTrackingService.swift"
+  ],
+  "videosUnchanged": true,
+  "sourceManifest": {
+    "gitSourceRef": null,
+    "assetsFromWorkingTree": true,
+    "assetSHA256": {
+      "Native/Assets/ReachMeasure.xcassets/Contents.json": "0fd49ba3c3585c709678e0046a821c3c60685ec7063720d30d3a3448be3a208b",
+      "Native/Assets/ReachMeasure.xcassets/ReachPaper.colorset/Contents.json": "fee55b813d06f0193a9a64d3ecc3539dcf707e748d75fb055c3c12f0b468fffb",
+      "Native/Assets/ReachMeasure.xcassets/ReachMuted.colorset/Contents.json": "c92d034c6436895517426961622eed8d0e6d6ace5516b91b220eb8670dd7d5d2",
+      "Native/Assets/ReachMeasure.xcassets/ReachAmber.colorset/Contents.json": "bbd47ed4e8eb51a8b306118dd3a37a33db54efb8afc5f792cd5ca05d79eed22e",
+      "Native/Assets/ReachMeasure.xcassets/ReachRoom.colorset/Contents.json": "8e5c6068a5a158c11c0da48d3064e386d17b2250024f5c13625f0bfa704a0f21",
+      "Native/Assets/ReachMeasure.xcassets/ReachPalmCheck.imageset/hand.svg": "246763f79a5744064d66b1b78e9f288ad93848f6f0dd8ff3c26b0b254c07c7e3",
+      "Native/Assets/ReachMeasure.xcassets/ReachPalmCheck.imageset/Contents.json": "6e1c7c11d8a855e534f9f3bca1e2358a5acd1e65f888aeeb44c95dd22c57bf69",
+      "Native/Assets/ReachMeasure.xcassets/AccentColor.colorset/Contents.json": "6f3b6ad81fd474120b38065a6d9a4fc39c34017173d2bb7fb23105fa461cee2c",
+      "Native/Assets/ReachMeasure.xcassets/ReachWelcome.imageset/Contents.json": "ffbce2a1baa231a3784a797b09a92abf8b3847512cc5195e692986d0cbdba513",
+      "Native/Assets/ReachMeasure.xcassets/ReachWelcome.imageset/welcome.png": "1e2a323e2473cb5ad88387ba33c0a21aa018529d322dd63fd4bd5e3af45c8761",
+      "Native/Assets/ReachMeasure.xcassets/ReachInk.colorset/Contents.json": "9455d984996806f63041aeb17dd5e366773f1a13d3299212db70c83223b26831",
+      "Native/Assets/ReachInstructionVideos/sagittal-right.mp4": "86d0e60f98a367d185f707a059c085a91c13514c6498cdfad4bc01bf85209f3e",
+      "Native/Assets/ReachInstructionVideos/horizontal-right.mp4": "cf1e532933b4e65eb1435888ba3f6d4652c3020ea46fe09fe363a42c668a0f0f",
+      "Native/Assets/ReachInstructionVideos/frontal-left.mp4": "ffa0a1c1915c9531cc220e3ccc8685516e62847de10c5717c1a12771800b887f",
+      "Native/Assets/ReachInstructionVideos/frontal-right.mp4": "0df37970842827746d4102558b399b63f5b5abc83620bf02517bda0d898df572",
+      "Native/Assets/ReachInstructionVideos/sagittal-left.mp4": "776b1679351188422de372d3b9d7fc920548c2aa790091b256442b1755636a6b",
+      "Native/Assets/ReachInstructionVideos/horizontal-left.mp4": "5f994300853ef31149a395b7469eab493828df9237cd6c12c348943d2e17e9de"
+    },
+    "validatedAssetColors": {
+      "ReachPaper": [
+        0.18000000715255737,
+        0.18000000715255737,
+        0.18000000715255737,
+        0.800000011920929
+      ],
+      "ReachMuted": [
+        1,
+        1,
+        1,
+        0.7200000286102295
+      ],
+      "ReachAmber": [
+        0.9450980424880981,
+        0.7686274647712708,
+        0.5254902243614197,
+        1
+      ],
+      "ReachRoom": [
+        0.5,
+        0.5,
+        0.5,
+        0.11999999731779099
+      ],
+      "AccentColor": [
+        0.5137255191802979,
+        0.8901960849761963,
+        0.8039215803146362,
+        1
+      ],
+      "ReachInk": [
+        1,
+        1,
+        1,
+        0.9599999785423279
+      ]
+    },
+    "productionSHA256": {
+      "ReachGeometry.swift": "d08c4827a1888d39bb912dda285f4d0d50652f92a5b1042fbe518c72f0d85fe2",
+      "ReachEnvironment.swift": "70b8967caf64ea8d1fbdeea27c7a0d1ed3be2d30fa32208302a1ef0908069152",
+      "ReachWorkspace.swift": "478ff928ffc1f3db3707e3200184e9d856c781da47ccff579b127dd027a6f664",
+      "AssumedReachRegion.swift": "be8b5d853142e6c970957f01bab18879945ad5c453f397525b8fed4c63c4c65b",
+      "ReachWorkspaceStore.swift": "5afdb0d14fd6d11e152c47b0a70df9da87d10d6f55dd600ce72f502716e99f93",
+      "ReachMeasurementCoordinator.swift": "e48f03d7e27d0b7a7c98fdec5bfa3c540a88fdd1c944512c74abb5ca16327be4",
+      "ReachSession.swift": "10c18e75621693c665f1d429c50bd8e8ac0761e1a1e8188469dcaad863461871",
+      "HandTrackingService.swift": "d78937e80a462ac553951bd08f9b602242866d5d30b7c8936927707059032d28",
+      "ContentView.swift": "8c60ce16bd065490f1baa00a8df98bf0fa267de13019338104966ff256ce25a6",
+      "ReachTheme.swift": "e9aafd11432ddd035be63aa1e0ec902067f00b6ba4ca1f19d96d6cd0ecd7126d",
+      "ReachRegionView.swift": "f0576e03d060b80257f2d9babe440ade70edd033ed0a5a0e337fd102df80baed",
+      "TrackingGapSummary.swift": "00cbaf81d54c17c073fe5d2082ba1c08d86c8eedc7062fbab2816e45da4f5e8a",
+      "ReachFeedback.swift": "7271e55f6973eada2383b87fba935dee039a1e1d51d5e5f4db6c8c0b24df62d9",
+      "MovementSketch.swift": "22f7b7c93593b1d1d99c36dc557bec2741afc90dd6215d282c1a292b8d11d038",
+      "MovementInstructionVideo.swift": "a759129b61968b41bafed0c4f2d3874319b010feaf7084da5f4c2de90e747c3c",
+      "ReachMeasurementImmersion.swift": "8a46f8f755f37c6ef0b6b7b53078a41e655ff7b62152c96c06bf96a4a0ea4318"
+    },
+    "qaOnly": true,
+    "unityPlayer": false,
+    "input": "synthetic, anchored round trip; original completion rules",
+    "instrumentation": [
+      "strip UnityFramework import",
+      "tick access",
+      "clock initializer",
+      "opt-in autoplay through original ContentView.start(demo:true)",
+      "read-only geometry probes in temporary QA sources"
+    ]
+  },
+  "artifactDirectory": "/Users/ds/Documents/ChatGPT/C6(클라이밍)/Reach32-Window-Refinement-2026-11-01",
+  "screenshots": [
+    "welcome",
+    "affected-side",
+    "head-reference",
+    "left-hand-check",
+    "left-horizontal-guide",
+    "video-failure",
+    "left-horizontal-preparing",
+    "left-horizontal-measuring",
+    "tracking-loss",
+    "rest",
+    "manual-next-guide",
+    "left-frontal-guide",
+    "left-frontal-preparing",
+    "left-frontal-measuring",
+    "left-sagittal-guide",
+    "left-sagittal-preparing",
+    "left-sagittal-measuring",
+    "right-hand-check",
+    "right-horizontal-guide",
+    "right-horizontal-preparing",
+    "right-horizontal-measuring",
+    "right-frontal-guide",
+    "right-frontal-preparing",
+    "right-frontal-measuring",
+    "right-sagittal-guide",
+    "right-sagittal-preparing",
+    "right-sagittal-measuring",
+    "save-failure",
+    "retry-saving",
+    "retry-success"
+  ]
+}

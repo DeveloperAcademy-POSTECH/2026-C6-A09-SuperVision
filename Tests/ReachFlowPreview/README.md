@@ -1,0 +1,150 @@
+# ReachMeasure flow QA (visionOS Simulator)
+
+This target compiles the **production ContentView, result views, ReachSession,
+ReachMeasurementCoordinator and ReachWorkspaceStore**. The sensor input and Unity
+transport are fake. It is **not the exported Unity player**, and it does not validate
+real hand tracking, camera/plane sensing, Unity world markers, permissions or device accuracy.
+A permanent QA/synthetic banner is visible. Production source files are never rewritten.
+
+Requirements: Apple Silicon Mac, Xcode, installed visionOS 26.x Simulator runtime.
+No packages are downloaded and no real device is required. The normal app is not replaced.
+The QA bundle ID is `com.supervision.ReachFlowPreviewQA`; its synthetic files go to
+its own `Documents/SyntheticPreviewRecords` container.
+
+From the repository root:
+
+```sh
+python3 Tests/ReachFlowPreview/check_automatic_completion.py --output "$TMPDIR/ReachAutomatic-new"
+python3 Tests/ReachFlowPreview/build_preview.py --output "$TMPDIR/ReachPreview-build-new"
+xcrun simctl list devices available
+```
+
+Boot an available visionOS simulator if necessary (`xcrun simctl boot <device-UDID>`),
+then wait with `xcrun simctl bootstatus <device-UDID> -b`. Run and record:
+
+```sh
+python3 Tests/ReachFlowPreview/run_preview.py \
+  --app-output "$TMPDIR/ReachPreview-build-new" \
+  --output "$TMPDIR/ReachPreview-recording-new" \
+  --device <visionOS-device-UDID> --record
+```
+
+Each output directory must be new. To open the Simulator UI, use the Simulator app.
+The runner waits up to 180 seconds and writes a screenshot/trace if the flow stalls.
+It uses `simctl io recordVideo`: the movie contains actual rendered Simulator frames,
+not an animation assembled from mock screenshots.
+
+The autoplay adds an opt-in task to a **temporary copy** of ContentView to show welcome,
+setup/affected-side selection, then call the existing `start(demo:true)` action.
+The production `ReachSession.run()` demo gates automatically lock the head and prepare the next movement.
+This is scripted QA, not a UI gesture automation or physical sensor test. The original
+completion detector, six-task order and checkpoint/final callbacks are unchanged.
+The QA driver now executes production `run()` and its fixed-blue-start demo generator, rather than a separate corrected trajectory.
+It does not use `--demo-still` or call manual completion for the six-task replay.
+
+The QA App has a transparent mixed `CompositorSpace` (RealityKit) so the production
+Window's original open-space action can execute. It has no Unity compositor or real
+sensor providers. Consequently a successful QA run is **not** evidence that hand tracking
+works in Shared Space or with ImmersiveSpace removed.
+
+Outputs: `preview-result.json`, `preview-trace.json`, `final-result.png`, and (with
+`--record`) `reach-flow-simulator.mp4`. Result assertions require six automaticRoundTrip
+reasons, six completion requests, final saved, and one final workspace build.
+Raw/schema-compatible files remain in the QA application's separate data container:
+
+```sh
+xcrun simctl get_app_container <device-UDID> com.supervision.ReachFlowPreviewQA data
+```
+
+To pin production sources without changing branches, use `--ref <commit>` on build
+and automatic checks. The selected revision must contain both #30 policy and the #32 `demoPalmPosition` fix; old `6bfcd28` is a historical pre-fix baseline, not a supported source for this QA version. The UI builder's
+media/color assets come from the working tree; `source-manifest.json` records all Swift
+source hashes and the pin. If #30 APIs are absent, the tools stop with a clear diagnostic.
+Do not silently run this flow against the older 2-second-save implementation.
+
+Optional inspection/compression of the actual recording:
+
+```sh
+xcrun swiftc -parse-as-library Tests/ReachFlowPreview/inspect_video.swift -o "$TMPDIR/reach-video-inspect"
+"$TMPDIR/reach-video-inspect" <recording.mp4> <new-output-directory>
+```
+
+`inspect_video.swift` extracts actual video frames/metadata and exports a 1080p copy.
+The automatic checks retain the old 40–45cm offset formula as a negative control,
+then require the actual production demo generator to start/end at the fixed blue
+start and complete all six tasks. Missing planes, short dwell, tracking/head loss,
+slow polling, and a one-tick environment interruption remain explicit regressions.
+The old window-flow report is historical evidence. Current changes and device checks
+are documented in `Docs/REACH-AUTO-COMPLETION-STEP1.md`.
+
+For a Debug device build, enable the launch argument `--reach-auto-diagnostics`.
+Filter Xcode console for `[ReachAuto]`. At most one periodic record per second
+(and a forced completion record) reports tracking validity/source age, actual tick
+interval, environment blocker, fixed world start and detector interval/peak/radius/
+return/dwell/elapsed. Diagnostics are bounded in memory and are not appended to
+patient JSON. No extra periodic disk checkpoint is introduced.
+
+## Step 3 Window/media exception QA
+
+The actual Window uses a dark glass palette, centered SF Pro headings, a six-step
+left-to-right arm progress indicator and fixed bottom actions. The six original
+instruction MP4 files are unchanged; mirroring was explicitly declined. All six
+contain moving demonstrations. Frame-accurate extraction uses zero time tolerance;
+approximate keyframe extraction had initially made the left clips look stationary.
+
+During measurement/preparation the UI renders a generated UIImage representative
+frame, not a playing VideoPlayer. Requested/actual poster time is checked for all clips. Playback, frame-generation failure and replay have
+no movement completion/save callbacks. After one full playback (from 0s for all six
+clips), the UI reports instruction presentation to the session. Failed/stalled media
+uses a three-second text fallback. Fresh stable tracking, not this callback alone,
+fixes the start; a further three valid preparation seconds precede measurement.
+Sagittal clips already show low → forward/up → low, so originals remain unchanged.
+Manual preparation/reset remains under More. Report guidePolicy identifies protocol
+ReachMeasure/three-plane-v2 without adding JSON fields.
+
+Run the additional QA against a built Step 3 app:
+
+```sh
+python3 Tests/ReachFlowPreview/run_window_ui.py \
+  --app-output <build-output> --output <new-ui-output> --device <simulator-UDID>
+```
+
+`WindowUICases.swift` uses real session actions, synthetic ticks and the existing
+store fault hook. It verifies AVFoundation playback, freeze/pause/disposal for all
+six clips, missing/corrupt media, tracking loss, rest, manual completion and final
+save failure/retry without raw loss or a second workspace build. It captures 14 real
+SwiftUI screenshots, with an acknowledgement handshake to prevent phase changes
+before capture. These are state/action tests, not UI gesture automation and not a
+headset test. The QA banner remains visible. No production logic is patched for
+failure injection. Build outputs and captures stay outside Git.
+
+The builder checks actual compiled Assets.car colors against source color tokens
+and verifies the two Figma images exist in the catalog. Use decimal color component
+strings (`1.000000`), since actool interprets the integer string `1` as 1/255.
+Source manifests now include image/color/video resource hashes as well as Swift hashes.
+
+## Step 3 measurement Window refinement (2026-11-01)
+
+QA now uses the production measurement Window default, 880×750pt, with the synthetic
+banner in a QA-only ornament outside the Window's layout. The production ContentView
+contains no QA banner or geometry probe. The builder injects read-only geometry observers
+into temporary compiler copies and records them in `ui-layout.json`.
+
+`run_window_ui.py` now captures 30 real SwiftUI screens, including guidance, preparation
+and measurement for all six movements. The suite retains the earlier 51 checks and adds
+6 native-video aspect checks plus 42 layout/accessibility-target assertions (99 layout/media checks, plus six one-playback completion checks).
+The captured media/heading/status/actions frames must match within 1pt across the three
+phases. Each measuring media box must preserve 16:9, exceed the old 330pt height cap,
+remain above actions, and retain a visible pause target at least 44pt tall. Window width
+must be the production 880pt. These checks validate rendered frames and real model actions;
+they do not simulate eye tracking, pinch gestures or test menus on a real headset.
+
+The source videos are all 1920×1080. The live player uses AVPlayerLayer.resizeAspect
+without transport controls covering the demonstrated hand; the existing replay action,
+preview playback and generated UIImage still-frame policy are unchanged. No video is
+mirrored or rewritten. The regular footer reserves the same height for Checkpoint status;
+a storage error can expand the footer to keep the existing error details/retry accessible.
+
+See `Docs/REACH-WINDOW-UI-REFINEMENT.md` for the Figma comparison, actual captures and
+Vision Pro limitations. No Step 4 measurement definition or automatic preparation change
+is included.

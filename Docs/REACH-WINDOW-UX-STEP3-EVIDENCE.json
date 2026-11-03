@@ -1,0 +1,237 @@
+{
+  "date": "2026-11-01",
+  "branch": "feat/#32-reach-measurement-flow",
+  "baseCommit": "10636ce9ed30283c707b9ae3f84ec3f3b8a4651c",
+  "step": 3,
+  "deviceTested": false,
+  "simulatorOnly": true,
+  "unityPlayerTested": false,
+  "mirroredVideos": false,
+  "originalVideoBytesUnchanged": true,
+  "productionMeasurementSourcesUnchanged": [
+    "ReachSession.swift",
+    "ReachGeometry.swift",
+    "ReachMeasurementCoordinator.swift",
+    "ReachWorkspaceStore.swift",
+    "HandTrackingService.swift",
+    "ReachUnityRootView.swift"
+  ],
+  "figma": {
+    "file": "XFqmpdaKSC7aayQHEtN2zK",
+    "section": "688:875",
+    "screens": [
+      "688:948",
+      "688:994",
+      "688:1021",
+      "688:1379"
+    ],
+    "imageNodes": {
+      "ReachWelcome": "688:960",
+      "ReachPalmCheck": "688:1001"
+    }
+  },
+  "tests": {
+    "automaticCompletion": {
+      "status": "PASS",
+      "count": 58
+    },
+    "windowMedia": {
+      "checks": [
+        "media-ready-horizontal-left",
+        "poster-time-horizontal-left",
+        "preview-playing-horizontal-left",
+        "measurement-frozen-horizontal-left",
+        "rest-paused-horizontal-left",
+        "media-released-horizontal-left",
+        "media-ready-frontal-left",
+        "poster-time-frontal-left",
+        "preview-playing-frontal-left",
+        "measurement-frozen-frontal-left",
+        "rest-paused-frontal-left",
+        "media-released-frontal-left",
+        "media-ready-sagittal-left",
+        "poster-time-sagittal-left",
+        "preview-playing-sagittal-left",
+        "measurement-frozen-sagittal-left",
+        "rest-paused-sagittal-left",
+        "media-released-sagittal-left",
+        "media-ready-horizontal-right",
+        "poster-time-horizontal-right",
+        "preview-playing-horizontal-right",
+        "measurement-frozen-horizontal-right",
+        "rest-paused-horizontal-right",
+        "media-released-horizontal-right",
+        "media-ready-frontal-right",
+        "poster-time-frontal-right",
+        "preview-playing-frontal-right",
+        "measurement-frozen-frontal-right",
+        "rest-paused-frontal-right",
+        "media-released-frontal-right",
+        "media-ready-sagittal-right",
+        "poster-time-sagittal-right",
+        "preview-playing-sagittal-right",
+        "measurement-frozen-sagittal-right",
+        "rest-paused-sagittal-right",
+        "media-released-sagittal-right",
+        "missing-media-fallback",
+        "invalid-media-fallback",
+        "left-first-guidance",
+        "video-error-does-not-block-ready",
+        "tracking-loss-retains-task",
+        "rest-excludes-raw",
+        "manual-completion-one-callback",
+        "hand-order-left",
+        "same-frame-arm-transition",
+        "hand-order-right",
+        "final-save-failure-retained",
+        "retry-saving-state",
+        "retry-success-state",
+        "retry-preserves-raw",
+        "retry-no-extra-workspace-build"
+      ],
+      "deviceTested": false,
+      "simulated": true,
+      "status": "PASS"
+    },
+    "dataFlow": {
+      "status": "PASS",
+      "scenarioGroups": 10
+    },
+    "parity": {
+      "status": "PASS",
+      "geometryChecks": 1474
+    },
+    "flow": {
+      "automaticReasons": [
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip"
+      ],
+      "leftRoutes": 3,
+      "requests": 6,
+      "rightRoutes": 3,
+      "saved": true,
+      "simulated": true,
+      "unityPlayer": false,
+      "workspaceBuilds": 1,
+      "writes": 6
+    },
+    "screenshots": [
+      "affected-side.png",
+      "head-reference.png",
+      "left-hand-check.png",
+      "left-horizontal-guide.png",
+      "left-horizontal-measuring.png",
+      "manual-next-guide.png",
+      "rest.png",
+      "retry-saving.png",
+      "retry-success.png",
+      "right-hand-check.png",
+      "save-failure.png",
+      "tracking-loss.png",
+      "video-failure.png",
+      "welcome.png"
+    ],
+    "visionPro": {
+      "status": "NOT TESTED"
+    },
+    "fullUnityExportDeviceBuild": {
+      "status": "NOT TESTED"
+    }
+  },
+  "sourceManifest": {
+    "gitSourceRef": null,
+    "assetsFromWorkingTree": true,
+    "assetSHA256": {
+      "Native/Assets/ReachMeasure.xcassets/Contents.json": "0fd49ba3c3585c709678e0046a821c3c60685ec7063720d30d3a3448be3a208b",
+      "Native/Assets/ReachMeasure.xcassets/ReachPaper.colorset/Contents.json": "fee55b813d06f0193a9a64d3ecc3539dcf707e748d75fb055c3c12f0b468fffb",
+      "Native/Assets/ReachMeasure.xcassets/ReachMuted.colorset/Contents.json": "c92d034c6436895517426961622eed8d0e6d6ace5516b91b220eb8670dd7d5d2",
+      "Native/Assets/ReachMeasure.xcassets/ReachAmber.colorset/Contents.json": "bbd47ed4e8eb51a8b306118dd3a37a33db54efb8afc5f792cd5ca05d79eed22e",
+      "Native/Assets/ReachMeasure.xcassets/ReachRoom.colorset/Contents.json": "8e5c6068a5a158c11c0da48d3064e386d17b2250024f5c13625f0bfa704a0f21",
+      "Native/Assets/ReachMeasure.xcassets/ReachPalmCheck.imageset/hand.svg": "246763f79a5744064d66b1b78e9f288ad93848f6f0dd8ff3c26b0b254c07c7e3",
+      "Native/Assets/ReachMeasure.xcassets/ReachPalmCheck.imageset/Contents.json": "6e1c7c11d8a855e534f9f3bca1e2358a5acd1e65f888aeeb44c95dd22c57bf69",
+      "Native/Assets/ReachMeasure.xcassets/AccentColor.colorset/Contents.json": "6f3b6ad81fd474120b38065a6d9a4fc39c34017173d2bb7fb23105fa461cee2c",
+      "Native/Assets/ReachMeasure.xcassets/ReachWelcome.imageset/Contents.json": "ffbce2a1baa231a3784a797b09a92abf8b3847512cc5195e692986d0cbdba513",
+      "Native/Assets/ReachMeasure.xcassets/ReachWelcome.imageset/welcome.png": "1e2a323e2473cb5ad88387ba33c0a21aa018529d322dd63fd4bd5e3af45c8761",
+      "Native/Assets/ReachMeasure.xcassets/ReachInk.colorset/Contents.json": "9455d984996806f63041aeb17dd5e366773f1a13d3299212db70c83223b26831",
+      "Native/Assets/ReachInstructionVideos/sagittal-right.mp4": "86d0e60f98a367d185f707a059c085a91c13514c6498cdfad4bc01bf85209f3e",
+      "Native/Assets/ReachInstructionVideos/horizontal-right.mp4": "cf1e532933b4e65eb1435888ba3f6d4652c3020ea46fe09fe363a42c668a0f0f",
+      "Native/Assets/ReachInstructionVideos/frontal-left.mp4": "ffa0a1c1915c9531cc220e3ccc8685516e62847de10c5717c1a12771800b887f",
+      "Native/Assets/ReachInstructionVideos/frontal-right.mp4": "0df37970842827746d4102558b399b63f5b5abc83620bf02517bda0d898df572",
+      "Native/Assets/ReachInstructionVideos/sagittal-left.mp4": "776b1679351188422de372d3b9d7fc920548c2aa790091b256442b1755636a6b",
+      "Native/Assets/ReachInstructionVideos/horizontal-left.mp4": "5f994300853ef31149a395b7469eab493828df9237cd6c12c348943d2e17e9de"
+    },
+    "validatedAssetColors": {
+      "ReachPaper": [
+        0.18000000715255737,
+        0.18000000715255737,
+        0.18000000715255737,
+        0.800000011920929
+      ],
+      "ReachMuted": [
+        1,
+        1,
+        1,
+        0.7200000286102295
+      ],
+      "ReachAmber": [
+        0.9450980424880981,
+        0.7686274647712708,
+        0.5254902243614197,
+        1
+      ],
+      "ReachRoom": [
+        0.5,
+        0.5,
+        0.5,
+        0.11999999731779099
+      ],
+      "AccentColor": [
+        0.5137255191802979,
+        0.8901960849761963,
+        0.8039215803146362,
+        1
+      ],
+      "ReachInk": [
+        1,
+        1,
+        1,
+        0.9599999785423279
+      ]
+    },
+    "productionSHA256": {
+      "ReachGeometry.swift": "d08c4827a1888d39bb912dda285f4d0d50652f92a5b1042fbe518c72f0d85fe2",
+      "ReachEnvironment.swift": "70b8967caf64ea8d1fbdeea27c7a0d1ed3be2d30fa32208302a1ef0908069152",
+      "ReachWorkspace.swift": "478ff928ffc1f3db3707e3200184e9d856c781da47ccff579b127dd027a6f664",
+      "AssumedReachRegion.swift": "be8b5d853142e6c970957f01bab18879945ad5c453f397525b8fed4c63c4c65b",
+      "ReachWorkspaceStore.swift": "5afdb0d14fd6d11e152c47b0a70df9da87d10d6f55dd600ce72f502716e99f93",
+      "ReachMeasurementCoordinator.swift": "e48f03d7e27d0b7a7c98fdec5bfa3c540a88fdd1c944512c74abb5ca16327be4",
+      "ReachSession.swift": "10c18e75621693c665f1d429c50bd8e8ac0761e1a1e8188469dcaad863461871",
+      "HandTrackingService.swift": "d78937e80a462ac553951bd08f9b602242866d5d30b7c8936927707059032d28",
+      "ContentView.swift": "7be0ffdae05da346f69338d2e5d83c47a0d8374ee21ceda5d7182f608287e2ca",
+      "ReachTheme.swift": "7e7d3e8f6b545f48bebfc3c69d838136d864a0bd4b9ba24b51aa839827c6c662",
+      "ReachRegionView.swift": "f0576e03d060b80257f2d9babe440ade70edd033ed0a5a0e337fd102df80baed",
+      "TrackingGapSummary.swift": "00cbaf81d54c17c073fe5d2082ba1c08d86c8eedc7062fbab2816e45da4f5e8a",
+      "ReachFeedback.swift": "7271e55f6973eada2383b87fba935dee039a1e1d51d5e5f4db6c8c0b24df62d9",
+      "MovementSketch.swift": "22f7b7c93593b1d1d99c36dc557bec2741afc90dd6215d282c1a292b8d11d038",
+      "MovementInstructionVideo.swift": "a795a1a73186f1b0ce3af60dcb5c7b74a906832c42f4aea82f64394f1fad8d1d",
+      "ReachMeasurementImmersion.swift": "8a46f8f755f37c6ef0b6b7b53078a41e655ff7b62152c96c06bf96a4a0ea4318"
+    },
+    "qaOnly": true,
+    "unityPlayer": false,
+    "input": "synthetic, anchored round trip; original completion rules",
+    "instrumentation": [
+      "strip UnityFramework import",
+      "tick access",
+      "clock initializer",
+      "opt-in autoplay through original ContentView.start(demo:true)"
+    ]
+  },
+  "artifacts": "/Users/ds/Documents/ChatGPT/C6(클라이밍)/Reach32-Step3-2026-11-01",
+  "recording": "flow/reach-flow-simulator.mp4",
+  "schemaChanged": false,
+  "step4Started": false
+}

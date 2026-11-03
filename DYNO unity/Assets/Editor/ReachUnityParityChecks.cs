@@ -7,6 +7,8 @@ using System.IO;
 using System.Reflection;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 public static class ReachUnityParityChecks
 {
@@ -34,8 +36,28 @@ public static class ReachUnityParityChecks
             var front=matrix.MultiplyPoint3x4(Vector3.forward);
             var converted=new Vector3(canonical[12]-canonical[8],canonical[13]-canonical[9],canonical[14]-canonical[10]);
             Require(Vector3.Distance(converted,new Vector3(front.x,front.y,-front.z))<.00001f,"Rotation reflection");
+            Require(RenderSettings.skybox==null && !RenderSettings.fog,"No measurement skybox/fog");
+            var camera=old.head.GetComponent<Camera>();
+            Require(camera!=null && camera.clearFlags==CameraClearFlags.SolidColor && camera.backgroundColor==Color.clear,"Transparent measurement camera");
+            var additional=camera.GetComponent<UniversalAdditionalCameraData>();
+            Require(additional==null || !additional.renderPostProcessing,"Postprocessing disabled");
+            foreach(var volume in UnityEngine.Object.FindObjectsByType<Volume>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+                Require(!volume.enabled,"No active measurement volume");
             var bridge=old.gameObject.AddComponent<ReachUnityPlatformBridge>();
             Require(!old.enabled && !old.source.enabled,"Legacy recorder isolation");
+            Require(PlayerSettings.preserveFramebufferAlpha,"Passthrough alpha preserved");
+            var sample=UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None);
+            int handMeshes=0;
+            foreach(var node in sample) if(node.name=="Right Hand Tracking") {
+                foreach(var renderer in node.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
+                    handMeshes++; Require(!renderer.enabled,"Sample hand mesh hidden");
+                }
+                foreach(var component in node.GetComponentsInChildren<MonoBehaviour>(true)) {
+                    if(component.GetType().Name=="XRHandMeshController") Require(!component.enabled,"Sample mesh cannot re-enable");
+                    if(component.GetType().Name=="XRHandTrackingEvents") Require(component.enabled,"Tracking events preserved");
+                }
+            }
+            Require(handMeshes>0,"Sample hand checked");
             var native=typeof(ReachUnityPlatformBridge).GetMethod("NativeHand",BindingFlags.Instance|BindingFlags.NonPublic);
             var rawFlags=new[]{1,1,1,1,0,0,0,0};
             var rawPositions=new[]{.1f,1.2f,-.5f,.1f,1.28f,-.5f,0,0,0,0,0,0,.06f,0};
@@ -49,14 +71,35 @@ public static class ReachUnityParityChecks
             Require(!observed.wristValid && observed.knuckleValid,"Occluded native joint must not become estimated valid pose");
             var point=new ReachUnityPlatformBridge.Point(new Vector3(.2f,1.1f,.4f));
             var packet=new ReachUnityPlatformBridge.Display { hasTarget=true,hasPalm=true,hasStart=true,target=point,palm=point,start=point,
-                radius=.07f,trail=new[]{point},guides=Array.Empty<ReachUnityPlatformBridge.Point>() };
+                radius=.07f,trail=new[]{point},guides=new[]{point} };
             string json=JsonUtility.ToJson(packet);
             bridge.Render(JsonUtility.FromJson<ReachUnityPlatformBridge.Display>(json));
             var start=old.transform.Find("Movement start");
             Require(start!=null && start.gameObject.activeSelf && Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f,"Return marker mapping");
             Require(Mathf.Abs(old.transform.Find("Return region").localScale.x-.14f)<.00001f,"Return radius");
+            Require(old.transform.Find("Observed palm").gameObject.activeSelf,"Current hand retained");
+            Require(!old.transform.Find("Reach target").gameObject.activeSelf,"Duplicate target hidden");
+            Require(old.transform.Find("Observed trail")==null && old.transform.Find("Guide")==null,"Decorative pools not allocated");
+            var local=old.source.trackingSpace.localToWorldMatrix;
+            bridge.Render(packet); bridge.Render(packet);
+            Require(old.source.trackingSpace.localToWorldMatrix==local && bridge.enabled,"Rendering preserves tracking transform and bridge");
             bridge.Render(new ReachUnityPlatformBridge.Display());
             Require(!start.gameObject.activeSelf && !old.transform.Find("Observed palm").gameObject.activeSelf,"Loss hides visuals");
+            using(var dotted=new ReachDottedTrail(old.transform,old.markerMaterial)) {
+                var line=new ReachUnityPlatformBridge.Display { showTrail=true,trailKey="left/one",trailSegments=new[]{0,0},
+                    trail=new[]{new ReachUnityPlatformBridge.Point(new Vector3(0,1,.4f)),new ReachUnityPlatformBridge.Point(new Vector3(1,1,.4f))} };
+                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"Observed dashed mesh");
+                var drawn=GameObject.Find("Reach observed dashed trail");
+                Require(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>.98f,"Full observed span");
+                Require(Mathf.Abs(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.center.z-.4f)<.002f,"Canonical Z converted exactly once");
+                line.showTrail=false;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0 && !drawn.activeSelf,"Inactive display hides mesh");
+                line.showTrail=true;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"Visible display uses existing history");
+                line.trailSegments=new[]{0,1};line.trail=(ReachUnityPlatformBridge.Point[])line.trail.Clone();
+                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"No line across tracking gap");
+                line.trail=new[]{new ReachUnityPlatformBridge.Point(Vector3.zero),new ReachUnityPlatformBridge.Point(Vector3.right*1000)};
+                line.trailSegments=new[]{0,0};dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0 && dotted.DashCount<=ReachDottedTrail.MaximumDashes && drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>998,"Bounded full-span dash geometry");
+                line.trailKey="";dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"End releases movement mesh");
+            }
             Debug.Log("[ReachUnity] PARITY ADAPTER PLAY VERIFIED: scene, legacy isolation, handedness, rotation, native skeleton/joint validity, native coordinates/age, packets, return region, loss visibility. Synthetic inputs only.");
             EditorApplication.Exit(0);
         } catch(Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }
@@ -72,13 +115,30 @@ public static class ReachUnityParityChecks
             apply.Invoke(null,new object[]{fixture});
             var info=new PlistDocument();info.ReadFromFile(Path.Combine(fixture,"Info.plist"));
             Require(info.root.values.ContainsKey("NSWorldSensingUsageDescription"),"Environment permission description");
-            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("= .full"),"Full app default; measurement uses dynamic mixed selection");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("ImmersionStyle = .mixed"),"Measurement mixed default");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("Visibility = .visible"),"Real hands visible");
+            var configurations=info.root["UIApplicationSceneManifest"].AsDict()["UISceneConfigurations"].AsDict()["CPSceneSessionRoleImmersiveSpaceApplication"].AsArray();
+            foreach(var entry in configurations.values) Require(entry.AsDict()["UISceneInitialImmersionStyle"].AsString()=="UIImmersionStyleMixed","Initial mixed immersion");
             Require(Directory.Exists(Path.Combine(fixture,"SuperVision/ReachMeasure.xcassets/ReachInk.colorset")),"Original theme resources");
             var project=new PBXProject();string projectPath=Path.Combine(fixture,"Unity-VisionOS.xcodeproj/project.pbxproj");project.ReadFromFile(projectPath);
             string guid=project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift");
             Require(!string.IsNullOrEmpty(guid),"Original session registered");
             apply.Invoke(null,new object[]{fixture});project.ReadFromFile(projectPath);
             Require(project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift")==guid,"Idempotent registration");
+            Require(File.ReadAllText(Path.Combine(fixture,"UnityMetalMainApp.swift")).Contains("ReachUnityRootView()"),"Measurement uses original SwiftUI window");
+            Require(File.ReadAllText(Path.Combine(fixture,"UnityCompositorSpace.swift")).Contains("measuring ? .mixed : VisionOSImmersionStyle"),"Existing compositor and measurement binding retained");
+            // The measurement-only settings must not leak into a climbing export.
+            File.WriteAllText(Path.Combine(fixture,"VisionOSSettings.swift"),"import SwiftUI\nvar VisionOSImmersionStyle: ImmersionStyle = .full\nvar VisionOSUpperLimbVisibility: Visibility = .hidden\n");
+            foreach(var entry in configurations.values) entry.AsDict().SetString("UISceneInitialImmersionStyle","UIImmersionStyleFull");
+            File.WriteAllText(Path.Combine(fixture,"Info.plist"),info.WriteToString());
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene("Assets/Scenes/Level_Fade.unity",true)};
+            apply.Invoke(null,new object[]{fixture});
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("ImmersionStyle = .full"),"Climbing immersion unchanged");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("Visibility = .hidden"),"Climbing hand visibility unchanged");
+            var climbingInfo=new PlistDocument();climbingInfo.ReadFromFile(Path.Combine(fixture,"Info.plist"));
+            var climbingConfigurations=climbingInfo.root["UIApplicationSceneManifest"].AsDict()["UISceneConfigurations"].AsDict()["CPSceneSessionRoleImmersiveSpaceApplication"].AsArray();
+            foreach(var entry in climbingConfigurations.values) Require(entry.AsDict()["UISceneInitialImmersionStyle"].AsString()=="UIImmersionStyleFull","Climbing initial style unchanged");
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath,true)};
             File.Delete(Path.Combine(fixture,"Il2CppOutputProject/Source/il2cppOutput/fixture.cpp"));
             bool refused=false;
             try { apply.Invoke(null,new object[]{fixture}); }

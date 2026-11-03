@@ -25,6 +25,10 @@ public static class SuperVisionVisionOSPostprocessor
     private const string RequiredAppUIView = "RehabBridgeProbeViews.swift";
     private const string OldAppUIProjectPath = "SuperVision/RehabBridgeProbeViews.swift";
     private const string WindowMarker = "// SUPERVISION AUTO WINDOW GROUPS";
+    private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
+    private const string AppDisplayName = "DYNO";
+    private const string AppBundleIdentifier = "com.SuperVision.DYNO";
+    private const string AppIconName = "DYNOAppIcon";
 
     private sealed class SwiftSource
     {
@@ -153,6 +157,8 @@ public static class SuperVisionVisionOSPostprocessor
                 "Expected Xcode targets '" + AppTargetName + "' and '" + FrameworkTargetName +
                 "'. Check target names in the Unity-generated Xcode project.");
 
+        ConfigureAppIdentity(exportRoot, project, appTarget);
+
         // Validate App entrypoint before mutating project or copying anything.
         string oldEntry = File.ReadAllText(entrypoints[0]);
         string newEntry = AddWindowGroups(oldEntry);
@@ -206,8 +212,9 @@ public static class SuperVisionVisionOSPostprocessor
             else coreCount++;
         }
 
-        bool addedCatalog = false;
-        bool addedVideos = false;
+        SyncAssetCatalog(project, exportRoot,
+            Path.Combine(repoRoot, "Native/Assets/DYNOAppIcon.xcassets"),
+            "SuperVision/DYNOAppIcon.xcassets", appTarget);
         if (measurementOnly)
         {
             string videoSource = Path.Combine(repoRoot, "Native/Assets/ReachInstructionVideos");
@@ -223,26 +230,15 @@ public static class SuperVisionVisionOSPostprocessor
             if (!project.ContainsFileByProjectPath(videoPath))
             {
                 string guid = project.AddFolderReference(videoPath, videoPath, PBXSourceTree.Source);
-                project.AddFileToBuild(appTarget, guid); addedVideos = true;
+                project.AddFileToBuild(appTarget, guid);
             }
-            string catalogSource = Path.Combine(repoRoot, "Native/Assets/ReachMeasure.xcassets");
-            if (!Directory.Exists(catalogSource)) throw new DirectoryNotFoundException(catalogSource);
-            const string catalogPath = "SuperVision/ReachMeasure.xcassets";
-            foreach (string file in Directory.GetFiles(catalogSource, "*", SearchOption.AllDirectories))
-            {
-                string relative = file.Substring(catalogSource.Length).TrimStart(Path.DirectorySeparatorChar);
-                string output = Path.Combine(exportRoot, catalogPath, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(output)); File.Copy(file, output, true);
-            }
-            if (!project.ContainsFileByProjectPath(catalogPath))
-            {
-                string guid = project.AddFile(catalogPath, catalogPath, PBXSourceTree.Source);
-                project.AddFileToBuild(appTarget, guid); addedCatalog = true;
-            }
+            SyncAssetCatalog(project, exportRoot,
+                Path.Combine(repoRoot, "Native/Assets/ReachMeasure.xcassets"),
+                "SuperVision/ReachMeasure.xcassets", appTarget);
         }
 
         // Write Xcode project once, after registration. Keep generated Unity @main intact.
-        if (newReferences > 0 || addedCatalog || addedVideos) project.WriteToFile(pbxPath);
+        project.WriteToFile(pbxPath);
         if (newEntry != oldEntry) File.WriteAllText(entrypoints[0], newEntry);
 
         // Do not double-register Swift native plugins imported by Unity.
@@ -293,6 +289,41 @@ public static class SuperVisionVisionOSPostprocessor
         }
     }
 
+    private static void ConfigureAppIdentity(string exportRoot, PBXProject project, string appTarget)
+    {
+        string infoPath = Path.Combine(exportRoot, "Info.plist");
+        var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
+        plist.root.SetString("CFBundleDisplayName", AppDisplayName);
+        plist.root.SetString("CFBundleName", AppDisplayName);
+        plist.root.values.Remove("CFBundlePrimaryIcon");
+        PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")
+            ? plist.root["CFBundleIcons"].AsDict()
+            : plist.root.CreateDict("CFBundleIcons");
+        icons.SetString("CFBundlePrimaryIcon", AppIconName);
+        string temporaryInfo = infoPath + ".dyno-identity.tmp";
+        File.WriteAllText(temporaryInfo, plist.WriteToString());
+        File.Replace(temporaryInfo, infoPath, null);
+
+        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", AppBundleIdentifier);
+        project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", AppIconName);
+    }
+
+    private static bool SyncAssetCatalog(PBXProject project, string exportRoot, string source, string destinationPath, string targetGuid)
+    {
+        if (!Directory.Exists(source)) throw new DirectoryNotFoundException(source);
+        foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string relative = file.Substring(source.Length).TrimStart(Path.DirectorySeparatorChar);
+            string output = Path.Combine(exportRoot, destinationPath, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
+            File.Copy(file, output, true);
+        }
+        if (project.ContainsFileByProjectPath(destinationPath)) return false;
+        string guid = project.AddFile(destinationPath, destinationPath, PBXSourceTree.Source);
+        project.AddFileToBuild(targetGuid, guid);
+        return true;
+    }
+
     private static void ConfigureMeasurementExport(string root)
     {
         string infoPath = Path.Combine(root, "Info.plist");
@@ -307,7 +338,7 @@ public static class SuperVisionVisionOSPostprocessor
         if (!configurations.values.ContainsKey("CPSceneSessionRoleImmersiveSpaceApplication"))
             throw new InvalidOperationException("Unity visionOS package postprocessing did not create an immersive scene. Activate visionOS / Metal with Compositor before exporting; for batch runs use -buildTarget VisionOS.");
         var immersive = configurations["CPSceneSessionRoleImmersiveSpaceApplication"].AsArray();
-        foreach (var item in immersive.values) item.AsDict().SetString("UISceneInitialImmersionStyle", "UIImmersionStyleFull");
+        foreach (var item in immersive.values) item.AsDict().SetString("UISceneInitialImmersionStyle", "UIImmersionStyleMixed");
         // visionOS 3.2 leaves its XML writer open after flushing. Atomically replace
         // the completed plist instead of opening that same inode for another writer.
         string temporaryInfo = infoPath + ".reachmeasure.tmp";
@@ -316,7 +347,14 @@ public static class SuperVisionVisionOSPostprocessor
         foreach (string path in Directory.GetFiles(root, "VisionOSSettings.swift", SearchOption.AllDirectories))
         {
             string code = File.ReadAllText(path);
-            code = Regex.Replace(code, @"(var VisionOSImmersionStyle: ImmersionStyle = )\.\w+", "$1.full");
+            // This method is called only for the dedicated measurement export.
+            // Mixed is still a Full Space and retains Unity's compositor/ARKit providers.
+            const string immersion = @"(var VisionOSImmersionStyle: ImmersionStyle = )\.\w+";
+            const string upperLimb = @"(var VisionOSUpperLimbVisibility: Visibility = )\.\w+";
+            if (!Regex.IsMatch(code, immersion) || !Regex.IsMatch(code, upperLimb))
+                throw new InvalidOperationException("Unity visionOS settings changed; review measurement passthrough and real-hand visibility.");
+            code = Regex.Replace(code, immersion, "$1.mixed");
+            code = Regex.Replace(code, upperLimb, "$1.visible");
             File.WriteAllText(path, code);
         }
     }
@@ -389,7 +427,7 @@ public static class SuperVisionVisionOSPostprocessor
             "WindowGroup\\s*\\(\\s*id\\s*:\\s*\"rehab-settings\"");
         bool hasResults = Regex.IsMatch(contents,
             "WindowGroup\\s*\\(\\s*id\\s*:\\s*\"rehab-results\"");
-        if (hasSettings && hasResults) return contents;
+        if (hasSettings && hasResults) return ConfigureSplashWindow(contents);
 
         var anchor = new Regex(@"(?m)^(?<indent>[ \t]*)unityVisionOSCompositorSpace[ \t]*$");
         MatchCollection matches = anchor.Matches(contents);
@@ -415,7 +453,31 @@ public static class SuperVisionVisionOSPostprocessor
                        indent + "}\n" +
                        indent + ".defaultSize(width: 520, height: 300)\n";
         }
-        return contents.Insert(match.Index + match.Length, newCode);
+        return ConfigureSplashWindow(contents.Insert(match.Index + match.Length, newCode));
+    }
+
+    // The splash has no panel or glass. Apply this idempotently so it also updates an
+    // existing Xcode export when the postprocessor is run again.
+    private static string ConfigureSplashWindow(string contents)
+    {
+        if (contents.Contains(PlainSplashWindowMarker)) return contents;
+
+        const string settingsWindow = "WindowGroup(id: \"rehab-settings\")";
+        const string resultsWindow = "WindowGroup(id: \"rehab-results\")";
+        int settingsIndex = contents.IndexOf(settingsWindow, StringComparison.Ordinal);
+        int resultsIndex = contents.IndexOf(resultsWindow, StringComparison.Ordinal);
+        int sizeIndex = settingsIndex < 0 ? -1 : contents.IndexOf(".defaultSize(", settingsIndex, StringComparison.Ordinal);
+        if (settingsIndex < 0 || sizeIndex < 0 || (resultsIndex >= 0 && sizeIndex > resultsIndex))
+            throw new InvalidOperationException("Cannot configure the SuperVision splash window; rehab-settings declaration changed.");
+
+        int lineStart = contents.LastIndexOf('\n', sizeIndex) + 1;
+        int indentEnd = lineStart;
+        while (indentEnd < contents.Length && (contents[indentEnd] == ' ' || contents[indentEnd] == '\t')) indentEnd++;
+        string indent = contents.Substring(lineStart, indentEnd - lineStart);
+        string settings = indent + PlainSplashWindowMarker + "\n" +
+            indent + ".windowStyle(.plain)\n" +
+            indent + ".windowResizability(.contentSize)\n";
+        return contents.Insert(lineStart, settings);
     }
 }
 #endif

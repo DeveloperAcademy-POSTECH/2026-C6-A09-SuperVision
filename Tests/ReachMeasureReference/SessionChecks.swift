@@ -44,7 +44,9 @@ import simd
         frame(jitter,newStart); jitter.confirmMovementStart()
         precondition(jitter.movementStartWorld == newStart && !jitter.preparationNeedsReturn)
         for _ in 0..<100 { frame(jitter,newStart) }
-        precondition(jitter.phase == .measuring, "Explicit recenter allows countdown without a stillness gate")
+        precondition(jitter.phase == .movementPreview, "Recenter still needs 0.35s reacquisition plus 3 valid preparation seconds")
+        for _ in 0..<15 { frame(jitter,newStart) }
+        precondition(jitter.phase == .measuring, "Explicit recenter resumes after fresh tracking without a tremor-free pose gate")
         let stableUI = prepared(); startAfterPreparation(stableUI)
         let uiCount = stableUI.samples.count
         for _ in 0..<5 { frame(stableUI,nil) }
@@ -100,8 +102,8 @@ import simd
         for _ in 0..<60 { frame(still,palm) }
         precondition(still.samples.count == beforeNext, "Preparation movements are not recorded")
         still.confirmMovementStart()
-        for _ in 0..<100 { frame(still,palm) }
-        precondition(still.phase == .measuring, "Next movement starts automatically")
+        for _ in 0..<115 { frame(still,palm) }
+        precondition(still.phase == .measuring, "Next movement starts after fresh reacquisition and valid preparation")
         let otherRest = ReachSession(); otherRest.prepare(demo: false)
         frame(otherRest,nil); otherRest.confirmSeatReference()
         for _ in 0..<250 { frame(otherRest,palm+[0.2,-0.2,0.1]) }

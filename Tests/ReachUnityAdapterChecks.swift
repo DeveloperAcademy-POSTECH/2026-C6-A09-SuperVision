@@ -10,8 +10,8 @@ import simd
             ["sourceAge":age,"tracked":tracked,"skeletonKnown":true,"skeletonAvailable":tracked && skeleton,"wristValid":wrist,"knuckleValid":knuckle,
              "wrist":["x":0.1,"y":1.2,"z":-0.5],"knuckle":["x":0.1,"y":1.28,"z":-0.5]]
         }
-        func publish(wrist: Bool = true, world: Int = 1, head: Bool = true, skeleton: Bool = true, age: Float = 0) throws {
-            let payload: [String:Any] = ["immersiveReady":true,"providerRunning":true,"headValid":head,"head":matrix,
+        func publish(wrist: Bool = true, world: Int = 1, head: Bool = true, skeleton: Bool = true, age: Float = 0, provider: Bool = true) throws {
+            let payload: [String:Any] = ["immersiveReady":true,"providerRunning":provider,"headValid":head,"head":matrix,
                 "right":hand(true,wrist,true,skeleton:skeleton,age:age),"left":hand(false,false,false),"planesRunning":true,
                 "planes":[["id":"0000000000000001-0000000000000002","kind":"바닥","matrix":matrix,"width":2,"depth":3]],
                 "handPermission":1,"worldPermission":world,"error":""]
@@ -51,6 +51,19 @@ import simd
         var buffer=[UInt8](repeating:0,count:100)
         let count=buffer.withUnsafeMutableBufferPointer { rcReachCopyRender($0.baseAddress,100) }
         precondition(Data(buffer.prefix(Int(count)))==data)
+        if ProcessInfo.processInfo.arguments.contains("--reach-device-diagnostics") {
+            print("DIAGNOSTIC CHECK BEGIN")
+            "".withCString { rcReachPublishSensors($0) }
+            let diagnosticTracker=HandTrackingService()
+            try await diagnosticTracker.start(hand:.right)
+            try await Task.sleep(for:.milliseconds(1050))
+            try publish(); diagnosticTracker.refreshDevice(at:CACurrentMediaTime())
+            for _ in 0..<200 { diagnosticTracker.refreshDevice(at:CACurrentMediaTime()) }
+            try await Task.sleep(for:.milliseconds(1050))
+            try publish(provider:false); diagnosticTracker.refreshDevice(at:CACurrentMediaTime())
+            diagnosticTracker.stop()
+            print("DIAGNOSTIC CHECK END")
+        }
         print("PASS: Unity sensor decoding, native skeleton/joint validity and source timestamp freshness, head validity, stable plane IDs, permission denial, stale frames, stop, render buffer sizing")
     }
 }

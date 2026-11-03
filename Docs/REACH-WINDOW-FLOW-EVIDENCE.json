@@ -1,0 +1,275 @@
+{
+  "branch": "feat/#32-reach-measurement-flow",
+  "gitHead": "6bfcd28580bea502da1143aa7e63b54a477a7fed",
+  "productionSHA256": {
+    "ReachGeometry.swift": "9a2e7693634a6930f5259bd8200ebc0b5e910242711fcef182894dc6b0b67586",
+    "ReachEnvironment.swift": "70b8967caf64ea8d1fbdeea27c7a0d1ed3be2d30fa32208302a1ef0908069152",
+    "ReachWorkspace.swift": "478ff928ffc1f3db3707e3200184e9d856c781da47ccff579b127dd027a6f664",
+    "AssumedReachRegion.swift": "be8b5d853142e6c970957f01bab18879945ad5c453f397525b8fed4c63c4c65b",
+    "ReachWorkspaceStore.swift": "5afdb0d14fd6d11e152c47b0a70df9da87d10d6f55dd600ce72f502716e99f93",
+    "ReachMeasurementCoordinator.swift": "e48f03d7e27d0b7a7c98fdec5bfa3c540a88fdd1c944512c74abb5ca16327be4",
+    "ReachSession.swift": "33074f693f76ec87f7b870d128f2566bec4e59b95aafd848c45b4b16263c58c0",
+    "HandTrackingService.swift": "d78937e80a462ac553951bd08f9b602242866d5d30b7c8936927707059032d28",
+    "ContentView.swift": "47a22c0601d501dc0347282c27c38408566fd05da75d95d9ceaf29de95fa1cf4",
+    "ReachTheme.swift": "0db2ebe586529550bd73a03e49d3704b97374571ad54d567e223a0601d0b4dad",
+    "ReachRegionView.swift": "f0576e03d060b80257f2d9babe440ade70edd033ed0a5a0e337fd102df80baed",
+    "TrackingGapSummary.swift": "00cbaf81d54c17c073fe5d2082ba1c08d86c8eedc7062fbab2816e45da4f5e8a",
+    "ReachFeedback.swift": "7271e55f6973eada2383b87fba935dee039a1e1d51d5e5f4db6c8c0b24df62d9",
+    "MovementSketch.swift": "22f7b7c93593b1d1d99c36dc557bec2741afc90dd6215d282c1a292b8d11d038",
+    "MovementInstructionVideo.swift": "7d8e3fb58861a1575d7103c0b71bab04b7ab76064e1210b1a13ab61d76a20085",
+    "ReachMeasurementImmersion.swift": "8a46f8f755f37c6ef0b6b7b53078a41e655ff7b62152c96c06bf96a4a0ea4318"
+  },
+  "currentWorkingTreeMatchesRecordedUI": true,
+  "productionChangedByQATools": false,
+  "automaticCases": [
+    {
+      "status": "PASS",
+      "detail": "20s valid stationary frames do not establish excursion",
+      "name": "stationary-no-completion"
+    },
+    {
+      "status": "PASS",
+      "detail": "2.5cm jitter stays below unchanged 5-8cm radius + 2cm excursion margin",
+      "name": "insufficient-excursion"
+    },
+    {
+      "status": "PASS",
+      "detail": "brief returns and coordinate jumps do not satisfy 0.6s dwell",
+      "name": "no-dwell-no-completion"
+    },
+    {
+      "status": "PASS",
+      "detail": "continuous valid round trips with <0.6s inside return region do not complete",
+      "name": "smooth-return-short-dwell"
+    },
+    {
+      "status": "PASS",
+      "detail": "0.5s observation spacing exceeds unchanged 0.4s continuity window; raw count alone does not prove detector timing",
+      "name": "slow-poll-breaks-continuity"
+    },
+    {
+      "status": "PASS",
+      "detail": "real gating: environmentHasObservation=false invalidates detector despite valid palm round trip",
+      "name": "no-planes-blocks-auto"
+    },
+    {
+      "status": "PASS",
+      "detail": "fresh supported round trip after plane recovery completes horizontal route",
+      "name": "planes-recovered-fresh-roundtrip"
+    },
+    {
+      "status": "PASS",
+      "detail": "tracking loss breaks return travel/dwell; teleport back and wait cannot finish",
+      "name": "loss-return-not-completion"
+    },
+    {
+      "status": "PASS",
+      "detail": "new observed excursion/return/dwell succeeds after tracking recovery",
+      "name": "loss-then-fresh-roundtrip"
+    },
+    {
+      "status": "PASS",
+      "detail": "pause does not record/dwell; resume at start alone cannot complete",
+      "name": "rest-breaks-return"
+    },
+    {
+      "status": "PASS",
+      "detail": "unchanged rules permit fresh observed trip after rest",
+      "name": "rest-then-fresh-roundtrip"
+    },
+    {
+      "status": "PASS",
+      "detail": "invalid head transform excludes frames and prevents automatic completion",
+      "name": "head-loss-excluded"
+    },
+    {
+      "status": "PASS",
+      "detail": "minimum 3s gate remains; successful return may dwell while waiting for the minimum clock",
+      "name": "minimum-duration-unchanged"
+    },
+    {
+      "status": "PASS",
+      "detail": "REPRODUCED: original demo remains measuring at end distance=0.4m, returnRadius=0.08m",
+      "name": "existing-demo-offset-horizontalSweep"
+    },
+    {
+      "status": "PASS",
+      "detail": "REPRODUCED: original demo remains measuring at end distance=0.4m, returnRadius=0.08m",
+      "name": "existing-demo-offset-frontalArc"
+    },
+    {
+      "status": "PASS",
+      "detail": "REPRODUCED: original demo remains measuring at end distance=0.44999993m, returnRadius=0.08m",
+      "name": "existing-demo-offset-sagittalArc"
+    },
+    {
+      "status": "PASS",
+      "detail": "left then right, common frozen frame",
+      "name": "hand-order-left"
+    },
+    {
+      "status": "PASS",
+      "detail": "no requestDirectionComplete called for six-task replay",
+      "name": "auto-left-horizontalSweep"
+    },
+    {
+      "status": "PASS",
+      "detail": "callback requested checkpoint/final after raw final tick; final builds=0",
+      "name": "storage-boundary-1"
+    },
+    {
+      "status": "PASS",
+      "detail": "no requestDirectionComplete called for six-task replay",
+      "name": "auto-left-frontalArc"
+    },
+    {
+      "status": "PASS",
+      "detail": "callback requested checkpoint/final after raw final tick; final builds=0",
+      "name": "storage-boundary-2"
+    },
+    {
+      "status": "PASS",
+      "detail": "no requestDirectionComplete called for six-task replay",
+      "name": "auto-left-sagittalArc"
+    },
+    {
+      "status": "PASS",
+      "detail": "callback requested checkpoint/final after raw final tick; final builds=0",
+      "name": "storage-boundary-3"
+    },
+    {
+      "status": "PASS",
+      "detail": "right arm only after all left routes",
+      "name": "arm-transition-left"
+    },
+    {
+      "status": "PASS",
+      "detail": "left then right, common frozen frame",
+      "name": "hand-order-right"
+    },
+    {
+      "status": "PASS",
+      "detail": "no requestDirectionComplete called for six-task replay",
+      "name": "auto-right-horizontalSweep"
+    },
+    {
+      "status": "PASS",
+      "detail": "callback requested checkpoint/final after raw final tick; final builds=0",
+      "name": "storage-boundary-4"
+    },
+    {
+      "status": "PASS",
+      "detail": "no requestDirectionComplete called for six-task replay",
+      "name": "auto-right-frontalArc"
+    },
+    {
+      "status": "PASS",
+      "detail": "callback requested checkpoint/final after raw final tick; final builds=0",
+      "name": "storage-boundary-5"
+    },
+    {
+      "status": "PASS",
+      "detail": "no requestDirectionComplete called for six-task replay",
+      "name": "auto-right-sagittalArc"
+    },
+    {
+      "status": "PASS",
+      "detail": "callback requested checkpoint/final after raw final tick; final builds=1",
+      "name": "storage-boundary-6"
+    },
+    {
+      "status": "PASS",
+      "detail": "right arm only after all left routes",
+      "name": "arm-transition-right"
+    },
+    {
+      "status": "PASS",
+      "detail": "all six automatic reasons and synthetic final saved",
+      "name": "six-auto-final"
+    }
+  ],
+  "simulator": {
+    "runtime": "visionOS 26.5",
+    "app": "com.supervision.ReachFlowPreviewQA",
+    "synthetic": true,
+    "unityPlayer": false,
+    "result": {
+      "automaticReasons": [
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip",
+        "automaticRoundTrip"
+      ],
+      "leftRoutes": 3,
+      "requests": 6,
+      "rightRoutes": 3,
+      "saved": true,
+      "simulated": true,
+      "unityPlayer": false,
+      "workspaceBuilds": 1,
+      "writes": 6
+    },
+    "video": {
+      "durationSeconds": 95.80166666666666,
+      "height": 2160,
+      "source": "actual visionOS Simulator capture; QA app, real ContentView, synthetic sensors, not Unity player",
+      "width": 3840
+    },
+    "artifactDirectory": "/Users/ds/Documents/ChatGPT/C6(클라이밍)/ReachFlowPreview-2026-11-01"
+  },
+  "unityEditorPreview": {
+    "version": "6000.3.27f1",
+    "status": "PASS assertions / editor warnings",
+    "messages": [
+      "[ReachFlow] VERIFIED: recognition/preparation excluded, gates reset, loss retains task, manual order, task segments, JSON, interruption, reset.",
+      "[ReachRest] VERIFIED: separate gap/rest intervals, conservative durations, prep/rest exclusion, pause/resume segments, task summaries, JSON, stop/reset.",
+      "[ReachRoundTrip] VERIFIED: Swift parity, no stationary/spike/short-trip completion, rest/loss/jump resets, manual fallback, final auto completion, reasons/JSON.",
+      "[ReachObservedRange] VERIFIED: signed bounds/span, movements, empty/insufficient/stationary, phase/finite/time/segment gates, detached typed snapshots, typed in-memory data and metadata; environment notPerformed.",
+      "[HandFollower] VERIFIED: midpoint, marker scale, joint loss invalidation, hand switch, disable.",
+      "[ReachMeasurement] PLAY VERIFIED: start, samples, gap splitting, outlier rejection, stop, hand lock, clear."
+    ],
+    "warnings": [
+      "QuickSearch SearchDatabase startup ArgumentOutOfRangeException",
+      "licensing access token unavailable"
+    ]
+  },
+  "issue30Regression": {
+    "status": "PASS",
+    "scenarioGroups": 10,
+    "currentTree": true
+  },
+  "findings": [
+    {
+      "id": "built-in-demo-offset",
+      "status": "FAIL",
+      "scope": "original demo generator; reproduction checks PASS",
+      "fixed": false,
+      "endDistancesMeters": [
+        0.4,
+        0.4,
+        0.45
+      ]
+    },
+    {
+      "id": "missing-plane-auto-block",
+      "status": "RISK",
+      "reproduced": true,
+      "patientRootCause": "NOT TESTED"
+    },
+    {
+      "id": "window-only-raw-tracking",
+      "status": "RISK",
+      "reason": "Shared Space lacks current raw ARKit hand/head access; Window+mixed Full Space is a different architecture"
+    }
+  ],
+  "device": {
+    "status": "NOT TESTED",
+    "actualHands": false,
+    "actualUnityRendering": false,
+    "actualPermissions": false
+  },
+  "commitPerformed": false,
+  "pushPerformed": false
+}

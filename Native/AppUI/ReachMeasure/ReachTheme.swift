@@ -54,14 +54,14 @@ struct ReachWindowProgress: View {
         HStack(spacing: 14) {
             Text("\(hand == .left ? "왼팔" : "오른팔") · \(routeIndex + 1)/3 동작").font(.system(size: 15, weight: .semibold))
             Spacer()
-            ForEach(0..<6) { index in
-                let current = (hand == .left ? 0 : 3) + routeIndex
+            ForEach(0..<3) { index in
+                let current = routeIndex
                 Capsule().fill(index <= current ? ReachTheme.ink : .white.opacity(0.18))
                     .frame(width: index == current ? 24 : 8, height: 6)
             }
         }.foregroundStyle(ReachTheme.muted)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(hand == .left ? "왼팔" : "오른팔"), \(routeIndex + 1)번째 동작. 왼팔 세 동작 뒤 오른팔 세 동작")
+            .accessibilityLabel("\(hand == .left ? "왼팔" : "오른팔"), \(routeIndex + 1)번째 동작. 선택한 환측의 세 동작")
     }
 }
 

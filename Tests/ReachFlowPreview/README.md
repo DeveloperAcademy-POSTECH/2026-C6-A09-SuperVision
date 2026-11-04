@@ -1,5 +1,14 @@
 # ReachMeasure flow QA (visionOS Simulator)
 
+Issue #69: new sessions measure only the selected affected arm's three movements.
+The automatic harness independently runs both affected-side selections; each must
+produce three automatic completions, two checkpoints and one final workspace.
+Legacy bilateral compatibility/recovery is tested with unchanged v1 JSON fixtures
+in WorkspaceChecks and ReachDataFlowChecks. Window UI QA runs two independent
+attempts to retain all six existing video/layout checks; it never switches arms
+inside a measurement attempt. Older six-task descriptions below are historical.
+
+
 This target compiles the **production ContentView, result views, ReachSession,
 ReachMeasurementCoordinator and ReachWorkspaceStore**. The sensor input and Unity
 transport are fake. It is **not the exported Unity player**, and it does not validate

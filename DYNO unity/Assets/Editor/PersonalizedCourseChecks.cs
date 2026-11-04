@@ -13,15 +13,29 @@ public static class PersonalizedCourseChecks {
         var root=Path.GetFullPath(Path.Combine(Application.dataPath,"../.."));
         var data=ReachWorkspaceReader.ReadFile(Path.Combine(root,"DYNO unity/Assets/Scenes/PersonalizedSyntheticWorkspace.json"));
         var plan=new PersonalizedCourse(data,20261031,-.4f);
-        Check(plan.Pairs.Length==2&&plan.Count==16,"Two challenges and twelve ordinary holds");
+        Check(plan.Pairs.Length==6&&plan.Count==32,"Six challenges and twenty ordinary holds");
+        Check(!PersonalizedCourse.MatchesDirection(Vector3.zero,ReachDirection.Up),"No movement has no direction");
         var duplicate=new PersonalizedCourse(data,20261031,-.4f);
         for(int i=0;i<plan.Count;i++)Check(plan[i].position==duplicate[i].position,"Reproducible course");
+        foreach(ReachDirection direction in Enum.GetValues(typeof(ReachDirection)))for(int hand=0;hand<2;hand++)
+            Check(plan.Pairs.Count(p=>p.Direction==direction&&p.RecommendedHand==hand)==1,"Balanced hand × direction");
         foreach(var pair in plan.Pairs) {
+            Check(PersonalizedCourse.MatchesDirection(pair.Target-pair.ReferenceCenter,pair.Direction),"Target direction in measurement frame");
+            Check(PersonalizedCourse.MatchesDirection(pair.Target-pair.PreparationEnd,pair.Direction),"Preparation-to-B movement direction");
+            Check(pair.PlannedExtra>=pair.MinimumExtra&&pair.MinimumExtra>=.06f,"Additional reach after conservative contact allowance");
+            Check(plan.RecommendedHands[pair.Preparation]==pair.RecommendedHand,"Prepare the B hand, not the A hand");
+            Check(Vector3.Distance(plan.LocalTargets[pair.Preparation]-Vector3.up*.12f,pair.PreparationEnd)<.0001f,"Preparation endpoint after its pull");
+            var region=data.GetArm(pair.RecommendedHand==0?"left":"right").assumedRegion;
+            for(int sample=0;sample<=30;sample++) {
+                var point=Vector3.Lerp(pair.PreparationEnd,pair.Target,sample/30f);point.z=-point.z;
+                Check(AssumedReachRegionReader.Query(region,point,data.frame.id).State=="assumedReachable","Supported directional reach path");
+            }
             Check(Mathf.Abs(plan[pair.A].position.y-pair.Cap-plan.EndHeight)<.0001f,"A contact ends at reference plane");
             Check(plan.RecommendedHands[pair.A]!=plan.RecommendedHands[pair.B],"Opposite recommendations");
             Check(Vector3.Distance(plan[pair.B].position-Vector3.up*pair.Cap,plan.LocalTargets[pair.B])<.0001f,"B is evaluated after A pull");
         }
         for(int i=0;i<plan.Count;i++)for(int j=i+1;j<plan.Count;j++)Check(Vector3.Distance(plan[i].position,plan[j].position)>=.125f,"No overlapping holds");
+        foreach(int seed in new[]{7,42,20261104}) {var other=new PersonalizedCourse(data,seed,-.4f);Check(other.Pairs.Length==6,"Six directions across seeds");}
         data.schemaVersion=2;
         bool singleArmRejected=false;try{new PersonalizedCourse(data,1,-.4f);}catch(InvalidOperationException e){singleArmRejected=e.Message.Contains("환측 한쪽");}
         Check(singleArmRejected,"New affected-only protocol explains bilateral experiment requirement");data.schemaVersion=1;

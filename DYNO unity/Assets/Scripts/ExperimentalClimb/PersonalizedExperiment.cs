@@ -84,17 +84,23 @@ namespace SuperVision.ExperimentalClimb {
         [Serializable] sealed class Snapshot {
             public string sessionID,attemptID,frameID,generatedAt,registration="userConfirmedHeadYawRebase";
             public bool synthetic;public int seed;public float endHeight;
-            public Vector3[] contacts;public int[] recommendedHands;public float[] arrivalHeights;
+            public Vector3[] contacts;public int[] recommendedHands;public float[] arrivalHeights;public ChallengePair[] challenges;
         }
         [Serializable] sealed class Acquisition {
             public int hold,hand;public float height;public double time;
             public bool amplificationRequested,amplificationEffective,syntheticInput;
             public Vector3 realWrist,virtualContact;
             public float gain;
+            public string plannedDirection,reachStartSource="lastTrackedPreparationGrip";
+            public int recommendedHand;public bool reachStartValid,directionMatched;
+            public Vector3 realReachStart,realReachDelta;public float realReachDistance,plannedSurfaceExtra;
         }
-        string eventPath;
-        public void Initialize(ExperimentalClimbRun value,PersonalizedCourse course) {
+        string eventPath,planPath;bool snapshotSaved;
+        Vector3[,] reachStarts;bool[,] startValid;
+        LineRenderer[] guides;Material guideMaterial;
+        public void Initialize(ExperimentalClimbRun value,PersonalizedCourse course,Material source) {
             run=value;plan=course;labels=new TextMesh[run.Count];
+            reachStarts=new Vector3[plan.Pairs.Length,2];startValid=new bool[plan.Pairs.Length,2];
             foreach(var pair in plan.Pairs) {
                 run.Holds[pair.A].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(ChallengeAccent);
                 run.Holds[pair.B].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(ChallengeAccent);
@@ -102,18 +108,26 @@ namespace SuperVision.ExperimentalClimb {
             try {
                 var folder=Path.Combine(Application.persistentDataPath,"PersonalizedCourses");Directory.CreateDirectory(folder);
                 var id=DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff");
-                File.WriteAllText(Path.Combine(folder,id+"-plan.json"),JsonUtility.ToJson(new Snapshot {
-                    sessionID=plan.Input.sessionID,attemptID=plan.Input.attemptID,frameID=plan.Input.frame.id,generatedAt=plan.Input.generatedAt,
-                    synthetic=plan.Input.isSynthetic,seed=plan.Seed,endHeight=plan.EndHeight,contacts=plan.positions.ToArray(),recommendedHands=plan.RecommendedHands.ToArray(),arrivalHeights=plan.ArrivalHeights.ToArray()
-                },true));
+                planPath=Path.Combine(folder,id+"-plan.json");
                 eventPath=Path.Combine(folder,id+"-events.jsonl");
                 run.Motor.Challenge.Acquired+=(hold,hand)=>{
                     var amp=run.GetComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
                     var frame=run.LatestHand(hand);
-                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
+                    int pairIndex=Array.FindIndex(plan.Pairs,p=>p.B==hold);var pair=plan.Pairs[pairIndex];
+                    bool valid=hand>=0&&hand<2&&startValid[pairIndex,hand]&&frame.tracked;
+                    var delta=valid?frame.wrist-reachStarts[pairIndex,hand]:Vector3.zero;
+                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{plannedDirection=pair.Direction.ToString(),recommendedHand=pair.RecommendedHand,reachStartValid=valid,realReachStart=valid?reachStarts[pairIndex,hand]:Vector3.zero,realReachDelta=delta,realReachDistance=delta.magnitude,directionMatched=valid&&PersonalizedCourse.MatchesDirection(delta,pair.Direction),plannedSurfaceExtra=pair.SurfaceExtra,hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
                     catch(IOException error){Debug.LogWarning("Personalized event not saved: "+error.Message);}
                 };
             } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}
+            guideMaterial=new Material(source);
+            guideMaterial.color=Color.cyan;
+            guides=new LineRenderer[plan.Pairs.Length];
+            for(int i=0;i<guides.Length;i++) {
+                var guide=new GameObject("Directional reach guide");guide.transform.SetParent(run.transform,false);
+                var line=guide.AddComponent<LineRenderer>();line.sharedMaterial=guideMaterial;line.useWorldSpace=false;
+                line.positionCount=2;line.startWidth=.004f;line.endWidth=.001f;line.enabled=false;guides[i]=line;
+            }
             var font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             for(int i=0;i<labels.Length;i++) {
                 var obj=new GameObject("Recommended hand");obj.transform.SetParent(run.Holds[i].transform,false);
@@ -125,12 +139,33 @@ namespace SuperVision.ExperimentalClimb {
         }
         void LateUpdate() {
             if(run==null||!run.VisualsFitted)return;
+            if(!snapshotSaved&&!string.IsNullOrEmpty(planPath)) {
+                snapshotSaved=true;
+                try { File.WriteAllText(planPath,JsonUtility.ToJson(new Snapshot {
+                    sessionID=plan.Input.sessionID,attemptID=plan.Input.attemptID,frameID=plan.Input.frame.id,generatedAt=plan.Input.generatedAt,
+                    synthetic=plan.Input.isSynthetic,seed=plan.Seed,endHeight=plan.EndHeight,contacts=plan.positions.ToArray(),
+                    recommendedHands=plan.RecommendedHands.ToArray(),arrivalHeights=plan.ArrivalHeights.ToArray(),challenges=plan.Pairs
+                },true)); } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}
+            }
+            for(int i=0;i<plan.Pairs.Length;i++) {
+                var pair=plan.Pairs[i];
+                for(int h=0;h<2;h++) {
+                    var frame=run.LatestHand(h);
+                    if(!frame.tracked||run.IsPaused)startValid[i,h]=false;
+                    else if(run.Motor.Grips.Held(h)==pair.Preparation){reachStarts[i,h]=frame.wrist;startValid[i,h]=true;}
+                }
+                bool active=!pair.Completed&&Mathf.Abs(run.Motor.Height-pair.Cap)<.01f;
+                guides[i].enabled=active;
+                if(active){guides[i].SetPosition(0,pair.PreparationEnd);guides[i].SetPosition(1,pair.Target);}
+            }
             for(int i=0;i<labels.Length;i++) {
                 string text=plan.RecommendedHands[i]==0?"L":"R";Color color=Color.white;
                 foreach(var p in plan.Pairs) {
+                    if(p.Preparation==i){text="READY · "+text;color=new Color(.8f,.9f,1f);}
                     if(p.A==i){text="A · "+text;color=Color.cyan;}
                     if(p.B==i){text=(p.Completed?"OK": "B")+" · "+text;color=p.Completed?Color.green:Color.cyan;
-                        if(!p.Completed&&run.Motor.Height>=p.Cap-.005f){text="> "+text+" <";color=Color.Lerp(Color.cyan,Color.white,.5f+.5f*Mathf.Sin(Time.unscaledTime*4));}}
+                        if(!p.Completed&&run.Motor.Height>=p.Cap-.005f){text="> "+text+" <";color=Color.Lerp(Color.cyan,Color.white,.5f+.5f*Mathf.Sin(Time.unscaledTime*4));}
+                        text+="\n"+p.DirectionLabel;}
                 }
                 labels[i].text=text;labels[i].color=color;
                 labels[i].transform.position=run.Holds[i].transform.parent.TransformPoint(plan.positions[i])+Vector3.up*.08f;
@@ -138,6 +173,7 @@ namespace SuperVision.ExperimentalClimb {
                 if(Camera.main!=null)labels[i].transform.rotation=Quaternion.LookRotation(labels[i].transform.position-Camera.main.transform.position,Vector3.up);
             }
         }
+        void OnDestroy(){if(guideMaterial!=null)Destroy(guideMaterial);}
     }
 }
 #endif

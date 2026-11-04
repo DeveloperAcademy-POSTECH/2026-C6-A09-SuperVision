@@ -2,6 +2,24 @@
 
 기준: develop `e5cfec4`, 로컬 `feat/#18-personalized-course`. 원격 푸시·PR 없음.
 
+## 방향별 6세트 실험 (2026-11-04 후속)
+
+- 사용자 선택: 양손 × 위(Y+)·위앞(Y+Z+)·앞(Z+)을 한 코스에서 각각 한 번 비교한다. `feat/#18-directional-challenges`는 통합 기준 `3223271`에서 분리했으며, PR #71/#74/#76 이후 다른 대화의 변경을 병합하거나 원격에 푸시하지 않았다.
+- 일반/A 반경 후보는55%, B는92%. B 손의 READY 준비 홀드와 실제 준비 끝점→B 방향·추가 거리·연결 경로를 함께 생성한다. 실제 홀드 피팅 후 접촉면 여유도 검사한다. B 필수·반대 손 권장·조기/어느 손 B 인정·A 전역 상한은 유지한다. 방향은 권장/기록 속성이며 통과 강제 조건이 아니다.
+- 실제 planner 호스트 검사784개 통과(동일 seed·6조합 균형·다른3개 seed·지원 경로·겹침·기존 gate·0변위 방향 불일치 포함). Unity `PersonalizedPlayChecks`의 실제 모델 접촉면·색상/refresh·6B·pause/regrab·모의 전체 완등 통과. `NaturalCliffChecks` 일반11+개인화11=22코스 통과, 최대3,162삼각형. 호스트/Editor 검사는 실제 손 검증이 아니다.
+- 일반 앱 Unity export와 Xcode Simulator Debug/Release 통과. 촬영 중 후속 검토에서 0변위가 방향 일치로 기록되지 않도록 보완했고, 호스트 검사를784개로 늘렸다. 이 보완을 포함한 최종 일반 앱 재빌드 결과는 아래 최종 산출물 절에 기록한다. 녹화된 여섯 B는 모두23.1–33.1cm의 0이 아닌 실제 모의 손목 변위여서 보완 전후 판정이 같다. 배치·접촉·상승·표시는 같은 구현이다.
+- 새 Simulator 녹화는 seed20261031, 더미 측정, 공개 `SetSimulatedHands`의 모의 손목/접점, 증폭 OFF/1:1이다. 실제 잡기·motor·B gate를 사용하고 높이/성공/완료 플래그를 직접 설정하지 않았다. A 상한6개 모두 추가 당김 중 cap과 동일, B6개 모두 권장 손·계획 방향 일치·유효 준비 출발점으로 기록됐다. 실제 표면까지의 추가 거리16.4–26.9cm는 이 더미/seed의 계산값이며 일반인 ROM이나 환자의 체감 난도가 아니다.
+- 로그상 A13/A28에서 표본 불연속으로 실제 그립이 해제됐다. 촬영 입력이14cm 물러난 뒤 재접근해 실제 재잡기로 이어갔으며 게임 판정을 완화하지 않았다. 최종 영상은 이 재잡기 구간을 포함한다. 초기 preflight의 재획득 정지와 첫 촬영의 위쪽 B 화면 잘림을 확인해 입력 재접근과 촬영 시점만 조정했다.
+- 화면 확인: 여섯 A 끝점/B 표면·안내선·B 강조/초록 OK 확인. 고정 촬영 시점을 뒤로55cm, 아래로5도 조정했다. 일부 위쪽 B 글자 잘림과 오른쪽 타이머/미니맵 겹침은 남는다. 전후(Z) 깊이는 단안 영상에서 체감이 약하며 실제 양안/실손/착용 난도는 미검증이다. 영상은 마지막 B 획득까지이며 정상 완등 영상은 아니다.
+- 촬영 산출물·원본·입력/편집 스크립트·plan/events·주요 프레임은 `.local-work/directional-recording-20261104/`에 보관한다. 촬영용 C# 입력은 제품 Assets에서 제거했고 자동 UI 명령은 별도 촬영 export/bundle에만 적용했다. 다른 Simulator/앱은 종료하거나 초기화하지 않았다.
+
+### 최종 산출물
+
+- 영상 `.local-work/personalized-ab-directions-20261104.mp4`: **74.933초 / 1600×1030 / 30fps / 2,248프레임 / 약50MB**. 일반 당김+6세트의1배속 발췌이며 준비·A 당김/상한·B 획득을 유지했다. 전체 디코딩 exit0, 일반 구간 및6개 OK 최종 프레임/한글 조건 자막 직접 확인. 원본은129.563초이며 촬영 완료 뒤 대기/시작 화면을 편집했다.
+- 0변위 방향 판정 보완을 포함한 최종 Unity 일반 export·784검사, Xcode Simulator **Debug/Release 모두 성공**. 로그 `ordinary-final-export.log`, `ordinary-final-debug.log`, `ordinary-final-release.log`.
+- 일반 프로젝트 `.local-work/directional-ordinary-export-20261104/Unity-VisionOS.xcodeproj`, 앱 `.local-work/directional-ordinary-build-20261104/Build/Products/{Debug,Release}-xrsimulator/DYNOtest.app`.
+- 촬영 앱 `com.dyno.personalized18.directionalrecording`을 제거하고, 전용 `DYNO Personalized 18`에 최종 일반 Debug 앱 `com.dyno.personalized18`을 설치·실행했다. 더미 선택 인자만 사용하고 자동 게임 진입/모의 손은 남기지 않았다. 일반 생성 SwiftUI는 제품 원본과 동일하며 제품 Assets에 촬영 드라이버가 없다. 소스·영상 해시를 `final-hashes.json`에 보관한다. 실기기 설치·원격 발행 없음.
+
 ## PR 통합판 A/B 등반 촬영 (2026-11-04 후속)
 
 - 선행 두 대화가 작업 완료 상태임을 확인한 뒤, 통합 코드 `ab6590e` / 문서 HEAD `d56d27f`를 별도 촬영 export로 다시 빌드했다. 이후 다른 대화의 PR #83/#84 변경은 병합하지 않았다. Unity 배치154개 검사·Simulator export·촬영 앱 Xcode Debug 빌드 성공.

@@ -26,7 +26,7 @@ public static class PersonalizedPlayChecks {
     }
     static void Check(bool v,string label){if(!v)throw new Exception(label);}
     static void Tick(){try{
-        if(EditorApplication.timeSinceStartup-start>130)throw new Exception("Play check timeout stage="+stage+" index="+index+" height="+view?.ClimbRun?.Motor.Height);
+        if(EditorApplication.timeSinceStartup-start>300)throw new Exception("Play check timeout stage="+stage+" index="+index+" height="+view?.ClimbRun?.Motor.Height);
         if(!EditorApplication.isPlaying)return;
         if(Time.frameCount==lastFrame)return;lastFrame=Time.frameCount;
         if(stage==0){view=UnityEngine.Object.FindFirstObjectByType<PlaceholderCourseView>();if(view==null)return;view.Prepare(new Pose(Vector3.zero,Quaternion.identity));view.SetReveal(1);stage=1;return;}
@@ -34,6 +34,7 @@ public static class PersonalizedPlayChecks {
         if(stage==1){
             if(!run.VisualsFitted||!view.Backdrop.IsBuilt)return;
             for(int i=0;i<run.Count;i++)Check(run.Distance(i,plan.positions[i])<.001f,"Fitted contact must coincide with evaluated target "+i);
+            foreach(var pair in plan.Pairs)Check(pair.SurfaceExtra>=pair.MinimumExtra,"Actual fitted B surface keeps extra reach");
             CheckChallengeColors(run,plan);
             order=Enumerable.Range(0,plan.Count).OrderBy(i=>plan.ArrivalHeights[i]).ToArray();
             view.SetPaused(false);stage=2;hand=new Vector3(0,-.5f,.1f);
@@ -101,6 +102,6 @@ public static class PersonalizedPlayChecks {
         UnityEngine.Object.Destroy(capture);UnityEngine.Object.Destroy(texture);
         camera.transform.SetPositionAndRotation(position,rotation);
     }
-    static void Finish(int code){if(code==0)Debug.Log("PERSONALIZED_PLAY_CHECKS_PASSED fitted contacts, wall build, labels, both B grips, pause/reacquisition, full motor completion");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
+    static void Finish(int code){if(code==0)Debug.Log("PERSONALIZED_PLAY_CHECKS_PASSED fitted contacts, wall build, labels, six B grips, pause/reacquisition, full motor completion");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
 }
 #endif

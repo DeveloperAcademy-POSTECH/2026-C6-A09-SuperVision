@@ -15,6 +15,7 @@ import UIKit
 struct DevelopmentTitleView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @State private var measuring = false
@@ -113,7 +114,9 @@ struct DevelopmentTitleView: View {
                 if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
                    let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
                     ReachUnityTransport.configure(right: true, running: true)
-                    send(1); return
+                    send(1)
+                    if UserDefaults.standard.bool(forKey: "DYNO.Minimap.nativeHover") { openWindow(id: "minimap-hover") }
+                    return
                 }
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -128,6 +131,7 @@ struct DevelopmentTitleView: View {
         guard !opening else { return }
         opening = true
         await prepareDevelopmentReturnToTitle()
+        dismissWindow(id: "minimap-hover")
         await dismissSpace()
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.command")
         phase = 0; pending = false; opening = false

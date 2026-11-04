@@ -11,9 +11,47 @@ namespace SuperVision.MountainMinimap
         DevelopmentCourseController controller;
         ExperimentalClimbRun previous;
         MountainMapSceneView view;
+        float nextNativePublish;
+        bool nativeHoverEnabled;
+        [System.Serializable] class HoverPacket {
+            public bool visible;
+            public float progress, width, height;
+            public float[] matrix;
+        }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern void RC_MinimapHoverPublish(string json);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int RC_MinimapHoverIsEnabled();
+#endif
+        // Presentation only: no gaze state, game commands, or changes to accepted progress.
+        void PublishHover() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            if (!nativeHoverEnabled) return;
+            if (Time.unscaledTime < nextNativePublish) return;
+            nextNativePublish = Time.unscaledTime + .05f;
+            var packet = new HoverPacket { visible = view != null && view.gameObject.activeInHierarchy, progress = Progress.fraction };
+            if (packet.visible) {
+                view.GetHoverSurface(out var center, out var size);
+                packet.width = size.x; packet.height = size.y;
+                // Unity left-handed world -> native right-handed world. Flip local X so
+                // the native attachment's +Z faces the player and its right edge stays right.
+                Vector3 Convert(Vector3 value) => new Vector3(value.x, value.y, -value.z);
+                var r=Convert(-view.transform.right); var u=Convert(view.transform.up);
+                var f=Convert(view.transform.forward); var p=Convert(center);
+                packet.matrix=new[]{r.x,r.y,r.z,0,u.x,u.y,u.z,0,f.x,f.y,f.z,0,p.x,p.y,p.z,1};
+            }
+            RC_MinimapHoverPublish(JsonUtility.ToJson(packet));
+#endif
+        }
         public MountainMapProgress Progress { get; private set; }
         public Transform MapRoot => view != null ? view.transform : null;
-        void Awake() { controller = GetComponent<DevelopmentCourseController>(); }
+        void Awake() {
+            controller = GetComponent<DevelopmentCourseController>();
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            nativeHoverEnabled = RC_MinimapHoverIsEnabled() != 0;
+#endif
+        }
         void LateUpdate()
         {
             var run = controller != null ? controller.courseView?.ClimbRun : null;
@@ -37,8 +75,9 @@ namespace SuperVision.MountainMinimap
                 view.gameObject.SetActive(Progress.valid && controller.courseView.RevealProgress >= 1);
                 view.ShowProgress(Progress.fraction);
             }
+            PublishHover();
         }
-        void Clear() { if (view != null) { view.gameObject.SetActive(false); Destroy(view.gameObject); } view = null; }
+        void Clear() { if (view != null) { view.gameObject.SetActive(false); Destroy(view.gameObject); } view = null; nextNativePublish=0; PublishHover(); }
         void OnDisable() { Clear(); previous = null; Progress = default; }
     }
 }

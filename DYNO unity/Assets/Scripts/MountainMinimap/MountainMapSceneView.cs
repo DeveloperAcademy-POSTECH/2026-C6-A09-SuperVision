@@ -21,6 +21,12 @@ namespace SuperVision.MountainMinimap
         TextMesh percentage;
         Material template;
         const float ModelScale = .175f; // 70% of the previous size.
+        public void GetHoverSurface(out Vector3 center, out Vector2 size) {
+            var bounds = sceneryBounds[0];
+            foreach (var item in sceneryBounds) bounds.Encapsulate(item);
+            center = transform.TransformPoint(new Vector3(bounds.center.x, bounds.center.y, bounds.max.z + .03f));
+            size = new Vector2(bounds.size.x * ModelScale, bounds.size.y * ModelScale);
+        }
         public void Initialize(Pose placement, float wallDepth, Material material)
         {
             template = material;

@@ -54,3 +54,20 @@ CUA의 AX 선택/창 전환/스크린샷은 동작하나 포인터 좌표 입력
 사용자는 PR #84 최신 develop 통합·검증을 새 대화로 분리하고, 현재 #91에서는 디오라마 고정 연결점으로 단순화해 각각 빌드하도록 요청했다. 별도 네이티브 볼륨으로의 전체 이전은 진행하지 않는다. 고정 연결점은 화살표 투영 추적을 없애지만 Unity 공간과 SwiftUI 호버 표면의 연결 문제를 해결한 것은 아니다. 본게임의 기존 미니맵과 하단 진행률은 연결 검증 전까지 유지한다.
 
 검증: 고정 연결점 버전의 독립 호버 앱 컴파일·임시 서명과 일반 게임 앱의 Simulator Debug/Release 빌드가 모두 통과했다. 변경 없는 Unity 산출물은 재사용하고 변경 Swift 원본을 기존 등록 위치에 동기화하여 빌드했다. 이번 버전의 실행·호버 화면·본게임 공간 연결은 미검증이며 설치/실행하지 않았다.
+
+## 투명 네이티브 영역 실험 (2026-11-04)
+
+사용자 승인으로 Unity 모델은 유지하고 네이티브 RealityView attachment를 겹치는 실험을 진행한다. 실제 Metal 게임과 별도 네이티브 볼륨의 동시 실행을 확인했다. `Entity.transformMatrix(relativeTo: .immersiveSpace)`는 nil이었으나 `RealityViewContent.transform`의 SwiftUI immersive 변환은 global 변환과 다른 값을 반환했다. 이것만으로 게임과의 정렬 성공을 주장하지 않는다.
+
+MinimapHoverVolume은 Unity 미니맵의 앞쪽 bounds 평면과 실제 진행률을 받아 SwiftUI immersive 포인트↔RealityKit 미터로 변환한다. 전체 볼륨을 불투명하게 그리지 않고 기존 callout의 투명 호버 영역만 사용한다. 루트 바운드가 볼륨을 벗어나거나 데이터가 오래되면 표시하지 않는다. 1.5m 볼륨 크기는 검증용 초기값이며 확정 UX가 아니다. 공개 clipping margins는 바깥에서 입력을 받지 못하므로 이 기능으로 영역을 늘리지 않는다.
+
+실험 인수: `-DYNO.Minimap.nativeHover YES`. 기본 꺼짐이며 Unity 하단 퍼센트를 유지한다. 실제 호버·좌표 일치·이동 및 재시작·가상 장갑 가림 확인은 아직 완료되지 않았다.
+
+
+### 본게임 동시 실행 결과 — 공간 배치 미통과
+
+전용 Simulator에서 Unity Metal 게임과 네이티브 볼륨을 함께 실행했다. 1.5m 볼륨의 기본 배치와 `utilityPanel` 배치를 각각 시험했으나, 변환된 callout 바운드가 볼륨의 입력 범위를 벗어났다. 기본 배치의 로컬 z 범위는 약 2.49–2.69m, utilityPanel은 약 2.09–2.29m였고 볼륨의 z 범위는 0–1.5m였다. y도 일부 벗어났다. 가드가 해당 attachment를 숨겼으므로 실제 투명 표면 호버·미니맵 정렬·가상 장갑 가림은 검증하지 못했다.
+
+이 결과는 모든 네이티브 배치 방법의 불가능성을 뜻하지 않는다. 현재 시험한 크기와 시스템 배치에서는 기존 Unity 미니맵 위치를 그대로 덮지 못했다는 제한이다. 미니맵 위치를 임의로 옮기거나 사용자에게 수동 배치를 요구하는 UX는 도입하지 않았다. 기능은 계속 기본 꺼짐이다. 진단용 `-DYNO.Minimap.showHoverBounds YES`는 표면을 초록색으로 그리지만 범위 가드를 우회하지 않는다.
+
+새 Unity 일반 export와 후처리 반복 검사, 최종 일반 Simulator Debug/Release 빌드 통과. 자동 게임 진입은 생성된 검증 사본에만 잠시 넣었다가 최종 빌드 전에 제거했다. 실기기 검증 없음. Metal 게임/네이티브 볼륨 동시 실행의 짧은 진단 녹화는 C6 `output/hover91/metal-native-spatial-probe-short.mp4`이며 호버 성공 영상이 아니다.

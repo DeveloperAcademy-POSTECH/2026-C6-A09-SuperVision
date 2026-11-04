@@ -186,7 +186,7 @@ fileprivate struct DevelopmentGameMenu: View {
                     Button("타이틀로") {
                         Task {
                             await titleReturn.perform {
-                                for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
+                                for id in ["development-cue", "development-pause", "development-game-menu", "minimap-hover"] { dismissWindow(id: id) }
                                 await dismissSpace()
                                 openWindow(id: "rehab-settings")
                             }

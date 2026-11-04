@@ -6,7 +6,8 @@ import simd
 /// Per reach:
 /// 1. The start point follows the resting hand. A reach begins when the hand comes
 ///    `departureDistance` closer to any nearby hold (or, with no holds, farther from the
-///    boundary center).
+///    boundary center). With holds it may begin only near where the paretic hand last let
+///    go of a hold or rested at one (`limitsReachStart`).
 /// 2. At departure every hold gets its own reach R = distance from the start to the
 ///    measured boundary in that hold's direction (`ReachBoundaryModel.rayDistance`).
 ///    - Hold inside the boundary (|t| < R − margin): gain 1, no amplification.
@@ -37,6 +38,15 @@ public struct ReachBoundaryAmplifier: Sendable {
         public var restTime: Double = 0.3
         /// Coming this much closer to the goal (m) starts a reach.
         public var departureDistance: Float = 0.03
+        /// With holds, a reach may start only within `startAnchorRadius` (m) of the start anchor:
+        /// the last place the paretic hand was clearly on the wall, i.e. where it let go of a hold
+        /// or where it rested (`restTime`) with the glove within `anchorHoldDistance` (m) of a
+        /// hold's surface. Raising the hand from the lap or bringing it back into view is then
+        /// shown 1:1 instead of amplified from there. This only decides whether a movement is a
+        /// reach; the start point stays where the hand really was. false = start anywhere.
+        public var limitsReachStart = true
+        public var startAnchorRadius: Float = 0.2
+        public var anchorHoldDistance: Float = 0.1
         /// No update for this long (s) = the hand was out of view.
         public var lossGap: Double = 0.2
         /// A reach without touch/grip ends after this time (s).
@@ -114,6 +124,9 @@ public struct ReachBoundaryAmplifier: Sendable {
     private var lastTrackedTime: Double?
     private var lastSample: (position: SIMD3<Float>, time: Double)?
     private var stillSince: Double?
+    /// Real (filtered) palm where the paretic hand last let go of a hold or rested at one
+    /// (see `Configuration.limitsReachStart`). Cleared by `reset`.
+    private var startAnchor: SIMD3<Float>?
 
     public init(configuration: Configuration = .init(), model: ReachBoundaryModel? = nil) {
         self.configuration = configuration
@@ -170,9 +183,11 @@ public struct ReachBoundaryAmplifier: Sendable {
     }
 
     /// The hold was released: the frozen offset fades as the hand moves (no jump).
+    /// The next reach may start near here (see `Configuration.limitsReachStart`).
     public mutating func endHold() {
         guard let held = heldOffset else { return }
         heldOffset = nil
+        startAnchor = lastOutput?.realHand
         if simd_length(held) > 1e-6 { release = Release(offset: held, remaining: simd_length(held), lastReal: nil) }
         stage = .resting(nil)
     }
@@ -186,6 +201,7 @@ public struct ReachBoundaryAmplifier: Sendable {
         lastTrackedTime = nil
         lastSample = nil
         stillSince = nil
+        startAnchor = nil
         filter.reset()
     }
 
@@ -277,7 +293,9 @@ public struct ReachBoundaryAmplifier: Sendable {
         case .idle:
             stage = .resting(real)
         case .resting(let start):
-            guard let start else { stage = .resting(real); return }
+            if still >= configuration.restTime, isGloveNearHold(hand: real) { startAnchor = real }
+            // Not a place a reach starts from (e.g. the lap): keep following the real hand.
+            guard let start, mayStartReach(from: start) else { stage = .resting(real); return }
             let approach = approachDistance(from: start, to: real)
             if model != nil, approach > configuration.departureDistance {
                 let targets = targets(start: start, direction: real - start)
@@ -302,6 +320,20 @@ public struct ReachBoundaryAmplifier: Sendable {
         }
         guard holds.isEmpty, let center = model?.center.vector else { return 0 }
         return simd_distance(hand, center) - simd_distance(start, center)
+    }
+
+    /// Whether a reach may start at `start` (see `Configuration.limitsReachStart`).
+    /// Only decides whether the movement counts as a reach; `start` itself is never moved.
+    private func mayStartReach(from start: SIMD3<Float>) -> Bool {
+        guard configuration.limitsReachStart, !holds.isEmpty else { return true }
+        guard let startAnchor else { return false }
+        return simd_distance(start, startAnchor) <= configuration.startAnchorRadius
+    }
+
+    /// The glove (real hand + current offset) is within `anchorHoldDistance` of a hold's surface.
+    private func isGloveNearHold(hand: SIMD3<Float>) -> Bool {
+        let glove = hand + (lastOutput?.offset ?? .zero)
+        return holds.contains { simd_distance(glove, $0.center) - $0.radius <= configuration.anchorHoldDistance }
     }
 
     /// Paper equations (1)–(4) per target with G(d), blended by intent weights.

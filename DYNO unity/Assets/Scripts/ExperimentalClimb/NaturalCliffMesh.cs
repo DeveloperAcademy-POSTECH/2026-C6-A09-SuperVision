@@ -248,11 +248,26 @@ namespace SuperVision.ExperimentalClimb
                 return false;
             }
             var points=new List<Vector3>();var protectedPoints=new List<bool>();var triangles=new List<int>();
+            // Preserve first-match welding while avoiding a quadratic scan on the device main thread.
+            var cells=new Dictionary<(int x,int y,int z),List<int>>();
+            (int x,int y,int z) Cell(Vector3 p)=>(Mathf.FloorToInt(p.x/.0001f),Mathf.FloorToInt(p.y/.0001f),Mathf.FloorToInt(p.z/.0001f));
+            void Index(int id,Vector3 p) {
+                var key=Cell(p);
+                if(!cells.TryGetValue(key,out var list)){list=new List<int>();cells.Add(key,list);}
+                list.Add(id);
+            }
             foreach(var p in input) {
-                int id=-1;for(int i=0;i<points.Count;i++)if((p-points[i]).sqrMagnitude<1e-8f){id=i;break;}
+                int id=-1;var cell=Cell(p);
+                for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++) {
+                    if(!cells.TryGetValue((cell.x+x,cell.y+y,cell.z+z),out var nearby))continue;
+                    foreach(int i in nearby)if((id<0||i<id)&&(p-points[i]).sqrMagnitude<1e-8f)id=i;
+                }
                 bool protect=OnMount(p);
-                if(id<0){id=points.Count;points.Add(p);protectedPoints.Add(protect);}
-                else if(protect&&!protectedPoints[id]){points[id]=p;protectedPoints[id]=true;}
+                if(id<0){id=points.Count;points.Add(p);protectedPoints.Add(protect);Index(id,p);}
+                else if(protect&&!protectedPoints[id]){
+                    cells[Cell(points[id])].Remove(id);
+                    points[id]=p;protectedPoints[id]=true;Index(id,p);
+                }
                 triangles.Add(id);
             }
             var parents=new int[points.Count];for(int i=0;i<parents.Length;i++)parents[i]=i;

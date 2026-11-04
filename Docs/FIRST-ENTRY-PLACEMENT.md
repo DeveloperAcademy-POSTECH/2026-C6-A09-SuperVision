@@ -1,5 +1,11 @@
 # 최초 진입 배치 (#47, #77)
 
+## 바닥 기준 절벽 배치 (2026-11-04)
+
+Vision Pro 기기에서는 수평 공간 plane 중 `Floor`로 분류된 바닥이 준비되어 있으면 그 높이를 한 번 고정한다. 코스의 가장 낮은 절벽 경계와 Forest Terrain은 이 동일한 월드 높이에 맞춘다. 따라서 코스가 시작된 뒤 사용자가 고개를 움직이거나 등반 scenery가 내려가도 실제 바닥 기준을 다시 읽어 지형을 점프시키지 않는다. 분류가 늦으면 가장 낮은 유효 수평 plane을 임시 후보로 사용한다. Simulator 또는 권한/환경 상태상 plane을 얻지 못한 경우에는 기존 눈높이 fallback으로 바로 시작하며, 이때도 절벽과 Terrain은 같은 fallback 높이에 맞춘다.
+
+Unity Editor와 desktop fixture에는 공간 plane provider가 없으므로, 그때만 기존 눈높이 fallback을 사용한다. 이는 실기기 실제 바닥 검증을 대체하지 않는다. 진단 JSONL schema 2에는 `floorTracked`, `trackedFloorY`, `courseGroundY`, `cliffFloorY`가 포함되며, 실제 기기에서는 이 세 높이가 일치하는지 확인한다.
+
 ## 바뀐 동작
 
 몰입 공간이 열리는 것과 머리 pose 준비를 구분한다. Swift 타이틀은 새 센서 packet의 immersiveReady와 headValid를 함께 확인한다. Unity 준비 경로는 처음 시작과 다시하기 모두 `CoursePlacementGate`를 거친다.

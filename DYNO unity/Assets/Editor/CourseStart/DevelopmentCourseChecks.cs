@@ -308,7 +308,9 @@ public static class DevelopmentCourseChecks
         var backdrop=controller.courseView.Backdrop;var run=controller.courseView.ClimbRun;
         Check(backdrop.SummitHeight>=run.MinimumSummitHeight-.0001f,"Natural cliff preserves the latest summit hold clearance");
         Check(backdrop.BaseRim!=null && backdrop.BaseRim.Length>=2,"Cliff exposes its lower rim for authored environment anchoring");
-        Check(Mathf.Abs(backdrop.FloorReference.y+controller.courseView.groundStyle.eyeClearance)<.0001f,"Initial floor reference stays fixed through restart/head turns");
+        float expectedBase=run.Layout.Bounds.min.y-controller.courseView.cliffStyle.bottomMargin;
+        Check(Mathf.Abs(backdrop.FloorReference.y-expectedBase)<.0001f,"Floor reference is the actual lowest cliff edge, not an eye-height estimate");
+        Check(Mathf.Abs(controller.courseView.CoursePose.position.y+backdrop.FloorReference.y-controller.courseView.GroundWorldY)<.0001f,"Cliff base and captured ground share one world height");
     }
     static void CheckCliff(SuperVision.ExperimentalClimb.ClimbBackdropView cliff)
     {

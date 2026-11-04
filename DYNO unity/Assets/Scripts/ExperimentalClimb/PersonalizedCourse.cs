@@ -11,6 +11,12 @@ namespace SuperVision.ExperimentalClimb
         Bounds Bounds {get;} float GoalHeight {get;}
         List<CliffFacet> Facets {get;} CliffFacet FacetFor(int hold);
     }
+    [Serializable]
+    public sealed class CourseStep {
+        public int Hold;
+        public float DepartureHeight;
+        public CourseStep(int hold,float height){Hold=hold;DepartureHeight=height;}
+    }
     public enum ReachDirection { Up, UpForward, Forward }
     [Serializable]
     public sealed class ChallengePair {
@@ -51,12 +57,18 @@ namespace SuperVision.ExperimentalClimb
         public readonly List<Vector3> LocalTargets=new List<Vector3>();
         public readonly List<float> ArrivalHeights=new List<float>();
         public readonly List<int> RequiredChallenges=new List<int>();
+        public readonly List<float> LocalEndHeights=new List<float>();
+        public readonly List<int[]> ChoiceRows=new List<int[]>();
+        // Example connected routes for verification; runtime never requires these sequences.
+        public readonly List<CourseStep> PrimaryRoute=new List<CourseStep>();
+        public readonly List<CourseStep> AlternateRoute=new List<CourseStep>();
         public readonly List<string> Evidence=new List<string>();
         public readonly List<Vector3> positions=new List<Vector3>();
         public readonly ChallengePair[] Pairs;
         public readonly float EndHeight;
         public readonly Result Input;
         readonly System.Random random;
+        readonly Dictionary<Vector3,float>[] ends={new Dictionary<Vector3,float>(),new Dictionary<Vector3,float>()};
         readonly AssumedReachRegionReader.PreparedQueries[] queries=new AssumedReachRegionReader.PreparedQueries[2];
         // Prototype values, not clinical thresholds. Direction refers to the fixed measurement frame.
         public const float OrdinaryFraction=.55f, ChallengeFraction=.92f;
@@ -66,7 +78,7 @@ namespace SuperVision.ExperimentalClimb
         sealed class TargetOption { public Vector3 Target,Preparation; public float MinimumExtra; }
 
         public const float RecoveryReach=.26f, MinimumChallengePull=.24f;
-        public float PullLimitFor(int hold) => positions[hold].y-EndHeight;
+        public float PullLimitFor(int hold) => positions[hold].y-LocalEndHeights[hold];
         public bool IsAvailable(int hold) => Pairs.Take(RequiredChallenges[hold]).All(p=>p.Completed);
         Vector3 Endpoint(Vector3 point) => new Vector3(point.x,EndHeight,point.z);
         static Vector3 Flip(Vector3 p)=>new Vector3(p.x,p.y,-p.z);
@@ -81,7 +93,9 @@ namespace SuperVision.ExperimentalClimb
             var easy=new List<Vector3>[2];var recovery=new List<Vector3>[2];
             for(int h=0;h<2;h++) {
                 queries[h]=new AssumedReachRegionReader.PreparedQueries(Input.GetArm(h==0?"left":"right").assumedRegion);
-                easy[h]=Candidates(h,OrdinaryFraction);
+                easy[h]=new List<Vector3>();
+                foreach(float fraction in new[]{.35f,.45f,.55f,.65f,.75f})easy[h].AddRange(Candidates(h,fraction,.12f,false));
+                easy[h]=easy[h].Distinct().ToList();
                 recovery[h]=new List<Vector3>();
                 foreach(float fraction in new[]{.35f,.45f,.55f})recovery[h].AddRange(Candidates(h,fraction,.12f));
                 if(easy[h].Count==0)throw new InvalidOperationException("연결 가능한 일반 홀드가 부족합니다. 양손 측정과 명치 높이를 재확인해 주세요.");
@@ -92,20 +106,46 @@ namespace SuperVision.ExperimentalClimb
             for(int set=0;set<directions.Length;set++) {
                 int bHand=set%2,aHand=1-bHand;var direction=directions[set];
                 var options=DirectionalTargets(bHand,direction);
-                var aOptions=easy[aHand];
+                var aOptions=Candidates(aHand,OrdinaryFraction);
                 if(options.Count==0||aOptions.Count==0)
                     throw new InvalidOperationException((bHand==0?"왼손":"오른손")+" "+direction+" 방향의 도전/준비 경로가 부족합니다. 해당 방향 측정을 재확인해 주세요.");
-                bool added=false;int count=Count;
+                Exception lastFailure=null;bool added=false;int count=Count,routeCount=PrimaryRoute.Count,alternateCount=AlternateRoute.Count,choiceCount=ChoiceRows.Count;
                 for(int attempt=0;attempt<400&&!added;attempt++) {
                     Truncate(count);
+                    PrimaryRoute.RemoveRange(routeCount,PrimaryRoute.Count-routeCount);
+                    AlternateRoute.RemoveRange(alternateCount,AlternateRoute.Count-alternateCount);
+                    ChoiceRows.RemoveRange(choiceCount,ChoiceRows.Count-choiceCount);
                     try {
                         float next=height;
-                        int transition=Add(easy[bHand],bHand,next,set);next=PullLimitFor(transition);
-                        int ordinary=Add(easy[aHand],aHand,next,set);next=PullLimitFor(ordinary);
+                        // Different lengths and depth rhythms, with two valid choices at each arrival.
+                        // Shared partial departure heights allow a choice without forcing a full stroke.
+                        int rows=new[]{3,4,2,3}[set];
+                        for(int row=0;row<rows;row++) {
+                            int hand=(row+set)%2;
+                            float stride=.12f;
+                            var first=easy[hand].Where(p=>p.y-SupportedEnd(hand,p)>=stride+.02f).ToList();
+                            var second=easy[1-hand].Where(p=>p.y-SupportedEnd(1-hand,p)>=(row==0?.28f:stride+.02f)).ToList();
+                            int main=Add(first,hand,next,set,true,row==rows-1?2:row%3);
+                            int alternate=Add(second,1-hand,next,set,true,row==rows-1?2:(row+1)%3);
+                            next+=row==rows-1?Mathf.Min(PullLimitFor(main),PullLimitFor(alternate))-next-.01f:
+                                (Mathf.Min(PullLimitFor(main),PullLimitFor(alternate))-next)*.75f;
+                            PrimaryRoute.Add(new CourseStep(main,next));
+                            AlternateRoute.Add(new CourseStep(alternate,next));
+                            ChoiceRows.Add(new[]{main,alternate});
+                        }
+                        // Return from a short, near-body stroke to a supported chest-reaching hold
+                        // before the directional setup, leaving room for the low preparation contact.
+                        var bridges=easy[aHand].Where(p=>SupportedEnd(aHand,p)<=EndHeight+.00001f).ToList();
+                        int bridge=Add(bridges,aHand,next,set,true,2);next=PullLimitFor(bridge);
+                        PrimaryRoute.Add(new CourseStep(bridge,next));AlternateRoute.Add(new CourseStep(bridge,next));
                         var option=options[random.Next(options.Count)];
                         int preparation=Add(new List<Vector3>{option.Preparation},bHand,next,set);next=PullLimitFor(preparation);
+                        PrimaryRoute.Add(new CourseStep(preparation,next));AlternateRoute.Add(new CourseStep(preparation,next));
                         int a=Add(aOptions,aHand,next,set);
                         float referenceHeight=PullLimitFor(a);
+                        if(Enumerable.Range(0,Count).Any(i=>PullLimitFor(i)>referenceHeight+.00001f))
+                            throw new InvalidOperationException("Earlier choice could bypass the challenge reach");
+                        PrimaryRoute.Add(new CourseStep(a,referenceHeight-.01f));AlternateRoute.Add(new CourseStep(a,referenceHeight-.01f));
                         int b=Add(new List<Vector3>{option.Target},bHand,referenceHeight,set);
                         var start=Endpoint(option.Preparation);
                         // Free hands remain at their physical endpoints while the wall moves.
@@ -113,6 +153,7 @@ namespace SuperVision.ExperimentalClimb
                         endpoints[aHand]=Endpoint(LocalTargets[a]);
                         var recoveryIds=new int[3];var recoveryStarts=new Vector3[3];
                         float recoveryHeight=PullLimitFor(b);
+                        PrimaryRoute.Add(new CourseStep(b,recoveryHeight));AlternateRoute.Add(new CourseStep(b,recoveryHeight));
                         for(int row=0;row<3;row++) {
                             int hand=row%2==0?bHand:aHand;var origin=endpoints[hand];
                             var nearby=recovery[hand].Where(p=>Vector3.Distance(p,origin)<=RecoveryReach&&PathSupported(hand,origin,p)).ToList();
@@ -120,6 +161,7 @@ namespace SuperVision.ExperimentalClimb
                             recoveryStarts[row]=origin;recoveryIds[row]=Add(nearby,hand,recoveryHeight,set+1);
                             endpoints[hand]=Endpoint(LocalTargets[recoveryIds[row]]);
                             recoveryHeight=PullLimitFor(recoveryIds[row]);
+                            PrimaryRoute.Add(new CourseStep(recoveryIds[row],recoveryHeight));AlternateRoute.Add(new CourseStep(recoveryIds[row],recoveryHeight));
                         }
                         pairs.Add(new ChallengePair {A=a,B=b,Preparation=preparation,ReferenceHeight=referenceHeight,RecommendedHand=bHand,
                             Direction=direction,
@@ -127,24 +169,44 @@ namespace SuperVision.ExperimentalClimb
                             Recovery=recoveryIds,RecoveryStarts=recoveryStarts,
                             PlannedExtra=Vector3.Distance(start,option.Target)-ContactAllowance});
                         height=recoveryHeight;added=true;
-                    }catch(InvalidOperationException){ /* Retry this block without changing earlier valid placements. */ }
+                    }catch(InvalidOperationException error){lastFailure=error; /* Retry this block without changing earlier valid placements. */ }
                 }
-                if(!added)throw new InvalidOperationException("도전 홀드의 간격을 확보할 수 없습니다. 측정과 명치 높이를 재확인해 주세요.");
+                if(!added)throw new InvalidOperationException("도전 홀드의 간격을 확보할 수 없습니다. 측정과 명치 높이를 재확인해 주세요.",lastFailure);
             }
-            for(int row=0;row<2;row++){int id=Add(easy[row%2],row%2,height,pairs.Count);height=PullLimitFor(id);}
+            for(int row=0;row<2;row++) {
+                int id=Add(easy[row%2],row%2,height,pairs.Count,true,row);
+                height=PullLimitFor(id);PrimaryRoute.Add(new CourseStep(id,height));AlternateRoute.Add(new CourseStep(id,height));
+            }
+            // When the chosen alternative can cover two rises, omit the intermediate ordinary row.
+            // Check support at the later arrival as well as the complete source stroke.
+            for(int n=0;n+2<AlternateRoute.Count;n++) {
+                var step=AlternateRoute[n];var omitted=AlternateRoute[n+1];var following=AlternateRoute[n+2];
+                if(!ChoiceRows.Any(row=>row.Contains(step.Hold))||!ChoiceRows.Any(row=>row.Contains(omitted.Hold)))continue;
+                float end=omitted.DepartureHeight;
+                var alternatives=ChoiceRows.First(v=>v.Contains(step.Hold));
+                int source=alternatives.OrderByDescending(PullLimitFor).First();
+                if(PullLimitFor(source)<end+.005f)continue;
+                int h=RecommendedHands[following.Hold];
+                var point=positions[following.Hold]-Vector3.up*end;
+                if(queries[h].Query(Flip(point),Input.frame.id).State!="assumedReachable")continue;
+                step.Hold=source;step.DepartureHeight=end;AlternateRoute.RemoveAt(n+1);
+            }
             Pairs=pairs.ToArray();GoalHeight=height;
-            // Generation order is climbing order; facet extents enclose neighbours even across lower B targets.
+            // Sort mounting facets by wall height; preserve independent example routes through the remap.
             var order=Enumerable.Range(0,Count).OrderBy(i=>positions[i].y).ToArray();
             var oldPositions=positions.ToArray();var oldHands=RecommendedHands.ToArray();var oldTargets=LocalTargets.ToArray();var oldHeights=ArrivalHeights.ToArray();
-            var oldRequired=RequiredChallenges.ToArray();var oldEvidence=Evidence.ToArray();
+            var oldRequired=RequiredChallenges.ToArray();var oldEvidence=Evidence.ToArray();var oldEnds=LocalEndHeights.ToArray();
             var remap=new int[Count];
-            for(int i=0;i<Count;i++){int old=order[i];remap[old]=i;positions[i]=oldPositions[old];RecommendedHands[i]=oldHands[old];LocalTargets[i]=oldTargets[old];ArrivalHeights[i]=oldHeights[old];RequiredChallenges[i]=oldRequired[old];Evidence[i]=oldEvidence[old];}
+            for(int i=0;i<Count;i++){int old=order[i];remap[old]=i;positions[i]=oldPositions[old];RecommendedHands[i]=oldHands[old];LocalTargets[i]=oldTargets[old];ArrivalHeights[i]=oldHeights[old];RequiredChallenges[i]=oldRequired[old];Evidence[i]=oldEvidence[old];LocalEndHeights[i]=oldEnds[old];}
+            foreach(var step in PrimaryRoute.Concat(AlternateRoute))step.Hold=remap[step.Hold];
+            for(int r=0;r<ChoiceRows.Count;r++)ChoiceRows[r]=ChoiceRows[r].Select(i=>remap[i]).ToArray();
             foreach(var p in Pairs){p.A=remap[p.A];p.B=remap[p.B];p.Preparation=remap[p.Preparation];p.Recovery=p.Recovery.Select(i=>remap[i]).ToArray();}
             var bounds=new Bounds(positions[0],Vector3.zero);
             for(int i=0;i<Count;i++){bounds.Encapsulate(positions[i]);Facets.Add(new CliffFacet(i,1,positions[i]+Vector3.forward*.08f,Vector2.zero,positions[i].y-.06f,positions[i].y+.06f));}
             Bounds=bounds;
         }
         void Truncate(int n) {
+            LocalEndHeights.RemoveRange(n,Count-n);
             RequiredChallenges.RemoveRange(n,Count-n);
             positions.RemoveRange(n,Count-n);RecommendedHands.RemoveRange(n,RecommendedHands.Count-n);
             LocalTargets.RemoveRange(n,LocalTargets.Count-n);ArrivalHeights.RemoveRange(n,ArrivalHeights.Count-n);Evidence.RemoveRange(n,Evidence.Count-n);
@@ -166,7 +228,7 @@ namespace SuperVision.ExperimentalClimb
 
                 float minimum=Mathf.Max(.06f,radius*.18f);
                 float pull=target.y-EndHeight;
-                if(target.z<.12f||Mathf.Abs(target.x)>.65f||pull<MinimumChallengePull||!PullSupported(hand,target,pull))continue;
+                if(target.z<.12f||Mathf.Abs(target.x)>.65f||pull<MinimumChallengePull||SupportedEnd(hand,target)>EndHeight+.00001f||SupportedEnd(hand,target+Vector3.up*.01f)>EndHeight+.00001f)continue;
                 int accepted=0;
                 foreach(var preparation in preparations) {
                     var start=Endpoint(preparation);var delta=target-start;
@@ -182,12 +244,12 @@ namespace SuperVision.ExperimentalClimb
             }
             return result;
         }
-        List<Vector3> Candidates(int hand,float fraction,float minimumDepth=.18f) {
+        List<Vector3> Candidates(int hand,float fraction,float minimumDepth=.18f,bool chestOnly=true) {
             var r=Input.GetArm(hand==0?"left":"right").assumedRegion;
             var result=new List<Vector3>();
             var directions=new List<Vector3>();
             foreach(var face in r.triangles) {var d=Vector3.zero;foreach(int i in face.indices)d+=(r.nodes[i].position.Vector-r.center.Vector).normalized;directions.Add(d.normalized);}
-            for(int elevation=0;elevation<=80;elevation+=10)for(int yaw=-60;yaw<=60;yaw+=15) {
+            for(int elevation=chestOnly?0:-60;elevation<=80;elevation+=10)for(int yaw=-75;yaw<=75;yaw+=15) {
                 float e=elevation*Mathf.Deg2Rad,y=yaw*Mathf.Deg2Rad;
                 directions.Add(Flip(new Vector3(Mathf.Sin(y)*Mathf.Cos(e),Mathf.Sin(e),Mathf.Cos(y)*Mathf.Cos(e))));
             }
@@ -195,34 +257,51 @@ namespace SuperVision.ExperimentalClimb
                 var limit=queries[hand].RadialLimit(direction);
                 if(!limit.RadialLimit.HasValue)continue;
                 var p=Flip(r.center.Vector+direction.normalized*limit.RadialLimit.Value*fraction);
-                if(p.z<minimumDepth||p.y<EndHeight+.13f||Mathf.Abs(p.x)>.65f||!PullSupported(hand,p,p.y-EndHeight))continue;
+                if(p.z<minimumDepth||p.y<EndHeight+.13f||Mathf.Abs(p.x)>.65f)continue;
+                float end=SupportedEnd(hand,p);
+                if(p.y-end<.13f||(chestOnly&&end>EndHeight+.00001f))continue;
                 result.Add(p);
             }
             return result;
+        }
+        // Stop before the first unsupported sample; never bridge holes in the measured patches.
+        // Fixed at generation, so releasing/regrabbing cannot renew the allowance.
+        float SupportedEnd(int hand,Vector3 point) {
+            if(ends[hand].TryGetValue(point,out float cached))return cached;
+            float result=point.y;
+            if(point.y>EndHeight&&queries[hand].Query(Flip(point),Input.frame.id).State=="assumedReachable") {
+                int samples=Mathf.CeilToInt((point.y-EndHeight)/.005f);
+                for(int i=1;i<=samples;i++) {
+                    float y=Mathf.Max(EndHeight,point.y-i*.005f);
+                    if(queries[hand].Query(Flip(new Vector3(point.x,y,point.z)),Input.frame.id).State!="assumedReachable")break;
+                    result=y;
+                }
+            }
+            ends[hand][point]=result;return result;
         }
         bool PathSupported(int hand,Vector3 from,Vector3 to) {
             int samples=Mathf.Max(1,Mathf.CeilToInt(Vector3.Distance(from,to)/.02f));
             for(int i=0;i<=samples;i++)if(queries[hand].Query(Flip(Vector3.Lerp(from,to,i/(float)samples)),Input.frame.id).State!="assumedReachable")return false;
             return true;
         }
-        bool PullSupported(int hand,Vector3 p,float distance) {
-            if(distance<0)return false;
-            int count=Mathf.CeilToInt(distance/.02f);
-            for(int i=0;i<=count;i++) {
-                var q=Flip(p-Vector3.up*distance*i/Mathf.Max(1,count));
-                if(queries[hand].Query(q,Input.frame.id).State!="assumedReachable")return false;
+        int Add(List<Vector3> candidates,int hand,float height,int required,bool variety=false,int depthBand=0) {
+            if(candidates.Count==0)throw new InvalidOperationException("No supported candidates");
+            if(variety) {
+                var recent=Enumerable.Range(0,Count).Where(i=>RecommendedHands[i]==hand).Reverse().Take(3).Select(i=>LocalTargets[i]).ToArray();
+                // Coarse near/middle/far intent plus novelty, not a repeated left/right lane.
+                float depth=new[]{.16f,.30f,.45f}[depthBand];
+                candidates=candidates.Select(p=>new {Point=p,Score=-Mathf.Abs(p.z-depth)*2f-Mathf.Abs(p.x)*.25f+
+                    (recent.Length==0?0:recent.Min(q=>new Vector2(p.x-q.x,p.z-q.z).magnitude))+(float)random.NextDouble()*.07f})
+                    .OrderByDescending(v=>v.Score).Select(v=>v.Point).ToList();
             }
-            return true;
-        }
-        int Add(List<Vector3> candidates,int hand,float height,int required) {
-            int start=random.Next(candidates.Count);
+            int start=variety?0:random.Next(candidates.Count);
             for(int n=0;n<candidates.Count;n++) {
                 var local=candidates[(start+n)%candidates.Count];var position=local+Vector3.up*height;
                 // Separate front-projected mounting footprints as well as 3D contacts.
                 // Different depths alone must not permit two holds to share the same rock face.
                 if(positions.Any(p=>Vector3.Distance(p,position)<.125f ||
                     (Mathf.Abs(p.x-position.x)<.14f && Mathf.Abs(p.y-position.y)<.11f)))continue;
-                positions.Add(position);RequiredChallenges.Add(required);LocalTargets.Add(local);ArrivalHeights.Add(height);RecommendedHands.Add(hand);Evidence.Add("assumedReachable");return Count-1;
+                positions.Add(position);LocalEndHeights.Add(SupportedEnd(hand,local));RequiredChallenges.Add(required);LocalTargets.Add(local);ArrivalHeights.Add(height);RecommendedHands.Add(hand);Evidence.Add("assumedReachable");return Count-1;
             }
             throw new InvalidOperationException("홀드가 겹쳐 코스를 연결하지 못했습니다. 측정과 기준 높이를 재확인해 주세요.");
         }

@@ -84,7 +84,7 @@ namespace SuperVision.ExperimentalClimb {
         [Serializable] sealed class Snapshot {
             public string sessionID,attemptID,frameID,generatedAt,registration="userConfirmedHeadYawRebase";
             public bool synthetic;public int seed;public float endHeight;
-            public Vector3[] contacts;public int[] recommendedHands;public float[] arrivalHeights;public ChallengePair[] challenges;
+            public Vector3[] contacts;public int[] recommendedHands;public float[] arrivalHeights,localEndHeights;public CourseStep[] primaryRoute,alternateRoute;public ChallengePair[] challenges;
         }
         [Serializable] sealed class Acquisition {
             public int hold,hand;public float aAcceptedPull,holdPullLimit,remainingPull;public float height;public double time;
@@ -147,7 +147,8 @@ namespace SuperVision.ExperimentalClimb {
                 try { File.WriteAllText(planPath,JsonUtility.ToJson(new Snapshot {
                     sessionID=plan.Input.sessionID,attemptID=plan.Input.attemptID,frameID=plan.Input.frame.id,generatedAt=plan.Input.generatedAt,
                     synthetic=plan.Input.isSynthetic,seed=plan.Seed,endHeight=plan.EndHeight,contacts=plan.positions.ToArray(),
-                    recommendedHands=plan.RecommendedHands.ToArray(),arrivalHeights=plan.ArrivalHeights.ToArray(),challenges=plan.Pairs
+                    recommendedHands=plan.RecommendedHands.ToArray(),arrivalHeights=plan.ArrivalHeights.ToArray(),localEndHeights=plan.LocalEndHeights.ToArray(),
+                    primaryRoute=plan.PrimaryRoute.ToArray(),alternateRoute=plan.AlternateRoute.ToArray(),challenges=plan.Pairs
                 },true)); } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}
             }
             for(int i=0;i<plan.Pairs.Length;i++) {

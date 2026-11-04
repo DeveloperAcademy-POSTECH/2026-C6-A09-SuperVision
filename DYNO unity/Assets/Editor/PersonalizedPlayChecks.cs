@@ -11,7 +11,7 @@ using SuperVision.Climbing;
 [InitializeOnLoad]
 public static class PersonalizedPlayChecks {
     const string Key="DYNO.PersonalizedPlayChecks";
-    static double start;static int stage,index;static int[] order;
+    static double start;static int stage,index;static CourseStep[] route;
     static PlaceholderCourseView view;static Vector3 hand;static float wait;static bool grabbed,aligned;static double lastLog;static int lastFrame=-1;static double lastSample;
     static PersonalizedPlayChecks(){if(SessionState.GetBool(Key,false))Attach();}
     static void Attach(){start=EditorApplication.timeSinceStartup;EditorApplication.update+=Tick;}
@@ -42,13 +42,14 @@ public static class PersonalizedPlayChecks {
             }
             foreach(var pair in plan.Pairs)Check(pair.SurfaceExtra>=pair.MinimumExtra,"Actual fitted B surface keeps extra reach");
             CheckChallengeColors(run,plan);
-            order=Enumerable.Range(0,plan.Count).OrderBy(i=>plan.ArrivalHeights[i]).ToArray();
+            route=(Environment.GetEnvironmentVariable("DYNO_PERSONALIZED_ALT")=="1"?plan.AlternateRoute:plan.PrimaryRoute).ToArray();
+            Check(route.Length<plan.Count,"Replay omits ordinary alternatives");
             view.SetPaused(false);stage=2;hand=new Vector3(0,-.5f,.1f);
             return;
         }
         if(stage==2){
             if(lastSample==0)CapturePreview(run,plan);
-            int target=order[index],h=plan.RecommendedHands[target];double now=Time.realtimeSinceStartupAsDouble;float dt=lastSample==0?0:Mathf.Min((float)(now-lastSample),.035f);lastSample=now;
+            int target=route[index].Hold,h=plan.RecommendedHands[target];double now=Time.realtimeSinceStartupAsDouble;float dt=lastSample==0?0:Mathf.Min((float)(now-lastSample),.035f);lastSample=now;
             var p=plan.positions[target]-Vector3.up*run.Motor.Height;
             if(EditorApplication.timeSinceStartup-lastLog>10){lastLog=EditorApplication.timeSinceStartup;Debug.Log($"Personalized replay index={index} target={target} held={run.Motor.Grips.Held(h)} release={run.Motor.Grips.LastRelease(h)} height={run.Motor.Height} hand={hand} point={p}");}
             if(grabbed&&run.Motor.Grips.Held(h)!=target){
@@ -62,14 +63,16 @@ public static class PersonalizedPlayChecks {
             }
             else {
                 wait+=dt;
-                bool partialA=plan.Pairs.Any(pair=>pair.A==target);
-                float finish=plan.PullLimitFor(target)-(partialA?.01f:0);
-                if(wait>.1f)hand+=Vector3.down*.12f*dt;
-                if(run.Motor.Height>=finish-(index+1==order.Length?0:.00001f)){
+                float finish=route[index].DepartureHeight;
+                // At a fixed endpoint, keep a normal-speed pull so the real motor clamps it.
+                // Infinitesimal remaining distances can fall below minimumPullSpeed.
+                bool atLimit=Mathf.Abs(finish-plan.PullLimitFor(target))<.00001f;
+                if(wait>.1f)hand+=Vector3.down*(atLimit?.12f*dt:Mathf.Min(.12f*dt,Mathf.Max(0,finish-run.Motor.Height)));
+                if(run.Motor.Height>=finish-(index+1==route.Length?0:.00001f)){
                     view.SetPaused(true);float height=run.Motor.Height;
-                    Check(Mathf.Abs(height-finish)<.0001f,"Chest endpoint or deliberately partial A reached");
+                    Check(Mathf.Abs(height-finish)<.0001f,"Planned departure reached by hand input");
                     view.SetPaused(false);hand=new Vector3(0,-.5f,.1f);grabbed=false;aligned=false;index++;
-                    if(index==order.Length){Check(run.Motor.Challenge.Complete,"All required B grips acquired");Check(run.Motor.Completed,"Course completed through real motor");Finish(0);return;}
+                    if(index==route.Length){Check(run.Motor.Challenge.Complete,"All required B grips acquired");Check(run.Motor.Completed,"Course completed through real motor");Finish(0);return;}
                 }
             }
             var frame=new ClimbHandFrame{tracked=true,gripKnown=true,squeezed=true,wrist=hand,contact=hand,sourceTime=now};
@@ -111,6 +114,6 @@ public static class PersonalizedPlayChecks {
         UnityEngine.Object.Destroy(capture);UnityEngine.Object.Destroy(texture);
         camera.transform.SetPositionAndRotation(position,rotation);
     }
-    static void Finish(int code){if(code==0)Debug.Log("PERSONALIZED_PLAY_CHECKS_PASSED fitted contacts, wall build, labels, four B grips, long pulls, twelve recovery grips, pause/reacquisition, full motor completion");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
+    static void Finish(int code){if(code==0)Debug.Log("PERSONALIZED_PLAY_CHECKS_PASSED fitted contacts, wall build, labels, optional ordinary holds omitted, partial departures, four early B grips, twelve recovery grips, pause/reacquisition, full motor completion");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
 }
 #endif

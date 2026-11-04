@@ -163,9 +163,33 @@ namespace SuperVision.ExperimentalClimb
                 }
                 Vector2 center=Vector2.zero;foreach(int id in loop)center+=positions[id];center/=loop.Count;
                 var middle=At(center,Depth(center));
+                // Flat mount fragments need no center fan. Preserve the surrounding rock/summit
+                // triangulation and all boundary vertices
+                // (including T-junctions) and retain the fan for curved depth blends or collinearity.
+                bool flatFragment=false;
+                bool insideMount=false;
+                foreach(var mount in mounts) {
+                    bool contained=true;
+                    foreach(int id in expanded) {
+                        var delta=positions[id]-mount.Center;
+                        if(Mathf.Abs(delta.x)>mount.Half.x+.00003f||Mathf.Abs(delta.y)>mount.Half.y+.00003f){contained=false;break;}
+                    }
+                    if(contained){insideMount=true;break;}
+                }
+                if(insideMount&&(expanded.Count==3||expanded.Count==4)) {
+                    var a=world[expanded[0]];var b=world[expanded[1]];var c=world[expanded[2]];
+                    var normal=Vector3.Cross(b-a,c-a);
+                    flatFragment=normal.sqrMagnitude>1e-12f&&Mathf.Abs(Vector3.Dot(middle-a,normal.normalized))<.000001f;
+                    if(expanded.Count==4) {
+                        var d=world[expanded[3]];
+                        flatFragment&=Vector3.Cross(c-a,d-a).sqrMagnitude>1e-12f&&Mathf.Abs(Vector3.Dot(d-a,normal.normalized))<.000001f;
+                        if(flatFragment)Tri(a,d,c);
+                    }
+                    if(flatFragment)Tri(a,c,b);
+                }
                 for(int e=0;e<expanded.Count;e++) {
                     int a=expanded[e],b=expanded[(e+1)%expanded.Count];
-                    Tri(middle,world[b],world[a]);
+                    if(!flatFragment)Tri(middle,world[b],world[a]);
                     var key=a<b?(a,b):(b,a);boundary.TryGetValue(key,out int count);boundary[key]=count+1;
                 }
             }
@@ -183,7 +207,9 @@ namespace SuperVision.ExperimentalClimb
                 }
                 return false;
             }
-            foreach(var pair in boundary)if(pair.Value==1 && OnSilhouette(positions[pair.Key.Item1],positions[pair.Key.Item2])) {
+            // Opposite zero-thickness front folds are cancelled by RemoveSlivers below.
+            // An odd incidence (including three before cancellation) still exposes the silhouette.
+            foreach(var pair in boundary)if(pair.Value%2==1 && OnSilhouette(positions[pair.Key.Item1],positions[pair.Key.Item2])) {
                 int ia=pair.Key.Item1,ib=pair.Key.Item2;Vector3 a=world[ia],b=world[ib];
                 // Orient the exterior side from its location around the silhouette.
                 var edge=XY(b-a);var midpoint=(XY(a)+XY(b))*.5f;
@@ -194,7 +220,7 @@ namespace SuperVision.ExperimentalClimb
                 var ar=new Vector3(a.x,a.y,back);var br=new Vector3(b.x,b.y,back);
                 Tri(a,b,br);Tri(a,br,ar);Tri(rearCenter,ar,br);
             }
-            vertices=RemoveSlivers(vertices);
+            vertices=RemoveSlivers(vertices,mounts);
             var mesh=new Mesh{name="Block rock with local hold patches"};
             if(vertices.Count>65535)mesh.indexFormat=IndexFormat.UInt32;
             mesh.SetVertices(vertices);var indices=new int[vertices.Count];for(int i=0;i<indices.Length;i++)indices[i]=i;
@@ -209,12 +235,25 @@ namespace SuperVision.ExperimentalClimb
         }
         // Clipping can create submillimetre intersections. Weld numerical duplicates, then
         // collapse only tiny triangle edges in the entire topology, including the back cap.
-        static List<Vector3> RemoveSlivers(List<Vector3> input)
+        static List<Vector3> RemoveSlivers(List<Vector3> input,List<MountPatch> mounts)
         {
-            var points=new List<Vector3>();var triangles=new List<int>();
+            // Never collapse a mounting-plane vertex into an adjacent relief vertex.
+            // Even a submillimetre displacement can tilt the otherwise flat contact backing.
+            bool OnMount(Vector3 p) {
+                foreach(var mount in mounts) {
+                    var d=XY(p)-mount.Center;
+                    if(Mathf.Abs(d.x)<=mount.Half.x+.000001f&&Mathf.Abs(d.y)<=mount.Half.y+.000001f&&
+                       Mathf.Abs(p.z-mount.Facet.Depth(p.x,p.y))<.000001f)return true;
+                }
+                return false;
+            }
+            var points=new List<Vector3>();var protectedPoints=new List<bool>();var triangles=new List<int>();
             foreach(var p in input) {
                 int id=-1;for(int i=0;i<points.Count;i++)if((p-points[i]).sqrMagnitude<1e-8f){id=i;break;}
-                if(id<0){id=points.Count;points.Add(p);}triangles.Add(id);
+                bool protect=OnMount(p);
+                if(id<0){id=points.Count;points.Add(p);protectedPoints.Add(protect);}
+                else if(protect&&!protectedPoints[id]){points[id]=p;protectedPoints[id]=true;}
+                triangles.Add(id);
             }
             var parents=new int[points.Count];for(int i=0;i<parents.Length;i++)parents[i]=i;
             int Root(int i){while(parents[i]!=i){parents[i]=parents[parents[i]];i=parents[i];}return i;}
@@ -227,6 +266,7 @@ namespace SuperVision.ExperimentalClimb
                     if(Vector3.Cross(points[b]-points[a],points[c]-points[a]).sqrMagnitude>1.1e-12f)continue;
                     float ab=(points[a]-points[b]).sqrMagnitude,bc=(points[b]-points[c]).sqrMagnitude,ca=(points[c]-points[a]).sqrMagnitude;
                     int from=b,to=a;if(bc<ab&&bc<ca){from=c;to=b;}else if(ca<ab){from=a;to=c;}
+                    if(protectedPoints[from]&&!protectedPoints[to]){int swap=from;from=to;to=swap;}
                     parents[from]=to;changed=true;
                 }
             }

@@ -5,7 +5,7 @@ using UnityEngine;
 using SuperVision.Climbing;
 namespace SuperVision.ExperimentalClimb
 {
-    // Adapts the teammate-owned prefab/surface/feedback APIs. No SwiftReachCourse or legacy binder.
+    // Adapts the teammate-owned prefab/surface/feedback APIs without a scene-authored course.
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;

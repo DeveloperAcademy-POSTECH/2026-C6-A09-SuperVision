@@ -1,6 +1,5 @@
 #if UNITY_EDITOR
 using System;
-using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -14,47 +13,11 @@ public static class ReachMeasurementSetup
     [MenuItem("Tools/SuperVision/Measurement/Open Step 1 Preview")]
     public static void OpenPreview() {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-        if (System.IO.File.Exists(ScenePath)) {
-            var existing = EditorSceneManager.OpenScene(ScenePath);
-            ConfigurePresentation(existing);
-            EditorSceneManager.SaveScene(existing);
-            return;
-        }
-        var scene = EditorSceneManager.OpenScene("Assets/Scenes/Level_Fade.unity", OpenSceneMode.Single);
-        // Reuse the known XR rig and render settings, but never modify the source scene.
-        foreach (var root in scene.GetRootGameObjects()) {
-            if (root.name != "XR Origin (VR)" && root.name != "AR Session" && root.name != "XR Interaction Manager"
-                && root.name != "Directional Light" && root.name != "Global Volume") UnityEngine.Object.DestroyImmediate(root);
-        }
-        foreach (var follower in UnityEngine.Object.FindObjectsByType<HandPoseFollower>(FindObjectsSortMode.None))
-            UnityEngine.Object.DestroyImmediate(follower.gameObject);
-        foreach (var probe in UnityEngine.Object.FindObjectsByType<SwiftUIWindowProbe>(FindObjectsSortMode.None))
-            UnityEngine.Object.DestroyImmediate(probe);
-        // Measurement rig belongs only to this scene, with no duplicate persistent XR roots.
-        foreach (var persist in UnityEngine.Object.FindObjectsByType<PersistentXRRoot>(FindObjectsSortMode.None))
-            UnityEngine.Object.DestroyImmediate(persist);
-        var head = Camera.main;
-        if (head == null || head.transform.parent == null) throw new InvalidOperationException("Source XR camera/Camera Offset missing");
-        var go = new GameObject("Reach Measurement Step 1");
-        var source = go.AddComponent<ReachPalmSource>();
-        source.trackingSpace = head.transform.parent;
-        var origin = new GameObject("Measurement Origin (fixed after Start)").AddComponent<MeasurementOrigin>();
-        var preview = go.AddComponent<ReachMeasurementPreview>();
-        preview.source = source; preview.origin = origin; preview.head = head.transform;
-        const string materialPath = "Assets/MeasurementPreviewUnlit.mat";
-        var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
-        if (material == null) {
-            var shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) throw new InvalidOperationException("URP Unlit shader not found");
-            material = new Material(shader);
-            AssetDatabase.CreateAsset(material, materialPath);
-        }
-        // Serialized reference keeps the shader included in device builds.
-        preview.markerMaterial = material;
+        if (!System.IO.File.Exists(ScenePath))
+            throw new InvalidOperationException("ReachMeasurement_Preview.unity is required and is missing from Assets/Scenes.");
+        var scene = EditorSceneManager.OpenScene(ScenePath);
         ConfigurePresentation(scene);
-        EditorSceneManager.SaveScene(scene, ScenePath);
-        Selection.activeGameObject = go;
-        Debug.Log("[ReachMeasurement] Preview ready. Press Play, select controller, Space=start/stop, N=complete movement, WASDQE=hand, T=loss, Backspace=clear, Tab=hand.");
+        EditorSceneManager.SaveScene(scene);
     }
     // Measurement-only authoring settings. Keep XR/AR roots, input and tracking untouched.
     static void ConfigurePresentation(Scene scene) {

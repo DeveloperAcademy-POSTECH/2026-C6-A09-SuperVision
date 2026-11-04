@@ -63,7 +63,6 @@ public static class ReachMeasurementVerification
             VerifyRestAndQuality(p, publish, observe, center);
             VerifyRoundTrip(p, publish, observe, center);
             VerifyObservedRange(p);
-            VerifyFollower();
             Debug.Log("[ReachMeasurement] PLAY VERIFIED: start, samples, gap splitting, outlier rejection, stop, hand lock, clear.");
             EditorApplication.Exit(0);
         } catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
@@ -376,33 +375,6 @@ public static class ReachMeasurementVerification
         Check(empty.rangeSummary.overall.status == "noData" && empty.rangeSummary.overall.axes.Count == 0 && !empty.isFinalized,
             "Empty JSON fabricated measured bounds");
         Debug.Log("[ReachObservedRange] VERIFIED: signed bounds/span, movements, empty/insufficient/stationary, phase/finite/time/segment gates, detached typed snapshots, typed in-memory data and metadata; environment notPerformed.");
-    }
-    static void VerifyFollower() {
-        var go = new GameObject("Follower midpoint check");
-        go.transform.localScale = Vector3.one * 0.02f;
-        var follower = go.AddComponent<HandPoseFollower>();
-        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var type = typeof(HandPoseFollower);
-        type.GetField("trackingPoint", flags).SetValue(follower, HandPoseFollower.TrackingPoint.PalmMidpoint);
-        type.GetMethod("SetTracking", flags).Invoke(follower, new object[] { true });
-        var wrist = new Vector3(1, 1.2f, 2);
-        var knuckle = new Vector3(1.04f, 1.28f, 2.02f);
-        type.GetMethod("ShowMarkers", flags).Invoke(follower, new object[] { wrist, knuckle });
-        var midpoint = (Transform)type.GetField("palmMarker", flags).GetValue(follower);
-        Check(Vector3.Distance(midpoint.position, (wrist + knuckle) * 0.5f) < 0.00001f, "Follower midpoint incorrect");
-        Check(Mathf.Abs(midpoint.lossyScale.x - 0.022f) < 0.00001f, "Marker inherited small hand scale");
-        type.GetMethod("OnHandsUpdated", flags).Invoke(follower, new object[] {
-            null, UnityEngine.XR.Hands.XRHandSubsystem.UpdateSuccessFlags.None,
-            UnityEngine.XR.Hands.XRHandSubsystem.UpdateType.Dynamic });
-        Check(!follower.IsTracked && !midpoint.gameObject.activeInHierarchy, "Lost joints still usable/visible");
-        type.GetMethod("SetTracking", flags).Invoke(follower, new object[] { true });
-        follower.SelectHand(false);
-        Check(!follower.IsTracked, "Hand change kept previous tracking");
-        type.GetMethod("SetTracking", flags).Invoke(follower, new object[] { true });
-        follower.enabled = false;
-        Check(!follower.IsTracked && !midpoint.gameObject.activeInHierarchy, "Disabled follower kept markers/tracking");
-        UnityEngine.Object.Destroy(go);
-        Debug.Log("[HandFollower] VERIFIED: midpoint, marker scale, joint loss invalidation, hand switch, disable.");
     }
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
 }

@@ -405,15 +405,24 @@ public static class SuperVisionVisionOSPostprocessor
         }
         if (hideFullHands)
         {
-            // The title/measurement profile uses full outside measurement. Keep its
-            // configured hands in mixed; hide only their image, never hand tracking.
-            const string visible = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
-            const string fullHidden = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
-            if (!code.Contains(fullHidden))
+            // Preserve tracking and immersion style. Only presentation follows the
+            // same phase as the native menu (Paused=6, Results=8).
+            const string measuringState = "@AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false";
+            const string menuState = "@AppStorage(\"DYNO.Development.phase\") private var gamePhase = 0";
+            if (!code.Contains(menuState))
             {
-                if (!code.Contains(visible))
-                    throw new InvalidOperationException("Unity compositor hand visibility changed; review full/mixed integration before exporting.");
-                code = code.Replace(visible, fullHidden);
+                if (!code.Contains(measuringState))
+                    throw new InvalidOperationException("Unity compositor state wrapper changed; review menu hands integration.");
+                code = code.Replace(measuringState, measuringState + "\n    " + menuState);
+            }
+            const string configured = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
+            const string previous = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string policy = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : ([6, 8].contains(gamePhase) ? .visible : .hidden))";
+            if (!code.Contains(policy))
+            {
+                if (code.Contains(previous)) code = code.Replace(previous, policy);
+                else if (code.Contains(configured)) code = code.Replace(configured, policy);
+                else throw new InvalidOperationException("Unity compositor hand visibility changed; review menu integration before exporting.");
             }
         }
         return code;

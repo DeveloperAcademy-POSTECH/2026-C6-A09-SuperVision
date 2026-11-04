@@ -1,0 +1,36 @@
+# 시선 기반 진행 표시 (#91)
+
+선행: #68 / PR #84, 로컬 기반 417949b. 브랜치 feat/#91-minimap-hover-progress. 기존 PR의 게임 화면 검증과 분리한다.
+
+## 확정 표시 요구
+
+평소 디오라마/경로/화살표만 유지하고, 미니맵 또는 오른쪽 정보 영역을 바라보면 화살표 시작 연결선·등반 아이콘·Montserrat 퍼센트를 표시한다. 라벨은 오른쪽에 안정적으로 두고 연결선 시작점만 화살표를 따라간다. 정상 동작이 연결된 뒤 기존 하단 퍼센트를 제거한다. 표시0.3초/숨김0.45초 지연과0.2초 디졸브는 초기 실험값이다.
+
+## 구현된 프로토타입
+
+Native/AppUI/MinimapProgressCallout.swift: 실제 SwiftUI 시스템 hoverEffectGroup·opacity animation 사용. 눈 좌표/콜백으로 상태를 읽지 않는다. 단일 입력 progress(0–1, 비정상값0), arrowPoint(호스트 로컬 포인트), mapSize를 받는다. 우측 고정 라벨/연결선/동작 줄이기/접근성 값 포함. figure.climbing은 후보 심볼이며 디자이너 글리프와 동일성은 아직 미확정이다.
+
+Native/Assets/MinimapFonts: 제공 zip의 Montserrat-SemiBold.ttf와 OFL.txt. 빌드 후처리가 앱 Resources에 폴더로 등록하며 CoreText로 한 번 등록한다. SwiftUI Preview에 배치 확인용 평면이 있다. 이 평면은 실제 디오라마가 아니다.
+
+## 현재 플랫폼 연결 제한
+
+Apple의 CustomHoverEffect는 SwiftUI View에서 추가 정보를 공개하는 효과를 지원한다. 반면 설치된 XRSimulator27.0 SDK의 CompositorServices TrackingArea.HoverEffect는 automatic만 공개한다. Apple Metal 예제도 trackingAreasTextures에 draw-call ID를 써 시스템 강조를 수행하며 임의 UIKit/Unity 상태 변경이나 투명도 공개 콜백을 제공하지 않는다.
+
+현재 Unity visionOS 패키지의 UnityCompositorSpace.swift는 LayerRenderer를 UnityVisionOSCompositorBridge로 넘기며 시스템 tracking area 연결 코드가 없다. 따라서 trackingAreasFormat만 활성화해도 이 요구가 구현되지 않는다. 패키지 캐시/Unity 내부 렌더러를 추측해서 수정하지 않았다.
+
+남은 기술 작업: SwiftUI 표시 계층을 Unity 미니맵과 같은 공간에 유지하는 지원 가능한 호스팅 경로 검증. 별도 떠다니는 창을 붙이는 것만으로 완료로 보지 않는다. 머리 방향이나 핀치를 시선 호버로 대체하지 않는다. 연결 전에는 본게임의 하단 진행률을 제거하지 않아 정보 손실을 막는다.
+
+## 검증 및 다음 단계
+
+- Swift 컴파일/폰트 리소스 자동 등록 및 Debug/Release 빌드로 기반 검증.
+- Simulator 실행/설치/녹화는 다른 대화 사용이 끝난 뒤 사용자 요청 시에만 한다.
+- 실제 hover 활성 범위, 숫자로 시선 이동 시 유지, 디졸브, 공간 좌표 일치, 양안 시차는 미검증.
+- #91은 진행 중이며 본게임 적용 완료 또는 이슈 완료가 아니다.
+
+공식 근거:
+- https://developer.apple.com/videos/play/wwdc2024/10152/
+- https://developer.apple.com/documentation/compositorservices/rendering_hover_effects_in_metal_immersive_apps
+
+## 2026-11-04 검사 기록
+
+SwiftUI 컴파일 검사(visionOS Simulator SDK27, 최소2.0), 새 일반 Unity export 및 반복 후처리 검사 통과. 전체 새 IL2CPP 재컴파일은 비용 때문에 중단하고 변경 없는417949b 게임 코드의 기존 export에 최신 후처리를 적용해 네이티브 변경을 재검증했다. 후처리 후 Unity 종료가 지연되어 이 작업의 프로세스만 종료했다. Debug/Release 빌드 및 두 앱 번들의 폰트 원본 일치 확인 통과. 폰트 내부 PostScript 이름 Montserrat-SemiBold 확인. Simulator 설치/실행 및 실제 호버 검증은 수행하지 않았다.

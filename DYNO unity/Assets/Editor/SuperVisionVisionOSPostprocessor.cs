@@ -237,6 +237,15 @@ public static class SuperVisionVisionOSPostprocessor
                 "SuperVision/ReachMeasure.xcassets", appTarget);
         }
 
+        const string fontPath = "SuperVision/MinimapFonts";
+        Directory.CreateDirectory(Path.Combine(exportRoot, fontPath));
+        foreach (string name in new[] { "Montserrat-SemiBold.ttf", "OFL.txt" })
+            File.Copy(Path.Combine(repoRoot, "Native/Assets/MinimapFonts", name), Path.Combine(exportRoot, fontPath, name), true);
+        if (!project.ContainsFileByProjectPath(fontPath)) {
+            string guid = project.AddFolderReference(fontPath, fontPath, PBXSourceTree.Source);
+            project.AddFileToBuild(appTarget, guid);
+        }
+
         // Write Xcode project once, after registration. Keep generated Unity @main intact.
         project.WriteToFile(pbxPath);
         if (newEntry != oldEntry) File.WriteAllText(entrypoints[0], newEntry);

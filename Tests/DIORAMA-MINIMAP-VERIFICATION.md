@@ -36,3 +36,13 @@ Resources/MinimapPositionMarker 프리팹 로딩과 기본 구체 폴백을 추�
 - 일반 Unity export 및 Simulator Debug/Release 빌드 통과. 로그: `.local-work/diorama68-develop-{checks,flow,export,Debug,Release}.log`.
 - 이번 통합 코드의 Simulator 화면 확인·녹화·실기기 실행은 하지 않았다. PR #84의 기존 영상은 develop 통합 전 코드다.
 - 빌드가 바꾼 preloadedAssets는 원상 복원했다. 이번 통합은 로컬에만 저장했고 원격 푸시/PR 병합은 하지 않았다.
+
+## 2026-11-04 화살표 모델 및 경로 방향
+
+`Arrow.fbx`를 Blender로 열어 위치 정점5개·메시1개·주황색 재질1개와 화살촉 방향을 확인하고 렌더로 형상을 확인했다. Unity 경계는 폭0.05m·높이0.06m·깊이0.026m이며 +Y 화살촉을 로컬 높이0.16으로 정규화한 프리팹을 만들었다. 경로 앞뒤 차분 방향·시간 보간·재시작 초기화를 연결했다.
+
+- DioramaMinimapChecks: 기존 디오라마/고정50% 및 새 화살표의 대각선·깊이·시작/끝·중복점·길이0·코너 연속성·프리팹·부모 빌보드 관계 검사 통과.
+- 일반 Unity export 및 Simulator Debug/Release 빌드 통과(`.local-work/arrow68-normal-{checks,export,Debug,Release}.log`). 촬영용 별도 Debug 빌드도 통과했다.
+- 첫 촬영은 screenshot 시간초과로 중단. 재촬영에서 등반 로그는 확인됐으나 미니맵 하단이 화면 밖으로 잘려 방향 변화의 최종 시각 검증 영상으로 채택하지 않았다. 촬영 시선 수정 빌드는 완료됐지만 사용자 요청으로 재촬영을 취소했다.
+- 자동 촬영/모의 손 재생 코드가 없는 일반 Debug 앱을 DYNO Minimap Verification에 설치하고 타이틀 표시를 직접 확인했다. 사용자가 직접 게임에 진입해 확인하도록 실행 상태로 남겼다. 실기기·실손·최종 화살표 가독성은 미검증이다.
+- 사용자가 이어서 제안한 Montserrat/우측 연결선/시선 퍼센트 표시는 논의 중이며 이번 구현에 포함하지 않았다.

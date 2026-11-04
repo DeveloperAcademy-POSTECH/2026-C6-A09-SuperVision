@@ -11,6 +11,8 @@ namespace SuperVision.MountainMinimap
         readonly List<Transform> fills = new List<Transform>();
         MountainMapGeometry geometry;
         Transform marker;
+        Quaternion markerTargetRotation = Quaternion.identity;
+        float previousProgress = -1;
         TextMesh percentage;
         Material template;
         const float ModelScale = .175f; // 70% of the previous size.
@@ -57,12 +59,29 @@ namespace SuperVision.MountainMinimap
             var target = BillboardRotation(restingRotation, transform.position, headPosition);
             transform.rotation = Quaternion.Slerp(transform.rotation, target, 1 - Mathf.Exp(-6 * Mathf.Max(0, deltaTime)));
         }
-#if UNITY_VISIONOS && !UNITY_EDITOR
+        // Arrow prefab convention: +Y is the tip; +Z faces away from the map.
+        public static Quaternion MarkerRotation(MountainMapGeometry map, float progress, Quaternion fallback) {
+            if (map?.route == null || map.route.Length < 2) return fallback;
+            float length = 0;
+            for (int i = 1; i < map.route.Length; i++) length += Vector3.Distance(map.route[i-1], map.route[i]);
+            if (length < .0001f) return fallback;
+            float window = Mathf.Min(.5f, .04f / length);
+            var tangent = map.PointAt(Mathf.Clamp01(progress + window)) - map.PointAt(Mathf.Clamp01(progress - window));
+            if (tangent.sqrMagnitude < .0000001f) return fallback;
+            tangent.Normalize();
+            var facing = Vector3.ProjectOnPlane(Vector3.forward, tangent);
+            if (facing.sqrMagnitude < .0001f) facing = Vector3.ProjectOnPlane(fallback * Vector3.forward, tangent);
+            if (facing.sqrMagnitude < .0001f) facing = Vector3.ProjectOnPlane(Vector3.up, tangent);
+            return Quaternion.LookRotation(facing.normalized, tangent);
+        }
         void LateUpdate() {
+            if (marker != null)
+                marker.localRotation = Quaternion.Slerp(marker.localRotation, markerTargetRotation, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
+#if UNITY_VISIONOS && !UNITY_EDITOR
             var head = Camera.main;
             if (head != null) UpdateBillboard(head.transform.position, Time.unscaledDeltaTime);
-        }
 #endif
+        }
         Material TerrainMaterial(Color color) {
             var m = new Material(Resources.Load<Shader>("MountainMinimapSurface"));
             color.a = .8f;
@@ -92,6 +111,11 @@ namespace SuperVision.MountainMinimap
                 remaining-=length;
             }
             marker.localPosition=geometry.PointAt(progress)+Vector3.forward*.025f;
+            markerTargetRotation = MarkerRotation(geometry, progress, markerTargetRotation);
+            // Initial placement and restart must not carry a previous course direction.
+            if (previousProgress < 0 || progress < previousProgress)
+                marker.localRotation = markerTargetRotation;
+            previousProgress = progress;
             percentage.text=Mathf.FloorToInt(progress*100)+"%";
         }
         void OnDestroy() { foreach(var m in materials)Destroy(m);foreach(var m in meshes)Destroy(m); }

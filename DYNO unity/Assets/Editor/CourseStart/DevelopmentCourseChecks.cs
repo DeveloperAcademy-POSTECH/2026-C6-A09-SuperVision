@@ -129,6 +129,7 @@ public static class DevelopmentCourseChecks
                 backdrop.SetVisible(true);
                 Check(backdrop.OutlineOpacity==0,"Full cliff hides outlines");
                 Check(backdrop.SummitHeight>=controller.courseView.ClimbRun.MinimumSummitHeight,"Summit clears actual normal hold contact bounds by 30cm");
+                VirtualGloveChecks.VerifyMenuTransitions(controller);
                 controller.Pause();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.ClimbRun.IsPaused, "Pause state");
                 controller.Resume();

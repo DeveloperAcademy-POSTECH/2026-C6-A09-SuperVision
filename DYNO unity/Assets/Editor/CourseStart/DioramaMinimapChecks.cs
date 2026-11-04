@@ -13,7 +13,7 @@ public static class DioramaMinimapChecks {
   if(g.PointAt(0)!=route[0]||Vector3.Distance(g.PointAt(1),route[route.Length-1])>.0001f)throw new Exception("Endpoints");
   var rest=Quaternion.identity;var target=new Vector3(1,2,1);
   var r=MountainMapSceneView.BillboardRotation(rest,Vector3.zero,target);
-  if(Mathf.Abs(Mathf.DeltaAngle(0,r.eulerAngles.y)-22.5f)>.01f)throw new Exception("Fixed half angle");
+  if(Mathf.Abs(Mathf.DeltaAngle(0,r.eulerAngles.y)-22.5f)>.01f)throw new Exception("Fixed 50 percent angle");
   if(Vector3.Angle(r*Vector3.up,Vector3.up)>.01f)throw new Exception("Pitch/roll");
   if(MountainMapSceneView.BillboardRotation(rest,Vector3.zero,Vector3.up)!=rest)throw new Exception("Degenerate view");
   CheckArrow();
@@ -21,46 +21,71 @@ public static class DioramaMinimapChecks {
   Debug.Log("DIORAMA_CHECKS_PASSED: prefab, route endpoints, fixed 50% angle, upright and degenerate pose");
  }
  static void CheckClearance(GameObject asset, MountainMapGeometry geometry) {
-  var model=UnityEngine.Object.Instantiate(asset);
+  var baked=asset.GetComponent<DioramaMapAsset>();
+  if(baked.surfaceRoute==null || baked.surfaceRoute.Length<100 || baked.markerCenters.Length!=baked.surfaceRoute.Length)throw new Exception("Surface bake missing");
+  var root=UnityEngine.Object.Instantiate(asset);
   var arrow=UnityEngine.Object.Instantiate(Resources.Load<GameObject>("MinimapPositionMarker"));
   try {
-   var scenery=new System.Collections.Generic.List<Bounds>();float floor=float.NegativeInfinity;
-   foreach(var renderer in model.GetComponentsInChildren<Renderer>()) {
-    var b=MountainMapSceneView.LocalBounds(renderer,model.transform);scenery.Add(b);
-    if(renderer.name=="Ground_Surface")floor=b.max.y;
+   var rock=System.Array.Find(root.GetComponentsInChildren<MeshFilter>(),m=>m.name=="Cliff_Main_Rock");
+   var collider=rock.gameObject.AddComponent<MeshCollider>();collider.sharedMesh=rock.sharedMesh;Physics.SyncTransforms();
+   float front=rock.GetComponent<Renderer>().bounds.max.z+1;
+   var verts=new System.Collections.Generic.List<Vector3>();
+   foreach(var mf in arrow.GetComponentsInChildren<MeshFilter>())foreach(var v in mf.sharedMesh.vertices)verts.Add(arrow.transform.InverseTransformPoint(mf.transform.TransformPoint(v)));
+   if(baked.surfaceRibbon==null)throw new Exception("Surface ribbon missing");
+   var ribbon=baked.surfaceRibbon.vertices;var triangle=baked.surfaceRibbon.triangles;
+   foreach(var p in ribbon) {
+    if(collider.Raycast(new Ray(new Vector3(p.x,p.y,front),Vector3.back),out var surface,10) && p.z-surface.point.z>.007f)throw new Exception("Ribbon vertex detached");
    }
-   if(!float.IsFinite(floor))throw new Exception("Ground surface not found");
-   float radius=.055f;
-   foreach(var renderer in arrow.GetComponentsInChildren<Renderer>()) {
-    var b=MountainMapSceneView.LocalBounds(renderer,arrow.transform);
-    radius=Mathf.Max(radius,b.center.magnitude+b.extents.magnitude);
+   for(int k=0;k<triangle.Length;k+=3) {
+    var p=(ribbon[triangle[k]]+ribbon[triangle[k+1]]+ribbon[triangle[k+2]])/3;
+    if(!collider.Raycast(new Ray(new Vector3(p.x,p.y,front),Vector3.back),out var surface,10) || p.z-surface.point.z>.0043f)throw new Exception("Ribbon face bridges a rock fold");
    }
-   for(int i=0;i<=100;i++) {
-    var position=MountainMapSceneView.ClearMarkerPosition(geometry.PointAt(i/100f),radius,floor,scenery);
-    if(position.y-radius < floor+.024f)throw new Exception("Arrow intersects ground at "+i);
-    foreach(var bounds in scenery)
-     if(Vector3.Distance(bounds.ClosestPoint(position),position)<radius+.024f)throw new Exception("Arrow intersects model at "+i);
+   // Validate the rendered triangles directly; MeshCollider cooking can discard tiny slivers.
+   for(int i=0;i<2*(baked.surfaceRoute.Length-1)+1;i++) {
+    float sample=i*.5f;int j=Mathf.Min((int)sample,baked.surfaceRoute.Length-2);
+    var p=Vector3.Lerp(baked.surfaceRoute[j],baked.surfaceRoute[j+1],sample-j);bool covered=false;
+    for(int k=0;k<triangle.Length;k+=3)if(ProjectedContains(p,ribbon[triangle[k]],ribbon[triangle[k+1]],ribbon[triangle[k+2]])){covered=true;break;}
+    if(!covered)throw new Exception("Rendered ribbon coverage gap at "+sample);
    }
-   var occluders=new System.Collections.Generic.List<Bounds>(scenery);
-   for(int i=1;i<geometry.route.Length;i++) {
-    var b=new Bounds(geometry.route[i-1],Vector3.zero);b.Encapsulate(geometry.route[i]);b.Expand(.05f);occluders.Add(b);
+   var allRock=new System.Collections.Generic.List<MeshCollider>{collider};
+   foreach(var mf in root.GetComponentsInChildren<MeshFilter>())if(mf.name.StartsWith("Cliff_") && mf!=rock){var c=mf.gameObject.AddComponent<MeshCollider>();c.sharedMesh=mf.sharedMesh;allRock.Add(c);}
+   Physics.SyncTransforms();
+   var interior=new System.Collections.Generic.List<Vector3>();
+   foreach(var mf in arrow.GetComponentsInChildren<MeshFilter>()) {
+    var v=mf.sharedMesh.vertices;var tri=mf.sharedMesh.triangles;
+    for(int k=0;k<tri.Length;k+=3)interior.Add(arrow.transform.InverseTransformPoint(mf.transform.TransformPoint((v[tri[k]]+v[tri[k+1]]+v[tri[k+2]])/3)));
    }
-   int samples=0;
-   for(int i=0;i<=100;i++) for(int yaw=-80;yaw<=80;yaw+=20) foreach(float height in new[]{.5f,2f,4f}) {
-    var eye=Quaternion.Euler(0,yaw,0)*new Vector3(0,height,6);
-    var point=MountainMapSceneView.ClearMarkerPosition(geometry.PointAt(i/100f),radius,floor,scenery);
-    var visible=MountainMapSceneView.VisibleMarkerPosition(point,eye,radius,occluders,out float scale);
-    if(scale<=0 || scale>1.0001f || Vector3.Angle(point-eye,visible-eye)>.05f)throw new Exception("Projection changed");
-    var ray=new Ray(eye,(visible-eye).normalized);float distance=Vector3.Distance(eye,visible);
-    foreach(var source in occluders) {
-     var b=source;b.Expand(2*radius*scale);
-     if(b.IntersectRay(ray,out float hit) && hit<=distance)throw new Exception("Arrow occluded at "+i+" yaw "+yaw);
+   for(int i=0;i<2*(baked.surfaceRoute.Length-1)+1;i++) {
+    float sample=i*.5f;int j=Mathf.Min((int)sample,baked.surfaceRoute.Length-2);float t=sample-j;
+    var position=Vector3.Lerp(baked.markerCenters[j],baked.markerCenters[j+1],t);var rotation=Quaternion.Slerp(baked.markerRotations[j],baked.markerRotations[j+1],t);
+    foreach(var v in interior)foreach(var c in allRock) {
+     var p=position+rotation*v;
+     if(c.Raycast(new Ray(new Vector3(p.x,p.y,front),Vector3.back),out var surface,10) && p.z-surface.point.z<.005f)throw new Exception("Arrow face buried at "+sample+" in "+c.name);
     }
-    samples++;
    }
-   Debug.Log("ARROW_VIEW_CLEARANCE_PASSED samples="+samples);
-   Debug.Log("ARROW_CLEARANCE_PASSED 101 progress samples; full rotation sphere; radius="+radius+" ground="+floor);
-  } finally {UnityEngine.Object.DestroyImmediate(model);UnityEngine.Object.DestroyImmediate(arrow);}
+   float maxOffset=0;
+   for(int i=0;i<baked.surfaceRoute.Length;i++) {
+    var point=baked.surfaceRoute[i];
+    if(!collider.Raycast(new Ray(new Vector3(point.x,point.y,front),Vector3.back),out var hit,10))throw new Exception("Missing rock");
+    if(Mathf.Abs(point.z-hit.point.z-.004f)>.0001f)throw new Exception("Route detached from surface");
+    maxOffset=Mathf.Max(maxOffset,baked.markerCenters[i].z-point.z);
+    if(Vector3.Angle(baked.markerRotations[i]*Vector3.forward,Vector3.forward)>30.1f)throw new Exception("Arrow face tilts too far");
+    foreach(var v in verts) {
+     var p=baked.markerCenters[i]+baked.markerRotations[i]*v;
+     if(collider.Raycast(new Ray(new Vector3(p.x,p.y,front),Vector3.back),out hit,10) && p.z-hit.point.z<.005f)throw new Exception("Arrow intersects surface at "+i);
+    }
+    if(i>0 && Vector3.Distance(point,baked.surfaceRoute[i-1])>.09f)throw new Exception("Route discontinuity");
+   }
+   if(maxOffset>.20f)throw new Exception("Arrow detached from route: "+maxOffset);
+   Debug.Log("SURFACE_CLEARANCE_PASSED samples="+baked.surfaceRoute.Length+" maxArrowOffset="+maxOffset+" ribbonTriangles="+triangle.Length/3);
+  } finally { UnityEngine.Object.DestroyImmediate(root);UnityEngine.Object.DestroyImmediate(arrow); }
+ }
+ static bool ProjectedContains(Vector3 p,Vector3 a,Vector3 b,Vector3 c) {
+  if(Math.Abs((double)(b.x-a.x)*(c.y-a.y)-(double)(b.y-a.y)*(c.x-a.x))<1e-12)return false;
+  double ab=(double)(b.x-a.x)*(p.y-a.y)-(double)(b.y-a.y)*(p.x-a.x);
+  double bc=(double)(c.x-b.x)*(p.y-b.y)-(double)(c.y-b.y)*(p.x-b.x);
+  double ca=(double)(a.x-c.x)*(p.y-c.y)-(double)(a.y-c.y)*(p.x-c.x);
+  return (ab>=-1e-10 && bc>=-1e-10 && ca>=-1e-10) || (ab<=1e-10 && bc<=1e-10 && ca<=1e-10);
  }
  static void CheckArrow() {
   foreach(var direction in new[]{Vector3.up, new Vector3(1,1,0),new Vector3(-1,1,.4f),Vector3.forward}) {

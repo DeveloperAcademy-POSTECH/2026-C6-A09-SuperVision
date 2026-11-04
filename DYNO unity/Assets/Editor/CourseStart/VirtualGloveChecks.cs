@@ -55,6 +55,42 @@ public static class VirtualGloveChecks
         presenter.SubmitSimulatedPose(0, pose); Check(!presenter.IsVisible(0), "Invalid/incomplete pose hidden");
         Debug.Log("VIRTUAL_GLOVE_CHECKS_PASSED identity/world/palm/mapping/raw-isolation/stale/loss/recovery/scenery");
     }
+    public static void VerifyMenuTransitions(DevelopmentCourseController controller)
+    {
+        var presenter = controller.courseView.Gloves;
+        var rigs = presenter.GetComponentsInChildren<VirtualGloveRig>();
+        var poses = new GlovePose[2];
+        Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing, "Menu check starts playing");
+        for (int h = 0; h < 2; h++)
+        {
+            poses[h] = new GlovePose(); poses[h].Reset(true, Time.realtimeSinceStartupAsDouble);
+            foreach (var bone in rigs[h].GetComponentInChildren<XRHandSkeletonDriver>().jointTransformReferences)
+                if (bone.jointTransform != null && bone.xrHandJointID != XRHandJointID.Palm)
+                    poses[h].SetJoint(bone.xrHandJointID.ToIndex(), new Pose(bone.jointTransform.position + Vector3.right * .02f, bone.jointTransform.rotation));
+            presenter.SubmitSimulatedPose(h, poses[h]);
+            Check(presenter.IsVisible(h), "Tracked game glove before pause");
+        }
+        controller.Pause();
+        Check(controller.courseView.ClimbRun.IsPaused, "Menu suspends climb");
+        for (int h = 0; h < 2; h++)
+        {
+            presenter.SubmitSimulatedPose(h, poses[h]);
+            Check(!presenter.IsVisible(h), "Controller pause hides each glove despite tracking update");
+        }
+        presenter.SendMessage("LateUpdate");
+        Check(!presenter.IsVisible(0) && !presenter.IsVisible(1), "Render update respects menu suppression");
+        Check(presenter.enabled && presenter.GetComponent<GloveTrackingSource>().enabled, "Menu keeps tracking subscription alive");
+        controller.Resume();
+        Check(!controller.courseView.ClimbRun.IsPaused, "Resume restores climb state");
+        for (int h = 0; h < 2; h++)
+        {
+            Check(presenter.IsVisible(h), "Controller resume restores fresh glove");
+            foreach (var bone in rigs[h].GetComponentInChildren<XRHandSkeletonDriver>().jointTransformReferences)
+                if (bone.jointTransform != null && poses[h].TryGetJoint(bone.xrHandJointID.ToIndex(), out var expected))
+                    Check(Vector3.Distance(bone.jointTransform.position, expected.position) < .00001f, "Resume uses latest pose");
+        }
+        Debug.Log("NATIVE_MENU_HAND_TRANSITIONS_PASSED playing/pause/tracking/render/resume/latest-pose");
+    }
     static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 }
 #endif

@@ -169,7 +169,19 @@ namespace SuperVision.ExperimentalClimb
             }
             var baseRim=new List<Vector3>();
             var rearCenter=new Vector3(cx,(bottom+summit)*.5f,back);
-            foreach(var pair in boundary)if(pair.Value==1) {
+            // Numerical clipping seams can have unmatched subdivisions before the global
+            // weld. Only the actual silhouette needs a side wall; interior seams must not
+            // grow a spurious wall all the way to the back of the mountain.
+            bool OnSilhouette(Vector2 a,Vector2 b) {
+                for(int i=0;i<outline.Count;i++) {
+                    var start=outline[i];var edge=outline[(i+1)%outline.Count]-start;
+                    float length=edge.magnitude;
+                    if(Mathf.Abs(Cross(edge,a-start))<=.00005f*length &&
+                       Mathf.Abs(Cross(edge,b-start))<=.00005f*length)return true;
+                }
+                return false;
+            }
+            foreach(var pair in boundary)if(pair.Value==1 && OnSilhouette(positions[pair.Key.Item1],positions[pair.Key.Item2])) {
                 int ia=pair.Key.Item1,ib=pair.Key.Item2;Vector3 a=world[ia],b=world[ib];
                 // Orient the exterior side from its location around the silhouette.
                 var edge=XY(b-a);var midpoint=(XY(a)+XY(b))*.5f;

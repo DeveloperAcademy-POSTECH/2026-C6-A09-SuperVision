@@ -35,9 +35,24 @@
 
 새 전용 `DYNO Recovery 97 Retry`(visionOS27.0)에서는 초기 화면 연결 시간 초과 뒤 compact 뷰로 전환하여 홈 화면을 확인했다. 최종 네이티브 Debug 앱 설치(exit0)·실행(PID24755)·스플래시→타이틀 표시, Device Hub의 실제 Home 버튼으로 타이틀이 흐려지고 앱 아이콘이 나오는 동작은 **직접 관찰하고 녹화했다**. Unity/IL2CPP 콘텐츠는 위 #68 재사용 빌드라는 제한이 동일하다.
 
-**게임 진입·게임 도중 홈 복귀·X 닫기 복구는 검증 미완료**다. 화면 내 타이틀 버튼과 홈 앱 아이콘 모두 클릭으로 전환되지 않았다. 콘텐츠 입력 모드 선택·반복/긴 클릭·포인터 캡처도 시도했으나 해결되지 않아 앱 코드의 원인으로 확정하지 않는다. 새 기기만 재시작한 뒤에도 화면 연결 시간 초과가 재발했다. 뷰어를 재연결하여 앱 재실행(PID27918)·타이틀을 다시 확인했으나 시작 버튼 입력 문제는 동일했다. 다른 작업의 기기나 공용 CoreSimulator 서비스는 종료하지 않았다.
+직전 수동 재검증에서는 게임 진입·게임 도중 홈 복귀·X 닫기 복구가 미완료였다. 화면 내 타이틀 버튼과 홈 앱 아이콘 모두 클릭으로 전환되지 않았다. 콘텐츠 입력 모드 선택·반복/긴 클릭·포인터 캡처도 시도했으나 해결되지 않아 앱 코드의 원인으로 확정하지 않는다. 새 기기만 재시작한 뒤에도 화면 연결 시간 초과가 재발했다. 뷰어를 재연결하여 앱 재실행(PID27918)·타이틀을 다시 확인했으나 시작 버튼 입력 문제는 동일했다. 다른 작업의 기기나 공용 CoreSimulator 서비스는 종료하지 않았다.
 
 로컬 재녹화: `.local-work/recovery97-title-home-confirmed.mp4`(H.264,3840×2160,약39초,정상 종료 및 전체 디코딩 검사), 보기용 `.local-work/recovery97-title-home-review.mp4`. 최초 녹화는 기기 종료와 겹쳐 파일이 손상되어 근거에서 제외했다. **타이틀/홈 표시 및 입력 시도 영상이며 소프트락 해결 성공 영상이 아니다.**
+
+### 마우스를 사용하지 않은 실제 OS 입력 재검증
+
+같은 전용 Simulator / Xcode27.1에서 별도 XCTest UI 실행기를 구성했다. 사용자 Mac의 마우스·키보드 입력, 포인터 캡처, 앱 내부 복구 함수/상태 주입을 사용하지 않았다. 설치된 최종 네이티브 앱을 외부 XCTest로 조작했다. 검사 소스는 `Tests/SimulatorSessionRecoveryUITests.swift`, 로컬 실행기 프로젝트는 `.local-work/recovery97-ui-probe/Probe.xcodeproj`다.
+
+- **최종 검사 통과:** `testHomeDwellAndMenuXResume`, 1 test / 0 failures / 0 skipped, 67.944초, xcodebuild exit0 / TEST SUCCEEDED. 같은 앱 PID87411에서 다음 흐름을 검사했다.
+- 게임 시작 후 일시정지 버튼이 활성화될 때까지 기다린 뒤 **`XCUIDevice.shared.press(.home)`로 실제 OS Home 입력**, 5초 체류, `XCUIApplication.activate()`로 복귀했다. 타이틀과 복구 안내를 확인하고 새 게임의 활성 HUD·새 몰입 장면을 확인했다. 재실행/프로세스 종료로 복구를 대신하지 않았다.
+- Home 체류 중 외부에서 읽은 Unity `updatedAt`은 2초 간격의 두 관측에서 동일했다. Unity 갱신 중단 조건을 실제로 거쳤으며 네이티브 복구 함수를 호출한 모의 검사가 아니다.
+- 일시정지 메뉴를 열고, 메뉴의 실제 scene ID와 연결된 **RealityChrome `CloseButton`**을 눌렀다. 메뉴가 닫히고 활성 HUD가 남는 것을 확인했다. HUD로 메뉴를 다시 열어 **이어하기를 누르고** 메뉴가 사라지며 게임 조작이 복원되는 것까지 통과했다.
+- 별도 HUD X 검사(`testHUDSystemClose`)는 **실패(exit65 / 1 failure)**했다. HUD의 시스템 X가 `Disabled`로 노출되어 두 번의 해당 좌표 입력에도 창이 닫히지 않았고, 기대한 메뉴가 나타나지 않았다. 따라서 HUD X 복구는 성공으로 기록하지 않는다. 실제 닫힘이 성립하지 않은 입력 제약과 앱 복구 결함 판정은 구분한다.
+- 초기 탐색 실행에는 X 후보가 여러 개라 skip한 검사가 있었다. 최종 통과는 실제 메뉴 scene ID로 특정한 별도 실행이며 skip 결과를 성공으로 합산하지 않았다.
+
+실제 화면은 `simctl io recordVideo`로 녹화했다. XCTest 자체 screenshot API는 이 환경에서 지원되지 않아 근거로 사용하지 않았다. 최종 원본 `.local-work/recovery97-ui-final.mp4`, 보기용 `.local-work/recovery97-home-X-verified.mp4`, 로그 `.local-work/recovery97-ui-final.log`, 결과 `.local-work/recovery97-ui-final-result.xcresult`, Home 관측 `.local-work/recovery97-final-home-observations.json`. 녹화는 테스트 종료 전에 정상 마감했다.
+
+위 실행도 **#68 Unity/IL2CPP 콘텐츠를 재사용한 최종 네이티브 통합 빌드**다. 최신 develop 전체 콘텐츠의 새 Unity export/실기기 성공으로 확대하지 않는다. 물리 크라운·손 홈 제스처, HUD/결과 창의 X 및 실기기 장시간 이탈은 남은 확인이다.
 
 Vision Pro에서 크라운/홈 이탈→복귀→타이틀→새 게임, HUD/큰 메뉴/결과 X 닫기와 실제 렌더러 재생성이 남은 확인 항목이다. UIKit/Unity 실제 생명주기 순서와 기기 부하에서의 유예시간 적합성을 자동 검사 성공으로 대체하지 않는다. 실기기 설치/실행·해결 확인, 원격 코드 푸시/PR/병합은 수행하지 않았다.
 

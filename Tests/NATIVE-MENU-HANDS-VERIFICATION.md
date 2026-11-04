@@ -18,7 +18,8 @@
 - 새 출력의 Xcode 27.1 / xros SDK 27.0 Debug·Release 전체 빌드 모두 exit0. 설치용 Debug 앱의 기존 개발 프로필 적용과 codesign --verify --deep --strict 통과.
 - POS Vision Pro에 **DYNO Hands 96**, `dev.supervision.menu96`, build `20261105.9601` 설치 성공(exit0). 기기 앱 목록에서 같은 이름·식별자·버전을 확인했다.
 - 로그/설치 근거: `.local-work/menu96-device-Debug.log`, `menu96-device-Release.log`, `menu96-build-sign.log`, `menu96-install.json`, `menu96-installed-app.json`. 설치 앱 경로는 `menu96-device-ready.json`을 따른다.
-- 실제 착용의 시스템 현실 손 표시·양안 합성·버튼 조작성은 사용자 확인 대기다. Simulator 화면 검증/녹화·실제 손 입력 조작 검증은 수행하지 않았다.
+- 설치 후 사용자가 손 전환은 “아주 잘 됨”, “지금 손은 잘 되니까 PR”이라고 확인했다. 핵심 메뉴 손 전환의 실기기 사용자 성공 피드백이다. 모든 추적 유실/결과/재진입 조건의 전수 검증으로 확대하지 않는다. 에이전트의 Simulator 화면 검증/녹화·직접 착용 조작 검증은 수행하지 않았다.
+- 별도 사용자 제보: 최초 시작 위치가 맵 중간이고 재시작하면 정상이다. 기존 초기 배치/추적 갱신 순서의 후속 조사 대상으로 관리하며 이 손 표시 변경의 해결 범위에 포함하지 않는다.
 
 ## 사용자 실기기 확인
 

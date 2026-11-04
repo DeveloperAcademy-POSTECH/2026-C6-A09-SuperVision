@@ -31,7 +31,7 @@ namespace SuperVision.ReachData
     [Serializable] public sealed class Completion { public string route,endReason; public int sampleCount; public float observedDistance; }
     [Serializable] public sealed class Arm { public string hand,workflowStatus; public Completion[] completionReasons; public Workspace workspace; public AssumedRegion assumedRegion; }
     [Serializable] public sealed class Result {
-        public int schemaVersion; public string sessionID,attemptID,affectedSide,createdAt,generatedAt,workflowStatus,rawRecordRef;
+        public int schemaVersion; public string measurementProtocol,sessionID,attemptID,affectedSide,createdAt,generatedAt,workflowStatus,rawRecordRef;
         public bool isSynthetic; public Frame frame; public Arm[] arms;
         public Arm GetArm(string hand) => Array.Find(arms,a=>a.hand==hand);
         public Arm AffectedArm => GetArm(affectedSide);
@@ -47,7 +47,7 @@ namespace SuperVision.ReachData
     [Serializable] public sealed class Report { public int schemaVersion; public string hand; public bool completed,isDemo; public Sample[] samples; public Event[] events; public Completion[] routes; }
     [Serializable] public sealed class RawArm { public string hand,workflowStatus; public Observation[] observations; public Event[] events; public Report report; }
     [Serializable] public sealed class RawRecord {
-        public int schemaVersion; public string sessionID,attemptID,affectedSide,createdAt,updatedAt,workflowStatus;
+        public int schemaVersion; public string measurementProtocol,sessionID,attemptID,affectedSide,createdAt,updatedAt,workflowStatus;
         public bool isSynthetic; public Frame frame; public RawArm[] arms;
     }
     public sealed class Evidence { public string State; public float? Distance; public string[] ObservationIDs; }
@@ -59,11 +59,13 @@ namespace SuperVision.ReachData
         static bool Valid(Position p) => p!=null && Finite(p.x) && Finite(p.y) && Finite(p.z);
         static bool Hand(string h) => h=="left" || h=="right";
         static bool Status(string s) => s=="notStarted"||s=="inProgress"||s=="completed"||s=="interrupted"||s=="failed"||s=="recalibrated";
-        static void Header(int version,string session,string attempt,string affected,string status)
+        static void Header(int version,string protocol,string session,string attempt,string affected,string status)
         {
-            Require(version==1,"Unsupported schema version: "+version);
+            Require((version==1&&protocol==null)||(version==2&&protocol=="affected-three-plane-v1"),"Unsupported schema / measurement protocol");
             Require(Guid.TryParse(session,out _) && Guid.TryParse(attempt,out _) && Hand(affected) && Status(status),"Invalid session metadata");
         }
+        static bool Required(int version,string affected,string hand) => version==1 || affected==hand;
+        static bool Completed(Completion[] routes) => routes!=null&&routes.Length==3&&routes[0]!=null&&routes[0].route=="horizontalSweep"&&routes[1]!=null&&routes[1].route=="frontalArc"&&routes[2]!=null&&routes[2].route=="sagittalArc";
         public static void ValidateFrame(Frame frame)
         {
             if (frame==null) return; // aborted before reference lock
@@ -79,7 +81,7 @@ namespace SuperVision.ReachData
         {
             var presence=ReachJsonPresence.Parse(json);
             var r=JsonUtility.FromJson<Result>(json); Require(r!=null,"Empty JSON");
-            Header(r.schemaVersion,r.sessionID,r.attemptID,r.affectedSide,r.workflowStatus);
+            Header(r.schemaVersion,r.measurementProtocol,r.sessionID,r.attemptID,r.affectedSide,r.workflowStatus);
             if(!presence.HasObject("frame")) r.frame=null;ValidateFrame(r.frame);
             Require(r.arms!=null&&r.arms.Length==2&&r.GetArm("left")!=null&&r.GetArm("right")!=null,"Both arms required");
             var armFields=presence.Array("arms");Require(armFields.Count==r.arms.Length,"Arm JSON mismatch");
@@ -97,6 +99,10 @@ namespace SuperVision.ReachData
                 }
                 if(!fields.HasObject("workspace")) arm.workspace=null;
                 Require(Status(arm.workflowStatus),"Invalid arm status");
+                if(!Required(r.schemaVersion,r.affectedSide,arm.hand))
+                    Require(arm.workflowStatus=="notStarted"&&arm.completionReasons!=null&&arm.completionReasons.Length==0&&arm.workspace==null&&arm.assumedRegion==null&&!fields.HasObject("boundaryModel"),"Unmeasured arm contains results");
+                else if(r.workflowStatus=="completed")
+                    Require(arm.workflowStatus=="completed"&&Completed(arm.completionReasons),"Incomplete required result");
                 AssumedReachRegionReader.Validate(arm.assumedRegion,arm.hand,r.frame!=null?r.frame.id:null);
                 var w=arm.workspace; if(w==null) continue;
                 Require(w.algorithm=="ObservedTrajectoryGraph"&&w.algorithmVersion==1&&!w.fullVolumeReconstructed&&w.hand==arm.hand&&r.frame!=null&&w.frameID==r.frame.id,"Invalid workspace metadata");
@@ -122,7 +128,7 @@ namespace SuperVision.ReachData
         {
             var presence=ReachJsonPresence.Parse(json);
             var r=JsonUtility.FromJson<RawRecord>(json); Require(r!=null,"Empty raw JSON");
-            Header(r.schemaVersion,r.sessionID,r.attemptID,r.affectedSide,r.workflowStatus);
+            Header(r.schemaVersion,r.measurementProtocol,r.sessionID,r.attemptID,r.affectedSide,r.workflowStatus);
             if(!presence.HasObject("frame")) r.frame=null;ValidateFrame(r.frame);
             Require(r.arms!=null&&r.arms.Length==2&&r.arms[0].hand=="left"&&r.arms[1].hand=="right","Raw arm order");
             var armFields=presence.Array("arms");Require(armFields.Count==r.arms.Length,"Raw arm JSON mismatch");
@@ -139,6 +145,10 @@ namespace SuperVision.ReachData
                         if(!samples[i].HasObject("headPosition")) arm.report.samples[i].headPosition=null;else samples[i].Object("headPosition").Position();
                     }
                 }
+                if(!Required(r.schemaVersion,r.affectedSide,arm.hand))
+                    Require(arm.workflowStatus=="notStarted"&&arm.observations.Length==0&&arm.events!=null&&arm.events.Length==0&&arm.report==null,"Unmeasured arm contains data");
+                else if(r.workflowStatus=="completed")
+                    Require(arm.workflowStatus=="completed"&&arm.report!=null&&arm.report.completed&&Completed(arm.report.routes),"Incomplete required raw arm");
                 int prior=-1; var ids=new HashSet<string>();
                 var observationFields=fields.Array("observations");Require(observationFields.Count==arm.observations.Length,"Observation JSON mismatch");
                 for(int observationIndex=0;observationIndex<arm.observations.Length;observationIndex++)

@@ -318,10 +318,12 @@ struct ContentView: View {
     private var results: some View {
         VStack(spacing: 22) {
             Text("현재 나의 가동 범위").font(.system(size: 29, weight: .bold))
-            Text(!measurement.savedRecordCommitVerified ? "저장 완료 확인 불가 · 기록 조회" : (measurement.record?.workflowStatus == "completed" ? "양팔 측정 완료" : "측정 중단 또는 일부 데이터"))
+            Text(!measurement.savedRecordCommitVerified ? "저장 완료 확인 불가 · 기록 조회" : (measurement.record?.workflowStatus == "completed" ? (measurement.record?.measurementProtocol == .affectedThreePlaneV1 ? "환측 측정 완료" : "양팔 측정 완료") : "측정 중단 또는 일부 데이터"))
                 .font(.callout).foregroundStyle(ReachTheme.muted)
             Picker("결과 팔", selection: Bindable(measurement).selectedResultHand) {
-                Text("왼팔").tag(AffectedHand.left); Text("오른팔").tag(AffectedHand.right)
+                ForEach(measurement.record?.arms.filter { $0.report != nil }.map(\.hand) ?? [], id: \.self) { hand in
+                    Text(hand.title).tag(hand)
+                }
             }.pickerStyle(.segmented)
             if measurement.isViewingSavedRecord {
                 Text("과거 기록 조회 · 새 측정은 처음부터 시작하며 이전 손 좌표와 합치지 않아요.").font(.caption)

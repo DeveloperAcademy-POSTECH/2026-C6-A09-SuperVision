@@ -289,6 +289,19 @@ struct ReachAmplificationChecks {
         let (_, stored) = try await store.load(temp.appendingPathComponent("store").appendingPathComponent(raw.attemptID))
         check(stored.arms.map(\.boundaryModel) == receipt.result!.arms.map(\.boundaryModel), "store keeps boundary models")
 
+        // The game consumer selects the measured side in the new envelope too.
+        for side in ReachAffectedSide.allCases {
+            var single = raw; single.schemaVersion = 2; single.measurementProtocol = .affectedThreePlaneV1; single.affectedSide = side
+            let healthyIndex = single.arms.firstIndex { $0.hand.rawValue != side.rawValue }!
+            single.arms[healthyIndex] = .init(hand: single.arms[healthyIndex].hand, workflowStatus: "notStarted", observations: [], events: [], report: nil)
+            let singleResult = try ReachWorkspaceBuilder.build(single)
+            let singleJSON = try ReachWorkspaceIO.encoder().encode(singleResult)
+            try ReachWorkspaceIO.validate(single)
+            _ = try ReachWorkspaceIO.decodeResult(singleJSON)
+            check(try ReachBoundaryStore.model(workspaceJSON: singleJSON)?.hand == side.rawValue, "v2 affected boundary reaches game consumer")
+            check(try ReachBoundaryStore.model(workspaceJSON: singleJSON, hand: single.arms[healthyIndex].hand.rawValue) == nil, "v2 unmeasured side has no game boundary")
+        }
+
         // MARK: Game-side loading and C ABI
         let affected = try ReachBoundaryStore.model(workspaceJSON: encoded)
         check(affected?.hand == result.affectedSide.rawValue, "affected-side model selected by default")

@@ -11,6 +11,8 @@ namespace SuperVision.ExperimentalClimb
             bool found=false;Bounds bounds=default;
             foreach(var filter in GetComponentsInChildren<MeshFilter>(true)) {
                 var renderer=filter.GetComponent<Renderer>();
+                // Intro presentation uses forceRenderingOff, so the selected mesh remains
+                // enabled for fitting. Ignore intentionally disabled alternate variants.
                 if(filter.sharedMesh==null || renderer==null || !renderer.enabled || !filter.gameObject.activeInHierarchy)continue;
                 var b=filter.sharedMesh.bounds;
                 for(int c=0;c<8;c++) {

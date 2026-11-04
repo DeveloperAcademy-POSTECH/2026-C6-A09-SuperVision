@@ -400,6 +400,9 @@ public static class SuperVisionVisionOSPostprocessor
                 "    @AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false\n" +
                 "    @SceneBuilder var body: some Scene {");
             code = code.Replace(selection,
+                // Unity's Metal compositor submits its own drawable. It cannot use visionOS's
+                // progressive portal render context, so keep the system style to mixed/full
+                // and perform the gradual entry with Unity's prepared-scene reveal instead.
                 ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)");
             code += "\n}\n\n@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }\n";
         }

@@ -8,7 +8,10 @@ namespace SuperVision.CourseStart
         GameObject root;
         Material dimMaterial;
         float opacity, targetOpacity;
-        const float FadeSeconds = .25f;
+        // The visual state is already dimmed while the course grows in.  This slower
+        // release lets the player settle into full colour after the countdown instead
+        // of receiving a brightness jump on the first playable frame.
+        const float FadeSeconds = 1.2f;
         public void Initialize(DevelopmentCourseController controller, Material material)
         {
             root = GameObject.CreatePrimitive(PrimitiveType.Quad);

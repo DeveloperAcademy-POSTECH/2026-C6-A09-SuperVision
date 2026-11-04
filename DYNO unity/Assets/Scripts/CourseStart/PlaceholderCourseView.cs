@@ -20,6 +20,7 @@ namespace SuperVision.CourseStart
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
         public CliffStyle cliffStyle = new CliffStyle();
+        public ClimbGroundStyle groundStyle = new ClimbGroundStyle();
         public ClimbBackdropView Backdrop { get; private set; }
         public GameObject environmentPrefab;
         public Transform EnvironmentRoot { get; private set; }
@@ -57,7 +58,7 @@ namespace SuperVision.CourseStart
             var environment=environmentPrefab!=null?Instantiate(environmentPrefab,content.transform):new GameObject("Temporary mountain environment");
             environment.transform.SetParent(content.transform,false);EnvironmentRoot=environment.transform;
             if(environmentPrefab==null){mountainBackdrop=environment.AddComponent<MountainBackdrop>();mountainBackdrop.Build(courseSeed);}
-            Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall);
+            Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall, groundStyle);
             climbRun.EnableSummit(Backdrop);
             foreach(var hold in climbRun.Holds) { spawnedHolds.Add(hold.gameObject); hold.gameObject.SetActive(false); }
             if (leftGlovePrefab != null && rightGlovePrefab != null)

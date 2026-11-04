@@ -10,7 +10,7 @@ Shader "DYNO/CliffSurface"
   _Opacity("Opacity",Range(0,1))=1 _Reveal("Reveal",Range(0,1))=1 _Unlit("Unlit",Float)=0 _ZWrite("Depth write",Float)=1 _Cull("Cull mode",Float)=0
  }
  SubShader {
-  Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" }
+  Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "DisableBatching"="True" }
   Pass {
    Blend SrcAlpha OneMinusSrcAlpha
    ZWrite [_ZWrite]
@@ -22,7 +22,7 @@ Shader "DYNO/CliffSurface"
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
    struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
-   struct Varyings { float4 positionCS:SV_POSITION; float3 normalWS:TEXCOORD0; float3 positionWS:TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
+   struct Varyings { float4 positionCS:SV_POSITION; float3 normalOS:TEXCOORD0; float3 positionOS:TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
    TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
    CBUFFER_START(UnityPerMaterial)
@@ -30,26 +30,26 @@ Shader "DYNO/CliffSurface"
    float _TextureTiling, _TextureBlendSharpness, _NormalStrength;
    CBUFFER_END
    Varyings vert(Attributes input) {
-    Varyings o; UNITY_SETUP_INSTANCE_ID(input); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+    Varyings o; UNITY_SETUP_INSTANCE_ID(input); UNITY_TRANSFER_INSTANCE_ID(input,o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
     VertexPositionInputs positionInputs=GetVertexPositionInputs(input.positionOS.xyz);
-    o.positionCS=positionInputs.positionCS;o.positionWS=positionInputs.positionWS;o.normalWS=TransformObjectToWorldNormal(input.normalOS);return o;
+    o.positionCS=positionInputs.positionCS;o.positionOS=input.positionOS.xyz;o.normalOS=input.normalOS;return o;
    }
-   float3 TriplanarWeights(float3 normalWS) {
-    float3 weights=pow(abs(normalWS),_TextureBlendSharpness);
+   float3 TriplanarWeights(float3 normalOS) {
+    float3 weights=pow(abs(normalOS),_TextureBlendSharpness);
     return weights/max(dot(weights,1.0),.0001);
    }
-   float4 SampleTriplanar(TEXTURE2D_PARAM(textureName,samplerName),float3 positionWS,float3 weights) {
-    float2 uvX=positionWS.zy*_TextureTiling;
-    float2 uvY=positionWS.xz*_TextureTiling;
-    float2 uvZ=positionWS.xy*_TextureTiling;
+   float4 SampleTriplanar(TEXTURE2D_PARAM(textureName,samplerName),float3 positionOS,float3 weights) {
+    float2 uvX=positionOS.zy*_TextureTiling;
+    float2 uvY=positionOS.xz*_TextureTiling;
+    float2 uvZ=positionOS.xy*_TextureTiling;
     return SAMPLE_TEXTURE2D(textureName,samplerName,uvX)*weights.x+
            SAMPLE_TEXTURE2D(textureName,samplerName,uvY)*weights.y+
            SAMPLE_TEXTURE2D(textureName,samplerName,uvZ)*weights.z;
    }
-   float3 SampleTriplanarNormal(float3 positionWS,float3 geometricNormal,float3 weights) {
-    float2 uvX=positionWS.zy*_TextureTiling;
-    float2 uvY=positionWS.xz*_TextureTiling;
-    float2 uvZ=positionWS.xy*_TextureTiling;
+   float3 SampleTriplanarNormal(float3 positionOS,float3 geometricNormal,float3 weights) {
+    float2 uvX=positionOS.zy*_TextureTiling;
+    float2 uvY=positionOS.xz*_TextureTiling;
+    float2 uvZ=positionOS.xy*_TextureTiling;
     float3 tangentX=UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,uvX));
     float3 tangentY=UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,uvY));
     float3 tangentZ=UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,uvZ));
@@ -60,10 +60,13 @@ Shader "DYNO/CliffSurface"
     return normalize(normalX*weights.x+normalY*weights.y+normalZ*weights.z);
    }
    half4 frag(Varyings i):SV_Target {
-    float3 geometricNormal=normalize(i.normalWS);
+    // Project in the rock's own coordinates so colour and relief follow every pull.
+    UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+    float3 geometricNormal=normalize(i.normalOS);
     float3 weights=TriplanarWeights(geometricNormal);
-    float3 normalWS=normalize(lerp(geometricNormal,SampleTriplanarNormal(i.positionWS,geometricNormal,weights),_NormalStrength));
-    float3 albedo=SampleTriplanar(TEXTURE2D_ARGS(_BaseMap,sampler_BaseMap),i.positionWS,weights).rgb*_BaseColor.rgb;
+    float3 normalOS=normalize(lerp(geometricNormal,SampleTriplanarNormal(i.positionOS,geometricNormal,weights),_NormalStrength));
+    float3 normalWS=TransformObjectToWorldNormal(normalOS);
+    float3 albedo=SampleTriplanar(TEXTURE2D_ARGS(_BaseMap,sampler_BaseMap),i.positionOS,weights).rgb*_BaseColor.rgb;
     float3 lightDirection=normalize(float3(-.3,.8,-.6));
     // A high ambient floor preserves readable plaster detail in inward-facing cliff facets.
     float diffuse=.70+.30*saturate(dot(normalWS,lightDirection));

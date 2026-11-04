@@ -21,6 +21,7 @@ namespace SuperVision.CourseStart
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
         public CliffStyle cliffStyle = new CliffStyle();
+        public ClimbGroundStyle groundStyle = new ClimbGroundStyle();
         public ClimbBackdropView Backdrop { get; private set; }
         [Tooltip("Designer-authored forest scene loaded additively for each climbing course.")]
         public string environmentSceneName = ForestEnvironmentScene.Name;
@@ -59,11 +60,10 @@ namespace SuperVision.CourseStart
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
             // The forest scene is intentionally separate from this XR scene. It has no camera,
-            // AR session or XR Origin, so it can be loaded safely alongside the course.
+// AR session or XR Origin, so it can be loaded safely alongside the course.
             if (string.IsNullOrWhiteSpace(environmentSceneName))
                 throw new InvalidOperationException("Forest environment scene name is missing.");
-            Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall);
-            forestEnvironment?.AnchorToCliff(Backdrop);
+            Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall, groundStyle);
             climbRun.EnableSummit(Backdrop);
             foreach(var hold in climbRun.Holds) { spawnedHolds.Add(hold.gameObject); hold.gameObject.SetActive(false); }
             if (leftGlovePrefab != null && rightGlovePrefab != null)

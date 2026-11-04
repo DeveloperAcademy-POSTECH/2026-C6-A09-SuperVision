@@ -160,7 +160,7 @@ namespace SuperVision.CourseStart
                 var gate=new CoursePlacementGate();
                 bool ready=false;
                 while(Time.realtimeSinceStartupAsDouble<deadline) {
-                    if(gate.Observe(ReadPlacementSample(),Time.realtimeSinceStartupAsDouble,out placement)){ready=true;break;}
+                    if(gate.Observe(ReadPlacementSample(),out placement)){ready=true;break;}
                     yield return null;
                 }
                 if(!ready)break;

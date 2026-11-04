@@ -34,8 +34,8 @@ namespace SuperVision.CourseStart
         [SerializeField] Color ambientGround = new Color(.12f, .14f, .10f, 1f);
         [Min(0f), SerializeField] float ambientIntensity = 1f;
 
-        [Header("Cliff-base placement")]
-        [Tooltip("Moves the forest floor vertically so it meets the generated cliff's lowest edge. The terrain's authored scale and X/Z position stay unchanged.")]
+        [Header("Course-floor placement")]
+        [Tooltip("Moves the forest floor vertically to the climbing course's fixed floor reference. The terrain's authored scale and X/Z position stay unchanged.")]
         [SerializeField] bool alignFloorToCliffBase = true;
         [Tooltip("Small vertical adjustment after the floor is aligned to the cliff base.")]
         [SerializeField] float floorOffset;
@@ -118,15 +118,12 @@ namespace SuperVision.CourseStart
             while (cliff != null && !cliff.IsBuilt) yield return null;
             if (cliff == null || floorTerrain == null || visualRoot == null) yield break;
 
-            var bounds = cliff.SurfaceMesh.bounds;
-            var cliffBase = new Vector3(bounds.center.x, bounds.min.y,
-                cliff.DepthAt(bounds.center.x, bounds.min.y));
-            var cliffBaseWorld = cliff.transform.TransformPoint(cliffBase);
+            var floorReferenceWorld = cliff.transform.TransformPoint(cliff.FloorReference);
 
             if (alignFloorToCliffBase)
             {
-                var floorWorldY = FloorHeightAt(cliffBaseWorld);
-                visualRoot.transform.position += Vector3.up * (cliffBaseWorld.y - floorWorldY + floorOffset);
+                var floorWorldY = FloorHeightAt(floorReferenceWorld);
+                visualRoot.transform.position += Vector3.up * (floorReferenceWorld.y - floorWorldY + floorOffset);
             }
 
             cliffAlignment = null;

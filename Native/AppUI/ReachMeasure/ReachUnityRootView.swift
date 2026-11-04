@@ -43,7 +43,7 @@ import Observation
     private var dismiss: (() async -> Void)?
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
-    private let guidanceVoice = ReachGuidanceVoice()
+    private let guidanceVoice = ReachGuidanceVoice.shared
     private var sawSpace = false
     private var sawSystemSpace = false
     func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
@@ -52,6 +52,7 @@ import Observation
         if !session.spaceIsOpen { ReachMeasurementImmersion.setMeasuring(false) }
         if session.mainWindowHidden && session.active { hideWindow() }
         guard lifecycle == nil else { return }
+        guidanceVoice.bind(to: session, attemptID: { [weak self] in self?.measurement.record?.attemptID })
         lifecycle = Task {
             while !Task.isCancelled {
                 if session.spaceIsOpen {
@@ -122,7 +123,9 @@ import Observation
     }
     private func publishDisplay() {
         let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
-        guidanceVoice.update(packet.spatialProgress)
+        let interrupted = session.phase == .failed || (session.phase == .completed && session.report?.completed != true)
+        let liveAttempt = measurement.protocolStage == .affected && !measurement.isViewingSavedRecord && !interrupted
+        guidanceVoice.update(packet.spatialProgress, attemptID: liveAttempt ? measurement.record?.attemptID : nil)
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

@@ -67,6 +67,22 @@ public static class ReachSpatialProgressRenderingChecks {
                 panel.Apply(p,Matrix4x4.identity);panel.AvoidOccluding(Vector3.zero,original*.5f);Check(panel.Root.activeSelf,"near hand in front of panel stays visible");
                 style.instructionOffset=new Vector3(.1f,.05f,.1f);style.instructionWidth=.5f;panel.Apply(p,Matrix4x4.identity);
                 Check(Mathf.Abs(panel.Root.transform.localScale.x-.001f)<.000001f&&panel.Root.transform.position!=original,"placement and size settings applied");
+                var viewer=new GameObject("viewer roll check");
+                foreach(var worldPoint in new[] { new Vector3(.25f,.35f,.65f), new Vector3(-.25f,-.35f,.65f), Vector3.up }) {
+                    var ball=new ReachUnityPlatformBridge.Point(worldPoint);
+                    viewer.transform.rotation=Quaternion.identity;
+                    panel.PresentAboveBall(p,ball,Matrix4x4.identity,viewer.transform);
+                    var card=panel.Root.transform;
+                    var stableRotation=card.rotation;
+                    var stablePosition=card.position;
+                    Check(Vector3.Dot(card.forward,worldPoint.normalized)>.999f,"card faces the viewer above and below eye level");
+                    Check(Mathf.Abs(card.right.y)<.001f,"card top edge follows the horizon");
+                    viewer.transform.rotation=Quaternion.Euler(-20,15,55);
+                    panel.PresentAboveBall(p,ball,Matrix4x4.identity,viewer.transform);
+                    Check(Quaternion.Angle(stableRotation,card.rotation)<.05f && Vector3.Distance(stablePosition,card.position)<.0001f,
+                        "headset roll cannot tilt or displace the instruction card");
+                }
+                UnityEngine.Object.DestroyImmediate(viewer);
                 p.visible=false;panel.Apply(p,Matrix4x4.identity);Check(!panel.Root.activeSelf,"space close/recognition hides panel");
                 panel.Dispose();panel.Apply(Read("completed"),Matrix4x4.identity);Check(panel.Root.activeSelf,"late reconstruction needs no old event replay");
             }

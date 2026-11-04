@@ -734,6 +734,12 @@ struct ReachGuidanceBodyReference {
     }
 }
 
+enum ReachCueIndex {
+    static func preparation(_ stage: Int) -> Int { 1 + 3 * stage }
+    static func approach(_ stage: Int) -> Int { stage == 0 ? 0 : preparation(stage) }
+    static func movement(_ stage: Int) -> Int { preparation(stage) + 1 }
+}
+
 // #75 display-only scaffold. Never a measurement target, reach estimate or detector input.
 struct ReachBallPathConfiguration {
     var radius: Float = 0.16
@@ -741,8 +747,10 @@ struct ReachBallPathConfiguration {
     var startDelay: Double = 0.5
     var center = SIMD3<Float>(0.10, -0.25, -0.40) // frozen head frame; x mirrored for left
     private(set) var usesHeadFixedPath = false
-    private static let legSeconds: Double = 6
+    static let guidedSpeedScale: Double = 0.8
+    private static let legSeconds: Double = 6 / guidedSpeedScale
     private static let dwellSeconds: Double = 1
+    static var guidedReturnStart: Double { legSeconds + dwellSeconds }
     static var headFixed: Self {
         var path = Self()
         path.usesHeadFixedPath = true
@@ -764,7 +772,7 @@ struct ReachBallPathConfiguration {
     func position(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
         if usesHeadFixedPath {
             let time = Self.clampProgress(progress) * duration
-            // Six seconds out, hold the endpoint for a second, then six seconds back.
+            // Ease both legs at the same speed with one stationary second at the endpoint.
             let phase = min(time, duration - time) / Self.legSeconds
             let travel = Self.ease(phase)
             switch route {
@@ -790,15 +798,22 @@ struct ReachBallPathConfiguration {
         return origin + route.roundTripPoint(Float(progress),hand:hand) * radius
     }
 
-    /// Turn from the initial forward cue to the route start without cutting across the body.
-    func approachPosition(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
+    /// Each new cue begins where the previous guide stopped so there is no
+    /// jump while the next instruction is being spoken.
+    func approachPosition(route: ReachRoute, hand: AffectedHand, progress: Double, from previousPosition: SIMD3<Float>? = nil) -> SIMD3<Float> {
+        var origin = previousPosition ?? center
+        if previousPosition == nil, let index = ReachRoute.allCases.firstIndex(of: route), index > 0 {
+            origin = position(route: ReachRoute.allCases[index - 1], hand: hand, progress: 1)
+        }
         let start = position(route: route, hand: hand, progress: 0)
         let t = Self.ease(progress)
-        if t == 0 { return center }
+        if t == 0 { return origin }
         if t == 1 { return start }
-        let yaw = atan2(start.x, -start.z) * t
-        let horizontal = radius + (simd_length(SIMD2(start.x, start.z)) - radius) * t
-        return [sin(yaw) * horizontal, center.y + (start.y - center.y) * t, -cos(yaw) * horizontal]
+        let originYaw = atan2(origin.x, -origin.z)
+        let yaw = originYaw + (atan2(start.x, -start.z) - originYaw) * t
+        let originRadius = simd_length(SIMD2(origin.x, origin.z))
+        let horizontal = originRadius + (simd_length(SIMD2(start.x, start.z)) - originRadius) * t
+        return [sin(yaw) * horizontal, origin.y + (start.y - origin.y) * t, -cos(yaw) * horizontal]
     }
     private static func clampProgress(_ progress: Double) -> Double {
         progress.isNaN ? 0 : min(1, max(0, progress))

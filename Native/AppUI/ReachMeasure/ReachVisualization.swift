@@ -2,21 +2,24 @@ import Foundation
 import simd
 
 enum ReachGuidanceCopy {
-    static let opening = "앉은 상태로 고개만 돌려 공을 눈으로 따라가세요"
-    static let returning = "연두색 시작점으로 손을 돌려\n3초 동안 유지해 주세요."
+    static let opening = "몸을 고정한 채 고개를 돌려 눈으로 공을 따라가 주세요."
+    static let returning = "시작점으로 돌아와 주세요."
+    static let completion = "측정이 완료되었습니다. 마비측 팔의 현재 가동 범위입니다. ‘다음’ 버튼을 눌러 튜토리얼을 시작해 주세요."
 
     static func prepare(_ route: ReachRoute) -> String {
-        route == .sagittalArc
-            ? "손을 몸 앞 아래쪽에 두고\n잠시 유지해 주세요."
-            : "공을 향해 편안하게 손을 뻗고\n잠시 유지해 주세요."
+        switch route {
+        case .frontalArc: return "다시 한 번 공을 향해 팔을 뻗고 2초 동안 유지해 주세요."
+        case .sagittalArc: return "마지막으로 아래쪽 공을 향해 손을 뻗어 주세요."
+        default: return "공을 향해 팔을 뻗고 2초 동안 유지해 주세요."
+        }
     }
 
     static func movement(_ route: ReachRoute) -> String {
         switch route {
-        case .horizontalSweep: return "공을 따라 손을 움직이세요.\n편안한 범위에서 좌우로 움직여 주세요."
-        case .frontalArc: return "공을 따라 손을 움직이세요.\n편안한 범위에서 옆으로 들어 올려 주세요."
-        case .sagittalArc: return "공을 따라 손을 움직이세요.\n아래에서 위로 올린 뒤 다시 내려 주세요."
-        default: return "공을 따라 손을 움직이세요."
+        case .horizontalSweep: return "공을 따라 손을 좌우로 움직여 주세요."
+        case .frontalArc: return "공을 따라 무지개를 그리듯 손을 움직여 주세요."
+        case .sagittalArc: return "공을 따라 손을 위아래로 움직여 주세요."
+        default: return "공을 따라 손을 움직여 주세요."
         }
     }
 }
@@ -135,10 +138,23 @@ extension ReachVisualizationState {
         else if completed { state="completed";instruction="세 동작 측정이 완료됐어요";status="측정 결과를 저장하고 있어요";tracking="unknown" }
         else if s.phase == .completed { state="interrupted";instruction="측정을 종료했어요";status="완료한 동작만 표시해요";tracking="unknown" }
         else if s.isUserPaused || s.phase == .posturePaused { state="paused";instruction="잠시 쉬는 중이에요";status="2D 창에서 측정을 이어갈 수 있어요";tracking="paused" }
-        else if s.isObservingBallStart || (s.usesHeadFixedROM && [.checking, .spaceChecking].contains(s.phase)) { state="observingStart";instruction=s.usesHeadFixedROM ? ReachGuidanceCopy.opening : "공을 눈으로 따라가세요.";status="공의 시작 위치를 확인해주세요";tracking="unknown" }
+        else if s.isObservingBallStart || (s.usesHeadFixedROM && [.checking, .spaceChecking].contains(s.phase)) {
+            if s.usesHeadFixedROM && s.routeIndex > 0 {
+                state = "preparing"
+                instruction = ReachGuidanceCopy.prepare(s.currentRoute)
+            } else {
+                state = "observingStart"
+                instruction = s.usesHeadFixedROM ? ReachGuidanceCopy.opening : "공을 눈으로 따라가세요."
+            }
+            status = "공의 시작 위치를 확인해주세요"
+            tracking = "unknown"
+        }
         else if s.isShowingDemonstration { state="demonstrating";instruction="공을 눈으로 따라가세요.";status="시범 이동 · 측정 기록 제외";tracking="unknown" }
         else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status="손 인식·출발점 준비 완료" }
-        else if s.isAwaitingReturnHold {
+        else if s.isAnnouncingMovement {
+            state="movementInstruction"; instruction=ReachGuidanceCopy.movement(s.currentRoute); status="안내가 끝나면 공이 움직여요"
+        }
+        else if s.isGuidingReturn {
             state="returning";instruction=ReachGuidanceCopy.returning;status="출발점에서 실제 손의 복귀를 확인하고 있어요"
         }
         else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction="환측 손을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }

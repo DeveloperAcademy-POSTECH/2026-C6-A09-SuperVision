@@ -83,8 +83,13 @@ import simd
         try publish(wrist:false,knuckle:false,count:2); tracker.refreshDevice(at:CACurrentMediaTime())
         precondition(tracker.latest != nil && tracker.trackingState.hasKnownMeasurementPosition)
         precondition(tracker.trackingState.positionSource == "trackedPalmCenter" && tracker.trackingState.positionEstimated == false)
-        try publish(count:1); tracker.refreshDevice(at:CACurrentMediaTime())
+        // Edge-on observations use exactly the original ROM landmark set: even
+        // a visible wrist and middle MCP alone leaves a gap until a second MCP returns.
+        try publish(wrist:true,knuckle:true,count:1); tracker.refreshDevice(at:CACurrentMediaTime())
         precondition(tracker.latest == nil && !tracker.trackingState.hasMeasurementPosition)
+        try publish(wrist:false,knuckle:false,count:2); tracker.refreshDevice(at:CACurrentMediaTime())
+        precondition(tracker.latest?.palm == SIMD3<Float>(0.1,1.24,-0.5) &&
+                     tracker.trackingState.positionSource == "trackedPalmCenter")
         var missingPalm = dualPayload
         var oldHand = hand(true,true,true)
         oldHand.removeValue(forKey:"trackedPalmCenter")

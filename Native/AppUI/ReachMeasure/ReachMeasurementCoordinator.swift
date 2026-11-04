@@ -59,12 +59,15 @@ final class ReachMeasurementCoordinator {
         session.onRecalibration = { [weak self] in self?.recalibrate() }
         session.onMovementCompleted = { [weak self] route in self?.movementCompleted(route) }
         session.onReferenceLocked = { [weak self] in self?.referenceLocked() }
-        session.onRecognitionTick = { [weak self] now in
+        session.onRecognitionTick = { [weak self] now, head in
             guard let self, self.session.isDemo else { return }
-            let valid = HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
+            var valid = HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
+            valid.positionSource = "trackedPalmCenter"
+            valid.trackedKnuckleCount = 3
+            valid.positionEstimated = false
             self.observeHands(Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map {
                 ($0, ReachHandObservation(position:[$0.sign*0.12,1.23,-0.65],time:now,tracking:valid))
-            }), now:now)
+            }), now:now, head:head)
         }
     }
     func begin(demo: Bool) {
@@ -102,6 +105,19 @@ final class ReachMeasurementCoordinator {
     }
     func observeHands(_ hands: [AffectedHand: ReachHandObservation], now: Double, head: simd_float4x4? = nil) {
         recognizedHands = hands; recognitionTime = now
+        if session.usesHeadFixedROM {
+            // Use level forward depth, so looking down cannot turn a lap pose into a reach.
+            guard let head else { recognizedHands = [:]; resetRecognitionHold(); return }
+            let forward = -SIMD2(head.columns.2.x, head.columns.2.z)
+            guard simd_length(forward) > 0.1 else { recognizedHands = [:]; resetRecognitionHold(); return }
+            let heading = simd_normalize(forward)
+            recognizedHands = hands.filter { _, observation in
+                guard observation.tracking.positionSource == "trackedPalmCenter",
+                      let palm = observation.position, ReachSession.isHandVisible(palm, from: head) else { return false }
+                let offset = SIMD2(palm.x - head.columns.3.x, palm.z - head.columns.3.z)
+                return simd_dot(offset, heading) >= 0.32 && palm.y - head.columns.3.y >= ReachSession.lowestReadyPalmHeight
+            }
+        }
         guard protocolStage == .recognizingBothHands, session.active, session.spaceIsOpen,
               AffectedHand.allCases.allSatisfy({ handIsValid($0) }) else { resetRecognitionHold(); return }
         if session.phase == .positioning {

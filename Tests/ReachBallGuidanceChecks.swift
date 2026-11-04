@@ -6,32 +6,33 @@ import simd
         var count=0
         func check(_ ok:Bool,_ name:String) { precondition(ok,name);count+=1;print("PASS \(name)") }
         let headFixed = ReachBallPathConfiguration.headFixed
-        check(headFixed.duration == 13 && headFixed.startDelay == 0, "head-fixed 6 + 1 + 6 second timing")
-        for route in ReachRoute.allCases {
+        check(headFixed.duration == 16 && headFixed.startDelay == 0, "head-fixed 7.5 + 1 + 7.5 second timing")
+        for (stage, route) in ReachRoute.allCases.enumerated() {
             for hand in AffectedHand.allCases {
                 func position(_ seconds: Double) -> SIMD3<Float> {
                     headFixed.position(route: route, hand: hand, progress: seconds / headFixed.duration)
                 }
-                let start = position(0), end = position(6)
-                check(simd_distance(start, position(13)) < 0.00001, "head-fixed route returns to its start")
-                check(simd_distance(end, position(6.5)) < 0.00001 && simd_distance(end, position(7)) < 0.00001 &&
-                      simd_distance(end, position(5.8)) > 0.0001 && simd_distance(end, position(7.2)) > 0.0001,
-                      "endpoint is held exactly between seconds six and seven")
-                check(headFixed.approachPosition(route: route, hand: hand, progress: 0) == headFixed.center &&
+                let start = position(0), end = position(7.5)
+                check(simd_distance(start, position(16)) < 0.00001, "head-fixed route returns to its start")
+                check(simd_distance(end, position(8)) < 0.00001 && simd_distance(end, position(8.5)) < 0.00001 &&
+                      simd_distance(end, position(7.25)) > 0.0001 && simd_distance(end, position(8.75)) > 0.0001,
+                      "endpoint is held exactly between seconds 7.5 and 8.5")
+                let origin = stage == 0 ? headFixed.center : headFixed.position(route: ReachRoute.allCases[stage - 1], hand: hand, progress: 1)
+                check(headFixed.approachPosition(route: route, hand: hand, progress: 0) == origin &&
                       headFixed.approachPosition(route: route, hand: hand, progress: 1) == start, "initial approach meets route")
                 switch route {
                 case .horizontalSweep:
                     let yaw = atan2(start.x, -start.z) * 180 / .pi
                     check(abs(yaw - hand.sign * 65) < 0.001 && abs(start.x + end.x) < 0.00001 && start.z == end.z,
                           "130 degree mirrored sweep stays in front")
-                    check(start.y == -0.10 && position(3).y == start.y && abs(position(3).z + 0.8) < 0.00001,
+                    check(start.y == -0.10 && position(3.75).y == start.y && abs(position(3.75).z + 0.8) < 0.00001,
                           "horizontal guide remains 10 cm below the head")
                 case .frontalArc:
-                    check(start.x * hand.sign > 0 && end.x * hand.sign < 0 && position(3).y > 0.65 &&
-                          start.z == position(3).z, "frontal guide passes up and across")
+                    check(start.x * hand.sign > 0 && end.x * hand.sign < 0 && position(3.75).y > 0.65 &&
+                          start.z == position(3.75).z, "frontal guide passes up and across")
                 case .sagittalArc:
                     check(start.y == -0.20 && end.y > 0.75 && start.z < 0, "sagittal guide begins 20 cm below head")
-                    for i in 0...26 {
+                    for i in 0...32 {
                         let p = position(Double(i) / 2)
                         precondition(abs(simd_length(p) - 0.8) < 0.00001 && p.x == hand.sign * 0.20)
                     }

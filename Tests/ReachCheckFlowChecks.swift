@@ -69,7 +69,7 @@ import simd
   rom.usesHeadFixedROM = true
   rom.usesHandPlacementPreparation = true
   rom.observesBallStartBeforePlacement = true
-  rom.startHoldBeforeFixingSeconds = 1.5
+  rom.startHoldBeforeFixingSeconds = ReachSession.guidedHoldSeconds
   rom.usesSpatialCheckFeedback = true
   rom.checkFeedbackSeconds = 0.7
   rom.prepare(demo: false)
@@ -83,29 +83,66 @@ import simd
   centered.trackedKnuckleCount = 2
   centered.positionEstimated = false
   var time = 3000.0
-  func observe(_ point: SIMD3<Float>?, count: Int = 1, source: Double? = nil) {
+  func observe(_ point: SIMD3<Float>?, count: Int = 1, source: Double? = nil, environment: EnvironmentSnapshot = .demoClear) {
     for _ in 0..<count {
       time += 1.0/30
-      rom.tick(now: time, dt: 1.0/30, palm: point, device: head, environment: .demoClear,
+      rom.tick(now: time, dt: 1.0/30, palm: point, device: head, environment: environment,
                trackingState: point == nil ? HandTrackingState(handTracked: false) : centered,
                sourceTime: source ?? time)
     }
   }
   observe(home, count: 300)
+  var completedCue = -1
+  rom.narrationFinished = { $0 <= completedCue }
   rom.requestSpatialGuidance()
+  var previousGuideEndpoint: SIMD3<Float>?
   var lowRateIDs = Set<String>()
   for route in ReachRoute.allCases {
     check(rom.currentRoute == route, "production order")
-    observe(nil, count: 65)
+    let stage = rom.routeIndex
+    let waitingPosition = rom.ballPosition
+    if let previousGuideEndpoint { check(waitingPosition == previousGuideEndpoint, "no position jump during the next spoken approach") }
+    observe(nil, count: 90)
+    check(rom.ballPosition == waitingPosition && rom.ballStartObservationElapsed == 0,
+          "approach stays still throughout its spoken cue")
+    completedCue = ReachCueIndex.approach(stage)
+    observe(nil, count: 72)
+    check(rom.isObservingBallStart && rom.ballPosition != waitingPosition, "0.8x approach is still moving after 2.4s")
+    observe(nil, count: 5)
+    check(!rom.isObservingBallStart, "approach has finished at 2.5s")
     for _ in 0..<60 {
       time += 1.0/30
       rom.tick(now:time,dt:1.0/30,palm:home,device:head,environment:.demoClear,trackingState:good,sourceTime:time)
     }
     check(rom.movementStartWorld == nil, "legacy single/midpoint source cannot enter new production captures")
+    let selectedHand = rom.hand
+    for side in AffectedHand.allCases {
+      rom.hand = side
+      let isLowCue = route == .sagittalArc
+      var facing = simd_float4x4(simd_quatf(angle: isLowCue ? 0 : -side.sign * .pi / 3, axis: [0, 1, 0]))
+      facing.columns.3 = head.columns.3
+      time += 1.0/30
+      rom.tick(now: time, dt: 1.0/30, palm: nil, device: facing, environment: .demoClear, sourceTime: time)
+      let reaching = isLowCue ? SIMD3<Float>(side.sign * 0.17, 1.05, -0.36) : [side.sign * 0.50, 1.15, -0.09]
+      check(rom.isHandPlacedTowardsBall(reaching, head: [0, 1.35, 0]), "a limited reach towards the low or lateral cue qualifies on either side")
+    }
+    rom.hand = selectedHand
+    observe([0.15, 1.24, -0.18], count: 75)
+    observe([0.15, 0.91, -0.50], count: 75)
+    check(rom.movementStartWorld == nil && rom.progressForSpatialBackdrop == 0, "visible folded arms and low resting palms cannot fill the start hold")
     observe([0.65, 1.3, -0.08], count: 60)
     check(rom.movementStartWorld == nil, "outside head view cannot set the start")
+    observe(nil, count: 12)
+    observe(home, count: 6)
     for t in 0..<90 { observe(home + [0.16 * sin(Float(t) * 0.22), 0, 0]) }
-    check(rom.movementStartWorld == nil, "a passing swing cannot set the start")
+    check(rom.movementStartWorld == nil, "a repeated fast swing inside the 18cm radius cannot set the start")
+    observe(nil, count: 12)
+    // Small successive steps separate ordinary drift from a sudden sensor jump.
+    observe(home, count: 12)
+    for step in 1...34 { observe(home + [Float(step) * 0.005, 0, 0]) }
+    check(rom.progressForSpatialBackdrop > 0.70, "17cm of gradual start drift preserves the hold")
+    observe(home + [0.185, 0, 0])
+    check(rom.progressForSpatialBackdrop == 0, "start drift beyond 18cm starts a new hold")
     observe(nil, count: 12)
     observe(home, count: 25)
     let held = rom.progressForSpatialBackdrop
@@ -113,14 +150,50 @@ import simd
     check(held > 0.3 && abs(rom.progressForSpatialBackdrop - held) < 0.001, "short loss freezes the start gauge")
     observe(home, count: 12)
     check(rom.phase == .calibrating, "missing start time is not counted")
-    observe(home, count: 45)
-    check(rom.phase == .measuring, "stable visible palm opens recording without another button")
+    observe(home, count: 24)
+    check(rom.phase == .calibrating && rom.progressForSpatialBackdrop > 0.95, "start stays pending just before two observed seconds")
+    observe(home, count: 3)
+    check(rom.showsStartRecognitionCheck, "two observed seconds lock the start")
+    observe(home, count: 22)
+    let preparedPosition = rom.ballPosition
+    let samplesBeforeSpeech = rom.rawObservations.count
+    observe(home, count: 300)
+    check(rom.isAnnouncingMovement && rom.ballPosition == preparedPosition &&
+          rom.rawObservations.count == samplesBeforeSpeech &&
+          ReachVisualizationState.shared.frame(session: rom).spatialProgress?.state == "movementInstruction",
+          "long or queued narration leaves the red guide still and starts no recording")
+    completedCue = ReachCueIndex.movement(stage)
+    observe(home, count: 2)
+    check(rom.phase == .measuring, "finished movement cue releases recording without another button")
     let fixed = rom.movementStartWorld!
-    let before = rom.ballGuidance.progress
-    observe(nil, count: 25)
-    check(rom.ballGuidance.progress > before && rom.rawObservations.last?.inclusion == "excluded", "lost palm does not stop guide or add observed data")
-    observe(fixed, count: 410)
-    check(rom.isAwaitingReturnHold && !rom.showsMovementCompletionCheck && rom.progressForSpatialBackdrop == 0, "guide alone never completes a stationary hand")
+    var tableTransform = matrix_identity_float4x4
+    tableTransform.columns.3 = SIMD4(fixed.x, fixed.y - 0.05, fixed.z, 1)
+    let nearTable = EnvironmentSnapshot(isRunning: true, surfaces: [
+      DetectedSurface(kind: "table", worldFromSurface: tableTransform, width: 0.8, depth: 0.8)
+    ])
+    let beforeTable = rom.ballGuidance.progress
+    observe(fixed, count: 15, environment: nearTable)
+    check(rom.ballGuidance.progress > beforeTable && rom.rawObservations.last?.reason == "environmentConflict" &&
+          rom.rawObservations.last?.inclusion == "excluded", "guide moves while palm samples 5cm above a table are excluded")
+    let beforeLoss = rom.ballGuidance.progress
+    observe(nil, count: 15, environment: nearTable)
+    check(rom.ballGuidance.progress > beforeLoss && rom.rawObservations.last?.position == nil &&
+          rom.rawObservations.last?.inclusion == "excluded", "losing the hand during a plane conflict cannot strand the guide or add observed data")
+    let beforePlaneLoss = rom.ballGuidance.progress
+    observe(fixed, count: 15, environment: EnvironmentSnapshot(isRunning: true, surfaces: []))
+    check(rom.ballGuidance.progress == beforePlaneLoss && rom.rawObservations.last?.inclusion == "excluded",
+          "losing all surrounding surfaces still pauses the guide and excludes the samples")
+    if stage == 0 {
+      // A participant can swing out and back too early, then sit at the start.
+      for step in 0...30 { observe(fixed + [Float(step) / 30 * 0.24, 0, 0]) }
+      for step in 0...30 { observe(fixed + [Float(30 - step) / 30 * 0.24, 0, 0]) }
+      check(!rom.showsMovementCompletionCheck && !rom.isGuidingReturn, "an outbound crossing cannot finish the plane")
+    }
+    let guideWait = stage == 2 ? rom.ballConfiguration.duration : ReachBallPathConfiguration.guidedReturnStart
+    observe(fixed, count: Int(ceil((guideWait - rom.ballGuidance.elapsed) * 30)) + 4)
+    check(rom.isGuidingReturn && !rom.showsMovementCompletionCheck, "a stationary hand never completes when the guide turns or finishes")
+    check(ReachVisualizationState.shared.frame(session: rom).spatialProgress?.instruction == ReachGuidanceCopy.returning,
+          "the inbound guide prompts a return without a dwell")
     let startIndex = rom.rawObservations.count
     let qualityIndex = rom.trackingFrames.count
     let lost = rom.missingTrackingSeconds
@@ -135,35 +208,29 @@ import simd
     check(rom.trackingFrames.count - qualityIndex == 31 && rom.missingTrackingSeconds == lost,
           "fresh duplicates do not report false loss")
     lowRateIDs.formUnion(segment.map(\.id))
-    for t in 0...30 { observe(fixed + [Float(30-t) / 30 * 0.24, 0, 0]) }
+    let radius = rom.movementReturnRadius
+    let outside = fixed + [radius + 0.025, 0, 0]
+    let inside = fixed + [radius - 0.01, 0, 0]
+    for step in 1...10 { observe(fixed + [(0.24 * Float(10-step) + (radius + 0.025) * Float(step)) / 10, 0, 0]) }
+    check(!rom.showsMovementCompletionCheck, "an actual excursion still outside the return region waits")
     let newest = time
     let beforeStale = rom.rawObservations.count
-    observe(fixed, source: newest - 0.02)
-    observe(fixed, source: newest)
-    check(rom.rawObservations.count == beforeStale + 1 && rom.rawObservations.last?.inclusion == "excluded",
-          "reordered packets are excluded and cannot rewind the watermark")
-    time += 1.0/30
-    rom.tick(now:time,dt:1.0/30,palm:nil,device:head,environment:.demoClear,trackingState:HandTrackingState())
-    let afterLoss = rom.rawObservations.count
-    let heldAcrossLoss = rom.progressForSpatialBackdrop
-    observe(fixed, source: newest)
-    check(rom.rawObservations.count == afterLoss && rom.progressForSpatialBackdrop == heldAcrossLoss,
-          "missing source does not allow the same observation to be replayed")
-    observe(fixed, count: 30)
-    let gauge = rom.progressForSpatialBackdrop
-    let source = time
-    observe(fixed, count: 3, source: source)
-    check(rom.progressForSpatialBackdrop == gauge, "fresh duplicate polls cannot fill a return hold")
-    check(rom.progressForSpatialBackdrop > 0.1 && !rom.showsMovementCompletionCheck, "return uses a fresh three-second hold")
+    observe(inside, source: newest - 0.02)
+    observe(inside, source: newest)
+    check(rom.rawObservations.count == beforeStale + 1 && rom.rawObservations.last?.inclusion == "excluded" && !rom.showsMovementCompletionCheck,
+          "reordered packets and duplicate polls cannot confirm re-entry")
+    observe(outside)
+    observe(inside, environment: nearTable)
+    check(rom.rawObservations.last?.reason == "environmentConflict" && !rom.showsMovementCompletionCheck,
+          "a return near a detected surface cannot mark the plane complete")
     observe(nil, count: 12)
-    check(rom.progressForSpatialBackdrop == 0, "long dropout clears return hold")
-    let duplicate = time
-    observe(fixed, count: 100, source: duplicate)
-    check(!rom.showsMovementCompletionCheck && rom.progressForSpatialBackdrop == 0, "replayed source cannot satisfy return")
-    observe(fixed, count: 70)
-    check(!rom.showsMovementCompletionCheck, "return must last three seconds")
-    for _ in 0..<65 { observe(fixed); if rom.showsMovementCompletionCheck { break } }
-    check(rom.showsMovementCompletionCheck, "fresh observed return completes this plane")
+    check(!rom.showsMovementCompletionCheck, "loss after a supported excursion is not evidence of return")
+    if stage < 2 { check(rom.ballGuidance.progress < 1, "the real hand can return before the guide finishes") }
+    else { check(rom.ballGuidance.progress == 1, "a guide already at its endpoint still waits for the real hand") }
+    observe(inside)
+    check(rom.showsMovementCompletionCheck && rom.rawObservations.last?.inclusion == "observed" &&
+          rom.rawObservations.last?.boundaryContext?.returnObserved == true, "first eligible observed return completes immediately")
+    previousGuideEndpoint = rom.ballPosition
     observe(nil, count: 23)
   }
   check(rom.phase == .completed && rom.report?.completed == true, "all three planes advance to saved results")

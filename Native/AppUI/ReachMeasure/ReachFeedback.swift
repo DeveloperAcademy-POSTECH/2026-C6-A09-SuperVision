@@ -45,40 +45,99 @@ struct EnvironmentFeedback: View {
 }
 
 
-// Window dismissal leaves the coordinator in charge of both the spatial card and its voice.
-@MainActor final class ReachGuidanceVoice {
+// The control window may close while a cue is playing. Keep speech and its
+// completion gate on the same lifetime as the measurement coordinator.
+@MainActor final class ReachGuidanceVoice: NSObject, AVSpeechSynthesizerDelegate {
+    static let shared = ReachGuidanceVoice()
     private let synthesizer = AVSpeechSynthesizer()
-    private var lastCue: String?
-    private var readingOpening = false
+    private var attemptID: String?
+    private var nextCue = 0
+    private var completedCue = -1
+    private var pending: [(index: Int, text: String)] = []
+    private var active: (index: Int, utterance: AVSpeechUtterance, fallbackAt: TimeInterval)?
 
-    func update(_ snapshot: ReachSpatialProgressSnapshot?) {
-        guard let snapshot, snapshot.visible else {
-            if lastCue != nil {
-                synthesizer.stopSpeaking(at: .immediate)
-                lastCue = nil
-                readingOpening = false
-            }
-            return
+    private static let movementCues = [ReachGuidanceCopy.opening] + ReachRoute.allCases.flatMap { route in
+        [ReachGuidanceCopy.prepare(route), ReachGuidanceCopy.movement(route), ReachGuidanceCopy.returning]
+    }
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    func bind(to session: ReachSession, attemptID: @escaping () -> String?) {
+        session.narrationFinished = { [weak self] cue in
+            guard let self, let id = attemptID(), id == self.attemptID else { return false }
+            return cue <= self.completedCue
         }
-        let voiced = ["observingStart", "preparing", "measuring", "returning"]
-        guard voiced.contains(snapshot.state) else {
-            if ["paused", "completed", "interrupted"].contains(snapshot.state), synthesizer.isSpeaking {
-                synthesizer.stopSpeaking(at: .immediate)
-                lastCue = nil
-                readingOpening = false
-            }
-            return
+    }
+
+    func update(_ snapshot: ReachSpatialProgressSnapshot?, attemptID: String?) {
+        selectAttempt(attemptID)
+        defer { playNext() }
+        guard attemptID != nil, let snapshot, snapshot.visible,
+              ReachRoute.allCases.indices.contains(snapshot.stage) else { return }
+
+        let preparation = ReachCueIndex.preparation(snapshot.stage)
+        let lastCue: Int
+        switch snapshot.state {
+        case "observingStart", "demonstrating": lastCue = ReachCueIndex.approach(snapshot.stage)
+        case "preparing", "startRecognized": lastCue = preparation
+        case "movementInstruction", "measuring": lastCue = ReachCueIndex.movement(snapshot.stage)
+        case "returning", "movementCompleted": lastCue = preparation + 2
+        case "completed": lastCue = Self.movementCues.count - 1
+        default: return
         }
-        let key = "\(snapshot.attempt)/\(snapshot.stage)/\(snapshot.state)"
-        guard key != lastCue else { return }
-        // Finish the opening sentence. On the next tick speak the then-current card.
-        if readingOpening && synthesizer.isSpeaking { return }
+        while nextCue <= lastCue {
+            pending.append((nextCue, Self.movementCues[nextCue]))
+            nextCue += 1
+        }
+    }
+
+    func resultPresented(attemptID: String) {
+        selectAttempt(attemptID)
+        guard nextCue <= Self.movementCues.count else { return }
+        pending.append((Self.movementCues.count, ReachGuidanceCopy.completion))
+        nextCue = Self.movementCues.count + 1
+        playNext()
+    }
+
+    private func selectAttempt(_ id: String?) {
+        guard attemptID != id else { return }
+        active = nil
+        pending.removeAll()
         synthesizer.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: snapshot.instruction.replacingOccurrences(of: "\n", with: " "))
-        utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+        attemptID = id
+        nextCue = 0
+        completedCue = -1
+    }
+
+    private func playNext() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let current = active {
+            // A cancelled or unavailable voice may never deliver didFinish. The
+            // same instruction stays visible for a reading interval in that case.
+            guard now >= current.fallbackAt, !synthesizer.isSpeaking, !synthesizer.isPaused else { return }
+            completedCue = current.index
+            active = nil
+        }
+        guard !pending.isEmpty else { return }
+        let cue = pending.removeFirst()
+        let utterance = AVSpeechUtterance(string: cue.text.replacingOccurrences(of: "\n", with: " "))
+        let readingTime = max(2, Double(cue.text.count) * 0.14)
+        active = (cue.index, utterance, now + readingTime)
+        guard let voice = AVSpeechSynthesisVoice(language: "ko-KR") else { return }
+        utterance.voice = voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
         synthesizer.speak(utterance)
-        readingOpening = snapshot.state == "observingStart"
-        lastCue = key
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in
+            guard let self, let current = active, current.utterance === utterance else { return }
+            completedCue = current.index
+            active = nil
+            playNext()
+        }
     }
 }

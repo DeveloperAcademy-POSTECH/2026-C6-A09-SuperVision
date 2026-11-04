@@ -156,16 +156,22 @@ struct ContentView: View {
                                 .scaleEffect(x: hand == .right ? -1 : 1, y: 1)
                                 .accessibilityHidden(true)
                         }
-                        .padding(20).frame(width: 360)
-                        .frame(height: 410)
-                        .background((chosenHand == hand ? recognizedColor : .white).opacity(0.1), in: .rect(cornerRadius: 28))
-                        .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(chosenHand == hand ? recognizedColor : .clear, lineWidth: 2))
-                        .contentShape(.interaction, RoundedRectangle(cornerRadius: 28))
-                        .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 28))
+                        .padding(20)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .buttonStyle(.plain)
-                    .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 28))
-                    .hoverEffect(.highlight)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: 28))
+                    .frame(width: 360, height: 410)
+                    .overlay {
+                        if chosenHand == hand {
+                            RoundedRectangle(cornerRadius: 28)
+                                .strokeBorder(recognizedColor, lineWidth: 2)
+                                .background(recognizedColor.opacity(0.1), in: .rect(cornerRadius: 28))
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityLabel(hand == .left ? "왼손" : "오른손")
                     .accessibilityIdentifier("reach.select-" + hand.rawValue)
                     .accessibilityAddTraits(chosenHand == hand ? [.isSelected] : [])
                 }
@@ -228,7 +234,7 @@ struct ContentView: View {
     }
     private var movementInstruction: String {
         if session.usesHeadFixedROM {
-            if session.isAwaitingReturnHold { return ReachGuidanceCopy.returning }
+            if session.isGuidingReturn { return ReachGuidanceCopy.returning }
             return session.phase == .measuring
                 ? ReachGuidanceCopy.movement(session.currentRoute)
                 : ReachGuidanceCopy.prepare(session.currentRoute)
@@ -277,10 +283,11 @@ struct ContentView: View {
     private var displayedMovementInstruction: String {
         if session.isUserPaused { return "일시정지" }
         if session.isObservingBallStart || (session.usesHeadFixedROM && [.checking, .spaceChecking].contains(session.phase)) {
-            return ReachGuidanceCopy.opening
+            return session.routeIndex == 0 ? ReachGuidanceCopy.opening : ReachGuidanceCopy.prepare(session.currentRoute)
         }
         if session.isShowingDemonstration { return "공을 눈으로 따라가세요." }
         if session.showsStartRecognitionCheck || session.showsMovementCompletionCheck { return "✓" }
+        if session.isAnnouncingMovement { return ReachGuidanceCopy.movement(session.currentRoute) }
         if needsHandRecovery { return "환측 손을 다시 보여주세요" }
         return movementInstruction
     }
@@ -400,7 +407,19 @@ struct ContentView: View {
     @ViewBuilder private var results: some View {
         if let raw = measurement.record, measurement.savedRecordCommitVerified,
            let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
-            ReachMeasuredResultView(record: raw, result: result).id(result.attemptID)
+            VStack(alignment: .leading, spacing: 16) {
+                if !measurement.isViewingSavedRecord && raw.measurementProtocol == .affectedThreePlaneV1 {
+                    Text(ReachGuidanceCopy.completion)
+                        .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("reach.completion-guidance")
+                        .onAppear {
+                            ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID)
+                        }
+                }
+                ReachMeasuredResultView(record: raw, result: result)
+            }
+            .id(result.attemptID)
         } else if measurement.isViewingSavedRecord {
             Text("이 기록에는 저장이 확인된 최종 결과가 없어요.").font(.headline)
         } else if case .failed = measurement.storageState {
@@ -421,7 +440,7 @@ struct ContentView: View {
         session.usesBallGuidance = true
         session.usesHandPlacementPreparation = true
         session.observesBallStartBeforePlacement = true
-        session.startHoldBeforeFixingSeconds = 1.5
+        session.startHoldBeforeFixingSeconds = ReachSession.guidedHoldSeconds
         session.usesHeadFixedROM = true
         session.checkFeedbackSeconds = 0.7
         session.usesSpatialCheckFeedback = true

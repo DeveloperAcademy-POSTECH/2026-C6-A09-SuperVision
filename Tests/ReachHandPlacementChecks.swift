@@ -150,13 +150,34 @@ import simd
   // short recognition window; loss/staleness resets it, duplicate frames cannot fill it.
   for side in ReachAffectedSide.allCases {
    let s=ReachSession(),flow=ReachMeasurementCoordinator(session:ReachSession())
+   s.usesHeadFixedROM = true
    let coordinator=ReachMeasurementCoordinator(session:s,store:.init(root:URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("recognition-"+side.rawValue)));coordinator.affectedSide=side;coordinator.bothHandsRecognitionHoldSeconds=0.6;coordinator.beginWithUnaffected(demo:false);s.spaceIsOpen=true
    var clock=5000.0
+   var trackedPalm = good
+   trackedPalm.positionSource = "trackedPalmCenter"
+   trackedPalm.trackedKnuckleCount = 2
+   trackedPalm.positionEstimated = false
    func hands(_ both:Bool=true,_ stale:Bool=false)->[AffectedHand:ReachHandObservation] {
-    var values:[AffectedHand:ReachHandObservation]=[.left:.init(position:[-0.18,1.05,-0.65],time:clock,tracking:good)]
-    if both {values[.right] = .init(position:[0.18,1.05,-0.65],time:stale ? clock-1:clock,tracking:good)}
+    var values:[AffectedHand:ReachHandObservation]=[.left:.init(position:[-0.18,1.05,-0.65],time:clock,tracking:trackedPalm)]
+    if both {values[.right] = .init(position:[0.18,1.05,-0.65],time:stale ? clock-1:clock,tracking:trackedPalm)}
     return values
    }
+   for (point, label) in [(SIMD3<Float>(0.15,1.23,-0.16),"near chest"),([0.15,0.88,-0.50],"on lap"),([0.8,1.18,-0.35],"out of view")] {
+    for _ in 0..<30 {
+     clock+=1.0/30
+     var observations = hands()
+     observations[.right]?.position = point
+     coordinator.observeHands(observations, now:clock, head:head)
+    }
+    check(coordinator.forwardReach == nil && coordinator.handIsValid(.left) && !coordinator.handIsValid(.right), "a tracked hand \(label) cannot light its indicator or complete bilateral readiness")
+   }
+   for _ in 0..<30 {
+    clock+=1.0/30
+    var legacy = hands()
+    legacy[.left]?.tracking = good
+    coordinator.observeHands(legacy, now:clock, head:head)
+   }
+   check(!coordinator.handIsValid(.left) && coordinator.forwardReach == nil, "live bilateral readiness needs the observed palm center on each hand")
    for _ in 0..<40 {clock+=1.0/30;coordinator.observeHands(hands(false),now:clock,head:head)}
    check(coordinator.forwardReach==nil && coordinator.protocolStage == .recognizingBothHands,"one hand cannot complete both-hand recognition")
    for _ in 0..<40 {clock+=1.0/30;coordinator.observeHands(hands(true,true),now:clock,head:head)}

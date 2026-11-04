@@ -88,15 +88,18 @@ public sealed class ReachSpatialProgress : IDisposable {
         Place(ball??data.anchor,ball!=null?new Vector3(0,style.ballInstructionLift,0):Vector3.zero,data,anchor);
         var ballWorld=anchor.MultiplyPoint3x4(Point(ball??data.anchor));
         if(ball!=null && viewer!=null) {
-            // Offset in the viewer-facing card's up direction so the two never
-            // overlap when the guide is overhead or at the bottom of the arc.
+            // Keep the panel facing the viewer, with its top edge level under headset roll.
             var away=ballWorld-viewer.position;
             if(away.sqrMagnitude>.0001f) {
-                var up=Vector3.ProjectOnPlane(viewer.up,away);
-                if(up.sqrMagnitude>.0001f) {
-                    rect.rotation=Quaternion.LookRotation(away,up);
-                    rect.position=ballWorld+rect.up*style.ballInstructionLift;
+                var normal=away.normalized;
+                var up=Vector3.ProjectOnPlane(Vector3.up,normal);
+                if(up.sqrMagnitude<.0001f) {
+                    // Directly overhead or underfoot, gravity alone cannot determine roll.
+                    var referenceRight=anchor.MultiplyVector(Direction(data.right,Vector3.right));
+                    up=Vector3.Cross(normal,referenceRight);
                 }
+                if(up.sqrMagnitude>.0001f) rect.rotation=Quaternion.LookRotation(normal,up);
+                rect.position=ballWorld+rect.up*style.ballInstructionLift;
             }
         }
         feedback.Move(ballWorld);

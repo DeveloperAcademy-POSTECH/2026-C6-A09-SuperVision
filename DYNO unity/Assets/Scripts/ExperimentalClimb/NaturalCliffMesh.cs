@@ -27,7 +27,7 @@ namespace SuperVision.ExperimentalClimb
             public Vector2 Center,Half;
             public CliffFacet Facet;
         }
-        const float Epsilon=.00001f;
+        const float Epsilon=.00001f, PlanarWeld=.00005f;
         static float Cross(Vector2 a,Vector2 b)=>a.x*b.y-a.y*b.x;
         static Vector2 XY(Vector3 p)=>new Vector2(p.x,p.y);
         static Vector3 At(Vector2 p,float z)=>new Vector3(p.x,p.y,z);
@@ -109,7 +109,8 @@ namespace SuperVision.ExperimentalClimb
             var positions=new List<Vector2>();var ids=new Dictionary<Vector2,int>();
             int Register(Vector2 p) {
                 p=Snap(p);if(ids.TryGetValue(p,out int id))return id;
-                for(int i=0;i<positions.Count;i++)if((positions[i]-p).sqrMagnitude<1e-10f){ids[p]=i;return i;}
+                // Match clipping seams before depth projection; depth slopes can amplify a tiny XY crack.
+                for(int i=0;i<positions.Count;i++)if((positions[i]-p).sqrMagnitude<PlanarWeld*PlanarWeld){ids[p]=i;return i;}
                 id=positions.Count;positions.Add(p);ids.Add(p,id);return id;
             }
             var loops=new List<List<int>>();
@@ -153,9 +154,10 @@ namespace SuperVision.ExperimentalClimb
                 for(int e=0;e<loop.Count;e++) {
                     int ia=loop[e],ib=loop[(e+1)%loop.Count];var a=positions[ia];var b=positions[ib];
                     var along=new List<(float,int)>{(0,ia)};var delta=b-a;float length=delta.sqrMagnitude;
+                    // Each endpoint may shift by PlanarWeld; include the combined displacement at T-junctions.
                     for(int n=0;n<positions.Count;n++) {
                         if(n==ia||n==ib)continue;var d=positions[n]-a;float t=Vector2.Dot(d,delta)/length;
-                        if(t>Epsilon && t<1-Epsilon && Mathf.Abs(Cross(delta,d))<.000015f*Mathf.Sqrt(length))along.Add((t,n));
+                        if(t>Epsilon && t<1-Epsilon && Mathf.Abs(Cross(delta,d))<2*PlanarWeld*Mathf.Sqrt(length))along.Add((t,n));
                     }
                     along.Sort((a1,b1)=>a1.Item1.CompareTo(b1.Item1));foreach(var pair in along)expanded.Add(pair.Item2);
                 }

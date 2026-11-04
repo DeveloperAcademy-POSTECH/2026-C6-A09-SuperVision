@@ -1,5 +1,16 @@
 # #18 개인화 실험 검증 — 2026-11-03
 
+
+## 2026-11-04 공통 명치 끝점·자유로운 현재 B 획득
+
+- 일반/준비/A/B/회복 전부 대표 전면 접점의 명치 높이를 고정 끝점으로 사용한다. 현재 B는 A 미사용/부분 당김·손 선택과 무관하게 실제 새 그립으로 통과한다. 이후 구간은 선행 B 전에는 잡을 수 없고 회복 미리보기는 유지한다. AReady/APullProgress/AStart·A 전용 상승 예약/Owner·조기 B 거절·AFTER A·ExitPull/고정 회복12cm 로직과 이에 의존한 검사를 제거했다.
+- host 배치/motor **1826개 통과**: 동일 seed·별도3seed, 양손×위/위앞4세트·34홀드, 전체 명치 당김/방향/연결·조기 B 이후 명치 경로, A 없이/부분 당김 B 인정, 후속 구간 잠금, 과당김·재잡기·pause·입력 불연속·양손 지지 전환 무보상 및 일반 코스 정책 유지. 기본 seed20261031·명치−0.4m 목표높이 **5.936863m**. 합성 자료의 지원 경로 검사이며 임상 범위/편안함을 뜻하지 않는다.
+- Unity 실제 JSON reader·모델 접점/색상/refresh·미리보기·34홀드 실제 motor 모의 완등 **통과(exit0)**. 네 A를 각 끝점1cm 전에 놓고 다음 B를 실제로 잡아 통과함을 검사했다. 네 B·12회복·매 홀드 pause/regrab을 포함하며 Height/성공/완료 값을 직접 덮어쓰지 않았다. 초기 실행의 구식 ‘A/B 강조색이 달라야 함’ 검사는 최신 동일 보라색 요구와 맞지 않아 제거한 뒤 통과했다. Unity SearchDatabase 시작 인덱싱 예외는 별도로 로그에 보존한다.
+- 새 근접 배치에서 기존 지형 클리핑 이음의 수치 틈을 재현했다. XY 용접50µm와 T-junction 결합 변위100µm 허용으로 보완한 뒤 일반11+개인화11 **22코스 검사 통과**, 최대3554삼각형. 실패 메시/로그도 보존한다. 산 외형 재설계가 아니다.
+- 기존 Swift 증폭 공식/경계/지원 근거/연속성/해제/workspace·C ABI 검사 **통과**, 기존 양손 정상/가슴 기준 **449개 통과**. 증폭 ON 실손 난도나 기기 손 추적을 자동 검사로 대체하지 않는다.
+- 사용자 최신 요청에 따라 Simulator 앱 빌드·화면 검사·녹화를 생략했다. Unity Device/BuildOptions.None export와1826검사·타이틀 통합 멱등 검사, Xcode xros **Debug/Release 모두 성공**. Debug 개발 서명 deep/strict 및 EXP11개 compiled icon record를 확인하고 POS Vision Pro에 **DYNO A-B 18 / com.dyno.personalized18 / build20261104.19** 설치를 완료했다. 기기 앱 목록에서도 이름/버전을 재확인했다. 실제 착용 화면·손 추적·체감 검증은 사용자 확인 대기다. 이번 녹화는 없으며 이전 영상은 변경 전 코드다. 관련 근거 폴더 `.local-work/chest-endpoint-20261104/`의 host/play/geometry/amplification/summit/export/Debug/Release 로그, install.json, apps-after.json, ready.json, icon-check.json 및 built-source-hashes.json. 빌드 소스17개 해시 일치·원본/생성 SwiftUI 일치·촬영 입력 미포함을 확인했다. 이전 녹화/실패 자료는 근거로 보존하며 제품에 삽입하지 않았다. 다른 대화 코드 병합·원격 푸시 없음.
+
+
 ## 2026-11-04 EXP 아이콘·Vision Pro 설치
 
 - A 필수 당김/회복 미리보기 `e3e9510`의 게임 코드를 유지하고, `DYNO_PERSONALIZED=1` export에 기존 DYNO EXP 3-layer 카탈로그를 연결했다. 앱 이름 **DYNO A-B 18**, 식별자 `com.dyno.personalized18`, 빌드 `20261104.18`이다. 일반 export는 기존 DYNO 아이콘을 사용한다. 개인화 실험 플래그와 Unity Development Build 옵션은 별개다.

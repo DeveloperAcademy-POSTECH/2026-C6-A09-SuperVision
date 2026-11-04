@@ -66,7 +66,7 @@ namespace SuperVision.ExperimentalClimb
 #endif
             gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
-            if(layout is PersonalizedCourse personal)Motor.Challenge=new ChallengeGate(personal.Pairs);
+            if(layout is PersonalizedCourse personal){Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=personal.PullLimitFor;}
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
         }

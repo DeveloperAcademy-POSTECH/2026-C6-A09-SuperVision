@@ -15,6 +15,9 @@ namespace SuperVision.ExperimentalClimb
         readonly float[] stable = new float[2];
         readonly int[] observedHeld = {-1,-1};
         public ChallengeGate Challenge { get; set; }
+        public Func<int,float> PullLimit { get; set; }
+        public event Action<int,float,float> Pulled;
+        float LimitFor(int hold) => PullLimit?.Invoke(hold)??float.PositiveInfinity;
         public float Height { get; private set; }
         public int Owner { get; private set; } = -1;
         public bool Completed { get; private set; }
@@ -65,11 +68,9 @@ namespace SuperVision.ExperimentalClimb
             int old=Owner;
             int selected=old>=0&&grips.Held(old)>=0?old:-1;
             for(int h=0;h<2;h++) if(grips.Held(h)>=0 && (selected<0 || contacts.Height(grips.Held(h))>contacts.Height(grips.Held(selected))+.01f)) selected=h;
-            // A may sit below the other preparation hold. Keep that supporting grip free,
-            // but use A's motion for the reserved stroke regardless of the hand holding it.
-            var current=Challenge?.Current;
-            if(current!=null&&!current.AReady)for(int h=0;h<2;h++)
-                if(grips.Held(h)==current.A && (selected<0||grips.Held(selected)!=current.A))selected=h;
+            // A depleted support must not block a remaining stroke on the other hand.
+            if(selected>=0 && LimitFor(grips.Held(selected))<=Height+.00001f)
+                for(int h=0;h<2;h++)if(grips.Held(h)>=0&&LimitFor(grips.Held(h))>Height+.00001f)selected=h;
             Owner=selected;
             if(Owner<0 || old!=Owner || oldHeld[Owner]!=grips.Held(Owner)) return; // Never reward the acquisition/support-switch sample.
             int other=1-Owner;
@@ -77,8 +78,8 @@ namespace SuperVision.ExperimentalClimb
             var move=moves[Owner];
             if(!move.valid || move.downSpeed<settings.minimumPullSpeed || move.downSpeed>=settings.fastPullSpeed || move.delta.magnitude<=0 || -move.delta.y/move.delta.magnitude<settings.minimumDownFraction) return;
             float before=Height;
-            Height=Mathf.Max(before,Mathf.Min(Mathf.Min(GoalHeight,Challenge?.LimitFor(grips.Held(Owner))??float.PositiveInfinity),Height-move.delta.y));
-            Challenge?.RecordPull(grips.Held(Owner),before,Height);
+            Height=Mathf.Max(before,Mathf.Min(Mathf.Min(GoalHeight,LimitFor(grips.Held(Owner))),Height-move.delta.y));
+            if(Height>before)Pulled?.Invoke(grips.Held(Owner),before,Height);
             if((Challenge==null?grips.Held(Owner)==FinalHold:Challenge.Complete) && Height>=GoalHeight) { Height=GoalHeight;Completed=true; }
         }
     }

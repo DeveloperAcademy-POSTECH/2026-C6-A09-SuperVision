@@ -17,7 +17,32 @@ public static class DioramaMinimapChecks {
   if(Vector3.Angle(r*Vector3.up,Vector3.up)>.01f)throw new Exception("Pitch/roll");
   if(MountainMapSceneView.BillboardRotation(rest,Vector3.zero,Vector3.up)!=rest)throw new Exception("Degenerate view");
   CheckArrow();
+  CheckClearance(prefab, g);
   Debug.Log("DIORAMA_CHECKS_PASSED: prefab, route endpoints, fixed 50% angle, upright and degenerate pose");
+ }
+ static void CheckClearance(GameObject asset, MountainMapGeometry geometry) {
+  var model=UnityEngine.Object.Instantiate(asset);
+  var arrow=UnityEngine.Object.Instantiate(Resources.Load<GameObject>("MinimapPositionMarker"));
+  try {
+   var scenery=new System.Collections.Generic.List<Bounds>();float floor=float.NegativeInfinity;
+   foreach(var renderer in model.GetComponentsInChildren<Renderer>()) {
+    var b=MountainMapSceneView.LocalBounds(renderer,model.transform);scenery.Add(b);
+    if(renderer.name=="Ground_Surface")floor=b.max.y;
+   }
+   if(!float.IsFinite(floor))throw new Exception("Ground surface not found");
+   float radius=.055f;
+   foreach(var renderer in arrow.GetComponentsInChildren<Renderer>()) {
+    var b=MountainMapSceneView.LocalBounds(renderer,arrow.transform);
+    radius=Mathf.Max(radius,b.center.magnitude+b.extents.magnitude);
+   }
+   for(int i=0;i<=100;i++) {
+    var position=MountainMapSceneView.ClearMarkerPosition(geometry.PointAt(i/100f),radius,floor,scenery);
+    if(position.y-radius < floor+.024f)throw new Exception("Arrow intersects ground at "+i);
+    foreach(var bounds in scenery)
+     if(Vector3.Distance(bounds.ClosestPoint(position),position)<radius+.024f)throw new Exception("Arrow intersects model at "+i);
+   }
+   Debug.Log("ARROW_CLEARANCE_PASSED 101 progress samples; full rotation sphere; radius="+radius+" ground="+floor);
+  } finally {UnityEngine.Object.DestroyImmediate(model);UnityEngine.Object.DestroyImmediate(arrow);}
  }
  static void CheckArrow() {
   foreach(var direction in new[]{Vector3.up, new Vector3(1,1,0),new Vector3(-1,1,.4f),Vector3.forward}) {

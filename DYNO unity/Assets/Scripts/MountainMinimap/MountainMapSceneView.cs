@@ -8,6 +8,9 @@ namespace SuperVision.MountainMinimap
     {
         readonly List<Material> materials = new List<Material>();
         readonly List<Mesh> meshes = new List<Mesh>();
+        readonly List<Transform> paths = new List<Transform>();
+        readonly List<Bounds> sceneryBounds = new List<Bounds>();
+        float markerRadius, groundTop;
         readonly List<Transform> fills = new List<Transform>();
         MountainMapGeometry geometry;
         Transform marker;
@@ -29,9 +32,15 @@ namespace SuperVision.MountainMinimap
             var model = Instantiate(prefab, transform, false);
             geometry = new MountainMapGeometry { route = model.GetComponent<DioramaMapAsset>().route };
             restingRotation = transform.rotation;
+            groundTop = float.NegativeInfinity;
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>()) {
+                var bounds = LocalBounds(renderer, transform);
+                sceneryBounds.Add(bounds);
+                if (renderer.name == "Ground_Surface") groundTop = bounds.max.y;
+            }
             var lime=new Color(.78f,.96f,.38f);
             for(int i=1;i<geometry.route.Length;i++) {
-                var path=Primitive(PrimitiveType.Cube,"Route",Color.gray);PoseRod(path,geometry.route[i-1],geometry.route[i],.018f);
+                paths.Add(Primitive(PrimitiveType.Cube,"Route",new Color(.42f,.42f,.42f)));
                 fills.Add(Primitive(PrimitiveType.Cube,"Climbed route",lime));
             }
             marker=new GameObject("Current position").transform;
@@ -41,6 +50,11 @@ namespace SuperVision.MountainMinimap
             else {
                 var fallback=Primitive(PrimitiveType.Sphere,"Temporary position marker",lime);
                 fallback.SetParent(marker,false);fallback.localScale=Vector3.one*.11f;
+            }
+            markerRadius = .055f;
+            foreach (var renderer in marker.GetComponentsInChildren<Renderer>()) {
+                var bounds = LocalBounds(renderer, marker);
+                markerRadius = Mathf.Max(markerRadius, bounds.center.magnitude + bounds.extents.magnitude);
             }
             var label=new GameObject("Progress percentage");label.transform.SetParent(transform,false);
             label.transform.localPosition=new Vector3(0,-.18f,.25f);label.transform.localRotation=Quaternion.Euler(0,180,0);
@@ -95,6 +109,26 @@ namespace SuperVision.MountainMinimap
             var collider=obj.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
             obj.GetComponent<Renderer>().sharedMaterial=ColorMaterial(color);return obj.transform;
         }
+        public static Bounds LocalBounds(Renderer renderer, Transform space) {
+            var source = renderer.localBounds;
+            var matrix = space.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
+            var bounds = new Bounds(matrix.MultiplyPoint3x4(source.center), Vector3.zero);
+            for (int x=-1;x<=1;x+=2) for (int y=-1;y<=1;y+=2) for (int z=-1;z<=1;z+=2)
+                bounds.Encapsulate(matrix.MultiplyPoint3x4(source.center+Vector3.Scale(source.extents,new Vector3(x,y,z))));
+            return bounds;
+        }
+        // A rotation-independent sphere encloses the entire marker, including during smoothing.
+        public static Vector3 ClearMarkerPosition(Vector3 point, float radius, float floor, IList<Bounds> scenery) {
+            const float margin = .025f;
+            point.y = Mathf.Max(point.y, floor + radius + margin);
+            point.z += radius + margin;
+            foreach (var bounds in scenery) {
+                if (point.x+radius < bounds.min.x || point.x-radius > bounds.max.x ||
+                    point.y+radius < bounds.min.y || point.y-radius > bounds.max.y) continue;
+                point.z = Mathf.Max(point.z, bounds.max.z + radius + margin);
+            }
+            return point;
+        }
         static void PoseRod(Transform rod,Vector3 a,Vector3 b,float width) {
             var delta=b-a;rod.localPosition=(a+b)*.5f;rod.localScale=new Vector3(width,Mathf.Max(.0001f,delta.magnitude),width);
             if(delta.sqrMagnitude>.0000001f)rod.localRotation=Quaternion.FromToRotation(Vector3.up,delta);
@@ -102,15 +136,20 @@ namespace SuperVision.MountainMinimap
         public void ShowProgress(float progress) {
             progress=Mathf.Clamp01(progress);float distance=0;
             for(int i=1;i<geometry.route.Length;i++)distance+=Vector3.Distance(geometry.route[i-1],geometry.route[i]);
-            float remaining=progress*distance;
+            var routePoint = geometry.PointAt(progress);
+            marker.localPosition = ClearMarkerPosition(routePoint, markerRadius, groundTop, sceneryBounds);
+            float current = progress * distance, walked = 0;
+            float gap = markerRadius + .035f + Mathf.Abs(marker.localPosition.y-routePoint.y);
             for(int i=1;i<geometry.route.Length;i++) {
                 var a=geometry.route[i-1];var b=geometry.route[i];float length=Vector3.Distance(a,b);
-                float portion=length>0?Mathf.Clamp01(remaining/length):0;
-                fills[i-1].gameObject.SetActive(portion>.001f);
-                if(portion>0)PoseRod(fills[i-1],a+Vector3.forward*.006f,Vector3.Lerp(a,b,portion)+Vector3.forward*.006f,.028f);
-                remaining-=length;
+                float completedEnd = Mathf.Clamp(current-gap-walked, 0, length);
+                float futureStart = Mathf.Clamp(current+gap-walked, 0, length);
+                fills[i-1].gameObject.SetActive(completedEnd > .0001f);
+                paths[i-1].gameObject.SetActive(length-futureStart > .0001f);
+                if (completedEnd > .0001f) PoseRod(fills[i-1],a+Vector3.forward*.006f,Vector3.Lerp(a,b,completedEnd/length)+Vector3.forward*.006f,.022f);
+                if (length-futureStart > .0001f) PoseRod(paths[i-1],Vector3.Lerp(a,b,futureStart/length),b,.012f);
+                walked += length;
             }
-            marker.localPosition=geometry.PointAt(progress)+Vector3.forward*.025f;
             markerTargetRotation = MarkerRotation(geometry, progress, markerTargetRotation);
             // Initial placement and restart must not carry a previous course direction.
             if (previousProgress < 0 || progress < previousProgress)

@@ -19,7 +19,7 @@ public static class MinimapArrowSetup
             Debug.Log("ARROW_IMPORTED_BOUNDS " + bounds.ToString("F5"));
             // FBX imports with the tip along Unity +Y. Keep the root neutral for path rotation.
             if (bounds.size.y < bounds.size.x || bounds.size.y < bounds.size.z) throw new Exception("Check arrow tip axis");
-            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            var material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             material.color = renderers[0].sharedMaterial.color;
             material.SetFloat("_Smoothness", .2f);
             const string materialPath = "Assets/Art/Minimap/Arrow_Warm_Orange.mat";

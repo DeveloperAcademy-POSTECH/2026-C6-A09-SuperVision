@@ -11,15 +11,22 @@ final class DevelopmentTitleMailbox {
     private let defaults: UserDefaults
     private var consumed: String?
     private var pending: String?
+    private var consumedRecovery: String?
+    private var pendingRecovery = false
     private(set) var ownsWindows = false
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     func consume() -> Bool {
+        if let request = defaults.string(forKey: "DYNO.Development.recoveryCleanup"), request != consumedRecovery {
+            consumedRecovery = request; pending = request; pendingRecovery = true; ownsWindows = true
+            return true
+        }
         guard let request = defaults.string(forKey: "DYNO.Development.titleReturnRequest"),
               request != consumed else { return false }
         consumed = request
         pending = request
+        pendingRecovery = false
         ownsWindows = true
         return true
     }
@@ -41,6 +48,10 @@ final class DevelopmentTitleMailbox {
     func acknowledge() -> Bool {
         guard let request = pending else { return false }
         defaults.set(request, forKey: "DYNO.Development.titleReturnAcknowledged")
+        if pendingRecovery && defaults.string(forKey: "DYNO.Development.recoveryCleanup") == request {
+            defaults.removeObject(forKey: "DYNO.Development.recoveryCleanup")
+        }
+        pendingRecovery = false
         pending = nil
         return true
     }

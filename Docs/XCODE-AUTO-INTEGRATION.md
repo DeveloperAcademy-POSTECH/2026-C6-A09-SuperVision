@@ -29,6 +29,8 @@ WindowGroup(id: "rehab-results") {
 
 기존 Unity의 `@main`, `unityVisionOSCompositorSpace`, 생명주기 로직은 **보존**됩니다. 파일 참조 중복을 피하기 위해 기존 참조의 존재 여부도 확인합니다.
 
+#97 이후에는 원래 Unity scene delegate의 초기화를 유지하면서 창/몰입 공간의 활성 상태를 합산한 뒤 Unity 앱 생명주기로 전달합니다. 전체 비활성 통지는 Unity 갱신이 멈추기 전에 네이티브 게임 복구에도 전달합니다. 타이틀/게임 제어 창의 고정 String 값과 `openWindow(id:value:)`를 함께 갱신하므로 변경된 Swift와 후처리를 함께 적용해야 합니다. [시스템 이탈·창 닫기 복구](IMMERSIVE-SESSION-RECOVERY.md)를 참고하세요.
+
 **자동 등록에 포함되지 않는 것:** 새 Swift 함수의 C# 호출 코드, 새로운 WindowGroup ID, 새로운 Swift Package/Asset Catalog/Entitlement/Signing, UI와 UnityFramework 간 모듈 접근 규칙. 필요할 때 별도로 구현해야 합니다.
 
 ## 2. 저장소 배치의 전제

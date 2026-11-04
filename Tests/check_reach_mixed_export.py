@@ -41,7 +41,7 @@ def main():
     require('original Full Space ID', 'ImmersiveSpace(id: "CompositorSpace")' in scene)
     require('mixed binding retained', 'measuring ? .mixed : VisionOSImmersionStyle' in scene)
     entry = swift('UnityMetalMainApp.swift')
-    require('measurement Window keeps current entry routing', 'WindowGroup(id: "rehab-settings")' in entry and ('ReachUnityRootView()' in entry or 'RehabSettingsBridgePOCView()' in entry))
+    require('measurement Window keeps current entry routing', ('WindowGroup(id: "rehab-settings")' in entry or 'WindowGroup(id: "rehab-settings", for: String.self)' in entry) and ('ReachUnityRootView()' in entry or 'RehabSettingsBridgePOCView()' in entry))
     native = swift('ReachUnityPlaneExtent.mm')
     require('retained provider snapshot preserved', 'ar_plane_detection_provider_copy_all_plane_anchors(provider)' in native and 'RC_ReachCopyPlaneExtent' in native)
     require('canonical native plane reader', native == (repo/'DYNO unity/Assets/Plugins/Native/ReachUnityPlaneExtent.mm').read_text())

@@ -140,6 +140,8 @@ public static class SuperVisionVisionOSPostprocessor
         }
 
         ConfigureMeasurementImmersionSelection(exportRoot, measurementOnly);
+        foreach (string path in Directory.GetFiles(exportRoot, "UnitySwiftUISceneDelegate.swift", SearchOption.AllDirectories))
+            File.WriteAllText(path, ConfigureSceneActivityCode(File.ReadAllText(path)));
 
         string[] entrypoints = Directory.GetFiles(
             exportRoot, "UnityMetalMainApp.swift", SearchOption.AllDirectories);
@@ -421,9 +423,13 @@ public static class SuperVisionVisionOSPostprocessor
 
     internal static string AddTitleGameWindows(string entry)
     {
+        entry = Regex.Replace(entry,
+            "WindowGroup\\(id: \\\"rehab-settings\\\"\\) \\{(?<body>[\\s\\S]*?)\\n(?<indent>[ \\t]*)\\}",
+            match => "WindowGroup(id: \"rehab-settings\", for: String.self) { _ in" + match.Groups["body"].Value +
+                "\n" + match.Groups["indent"].Value + "} defaultValue: { \"rehab-settings\" }");
         string[] ids = { "development-cue", "development-pause", "development-game-menu" };
-        int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")"));
-        if (present == ids.Length) return entry;
+        int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")") || entry.Contains("DevelopmentGameControlScene(id: \"" + id + "\")") || entry.Contains("Window(\"" + id + "\", id: \"" + id + "\")"));
+        if (present == ids.Length) return ConfigureUniqueGameWindows(entry);
         if (present != 0) throw new InvalidOperationException("Incomplete title game window registration; export to a fresh folder");
         const string anchor = ".defaultSize(width: 520, height: 300)";
         int sceneIndex = entry.IndexOf(anchor, StringComparison.Ordinal);
@@ -452,7 +458,64 @@ public static class SuperVisionVisionOSPostprocessor
             "            return WindowPlacement()\n" +
             "        }\n";
         entry = entry.Insert(sceneIndex + anchor.Length, pauseScene);
+        return ConfigureUniqueGameWindows(entry);
+    }
+
+    private static string ConfigureUniqueGameWindows(string entry)
+    {
+        foreach (var pair in new[] {
+            new[] { "development-cue", "DevelopmentGameCueWindow" },
+            new[] { "development-pause", "DevelopmentPausePanel" },
+            new[] { "development-game-menu", "DevelopmentGameMenuWindow" } })
+        {
+            string id = pair[0];
+            entry = entry.Replace("WindowGroup(id: \"" + id + "\")", "DevelopmentGameControlScene(id: \"" + id + "\")");
+            entry = entry.Replace("Window(\"" + id + "\", id: \"" + id + "\")", "DevelopmentGameControlScene(id: \"" + id + "\")");
+        }
+        entry = entry.Replace(".developmentSecondaryScene()", "");
         return entry;
+    }
+
+    // A closed HUD must not send applicationDidEnterBackground while the compositor
+    // or another window is active. Keep the original Unity delegate and initialization.
+    internal static string ConfigureSceneActivityCode(string code)
+    {
+        const string marker = "// SUPERVISION AGGREGATE SCENE ACTIVITY";
+        if (code.Contains(marker)) return code.Replace("case .inactive: unity.willResignActive()",
+            "case .inactive: DevelopmentSessionRecovery.shared.applicationInterrupted(); unity.willResignActive()");
+        foreach (var pair in new[] {
+            new[] { "didBecomeActive", ".active" }, new[] { "willResignActive", ".inactive" },
+            new[] { "didEnterBackground", ".background" }, new[] { "willEnterForeground", ".inactive" } })
+        {
+            string call = "unity." + pair[0] + "()";
+            if (!code.Contains(call)) throw new InvalidOperationException("Unity scene lifecycle changed: " + call);
+            code = code.Replace(call, "updateActivity(scene, " + pair[1] + ")");
+        }
+        int end = code.LastIndexOf('}');
+        if (end < 0) throw new InvalidOperationException("Unity scene delegate class missing");
+        return code.Insert(end, @"
+    // SUPERVISION AGGREGATE SCENE ACTIVITY
+    private static var activity = DevelopmentSceneActivityPolicy()
+    private func updateActivity(_ scene: UIScene, _ nextActivity: DevelopmentSceneActivityPolicy.Activity?) {
+        var states = UIApplication.shared.connectedScenes.filter { $0 !== scene }.map { item -> DevelopmentSceneActivityPolicy.Activity in
+            switch item.activationState {
+            case .foregroundActive: return .active
+            case .foregroundInactive: return .inactive
+            default: return .background
+            }
+        }
+        if let nextActivity { states.append(nextActivity) }
+        for event in Self.activity.update(states) {
+            switch event {
+            case .foreground: unity.willEnterForeground()
+            case .active: unity.didBecomeActive()
+            case .inactive: DevelopmentSessionRecovery.shared.applicationInterrupted(); unity.willResignActive()
+            case .background: unity.didEnterBackground()
+            }
+        }
+    }
+    func sceneDidDisconnect(_ scene: UIScene) { updateActivity(scene, nil) }
+");
     }
 
     private static string AddWindowGroups(string contents)

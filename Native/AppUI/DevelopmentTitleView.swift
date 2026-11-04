@@ -17,6 +17,7 @@ struct DevelopmentTitleView: View {
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
+    @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @State private var measuring = false
     @State private var phase = 0
     @State private var countdown = 0
@@ -46,6 +47,9 @@ struct DevelopmentTitleView: View {
                         }.pickerStyle(.segmented).disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
+                        if !recoveryMessage.isEmpty {
+                            Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
+                        }
                         Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
                     case 1:
@@ -87,17 +91,20 @@ struct DevelopmentTitleView: View {
             let published = defaults.double(forKey: "DYNO.Development.updatedAt")
             let current = defaults.integer(forKey: "DYNO.Development.phase")
             let spaceConnected = UIApplication.shared.connectedScenes.contains {
-                $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" && $0.activationState != .unattached
+                $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" &&
+                ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)
             }
-            phase = Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
+            phase = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
             countdown = defaults.integer(forKey: "DYNO.Development.countdown")
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
     }
     @MainActor private func startGame() async {
         guard !opening && !pending else { return }
+        let recovery = DevelopmentSessionRecovery.shared
+        guard recovery.beginTransition() else { return }
         opening = true; launchError = nil
-        defer { opening = false }
+        defer { opening = false; recovery.endTransition() }
         // A ready sensor packet does not prove that the requested full space is visible.
         // Always perform a deliberate space transition, including after measurement or re-entry.
         await prepareDevelopmentReturnToTitle()
@@ -111,8 +118,10 @@ struct DevelopmentTitleView: View {
                 if Task.isCancelled { await dismissSpace(); return }
                 let (data, received) = ReachUnityTransport.readSensors()
                 if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
+                   UserDefaults.standard.object(forKey: "DYNO.Development.recoveryCleanup") == nil,
                    let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
                     ReachUnityTransport.configure(right: true, running: true)
+                    recovery.gameRequested()
                     send(1); return
                 }
                 try? await Task.sleep(for: .milliseconds(50))
@@ -126,11 +135,15 @@ struct DevelopmentTitleView: View {
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
+        let recovery = DevelopmentSessionRecovery.shared
+        guard recovery.beginTransition() else { return }
+        defer { recovery.endTransition() }
         opening = true
         await prepareDevelopmentReturnToTitle()
         await dismissSpace()
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.command")
         phase = 0; pending = false; opening = false
+        recovery.gameEnded()
     }
 
     private func send(_ command: Int) {

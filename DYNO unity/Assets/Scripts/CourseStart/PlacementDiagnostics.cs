@@ -26,10 +26,12 @@ namespace SuperVision.CourseStart
         }
         [Serializable] public sealed class Record
         {
-            public int schema=1, frame, visit, command, sampleSequence;
+            public int schema=2, frame, visit, command, sampleSequence;
             public double time;
             public string utc, reason, phase, version, platform, originMode;
-            public string diagnosticBuild="placement47-v2-fixed-base9877e8b";
+            public string diagnosticBuild="pose-readiness-v3-base58bb47e";
+            public CourseTrackedPoseDriver.Evidence poseEvidence;
+            public bool legacyHeadValid, placementPoseReady;
             public bool simulatedInput;
             public bool headDeviceValid, trackedAvailable, headTracked, stateAvailable, positionAvailable, rotationAvailable;
             public uint trackingState;
@@ -110,6 +112,13 @@ namespace SuperVision.CourseStart
             r.stateAvailable=device.TryGetFeatureValue(CommonUsages.trackingState,out InputTrackingState state);r.trackingState=(uint)state;
             r.positionAvailable=device.TryGetFeatureValue(CommonUsages.devicePosition,out r.devicePosition);
             r.rotationAvailable=device.TryGetFeatureValue(CommonUsages.deviceRotation,out r.deviceRotation);
+            r.legacyHeadValid=r.headDeviceValid&&r.headTracked&&(r.trackingState&3)==3;
+            var poseDriver=head!=null?head.GetComponent<CourseTrackedPoseDriver>():null;
+            if(poseDriver!=null) {
+                r.placementPoseReady=poseDriver.TryGetPlacementPose(out _,out _);
+                // Copy: the live evidence is updated on later input/render callbacks.
+                r.poseEvidence=JsonUtility.FromJson<CourseTrackedPoseDriver.Evidence>(JsonUtility.ToJson(poseDriver.CaptureEvidence()));
+            }
 #if UNITY_VISIONOS && !UNITY_EDITOR
             r.immersiveReady=UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady();
 #endif

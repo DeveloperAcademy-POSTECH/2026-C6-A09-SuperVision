@@ -96,6 +96,7 @@ namespace SuperVision.CourseStart
         void LateUpdate()
         {
             AdvanceSession(Time.unscaledDeltaTime);
+            RefreshHandPresentation();
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.UsedHoldCount ?? 0,
                 courseView?.ClimbRun?.Count ?? 0, SimulatedEnd ? 1 : 0);
@@ -232,16 +233,21 @@ namespace SuperVision.CourseStart
             PreparationFailed("정면을 바라보고 공간 추적이 준비된 뒤 다시 시작해 주세요.");
         }
 
+        void RefreshHandPresentation()
+        {
+            courseView?.Gloves?.SetPresentationEnabled(CurrentPhase != Phase.Paused && CurrentPhase != Phase.Results);
+        }
         public void Pause()
         {
             if (CurrentPhase != Phase.Playing) return;
             courseAudio?.PauseClimb();
             courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Paused;
+            RefreshHandPresentation();
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
-        public void Resume() { if (CurrentPhase == Phase.Paused) { if(PersonalizedExperiment.Enabled)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; } }
+        public void Resume() { if (CurrentPhase == Phase.Paused) { if(PersonalizedExperiment.Enabled)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
         public void RequestReturnToTitle(Action acknowledgment)
         {
             titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls };

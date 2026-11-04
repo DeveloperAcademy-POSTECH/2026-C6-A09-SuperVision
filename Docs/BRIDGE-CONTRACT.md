@@ -303,3 +303,9 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
 
 기존 개발 phase에 10=기준선 준비, command9=기준 확인을 추가한다. 준비 중에만 command9를 소비하며 game 타이머는 진행하지 않는다. `DYNO.Personalized.amplification`, `.chestDrop`, `.syntheticExample`은 저빈도 설정이며 손 좌표를 전달하지 않는다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+
+## 메뉴 손 표시 (#96)
+
+기존 `DYNO.Development.phase`의 6(Paused), 8(Results)을 같은 기준으로 사용한다. Unity는 해당 상태에서 게임 장갑 표시만 억제하고 추적/매핑 및 씬 샘플 손 숨김을 유지한다. 앱 CompositorSpace는 측정 중에는 기존 상지 표시 설정을 사용하고, 게임 메뉴에서는 `.visible`, 그 외 게임 상태에서는 기존 `.hidden`을 요청한다. 새 C ABI나 별도 메뉴 생명주기 플래그는 추가하지 않는다. 창 인스턴스의 존재/비존재와 메뉴 상태를 혼동하지 않는다.
+
+재개 시 현재 유효한 pose가 있는 손만 장갑을 표시한다. 휴식 중 움직임의 등반 반영을 막는 기존 Suspend/재획득 계약은 유지한다. `upperLimbVisibility`는 시스템 표시 선호 요청이며 실제 반영 시점·양안 합성은 실기기로 확인한다.

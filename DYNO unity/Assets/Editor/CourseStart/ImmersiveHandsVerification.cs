@@ -16,7 +16,8 @@ public static class ImmersiveHandsVerification
         try
         {
             const string visibility = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
-            const string hidden = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string previous = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string hidden = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : ([6, 8].contains(gamePhase) ? .visible : .hidden))";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.xr.visionos/package.json");
             string template = File.ReadAllText(Path.Combine(package.resolvedPath, "Runtime/Plugins/visionos/UnityCompositorSpace.swift"));
             string legacy = SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(template, false);
@@ -27,6 +28,11 @@ public static class ImmersiveHandsVerification
                 "Previously integrated output migrates to the fresh policy");
             Check(SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(fresh, true) == fresh,
                 "Repeated integration is stable");
+            string oldHands = fresh.Replace(hidden, previous).Replace("    @AppStorage(\"DYNO.Development.phase\") private var gamePhase = 0\n", "");
+            Check(SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(oldHands, true) == fresh,
+                "Previous #50 output migrates to menu policy");
+            Check(fresh.Split(new[] { "private var gamePhase" }, StringSplitOptions.None).Length == 2,
+                "Menu phase state inserted exactly once");
             bool rejected = false;
             try { SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(template.Replace(visibility, ""), true); }
             catch (InvalidOperationException) { rejected = true; }

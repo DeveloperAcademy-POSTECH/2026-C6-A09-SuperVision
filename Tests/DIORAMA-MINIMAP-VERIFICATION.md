@@ -26,3 +26,13 @@ Resources/MinimapPositionMarker 프리팹 로딩과 기본 구체 폴백을 추�
 사용자 선택에 따라 50% 각도 보간으로 고정하고 SwiftUI 토글/슬라이더 및 네이티브 설정 읽기를 제거했다. 프리팹·경로 끝점·고정50%·수직/퇴화 방향 검사, Swift 문법 검사, 일반 Unity export, Simulator Debug/Release 빌드가 통과했다. 위의 가변 비율 검사 기록은 이전 구현 이력이다.
 
 최종 제품 코드를 사용하는 별도 촬영 앱에서 모의 손 등반(최대 로그 높이3.487m, 획득20)과 시점 이동, 일시정지 메뉴의 빌보드 설정 제거를 확인했다. 별도 회전값 주입 없이 제품의 고정50%를 사용한다. 실제 Simulator 녹화 원본16–70초를 54초 영상으로 정리했다: C6/output/diorama-68/billboard-fixed50-final.mp4. 전체 디코딩 통과. 실제 손 추적·양안 가독성·착용감·성능 및 완등 검증 영상은 아니다. 촬영 전용 코드는 제품 Assets에서 제거했고 최신 일반 Debug 앱을 검증 기기에 다시 설치했다.
+
+## 2026-11-04 develop 통합
+
+사용자 요청으로 `origin/develop=bb01859`의 새 절벽·시작 지면·질감 변경을 `feat/#68-diorama-minimap`에 병합했다(`a6de7cb`). 충돌 없이 병합했으며 고정50% 회전과 `Resources/MinimapPositionMarker` 교체 연결을 유지했다. 화살표 모델은 아직 전달 전으로 기존 구체를 사용한다.
+
+- `DioramaMinimapChecks.Run` 통과.
+- `DevelopmentCourseChecks.Run`은 두 번 모두 `Realtime countdown` 조건(3.5초 이상/6초 미만)에서 실패했다. 측정된 실제 소요 시간은 기존 검사 로그에 없어 원인은 미확정이며 검사를 완화하거나 제품 타이머를 변경하지 않았다. 실패 전 지면11시드·배치100시드·미니맵 데이터·정상 안착·장갑·초크 검사는 통과했다. 전체 등반/재시작 흐름 통과로 기록하지 않는다.
+- 일반 Unity export 및 Simulator Debug/Release 빌드 통과. 로그: `.local-work/diorama68-develop-{checks,flow,export,Debug,Release}.log`.
+- 이번 통합 코드의 Simulator 화면 확인·녹화·실기기 실행은 하지 않았다. PR #84의 기존 영상은 develop 통합 전 코드다.
+- 빌드가 바꾼 preloadedAssets는 원상 복원했다. 이번 통합은 로컬에만 저장했고 원격 푸시/PR 병합은 하지 않았다.

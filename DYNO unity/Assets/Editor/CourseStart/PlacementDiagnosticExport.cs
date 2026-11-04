@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.Build.Profile;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using SuperVision.CourseStart;
 
 // Explicit diagnostic build only. The normal app has no recorder or diagnostic define.
 public static class PlacementDiagnosticExport
@@ -22,12 +23,12 @@ public static class PlacementDiagnosticExport
             if(!Application.isBatchMode || EditorUserBuildSettings.activeBuildTarget!=BuildTarget.VisionOS || string.IsNullOrEmpty(output) || Directory.Exists(output))
                 throw new InvalidOperationException("Fresh diagnostic export path and batch VisionOS required");
             BuildProfile.SetActiveBuildProfile(null);
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath,true)};
+            EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
             PlayerSettings.VisionOS.sdkVersion=VisionOSSdkVersion.Device;
             PlayerSettings.productName="DYNO Placement 47";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.VisionOS,"dev.supervision.placement47");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes=new[]{ReachMeasurementSetup.ScenePath},target=BuildTarget.VisionOS,locationPathName=output,
+                scenes=new[]{ReachMeasurementSetup.ScenePath,ForestEnvironmentScene.Path},target=BuildTarget.VisionOS,locationPathName=output,
                 options=BuildOptions.None,extraScriptingDefines=new[]{"DYNO_PLACEMENT_DIAGNOSTICS"}
             });
             if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Diagnostic export failed");

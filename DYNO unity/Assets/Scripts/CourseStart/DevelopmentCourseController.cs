@@ -100,7 +100,7 @@ namespace SuperVision.CourseStart
         public void HandleCommand(int command)
         {
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
-            PlacementDiagnostics.Mark("command", command);
+            if(command!=0)PlacementDiagnostics.Mark("command", command);
 #endif
             if (command == 1) { ReturnToTitle(); Begin(); }
             else if (command == 2) ReturnToTitle();
@@ -142,6 +142,7 @@ namespace SuperVision.CourseStart
         public void Begin()
         {
             if (CurrentPhase != Phase.Title) return;
+            if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             RemainingSeconds = 180; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             preparation = StartCoroutine(Prepare());
@@ -175,6 +176,11 @@ namespace SuperVision.CourseStart
                 bool ready=false;
                 while(Time.realtimeSinceStartupAsDouble<deadline) {
                     if(gate.Observe(ReadPlacementSample(),out placement)){ready=true;break;}
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+                    var driver=Camera.main!=null?Camera.main.GetComponent<CoursePoseReadiness>():null;
+                    string reason=driver!=null?driver.CaptureEvidence().reason:"no-pose-driver";
+                    if(reason!=lastPlacementWaitReason){PlacementDiagnostics.Mark("placement-wait:"+reason);lastPlacementWaitReason=reason;}
+#endif
                     yield return null;
                 }
                 if(!ready)break;
@@ -210,6 +216,9 @@ namespace SuperVision.CourseStart
             }
             PreparationFailed("정면을 바라보고 공간 추적이 준비된 뒤 다시 시작해 주세요.");
         }
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+        string lastPlacementWaitReason;
+#endif
 
         void RefreshHandPresentation()
         {

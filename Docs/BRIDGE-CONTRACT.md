@@ -297,3 +297,9 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 기존 `DYNO.Development.phase`의 6(Paused), 8(Results)을 같은 기준으로 사용한다. Unity는 해당 상태에서 게임 장갑 표시만 억제하고 추적/매핑 및 씬 샘플 손 숨김을 유지한다. 앱 CompositorSpace는 측정 중에는 기존 상지 표시 설정을 사용하고, 게임 메뉴에서는 `.visible`, 그 외 게임 상태에서는 기존 `.hidden`을 요청한다. 새 C ABI나 별도 메뉴 생명주기 플래그는 추가하지 않는다. 창 인스턴스의 존재/비존재와 메뉴 상태를 혼동하지 않는다.
 
 재개 시 현재 유효한 pose가 있는 손만 장갑을 표시한다. 휴식 중 움직임의 등반 반영을 막는 기존 Suspend/재획득 계약은 유지한다. `upperLimbVisibility`는 시스템 표시 선호 요청이며 실제 반영 시점·양안 합성은 실기기로 확인한다.
+
+## 첫 코스 배치의 머리 pose 준비 (#47 후속)
+
+센서 패킷의 `headValid`와 수신 시각은 기존 계약을 유지한다. Swift 타이틀의 coarse 준비 확인 뒤 Unity가 별도로 현재 방문/원점의 새 HMD 위치·회전과 Camera Transform의 일치를 확인해 코스 공통 Pose를 확정한다. 새 C ABI·UserDefaults 고빈도 좌표 채널은 추가하지 않는다. 측정 저장 좌표계·증폭 계산은 변경하지 않는다.
+
+Scene의 Head pose는 XRHMD 한 출처를 사용한다. 제공되지 않는 trackingState 바인딩의 기본0을 유효한 추적 실패 보고와 혼동하지 않는다. 패키지 TrackedPoseDriver의 무바인딩 경로를 사용하고, 배치 허용은 HMD isTracked·신선한 양쪽 pose·원점 준비·실제 Camera 일치를 모두 요구한다. 정상 둘러보기는 재배치하지 않는다. [상세](FIRST-ENTRY-PLACEMENT.md).

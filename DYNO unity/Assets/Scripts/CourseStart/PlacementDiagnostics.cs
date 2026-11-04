@@ -29,8 +29,9 @@ namespace SuperVision.CourseStart
             public int schema=2, frame, visit, command, sampleSequence;
             public double time;
             public string utc, reason, phase, version, platform, originMode;
-            public string diagnosticBuild="pose-readiness-v3-base58bb47e";
-            public CourseTrackedPoseDriver.Evidence poseEvidence;
+            public string diagnosticBuild="pose-readiness-v5-capture-monitor-separated";
+            public string unityBuildGuid;
+            public CoursePoseReadiness.Evidence poseEvidence;
             public bool legacyHeadValid, placementPoseReady;
             public bool simulatedInput;
             public bool headDeviceValid, trackedAvailable, headTracked, stateAvailable, positionAvailable, rotationAvailable;
@@ -95,7 +96,7 @@ namespace SuperVision.CourseStart
             var device=InputDevices.GetDeviceAtXRNode(XRNode.Head);
             var r=new Record { frame=Time.frameCount, time=Time.realtimeSinceStartupAsDouble,
                 utc=DateTime.UtcNow.ToString("O"), reason=reason, visit=visit, command=command,
-                version=Application.version, platform=Application.platform.ToString(), phase=c != null ? c.CurrentPhase.ToString() : "NoController",
+                version=Application.version, unityBuildGuid=Application.buildGUID, platform=Application.platform.ToString(), phase=c != null ? c.CurrentPhase.ToString() : "NoController",
                 headDeviceValid=device.isValid, head=PoseRecord.Read(head), cameraParent=PoseRecord.Read(head != null ? head.parent : null),
                 xrOrigin=PoseRecord.Read(origin != null ? origin.transform : null), originMode=origin != null ? origin.CurrentTrackingOriginMode.ToString() : "Missing",
                 cameraYOffset=origin != null ? origin.CameraYOffset : 0,
@@ -112,12 +113,12 @@ namespace SuperVision.CourseStart
             r.stateAvailable=device.TryGetFeatureValue(CommonUsages.trackingState,out InputTrackingState state);r.trackingState=(uint)state;
             r.positionAvailable=device.TryGetFeatureValue(CommonUsages.devicePosition,out r.devicePosition);
             r.rotationAvailable=device.TryGetFeatureValue(CommonUsages.deviceRotation,out r.deviceRotation);
-            r.legacyHeadValid=r.headDeviceValid&&r.headTracked&&(r.trackingState&3)==3;
-            var poseDriver=head!=null?head.GetComponent<CourseTrackedPoseDriver>():null;
+            r.legacyHeadValid=r.headDeviceValid&&r.headTracked&&(!r.stateAvailable||(r.trackingState&3)==3);
+            var poseDriver=head!=null?head.GetComponent<CoursePoseReadiness>():null;
             if(poseDriver!=null) {
                 r.placementPoseReady=poseDriver.TryGetPlacementPose(out _,out _);
                 // Copy: the live evidence is updated on later input/render callbacks.
-                r.poseEvidence=JsonUtility.FromJson<CourseTrackedPoseDriver.Evidence>(JsonUtility.ToJson(poseDriver.CaptureEvidence()));
+                r.poseEvidence=JsonUtility.FromJson<CoursePoseReadiness.Evidence>(JsonUtility.ToJson(poseDriver.CaptureEvidence()));
             }
 #if UNITY_VISIONOS && !UNITY_EDITOR
             r.immersiveReady=UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady();

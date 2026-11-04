@@ -15,6 +15,7 @@ struct MinimapProgressCallout: View {
     /// Arrow projection in this view's local point coordinates; supplied by the future spatial host.
     var arrowPoint: CGPoint
     var mapSize = CGSize(width: 240, height: 280)
+    var verificationSurface = false
     var symbolName = "figure.climbing" // Candidate: designer's private-use glyph still needs comparison.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -27,9 +28,11 @@ struct MinimapProgressCallout: View {
         let labelPoint = CGPoint(x: mapSize.width + 72, y: mapSize.height * 0.45)
         ZStack(alignment: .topLeading) {
             // Keep a stable activation region covering both map and detail while the detail is hidden.
-            Color.clear
+            Rectangle()
+                .fill(verificationSurface ? Color.green.opacity(0.3) : Color.clear)
+                .frame(width: mapSize.width, height: mapSize.height)
                 .contentShape(.hoverEffect, Rectangle())
-                .hoverEffect { effect, _, _ in effect.opacity(1) }
+                .hoverEffect { effect, active, _ in effect.opacity(active ? 1 : 0.99) }
                 .accessibilityHidden(true)
 
             ZStack(alignment: .topLeading) {
@@ -82,6 +85,6 @@ private enum MinimapFont {
             .fill(.green.opacity(0.15))
             .frame(width: 240, height: 280)
             .overlay(Text("미니맵 영역\n(배치 확인용)").multilineTextAlignment(.center))
-        MinimapProgressCallout(progress: 0.39, arrowPoint: CGPoint(x: 120, y: 180))
+        MinimapProgressCallout(progress: 0.39, arrowPoint: CGPoint(x: 120, y: 180), verificationSurface: true)
     }.padding(40)
 }

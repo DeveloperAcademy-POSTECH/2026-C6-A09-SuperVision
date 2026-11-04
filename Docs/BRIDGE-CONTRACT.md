@@ -291,6 +291,8 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 
 ## 미니맵 투명 호버 실험 (#91)
 
+**2026-11-04 변경:** 머리 방향 Unity 표시로 전환하면서 아래 실험 ABI·Swift 수신부·WindowGroup 및 호출을 제거했다. 아래는 폐기된 실험의 이력이다. 현재 진행 표시는 Unity 내부에서 승인된 진행률과 유효한 XR 머리 포즈만 읽으며 네이티브 볼륨이나 시선 콜백에 의존하지 않는다.
+
 `RC_MinimapHoverIsEnabled() -> Int32`는 앱 시작 인수 `-DYNO.Minimap.nativeHover YES`에 해당하는 실험 설정을 읽는다. 기본값은 꺼짐이다. `RC_MinimapHoverPublish(const char* json)`는 호출 중 UTF-8 JSON을 복사하고 반환하며, Swift `MinimapHoverTransport.read()`가 메모리에서 최근 패킷과 단조 수신 시각을 읽는다. 디스크 저장·시선 데이터·게임 명령은 없다.
 
 Unity는 활성화된 실험에서 최대20Hz로 visible/progress(0–1)/width/height(미터)/matrix(16개 열 우선 float)를 게시한다. matrix는 native 오른손 좌표계의 평면 pose이며 +X는 표시 오른쪽, +Y는 위, +Z는 사용자 쪽이다. Unity 월드 Z 반전과 평면 로컬 X 반전을 적용하고 크기는 별도 필드에 보낸다. run 교체/비활성화 시 visible=false를 즉시 게시한다. 네이티브는 비정상 패킷·0.5초 이상 오래된 데이터·볼륨 밖 표시를 숨긴다. 실제 진행률은 기존 승인된 MountainMapProgress를 읽기만 한다. 시선 호버 상태를 Unity로 반환하지 않는다.

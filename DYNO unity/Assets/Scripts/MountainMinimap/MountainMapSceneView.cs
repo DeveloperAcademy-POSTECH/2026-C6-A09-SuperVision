@@ -1,60 +1,51 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR;
 namespace SuperVision.MountainMinimap
 {
     // Independent world anchor: never parented to the head or moving cliff.
     public sealed class MountainMapSceneView : MonoBehaviour
     {
         readonly List<Material> materials = new List<Material>();
-        readonly List<Mesh> meshes = new List<Mesh>();
-        readonly List<Transform> paths = new List<Transform>();
+        MinimapRouteLine routeLine;
         readonly List<Bounds> sceneryBounds = new List<Bounds>();
-        float markerRadius, groundTop;
-        Vector3 markerRoutePosition;
-        readonly List<Bounds> markerOccluders = new List<Bounds>();
-        readonly List<Transform> fills = new List<Transform>();
+        DioramaMapAsset baked;
+        Bounds focusBounds;
+        readonly MinimapHeadFocus focus = new MinimapHeadFocus();
+        MinimapProgressLabel label;
+        public float FocusAlpha => focus.Alpha;
         MountainMapGeometry geometry;
         Transform marker;
         Quaternion markerTargetRotation = Quaternion.identity;
         float previousProgress = -1;
-        TextMesh percentage;
         Material template;
-        const float ModelScale = .175f; // 70% of the previous size.
-        public void GetHoverSurface(out Vector3 center, out Vector2 size) {
-            var bounds = sceneryBounds[0];
-            foreach (var item in sceneryBounds) bounds.Encapsulate(item);
-            center = transform.TransformPoint(new Vector3(bounds.center.x, bounds.center.y, bounds.max.z + .03f));
-            size = new Vector2(bounds.size.x * ModelScale, bounds.size.y * ModelScale);
-        }
+        public const float ModelScale = .105f; // 0.6 times the original 0.175 diorama size.
         public void Initialize(Pose placement, float wallDepth, Material material)
         {
             template = material;
             var facing=placement.rotation;
             var forward=facing*Vector3.forward;
-            float depth=Mathf.Min(1,Mathf.Max(.15f,wallDepth-.24f));
-            transform.SetPositionAndRotation(placement.position+facing*new Vector3(.34f,-.55f,depth),Quaternion.LookRotation(-forward));
+            float depth=Mathf.Min(1,Mathf.Max(.15f,wallDepth-.24f))+.10f;
+            var position=placement.position+facing*new Vector3(.29f,-.25f,depth);
+            var towardHead=placement.position-position;towardHead.y=0;
+            transform.SetPositionAndRotation(position,Quaternion.LookRotation(towardHead.sqrMagnitude>.0001f ? towardHead : -forward));
             transform.localScale = Vector3.one * ModelScale;
             var prefab = Resources.Load<GameObject>("DioramaMinimap");
             if (prefab == null) throw new System.InvalidOperationException("Diorama minimap prefab missing");
             var model = Instantiate(prefab, transform, false);
-            geometry = new MountainMapGeometry { route = model.GetComponent<DioramaMapAsset>().route };
+            baked=model.GetComponent<DioramaMapAsset>();
+            if(baked.surfaceRoute==null || baked.surfaceRoute.Length<2 || baked.markerCenters.Length!=baked.surfaceRoute.Length || baked.markerRotations.Length!=baked.surfaceRoute.Length)
+                throw new System.InvalidOperationException("Bake minimap surface before building");
+            geometry = new MountainMapGeometry { route = baked.surfaceRoute };
             restingRotation = transform.rotation;
-            groundTop = float.NegativeInfinity;
             foreach (var renderer in model.GetComponentsInChildren<Renderer>()) {
                 var bounds = LocalBounds(renderer, transform);
                 sceneryBounds.Add(bounds);
-                if (renderer.name == "Ground_Surface") groundTop = bounds.max.y;
-            }
-            markerOccluders.AddRange(sceneryBounds);
-            for (int i=1;i<geometry.route.Length;i++) {
-                var b=new Bounds(geometry.route[i-1],Vector3.zero); b.Encapsulate(geometry.route[i]); b.Expand(.05f); markerOccluders.Add(b);
             }
             var lime=new Color(.78f,.96f,.38f);
-            for(int i=1;i<geometry.route.Length;i++) {
-                paths.Add(Primitive(PrimitiveType.Cube,"Route",new Color(.42f,.42f,.42f)));
-                fills.Add(Primitive(PrimitiveType.Cube,"Climbed route",lime));
-            }
+            routeLine=new GameObject("Surface route").AddComponent<MinimapRouteLine>();
+            routeLine.transform.SetParent(transform,false);routeLine.Initialize(baked.surfaceRibbon,geometry.route);
             marker=new GameObject("Current position").transform;
             marker.SetParent(transform,false);
             var markerPrefab=Resources.Load<GameObject>("MinimapPositionMarker");
@@ -63,16 +54,13 @@ namespace SuperVision.MountainMinimap
                 var fallback=Primitive(PrimitiveType.Sphere,"Temporary position marker",lime);
                 fallback.SetParent(marker,false);fallback.localScale=Vector3.one*.11f;
             }
-            markerRadius = .055f;
-            foreach (var renderer in marker.GetComponentsInChildren<Renderer>()) {
-                var bounds = LocalBounds(renderer, marker);
-                markerRadius = Mathf.Max(markerRadius, bounds.center.magnitude + bounds.extents.magnitude);
-            }
-            var label=new GameObject("Progress percentage");label.transform.SetParent(transform,false);
-            label.transform.localPosition=new Vector3(0,-.18f,.25f);label.transform.localRotation=Quaternion.Euler(0,180,0);
-            percentage=label.AddComponent<TextMesh>();percentage.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            percentage.anchor=TextAnchor.MiddleCenter;percentage.alignment=TextAlignment.Center;percentage.fontSize=80;percentage.characterSize=.045f;percentage.color=Color.white;
-            label.GetComponent<MeshRenderer>().sharedMaterial=percentage.font.material;
+            focusBounds=sceneryBounds[0];
+            foreach(var b in sceneryBounds)focusBounds.Encapsulate(b);
+            label=new GameObject("Head direction progress").AddComponent<MinimapProgressLabel>();
+            label.transform.SetParent(transform,false);
+            var rockBounds=focusBounds;
+            foreach(var renderer in model.GetComponentsInChildren<Renderer>())if(renderer.name=="Cliff_Main_Rock")rockBounds=LocalBounds(renderer,transform);
+            label.Initialize(rockBounds,focusBounds.center.z);
             ShowProgress(0);
         }
         Quaternion restingRotation;
@@ -103,23 +91,27 @@ namespace SuperVision.MountainMinimap
         void LateUpdate() {
             if (marker != null)
                 marker.localRotation = Quaternion.Slerp(marker.localRotation, markerTargetRotation, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
-#if UNITY_VISIONOS && !UNITY_EDITOR
-            var head = Camera.main;
-            if (head != null) {
-                UpdateBillboard(head.transform.position, Time.unscaledDeltaTime);
-                var eye=transform.InverseTransformPoint(head.transform.position);
-                marker.localPosition=VisibleMarkerPosition(markerRoutePosition,eye,markerRadius,markerOccluders,out float scale);
-                marker.localScale=Vector3.one*scale;
-            }
+            var head=Camera.main;
+            bool tracked=false;
+#if UNITY_EDITOR
+            tracked=head!=null;
+#else
+            InputDevices.GetDeviceAtXRNode(XRNode.Head).TryGetFeatureValue(CommonUsages.isTracked,out tracked);
 #endif
+            UpdateHeadPose(head!=null ? new Pose(head.transform.position,head.transform.rotation) : Pose.identity,tracked && head!=null,Time.unscaledDeltaTime);
         }
-        Material TerrainMaterial(Color color) {
-            var m = new Material(Resources.Load<Shader>("MountainMinimapSurface"));
-            color.a = .8f;
-            m.SetColor("_BaseColor", color);
-            materials.Add(m);
-            return m;
+        public void UpdateHeadPose(Pose head,bool tracked,float deltaTime) {
+            if(tracked) {
+                UpdateBillboard(head.position,deltaTime);
+                var bounds=focusBounds;
+                if(focus.Active || focus.Alpha>0) bounds.Encapsulate(label.LocalBounds);
+                bounds.Expand(focus.Active ? .32f : .18f);
+                var ray=new Ray(transform.InverseTransformPoint(head.position),transform.InverseTransformDirection(head.rotation*Vector3.forward));
+                focus.Step(true,MinimapHeadFocus.Contains(ray,bounds,focus.Active ? 12f : 8f),deltaTime);
+            } else focus.Reset();
+            if(label!=null)label.SetAlpha(focus.Alpha);
         }
+        void OnDisable() { focus.Reset();if(label!=null)label.SetAlpha(0); }
         Material ColorMaterial(Color color) { var m=new Material(template);m.color=color;materials.Add(m);return m; }
         Transform Primitive(PrimitiveType type,string name,Color color) {
             var obj=GameObject.CreatePrimitive(type);obj.name=name;obj.transform.SetParent(transform,false);
@@ -134,63 +126,21 @@ namespace SuperVision.MountainMinimap
                 bounds.Encapsulate(matrix.MultiplyPoint3x4(source.center+Vector3.Scale(source.extents,new Vector3(x,y,z))));
             return bounds;
         }
-        // A rotation-independent sphere encloses the entire marker, including during smoothing.
-        public static Vector3 ClearMarkerPosition(Vector3 point, float radius, float floor, IList<Bounds> scenery) {
-            const float margin = .025f;
-            point.y = Mathf.Max(point.y, floor + radius + margin);
-            point.z += radius + margin;
-            foreach (var bounds in scenery) {
-                if (point.x+radius < bounds.min.x || point.x-radius > bounds.max.x ||
-                    point.y+radius < bounds.min.y || point.y-radius > bounds.max.y) continue;
-                point.z = Mathf.Max(point.z, bounds.max.z + radius + margin);
-            }
-            return point;
-        }
-        // Move along the viewing ray, preserving the projected progress position and size.
-        // Ordinary depth testing remains enabled, so hands and game objects can still occlude it.
-        public static Vector3 VisibleMarkerPosition(Vector3 point, Vector3 eye, float radius, IList<Bounds> occluders, out float scale) {
-            var delta=point-eye; float distance=delta.magnitude;
-            scale=1;
-            if(distance<.0001f) return point;
-            var ray=new Ray(eye,delta/distance); float visibleDistance=distance;
-            foreach(var source in occluders) {
-                var expanded=source; expanded.Expand(2*(radius+.025f));
-                if(expanded.IntersectRay(ray,out float hit) && hit>0)
-                    visibleDistance=Mathf.Min(visibleDistance,Mathf.Max(.001f,hit-.025f));
-            }
-            scale=visibleDistance/distance;
-            return eye+ray.direction*visibleDistance;
-        }
-        static void PoseRod(Transform rod,Vector3 a,Vector3 b,float width) {
-            var delta=b-a;rod.localPosition=(a+b)*.5f;rod.localScale=new Vector3(width,Mathf.Max(.0001f,delta.magnitude),width);
-            if(delta.sqrMagnitude>.0000001f)rod.localRotation=Quaternion.FromToRotation(Vector3.up,delta);
-        }
         public void ShowProgress(float progress) {
-            progress=Mathf.Clamp01(progress);float distance=0;
-            for(int i=1;i<geometry.route.Length;i++)distance+=Vector3.Distance(geometry.route[i-1],geometry.route[i]);
-            var routePoint = geometry.PointAt(progress);
-            markerRoutePosition = ClearMarkerPosition(routePoint, markerRadius, groundTop, sceneryBounds);
-            marker.localPosition = markerRoutePosition;
-            float current = progress * distance, walked = 0;
-            float gap = markerRadius + .035f + Mathf.Abs(marker.localPosition.y-routePoint.y);
-            for(int i=1;i<geometry.route.Length;i++) {
-                var a=geometry.route[i-1];var b=geometry.route[i];float length=Vector3.Distance(a,b);
-                float completedEnd = Mathf.Clamp(current-gap-walked, 0, length);
-                float futureStart = Mathf.Clamp(current+gap-walked, 0, length);
-                fills[i-1].gameObject.SetActive(completedEnd > .0001f);
-                paths[i-1].gameObject.SetActive(length-futureStart > .0001f);
-                if (completedEnd > .0001f) PoseRod(fills[i-1],a+Vector3.forward*.006f,Vector3.Lerp(a,b,completedEnd/length)+Vector3.forward*.006f,.022f);
-                if (length-futureStart > .0001f) PoseRod(paths[i-1],Vector3.Lerp(a,b,futureStart/length),b,.012f);
-                walked += length;
-            }
-            markerTargetRotation = MarkerRotation(geometry, progress, markerTargetRotation);
-            // Initial placement and restart must not carry a previous course direction.
-            if (previousProgress < 0 || progress < previousProgress)
-                marker.localRotation = markerTargetRotation;
-            previousProgress = progress;
-            percentage.text=Mathf.FloorToInt(progress*100)+"%";
+            progress=Mathf.Clamp01(progress);
+            float sample=progress*(geometry.route.Length-1);
+            int index=Mathf.Min(Mathf.FloorToInt(sample),geometry.route.Length-2);
+            float t=sample-index;
+            marker.localPosition=Vector3.Lerp(baked.markerCenters[index],baked.markerCenters[index+1],t);
+            markerTargetRotation=Quaternion.Slerp(baked.markerRotations[index],baked.markerRotations[index+1],t);
+            // Exact baked surface orientation avoids dipping into rock during an unrelated rotation lag.
+            marker.localRotation=markerTargetRotation;
+            if(progress!=previousProgress)routeLine.SetProgress(progress);
+            if(previousProgress>=0 && progress<previousProgress)focus.Reset();
+            previousProgress=progress;
+            label.SetProgress(progress);
         }
-        void OnDestroy() { foreach(var m in materials)Destroy(m);foreach(var m in meshes)Destroy(m); }
+        void OnDestroy() { foreach(var m in materials)Destroy(m); }
     }
 }
 #endif

@@ -237,15 +237,6 @@ public static class SuperVisionVisionOSPostprocessor
                 "SuperVision/ReachMeasure.xcassets", appTarget);
         }
 
-        const string fontPath = "SuperVision/MinimapFonts";
-        Directory.CreateDirectory(Path.Combine(exportRoot, fontPath));
-        foreach (string name in new[] { "Montserrat-SemiBold.ttf", "OFL.txt" })
-            File.Copy(Path.Combine(repoRoot, "Native/Assets/MinimapFonts", name), Path.Combine(exportRoot, fontPath, name), true);
-        if (!project.ContainsFileByProjectPath(fontPath)) {
-            string guid = project.AddFolderReference(fontPath, fontPath, PBXSourceTree.Source);
-            project.AddFileToBuild(appTarget, guid);
-        }
-
         // Write Xcode project once, after registration. Keep generated Unity @main intact.
         project.WriteToFile(pbxPath);
         if (newEntry != oldEntry) File.WriteAllText(entrypoints[0], newEntry);
@@ -411,17 +402,6 @@ public static class SuperVisionVisionOSPostprocessor
 
     internal static string AddTitleGameWindows(string entry)
     {
-        const string hoverID = "WindowGroup(id: \"minimap-hover\")";
-        const string resultsAnchor = ".defaultSize(width: 520, height: 300)";
-        if (!entry.Contains(hoverID)) {
-            int position = entry.IndexOf(resultsAnchor, StringComparison.Ordinal);
-            if (position < 0) throw new InvalidOperationException("Results window missing for minimap host registration");
-            entry = entry.Insert(position + resultsAnchor.Length,
-                "\n        WindowGroup(id: \"minimap-hover\") { MinimapHoverVolume() }\n" +
-                "        .windowStyle(.volumetric)\n" +
-                "        .defaultSize(width: 1.5, height: 1.5, depth: 1.5, in: .meters)\n" +
-                "        .defaultWindowPlacement { _, _ in WindowPlacement(.utilityPanel) }\n");
-        }
         string[] ids = { "development-cue", "development-pause", "development-game-menu" };
         int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")"));
         if (present == ids.Length) return entry;

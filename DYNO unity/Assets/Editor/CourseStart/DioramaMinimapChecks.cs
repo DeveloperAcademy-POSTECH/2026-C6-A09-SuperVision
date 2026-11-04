@@ -41,6 +41,24 @@ public static class DioramaMinimapChecks {
     foreach(var bounds in scenery)
      if(Vector3.Distance(bounds.ClosestPoint(position),position)<radius+.024f)throw new Exception("Arrow intersects model at "+i);
    }
+   var occluders=new System.Collections.Generic.List<Bounds>(scenery);
+   for(int i=1;i<geometry.route.Length;i++) {
+    var b=new Bounds(geometry.route[i-1],Vector3.zero);b.Encapsulate(geometry.route[i]);b.Expand(.05f);occluders.Add(b);
+   }
+   int samples=0;
+   for(int i=0;i<=100;i++) for(int yaw=-80;yaw<=80;yaw+=20) foreach(float height in new[]{.5f,2f,4f}) {
+    var eye=Quaternion.Euler(0,yaw,0)*new Vector3(0,height,6);
+    var point=MountainMapSceneView.ClearMarkerPosition(geometry.PointAt(i/100f),radius,floor,scenery);
+    var visible=MountainMapSceneView.VisibleMarkerPosition(point,eye,radius,occluders,out float scale);
+    if(scale<=0 || scale>1.0001f || Vector3.Angle(point-eye,visible-eye)>.05f)throw new Exception("Projection changed");
+    var ray=new Ray(eye,(visible-eye).normalized);float distance=Vector3.Distance(eye,visible);
+    foreach(var source in occluders) {
+     var b=source;b.Expand(2*radius*scale);
+     if(b.IntersectRay(ray,out float hit) && hit<=distance)throw new Exception("Arrow occluded at "+i+" yaw "+yaw);
+    }
+    samples++;
+   }
+   Debug.Log("ARROW_VIEW_CLEARANCE_PASSED samples="+samples);
    Debug.Log("ARROW_CLEARANCE_PASSED 101 progress samples; full rotation sphere; radius="+radius+" ground="+floor);
   } finally {UnityEngine.Object.DestroyImmediate(model);UnityEngine.Object.DestroyImmediate(arrow);}
  }

@@ -11,6 +11,8 @@ namespace SuperVision.MountainMinimap
         readonly List<Transform> paths = new List<Transform>();
         readonly List<Bounds> sceneryBounds = new List<Bounds>();
         float markerRadius, groundTop;
+        Vector3 markerRoutePosition;
+        readonly List<Bounds> markerOccluders = new List<Bounds>();
         readonly List<Transform> fills = new List<Transform>();
         MountainMapGeometry geometry;
         Transform marker;
@@ -37,6 +39,10 @@ namespace SuperVision.MountainMinimap
                 var bounds = LocalBounds(renderer, transform);
                 sceneryBounds.Add(bounds);
                 if (renderer.name == "Ground_Surface") groundTop = bounds.max.y;
+            }
+            markerOccluders.AddRange(sceneryBounds);
+            for (int i=1;i<geometry.route.Length;i++) {
+                var b=new Bounds(geometry.route[i-1],Vector3.zero); b.Encapsulate(geometry.route[i]); b.Expand(.05f); markerOccluders.Add(b);
             }
             var lime=new Color(.78f,.96f,.38f);
             for(int i=1;i<geometry.route.Length;i++) {
@@ -93,7 +99,12 @@ namespace SuperVision.MountainMinimap
                 marker.localRotation = Quaternion.Slerp(marker.localRotation, markerTargetRotation, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
 #if UNITY_VISIONOS && !UNITY_EDITOR
             var head = Camera.main;
-            if (head != null) UpdateBillboard(head.transform.position, Time.unscaledDeltaTime);
+            if (head != null) {
+                UpdateBillboard(head.transform.position, Time.unscaledDeltaTime);
+                var eye=transform.InverseTransformPoint(head.transform.position);
+                marker.localPosition=VisibleMarkerPosition(markerRoutePosition,eye,markerRadius,markerOccluders,out float scale);
+                marker.localScale=Vector3.one*scale;
+            }
 #endif
         }
         Material TerrainMaterial(Color color) {
@@ -129,6 +140,21 @@ namespace SuperVision.MountainMinimap
             }
             return point;
         }
+        // Move along the viewing ray, preserving the projected progress position and size.
+        // Ordinary depth testing remains enabled, so hands and game objects can still occlude it.
+        public static Vector3 VisibleMarkerPosition(Vector3 point, Vector3 eye, float radius, IList<Bounds> occluders, out float scale) {
+            var delta=point-eye; float distance=delta.magnitude;
+            scale=1;
+            if(distance<.0001f) return point;
+            var ray=new Ray(eye,delta/distance); float visibleDistance=distance;
+            foreach(var source in occluders) {
+                var expanded=source; expanded.Expand(2*(radius+.025f));
+                if(expanded.IntersectRay(ray,out float hit) && hit>0)
+                    visibleDistance=Mathf.Min(visibleDistance,Mathf.Max(.001f,hit-.025f));
+            }
+            scale=visibleDistance/distance;
+            return eye+ray.direction*visibleDistance;
+        }
         static void PoseRod(Transform rod,Vector3 a,Vector3 b,float width) {
             var delta=b-a;rod.localPosition=(a+b)*.5f;rod.localScale=new Vector3(width,Mathf.Max(.0001f,delta.magnitude),width);
             if(delta.sqrMagnitude>.0000001f)rod.localRotation=Quaternion.FromToRotation(Vector3.up,delta);
@@ -137,7 +163,8 @@ namespace SuperVision.MountainMinimap
             progress=Mathf.Clamp01(progress);float distance=0;
             for(int i=1;i<geometry.route.Length;i++)distance+=Vector3.Distance(geometry.route[i-1],geometry.route[i]);
             var routePoint = geometry.PointAt(progress);
-            marker.localPosition = ClearMarkerPosition(routePoint, markerRadius, groundTop, sceneryBounds);
+            markerRoutePosition = ClearMarkerPosition(routePoint, markerRadius, groundTop, sceneryBounds);
+            marker.localPosition = markerRoutePosition;
             float current = progress * distance, walked = 0;
             float gap = markerRadius + .035f + Mathf.Abs(marker.localPosition.y-routePoint.y);
             for(int i=1;i<geometry.route.Length;i++) {

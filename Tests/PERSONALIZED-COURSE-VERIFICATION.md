@@ -5,6 +5,7 @@
 - build20261105.19의 기기 종료 기록 두 건(05:33:41, 05:34:09)을 확보했다. 둘 다 `SIGKILL`, 주 스레드 `NaturalCliffMesh.RemoveSlivers → Build → ClimbBackdropView.BuildWhenReady` 계산 중이다. 정확한 시스템 종료 정책은 보고서 namespace 값만으로 확정하지 않는다. 이전에 의심한 타이틀의 1초 상태 표시 fallback과 구분한다.
 - 점마다 전체 누적 점을 비교하던 이차 시간 용접 검색을 공간 셀과 인접27셀 검색으로 교체했다. 기존 거리 판정·가장 먼저 추가된 점 우선·장착 면 보호를 보존하고, 보호점으로 좌표를 교체할 때 셀 색인도 갱신한다.
 - 일반11+개인화11의 지형22검사 통과, 최대5976삼각형. Unity export의 planner/motor16620검사와 일반 앱 통합 검사가 통과했다. 실제 기기 카운트다운 통과 여부는 설치 후 재현 확인 대상이다.
+- xros Debug/Release 빌드·서명·EXP 아이콘 확인 후 Vision Pro에 **DYNO A-B 18 / 20261105.20 설치 완료**, 기기 앱 목록의 빌드 번호로 확인했다. 실제 착용 카운트다운 재검증은 아직 하지 않았다.
 - 별도 더미 문제: 기기 명치42cm에서 오른손 UpForward 후보 부재를 재현했고40cm에서는54홀드 생성 성공. 이번 메시 성능 수정은 해당 후보 정책을 변경하지 않는다.
 - 로컬 근거: `.local-work/device-reported-failure-20261105/`의 종료/설정 기록, `.local-work/countdown-fix-20261105/`의 geometry/export/build 기록. 녹화 및 원격 푸시 없음.
 

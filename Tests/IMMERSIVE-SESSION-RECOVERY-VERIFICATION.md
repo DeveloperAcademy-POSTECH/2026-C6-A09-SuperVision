@@ -1,6 +1,31 @@
 # 시스템 이탈·창 닫기 복구 검증 (#97)
 
-날짜: 2026-11-05. 소스 기준: develop `e3a6abb` + `fix/#97-immersive-session-recovery`.
+날짜: 2026-11-05. 소스 기준: develop `e3a6abb` + #97/#96 통합 `fix/#97-device-validation`.
+
+## 2026-11-05 실기기 피드백 후 최종 수정 / build9703
+
+9701에서 사용자는 홈/크라운 이탈 뒤 타이틀이 우상단에 표시되고, 작은 HUD의 시스템 X가 게임까지 종료한다고 보고했다. 진행 상태 보존·이어하기는 [#100](https://github.com/DeveloperAcademy-POSTECH/2026-C6-A09-SuperVision/issues/100)으로 분리했으며 #97은 중앙 타이틀 복귀와 HUD X를 수정한다.
+
+- 타이틀은 게임 동안 같은 중앙 창을 투명·입력 비활성·시스템 제어 숨김으로 유지한다. 복귀 시 같은 장면을 다시 표시한다. 새 UUID/기본 배치/utilityPanel/정면 표시 요청만으로는 중앙 배치가 보장되지 않아 최종 구현에서 제외했다.
+- 닫힌 HUD를 상대 배치 기준으로 사용하던 큰 메뉴에서 실제 Simulator 크래시를 재현했다. `swift_abortRetainUnowned` → `WindowPlacement.apply` → `DevelopmentSessionRecovery.restoreControls` 스택을 확인하고 해당 상대 참조를 제거했다. 사용자 실기기의 종료 원인이 같은 크래시였다고 확정하지 않는다.
+- 몰입 장면이 `foregroundInactive`인 동안 일반 창만 닫혀도 Unity를 중단하지 않으며, 창 background 전환에서 즉시 일시정지/대체 메뉴를 제공한다. 실제 전체 background 이탈은 기존 타이틀 복구를 유지한다.
+- visionOS26 이상에서 게임/타이틀 창의 자동 상태 복원을 비활성화한다. 버전 분기 값으로2.0 최소 지원을 유지했다.
+
+**최종 실제 OS 검사 통과:** 전용 `DYNO 97 Window Origin` / visionOS27.0, Xcode27.1 XCTest `testHUDSystemXAndHomeReturn`, **1 test / 0 failures / 0 skipped,107.506초, TEST SUCCEEDED/exit0**. 같은 PID19181에서 다음을 검증했다.
+
+1. 게임 중 작은 HUD scene의 실제 RealityChrome X를 눌러 일시정지 메뉴를 열고, 같은 Unity 몰입 scene 유지 및 이어하기를 확인했다.
+2. 실제 OS Home 입력 후5초 체류, 같은 프로세스로 복귀했다. 복구 안내·처음과 동일한 타이틀 scene ID를 확인하고 **실제 화면에서 중앙 배치를 직접 확인**했다. 다시 게임에 진입했다.
+3. 큰 메뉴에 포커스를 준 뒤 해당 scene의 실제 시스템 X를 닫고 HUD·같은 몰입 scene 유지, 메뉴 재열기·이어하기까지 확인했다.
+
+사용자 Mac의 마우스/키보드·포인터 캡처, 앱 상태/복구 함수 주입은 사용하지 않았다. 큰 메뉴에 포커스를 주기 전 Chrome 입력이 다른 창에 전달된 실패와 실제 HUD 상대 배치 크래시도 별도로 보존했고 통과로 합산하지 않았다.
+
+최종 근거: `.local-work/recovery97-stable-ui.log`, `recovery97-stable-ui.xcresult`, 원본 녹화 `recovery97-stable-ui.mp4`(104.747초), 보기용 `recovery97-verified-review.mp4`(약42초,2.5배속), 중앙 타이틀 `recovery97-stable-title.png`. 녹화 exit0, 보기용 영상 전체 디코딩 통과. 이전 배치 실험의 화면은 성공 근거에서 제외했다.
+
+**자동 검사 및 빌드:** 정책147 assertions, 실제 후처리 함수 업그레이드/반복 안정성·닫힌 HUD 상대 참조 제거 검사, 실제 전체 Apply 두 번 적용이 통과했다. Simulator/Device 각각 Debug·Release 전체 Xcode 빌드가 통과했고 두 출력의 Swift38개가 최종 원본과 일치했다. 로그는 `recovery97-stable-{sim,device}-{Debug,Release}.log`, `recovery97-stable-source-check.json`이다. Simulator는 이전 #68 Unity/IL2CPP 콘텐츠, Device는 #96의 동일 C#·리소스·기기 archive를 별도 사본으로 재사용했다. 최신 develop 전체 Unity export를 새로 성공한 것으로 기록하지 않는다.
+
+**설치 완료:** DYNO Recovery 97 / `dev.supervision.recovery97` / **20261105.9703**을 POS Vision Pro27.2에 업데이트했다. 개발 서명 검증·설치 exit0 및 기기 앱 목록의 이름/ID/버전 일치를 확인했다. 중간9702는 배치 화면 확인에서 불합격해 최종9703으로 교체했다. 기존 DYNO/Hands96은 보존했고 앱을 자동 실행하지 않았다. 실제 착용의 크라운·손 홈 제스처·HUD X·손 전환 성공은 사용자 확인 전이다. 근거: `recovery97-stable-device-{install,app}.json`, `recovery97-device-ready.json`.
+
+아래는 최초 구현/검증/9701 설치의 이력이다. 현재 검증 상태는 위9703 기록을 기준으로 한다. 원격은 이슈 관리만 수행하며 코드 푸시·PR·병합은 하지 않았다.
 
 ## 사용자 관찰과 코드 근거
 

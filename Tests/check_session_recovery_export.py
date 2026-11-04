@@ -16,11 +16,13 @@ static void Main() {
     string integrated = AddTitleGameWindows(entry);
     Require(integrated == AddTitleGameWindows(integrated), "Repeated integration must be identical");
     Require(integrated.Contains("WindowGroup(id: \"rehab-settings\", for: String.self)"), "Stable title identity");
-    Require(integrated.Contains("defaultValue: { \"rehab-settings\" }"), "Default launch must use same title value");
+    Require(integrated.Contains("defaultValue: { \"rehab-settings\" }"), "Launch and return reuse the same Title");
     foreach (string id in new[] { "development-cue", "development-pause", "development-game-menu" }) {
         Require(integrated.Split(new[] { "DevelopmentGameControlScene(id: \"" + id + "\")" }, StringSplitOptions.None).Length == 2, "One control scene per ID");
         Require(!integrated.Contains("WindowGroup(id: \"" + id + "\")"), "Old groups migrated");
     }
+    Require(integrated.Contains(".restorationBehavior(DevelopmentWindowRestoration.behavior)"), "Avoid restoring a prior HUD placement on supported systems");
+    Require(!integrated.Contains(".leading(timer)"), "Menu placement cannot reference the just-closed HUD");
     string legacy = entry + "\nWindowGroup(id: \"development-cue\") { DevelopmentGameCueWindow() }\nWindowGroup(id: \"development-pause\") { DevelopmentPausePanel() }\nWindowGroup(id: \"development-game-menu\") { DevelopmentGameMenuWindow() }";
     Require(AddTitleGameWindows(legacy) == AddTitleGameWindows(AddTitleGameWindows(legacy)), "Existing exports migrate once");
     bool rejected = false;
@@ -31,6 +33,7 @@ static void Main() {
     Require(aggregate == ConfigureSceneActivityCode(aggregate), "Delegate integration idempotent");
     Require(aggregate.Contains("Original initialization preserved") && aggregate.Contains("Self.activity.update(states)"), "Keep delegate, aggregate scenes");
     Require(aggregate.Contains("sceneDidDisconnect"), "Disconnected windows leave aggregate");
+    Require(aggregate.Contains("preservingImmersion"), "Foreground inactive compositor keeps Unity active while a window closes");
     Require(aggregate.Contains("DevelopmentSessionRecovery.shared.applicationInterrupted()"), "Record aggregate inactivity before Unity stops, even without UIApplication notifications");
     Require(aggregate.Contains("updateActivity(scene, .background)"), "Window background routed through policy");
     rejected = false;

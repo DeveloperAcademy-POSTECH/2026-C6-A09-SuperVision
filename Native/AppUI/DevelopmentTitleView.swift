@@ -20,6 +20,7 @@ struct DevelopmentTitleView: View {
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @State private var measuring = false
     @State private var phase = 0
+    @State private var gameSessionPresent = false
     @State private var countdown = 0
     @State private var pending = false
     @State private var opening = false
@@ -27,9 +28,13 @@ struct DevelopmentTitleView: View {
     @State private var launchError: String?
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
+    private var hiddenForGame: Bool { !measuring && gameSessionPresent }
+
     var body: some View {
         Group {
-            if showSplash {
+            if hiddenForGame {
+                Color.clear.frame(width: 540, height: 380)
+            } else if showSplash {
                 DynoSplashView()
                     .transition(.opacity)
             } else if measuring {
@@ -73,23 +78,20 @@ struct DevelopmentTitleView: View {
                 .glassBackgroundEffect()
             }
         }
+        .allowsHitTesting(!hiddenForGame)
+        .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
             try? await Task.sleep(for: .milliseconds(1400))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
         }
-        .onChange(of: phase) { _, value in
-            if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
-        }
-        .onDisappear {
-            // Window transitions do not resume a paused game.
-        }
         .onReceive(clock) { _ in
             guard !opening else { return }
             let defaults = UserDefaults.standard
             let published = defaults.double(forKey: "DYNO.Development.updatedAt")
             let current = defaults.integer(forKey: "DYNO.Development.phase")
+            gameSessionPresent = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && DevelopmentSessionPolicy.isGame(current)
             let spaceConnected = UIApplication.shared.connectedScenes.contains {
                 $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" &&
                 ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)

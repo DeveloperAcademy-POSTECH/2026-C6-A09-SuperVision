@@ -33,6 +33,14 @@ import Foundation
         suspended.applicationInterrupted()
         check(suspended.needsRecovery(now: 100, phase: 6, heartbeatFresh: true, appActive: true, spaceActive: true, transitioning: false), "Notification survives suspension without any background timer tick")
 
+        var hudActivity = DevelopmentSceneActivityPolicy()
+        check(hudActivity.update([.active, .inactive]) == [.foreground, .active], "HUD and foreground unfocused compositor")
+        let immersive = DevelopmentSceneActivityPolicy.preservingImmersion(.inactive, immersive: true)
+        check(hudActivity.update([.background, immersive]).isEmpty, "HUD X cannot suspend a foreground unfocused compositor")
+        check(hudActivity.update([.background, .background]) == [.inactive, .background], "Real space loss still backgrounds Unity")
+        check(DevelopmentSceneActivityPolicy.preservingImmersion(.inactive, immersive: false) == .inactive, "Ordinary window inactivity is not promoted")
+        check(DevelopmentSceneActivityPolicy.preservingImmersion(.background, immersive: true) == .background, "Background space is not promoted")
+
         for windows in 1...5 {
             var activity = DevelopmentSceneActivityPolicy()
             check(activity.update(Array(repeating: .active, count: windows + 1)) == [.foreground, .active], "Initial application activity")

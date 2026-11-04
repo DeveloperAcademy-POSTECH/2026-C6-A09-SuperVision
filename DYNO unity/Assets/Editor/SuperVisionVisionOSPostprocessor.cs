@@ -436,6 +436,10 @@ public static class SuperVisionVisionOSPostprocessor
             "WindowGroup\\(id: \\\"rehab-settings\\\"\\) \\{(?<body>[\\s\\S]*?)\\n(?<indent>[ \\t]*)\\}",
             match => "WindowGroup(id: \"rehab-settings\", for: String.self) { _ in" + match.Groups["body"].Value +
                 "\n" + match.Groups["indent"].Value + "} defaultValue: { \"rehab-settings\" }");
+        const string titleValue = "defaultValue: { \"rehab-settings\" }";
+        if (!entry.Contains(titleValue)) throw new InvalidOperationException("Title scene identity changed; review title placement integration.");
+        if (!entry.Contains(".restorationBehavior(DevelopmentWindowRestoration.behavior)"))
+            entry = entry.Replace(titleValue, titleValue + "\n        .restorationBehavior(DevelopmentWindowRestoration.behavior)");
         string[] ids = { "development-cue", "development-pause", "development-game-menu" };
         int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")") || entry.Contains("DevelopmentGameControlScene(id: \"" + id + "\")") || entry.Contains("Window(\"" + id + "\", id: \"" + id + "\")"));
         if (present == ids.Length) return ConfigureUniqueGameWindows(entry);
@@ -482,6 +486,11 @@ public static class SuperVisionVisionOSPostprocessor
             entry = entry.Replace("Window(\"" + id + "\", id: \"" + id + "\")", "DevelopmentGameControlScene(id: \"" + id + "\")");
         }
         entry = entry.Replace(".developmentSecondaryScene()", "");
+        // A system X can disconnect the HUD before placement is applied.
+        // Never return a WindowProxy relative to the window being closed.
+        entry = Regex.Replace(entry,
+            @"(DevelopmentGameControlScene\(id: ""development-game-menu""\)[\s\S]*?\.defaultWindowPlacement\s*\{)[\s\S]*?\n        \}",
+            "$1 _, _ in\n            WindowPlacement(size: CGSize(width: 520, height: 600))\n        }");
         return entry;
     }
 
@@ -490,9 +499,14 @@ public static class SuperVisionVisionOSPostprocessor
     internal static string ConfigureSceneActivityCode(string code)
     {
         const string marker = "// SUPERVISION AGGREGATE SCENE ACTIVITY";
-        if (code.Contains(marker)) return code.Replace("case .inactive: unity.willResignActive()",
-            "case .inactive: DevelopmentSessionRecovery.shared.applicationInterrupted(); unity.willResignActive()");
-        foreach (var pair in new[] {
+        if (code.Contains(marker))
+        {
+            int start = code.IndexOf("\n    " + marker, StringComparison.Ordinal);
+            int closing = code.LastIndexOf('}');
+            if (start < 0 || closing < start) throw new InvalidOperationException("Aggregate scene delegate changed.");
+            code = code.Remove(start, closing - start);
+        }
+        else foreach (var pair in new[] {
             new[] { "didBecomeActive", ".active" }, new[] { "willResignActive", ".inactive" },
             new[] { "didEnterBackground", ".background" }, new[] { "willEnterForeground", ".inactive" } })
         {
@@ -507,13 +521,19 @@ public static class SuperVisionVisionOSPostprocessor
     private static var activity = DevelopmentSceneActivityPolicy()
     private func updateActivity(_ scene: UIScene, _ nextActivity: DevelopmentSceneActivityPolicy.Activity?) {
         var states = UIApplication.shared.connectedScenes.filter { $0 !== scene }.map { item -> DevelopmentSceneActivityPolicy.Activity in
+            let activity: DevelopmentSceneActivityPolicy.Activity
             switch item.activationState {
-            case .foregroundActive: return .active
-            case .foregroundInactive: return .inactive
-            default: return .background
+            case .foregroundActive: activity = .active
+            case .foregroundInactive: activity = .inactive
+            default: activity = .background
             }
+            return DevelopmentSceneActivityPolicy.preservingImmersion(activity,
+                immersive: item.session.role.rawValue == ""CPSceneSessionRoleImmersiveSpaceApplication"")
         }
-        if let nextActivity { states.append(nextActivity) }
+        if let nextActivity {
+            states.append(DevelopmentSceneActivityPolicy.preservingImmersion(nextActivity,
+                immersive: scene.session.role.rawValue == ""CPSceneSessionRoleImmersiveSpaceApplication""))
+        }
         for event in Self.activity.update(states) {
             switch event {
             case .foreground: unity.willEnterForeground()

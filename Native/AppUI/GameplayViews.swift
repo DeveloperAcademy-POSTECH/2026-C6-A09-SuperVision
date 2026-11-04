@@ -83,7 +83,7 @@ struct DevelopmentPausePanel: View {
             .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
             .opacity(appeared ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
-            .persistentSystemOverlays(.hidden)
+            .persistentSystemOverlays(.visible)
             .modifier(DevelopmentLaunchRecovery(windowID: "development-pause"))
             .onReceive(gameClock) { _ in game = GameSnapshot() }
 

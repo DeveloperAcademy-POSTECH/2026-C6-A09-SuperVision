@@ -46,6 +46,12 @@ struct DevelopmentSceneActivityPolicy {
     private var foreground = false
     private var active = false
 
+    // A compositor doesn't take keyboard/window focus. Losing the last ordinary
+    // window must not suspend Unity while its immersive scene is still foregrounded.
+    static func preservingImmersion(_ activity: Activity, immersive: Bool) -> Activity {
+        immersive && activity == .inactive ? .active : activity
+    }
+
     mutating func update(_ scenes: [Activity]) -> [Event] {
         let nextForeground = scenes.contains { $0 != .background }
         let nextActive = scenes.contains(.active)

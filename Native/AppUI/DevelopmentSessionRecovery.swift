@@ -38,7 +38,11 @@ import UnityFramework
     }
     @objc func applicationInterrupted() {
         guard policy.watching, !restoring else { return }
-        policy.applicationInterrupted()
+        // Window focus loss can also cause this notification. Pause, but only
+        // abandon the run once the space is gone or the whole app backgrounds.
+        let abandon = !hasForegroundSpace || UIApplication.shared.applicationState == .background
+        if abandon { policy.applicationInterrupted() }
+        print("[DevelopmentRecovery] Interruption abandon=\(abandon) space=\(hasForegroundSpace)")
         let d = UserDefaults.standard
         if d.integer(forKey: "DYNO.Development.phase") == 3 { d.set(4, forKey: "DYNO.Development.command") }
         ReachUnityTransport.configure(right: true, running: false)
@@ -51,13 +55,14 @@ import UnityFramework
     func endTransition() { transition = false }
     func gameRequested() {
         policy.begin(now: CACurrentMediaTime())
-        if UIApplication.shared.applicationState != .active { policy.applicationInterrupted() }
+        if UIApplication.shared.applicationState == .background || !hasForegroundSpace { policy.applicationInterrupted() }
         DevelopmentTitleReturn.shared.clearError()
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.nativeRecovery")
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.recoveryMessage")
     }
     func gameEnded() { policy.stop() }
     func window(_ id: String, phase: ScenePhase) {
+        let previous = windows[id]
         windows[id] = phase
         if id != "rehab-settings" && phase == .active && !policy.watching && !transition && !restoring &&
             !UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
@@ -67,18 +72,28 @@ import UnityFramework
         if id == "development-game-menu" {
             UserDefaults.standard.set(phase != .background, forKey: "DYNO.Development.menuPresent")
         }
+        // visionOS backgrounds its last closed window without onDisappear.
+        if previous != .background && phase == .background { restoreControls(afterClosing: id) }
     }
     func windowClosed(_ id: String) {
         window(id, phase: .background)
+    }
+    private var hasForegroundSpace: Bool {
+        UIApplication.shared.connectedScenes.contains {
+            $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" &&
+            ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)
+        }
+    }
+    private func restoreControls(afterClosing id: String) {
         guard id != "rehab-settings", policy.watching, !transition, !restoring,
-              UIApplication.shared.applicationState == .active else { return }
+              UIApplication.shared.applicationState != .background, hasForegroundSpace else { return }
         let d = UserDefaults.standard
         guard DevelopmentSessionPolicy.isGame(d.integer(forKey: "DYNO.Development.phase")),
               !d.bool(forKey: "DYNO.Development.nativeRecovery") else { return }
         if d.integer(forKey: "DYNO.Development.phase") == 3 {
             d.set(4, forKey: "DYNO.Development.command")
         }
-        // A real close gets an immediate alternate control surface; background alone doesn't.
+        print("[DevelopmentRecovery] Control closed \(id); preserving immersive game")
         if id == "development-pause" { open?("development-game-menu") }
         else { open?("development-pause") }
     }
@@ -97,10 +112,10 @@ import UnityFramework
         d.set(0, forKey: "DYNO.Development.phase")
         ReachUnityTransport.configure(right: true, running: false)
         DevelopmentTitleReturn.shared.clearError()
-        // Restore an escape surface before closing any remaining game controls.
-        open?("rehab-settings")
+        // Keep the hidden Title scene at its original placement throughout play.
         for id in ["development-cue", "development-pause", "development-game-menu"] { close?(id) }
         await dismissSpace?()
+        open?("rehab-settings")
         print("[DevelopmentRecovery] Native title restored; Unity cleanup queued")
     }
     private func tick() async {
@@ -109,8 +124,8 @@ import UnityFramework
         let phase = d.integer(forKey: "DYNO.Development.phase")
         let age = Date().timeIntervalSince1970 - d.double(forKey: "DYNO.Development.updatedAt")
         let fresh = age >= 0 && age < 1
-        let active = UIApplication.shared.applicationState == .active &&
-            UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive }
+        let active = UIApplication.shared.applicationState != .background &&
+            (hasForegroundSpace || UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive })
         let (sensorData, received) = ReachUnityTransport.readSensors()
         let rendererReady = now - received < 1 &&
             (try? JSONDecoder().decode(SensorReadiness.self, from: sensorData))?.immersiveReady == true
@@ -142,5 +157,13 @@ struct DevelopmentGameControlScene<Content: View>: Scene {
     var body: some Scene {
         // A stable value reuses the existing control scene, including on visionOS 2.
         WindowGroup(id: id, for: String.self) { _ in content() } defaultValue: { id }
+            .restorationBehavior(DevelopmentWindowRestoration.behavior)
+    }
+}
+
+enum DevelopmentWindowRestoration {
+    static var behavior: SceneRestorationBehavior {
+        if #available(visionOS 26.0, *) { return .disabled }
+        return .automatic
     }
 }

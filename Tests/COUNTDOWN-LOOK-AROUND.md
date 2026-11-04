@@ -21,7 +21,7 @@ Unity 6000.3.27f1 Editor batch의 `PlacementCausalityChecks.Run`: **16조건 통
 
 ## 검증 한계
 
-입력은 합성 Transform/추적 상태이며 실제 기기 재현이 아니다. Simulator 화면을 관찰하거나 녹화한 검사가 아니며 수정본의 실기기 설치·착용 검증은 미수행이다. 이전 실기기 재시작의 정확한 분기는 로그로 확인하지 않았다.
+위 자동 검사의 입력은 합성 Transform/추적 상태이며 실제 기기 재현이 아니다. 자동 검사는 Simulator 화면 관찰/녹화와 별개이며, 수정본의 실기기 설치·착용 검증은 미수행이다. 이전 실기기 재시작의 정확한 분기는 로그로 확인하지 않았다.
 
 원시 추적 입력의 갱신 시각 검사는 별도 후속이다. 같은 위치 유지나 반복 조회 횟수를 새 추적 표본으로 간주하지 않으며, 이번 수정이 오래된 입력 탐지까지 보장하지 않는다. 시스템이 머리 좌표만 보정하는 경우와 실제 사용자 움직임은 이 검사만으로 구분할 수 없다.
 
@@ -30,3 +30,9 @@ Unity 6000.3.27f1 Editor batch의 `PlacementCausalityChecks.Run`: **16조건 통
 수정 커밋 `204b001`의 DevelopmentLauncherExport(Simulator)와 Xcode xrsimulator Debug 빌드 통과. 전용 `DYNO Placement 77` / visionOS 27.0 시뮬레이터에 `com.SuperVision.DYNO`를 설치·실행하고 DYNO 시작 화면을 직접 확인했다. 이 확인은 카운트다운 중 둘러보기/실제 손 조작 검증을 뜻하지 않는다. 기기용 Debug/Release 미확인 상태도 유지한다.
 
 로컬 근거: `look-around-simulator-export.log`, `look-around-simulator-Debug.log`, `look-around-simulator-start.png`, `look-around-simulator-start-12s.mp4`.
+
+## PR 전 최종 확인 — 2026-11-04
+
+사용자는 수정본 시뮬레이터 테스트에서 문제가 없는 것으로 보인다고 확인했다. 이는 사용자 확인이며 에이전트가 관찰한 시작 화면과 구분한다. 구체적인 조작별 재현 로그나 실기기 검증을 뜻하지 않는다.
+
+최종 소스 검토에서 최초 유효 수평 방향 확보와 배치 후 추적 유효성 검사를 분리한 의도를 확인했다. 최신 develop `bb01859`와의 Git 병합 검사는 충돌 없이 완료했다. 테스트/시뮬레이터 실행 기준은 `e5cfec4` + 수정 커밋 `204b001`이며, 이후 추가된 절벽·지면 변경과의 통합 실행은 미수행이다. 코드·검사·문서 7파일만 PR에 포함하며 개인 로그/영상/빌드/설정은 제외한다.

@@ -34,11 +34,11 @@ public static class TitleEntryBuildVerification
             // Discard the in-memory check. Build the unchanged source scene through IProcessSceneWithReport.
             EditorSceneManager.OpenScene(ReachMeasurementSetup.ScenePath);
             BuildProfile.SetActiveBuildProfile(null);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath, true) };
+            EditorBuildSettings.scenes = ForestEnvironmentSceneSetup.MainAndForestScenes;
             PlayerSettings.VisionOS.sdkVersion = Environment.GetEnvironmentVariable("DYNO_TITLE_SDK") == "device"
                 ? VisionOSSdkVersion.Device : VisionOSSdkVersion.Simulator;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = new[] { ReachMeasurementSetup.ScenePath }, target = BuildTarget.VisionOS,
+                scenes = new[] { ReachMeasurementSetup.ScenePath, ForestEnvironmentScene.Path }, target = BuildTarget.VisionOS,
                 locationPathName = output, options = BuildOptions.None
             });
             if (report.summary.result != BuildResult.Succeeded || (report.summary.options & BuildOptions.Development) != 0)

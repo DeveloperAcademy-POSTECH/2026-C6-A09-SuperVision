@@ -9,22 +9,21 @@
 5. Unity가 패키지를 로드하도록 둡니다. 현재 `Packages/manifest.json`에서 확인한 핵심 버전: `com.unity.xr.visionos 3.3.1`, `com.unity.xr.hands 1.7.3`, `com.unity.xr.interaction.toolkit 3.3.2`, `com.unity.render-pipelines.universal 17.3.0`.
 6. 프로젝트에서 `.meta`가 사라지거나 GUID가 바뀌지 않았는지 확인합니다.
 
-**Scene 주의:** 현재 기본 `EditorBuildSettings.asset`는 `SampleScene`만 포함합니다. 실제 `Assets/Settings/Build Profiles/visionOS.asset`의 `Override Global Scene List`에는 `Level_Fade(0)`, `Level_Scroll(1)`, `Level_Sphere(2)`가 설정되어 있습니다. **visionOS Build Profile 활성화와 Scene 목록을 먼저 확인**하세요.
+**Scene 주의:** 기본 `EditorBuildSettings.asset`에는 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`가 등록되어 있습니다. 측정 전용 Build Profile은 `ReachMeasurement_Preview` 하나만 override합니다.
 
 ## 2. 환경별 테스트 매트릭스
 
 | 환경 | 검사할 내용 | 이 환경만으로 확인할 수 없는 내용 |
 |---|---|---|
-| Unity Editor | 모의 손 좌표 이동, 홀드 완료, 3가지 연출, 기본 Scene 참조 | Swift 네이티브 계산 및 SwiftUI Window |
-| visionOS Simulator | Unity Xcode 빌드, SwiftUI 코스 명령, 수동 디버그 홀드, Window 전환 | 실제 XR Hands 관절 신뢰성 및 환자의 움직임 측정 |
+| Unity Editor | 측정 모의 입력, Forest 씬 참조, 런타임 코스 회귀 검사 | Swift 네이티브 계산 및 SwiftUI Window |
+| visionOS Simulator | Unity Xcode 빌드, 측정 제어 창과 Forest 포함 씬 목록 | 실제 XR Hands 관절 신뢰성 및 환자의 움직임 측정 |
 | Vision Pro Device | 실제 손 추적, 거리·체류 시간 Swift 판정, 공간 안정성 | 실기기에서 검증하지 않은 기능을 선제적으로 완료 표시하지 않기 |
 
 ### Unity Editor
 
-1. `Level_Fade` Scene을 열어 Play합니다.
-2. `HandPoseFollower` 모의 입력: `A/D` 좌우, `Q/E` 상하, `W/S` 전후 이동.
-3. 손이 홀드 반경 안에서 설정된 체류 시간만큼 머무르면 `HoldCompleted`가 호출되는지 확인합니다.
-4. `NativeGestureBridge`의 Editor 폴백이 **C# 계산**을 수행한다는 점을 기록합니다. Swift 구현의 검증으로 간주하지 않습니다.
+1. `ReachMeasurement_Preview`를 열어 `ReachMeasurementSetup.VerifyBatch`와 `ReachMeasurementVerification.VerifyPlayBatch`를 실행합니다.
+2. `Lv_Forest_ClimbEnvironment`를 열어 Forest 환경이 XR Origin 없이 편집 가능한지 확인합니다.
+3. `DevelopmentCourseChecks`로 런타임 코스와 additive Forest 로드를 확인합니다.
 
 ### visionOS Simulator — 기본 흐름
 
@@ -32,14 +31,8 @@
 2. 새 Xcode 출력 폴더로 Build합니다. `[SuperVisionPostprocess] OK: AppUI=..., SwiftCore=..., newReferences=...` 로그를 확인합니다.
 3. Xcode 앱 타깃의 `RehabBridgeProbeViews.swift`, Framework 타깃의 네이티브 Swift 소스 등록을 확인합니다. **수동 파일 추가나 WindowGroup 삽입을 반복하지 않습니다.**
 4. Xcode **Debug** 구성으로 Apple Vision Pro Simulator에서 Run합니다.
-5. `[RehabNative] Ready`, `[SwiftBridge] Ping result = 12345`, `[ProbeUI] Settings Window appeared`를 확인합니다.
-6. 설정창에서 Scroll 선택·시작 → `[RehabBridge] Selected mode=2 -> Level_Scroll` 및 `Loaded Level_Scroll`을 확인합니다.
-7. **5초 이상 기다려도 자동으로 결과창이 열리지 않아야 정상**입니다. 시작 후 약 2초에 설정창이 열리는 별도 POC 동작은 남아 있습니다.
-8. `DEBUG · 다음 홀드 1개 성공`을 눌러 홀드를 하나씩 완료합니다. 전환 애니메이션 중에는 다음 명령이 무시될 수 있으므로 전환 후 진행합니다.
-9. 모든 홀드를 완료하면 `[RehabBridge] Course completed: ... source=simulated`와 결과 Window, `SIMULATED DATA` 표기를 확인합니다.
-10. 결과창에서 같은 코스 재시작 → 두 번째 완료 이벤트가 **한 번만** 처리되는지 확인합니다.
-
-**주의:** 단계 8은 `TryDebugCompleteCurrentHold()`를 사용하므로 Swift의 `RC_EvaluateReach`를 실행하지 않습니다. 테스트 결과를 환자 측정 데이터로 저장하지 않습니다. 지금까지 공유된 Xcode 실행 로그에는 코스 선택·Scene 로딩은 있지만 **수동 홀드 전체 완료·재시작 통과 로그는 없습니다.**
+5. 측정 창에서 손 선택 → 시작 → 세 동작 기록/수동 완료를 확인합니다.
+6. Forest 환경을 포함한 개발 export에서는 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`가 모두 포함되는지 확인합니다.
 
 ### v2 새 Swift 파일 자동 등록 smoke test
 
@@ -52,15 +45,14 @@
 ### Vision Pro Device
 
 1. Unity **Device SDK**로 별도의 Xcode 출력을 생성하고 Signing/Bundle Identifier/기기 연결을 확인합니다.
-2. 실제 기기에서 설정 Window, Unity Scene 선택, XR Hands 관절 추적, `RC_EvaluateReach` 호출, 홀드 완료를 순서대로 점검합니다.
-3. Simulator 디버그 버튼/명령이 Device에서 동작하지 않는지 확인합니다.
-4. 3개 Scene 간 전환·결과창·재시작·Immersive Space 전환을 점검합니다. **아직 전체 실기기 검증 완료라고 기록하지 않습니다.**
+2. 실제 기기에서 측정 제어 창, XR Hands 관절 추적, 세 동작 기록과 Forest 환경 로드를 순서대로 점검합니다.
+3. **아직 전체 실기기 검증 완료라고 기록하지 않습니다.**
 
 ## 3. Xcode 및 공간 관리 주의사항
 
 - **이미 Immersive Space가 연결되거나 opening 중**이라면 `openImmersiveSpace(id: "CompositorSpace")`를 다시 호출하지 않도록 관리해야 합니다. 최근 Simulator 로그에는 `Unable to present another Immersive Space when one is already requested or connected`가 발생했습니다.
 - 현재 SwiftUI 코드의 `isOpening`은 **해당 View 내부의 중복 탭**을 막을 뿐, 앱 전체의 space 상태를 완전하게 동기화하는 해결책은 아닙니다.
-- 첫 Scene에 XR Origin 등이 있고 `PersistentXRRoot`로 유지하므로 Scroll/Sphere → Fade 역방향 이동은 현재 `RehabBridgeProbe`에서 차단합니다.
+- Forest 씬은 XR Origin 없이 additive로 로드됩니다. 측정 씬의 XR/AR 구성과 중복하지 않도록 유지하세요.
 - Xcode에서 변경한 내용은 `Native/` 또는 `DYNO unity/Assets/Plugins/Native/` 원본에도 반영하세요. 빌드 산출물은 Git에 올리지 않습니다.
 
 ## 4. 로그 메시지별 대응
@@ -70,21 +62,19 @@
 | `[SuperVisionPostprocess] OK` | 소스 등록/WindowGroup 삽입 완료. **Xcode 컴파일·실행은 별도 확인** |
 | `[SwiftBridge] Ping result = 12345` | 해당 네이티브 C ABI 연결 성공 |
 | `Authorization requests cannot be performed on Simulator` | 시뮬레이터의 권한 제한. Device 손 추적과 구분 |
-| `[HandFollower] Hand not tracked` | Simulator의 정상적인 제약일 수 있음. Device에서 별도 확인 |
 | `Unable to present another Immersive Space` | SwiftUI 중복 open 요청. 앱 상태 전이 점검 |
 | `SwiftUI View not in scope` | Xcode `Unity-VisionOS` 앱 타깃의 Compile Sources 확인 |
 | `EntryPointNotFound` 또는 linker 오류 | `.swift` 플러그인 타깃/심볼, `@_cdecl` / `DllImport` 일치 확인 |
 | `Scene missing from Build Profile` | 활성 Profile의 Scene List 확인 |
-| `[RehabBridge] Returning to Fade ...` | XR Bootstrap 미분리로 인한 현재 설계상 제한 |
 | `2 URP assets included in build` | 현재 두 RPAsset 포함 안내; 그 자체로 빌드 실패 원인이 아님 |
 | `TestRunBuilder`가 `PerformanceTestRun*.json` 생성 | Performance Testing 패키지 산출물. 의도하지 않았다면 Git Stage 제외/ignore 여부 확인 |
 
 
 
 
-## 5. 측정 1번·2번 검증
+## 5. 측정 검증
 
-1번은 측정 전용 Scene의 점·궤적 확인, 2번은 기존 Follower의 PalmMidpoint 모드입니다. 현재 기본 Scene에는 아래 기반을 재사용하는 세 동작 수동 플로우도 추가되어 있습니다. 자유 궤적 기반 검사와 새 플로우 검사를 구분하세요.
+측정 전용 Scene의 점·궤적과 세 동작 플로우를 구분해 확인합니다. 자유 궤적 기반 검사와 세 동작 검사를 혼동하지 않습니다.
 
 ### 1번: 측정 전용 Scene
 
@@ -93,19 +83,11 @@
 3. T를 눌러 누락시키면 점이 숨겨지고, 복구 후 선이 새 구간으로 이어져야 합니다. 종료 후 관찰점 수는 증가하지 않아야 합니다.
 4. 좌표 왕복 변환·−Z 앞 부호·고정 기준 검사는 `ReachMeasurementSetup.VerifyBatch`가 담당합니다.
 
-### 2번: 기존 HandPoseFollower
-
-1. `Level_Fade`에서 `HandTrarget_Right`의 `Tracking Point`를 `Palm Midpoint`로 선택합니다. 기본 `Single Joint`는 기존 동작입니다.
-2. `Show Palm Markers`를 켜고 `Palm Marker Material`에 `MeasurementPreviewUnlit`을 연결합니다.
-3. Editor에서 세 점, T키 누락 시 `IsTracked=false`, 손 변경 시 이전 입력 무효화를 확인합니다.
-4. `ReachMeasurementVerification.VerifyPlayBatch`는 1번 검사와 함께 중간점 마커 위치·스케일·관절 갱신 누락·손 변경·비활성화를 검사합니다.
-
 Editor 가상 손은 실제 관절 유효성과 기기 추적을 검증하지 않습니다. 위 자동 검사는 동일 코드의 별도 복사본에서 통과했으며, 자세한 기록은 [검증 기록](../Tests/STEP1-VERIFICATION.md)에 있습니다. 현재 Desktop 프로젝트의 실제 기기 검증 완료를 뜻하지 않습니다.
 
 ### Vision Pro에서 남은 확인
 
-- 1번은 복제한 측정 테스트용 visionOS Profile의 Scene 목록을 `ReachMeasurement_Preview` 하나로 설정하고 Device 대상으로 빌드합니다. 기존 Fade/Scroll/Sphere 목록은 자동 변경하지 않았습니다.
-- 2번은 해당 Follower 모드를 설정한 `Level_Fade`를 Device에서 확인합니다. 측정 Scene에 Follower를 추가하지 않습니다.
+- 측정 전용 profile은 `ReachMeasurement_Preview` 하나로 Device 대상으로 빌드합니다.
 - 선택 손의 파랑 손목·노랑 관절·초록 중간점이 실제 손을 따라가는지 확인합니다.
 - 손을 가리거나 관절 입력을 잃으면 점과 유효 입력이 중단되는지 확인합니다.
 - 1번에서는 머리를 돌려도 기록 궤적이 실공간에 유지되고, 누락 구간이 선으로 연결되지 않는지 확인합니다.

@@ -16,7 +16,7 @@ Hold_Base                        # ClimbingHold + HoldFeedbackController + HoldP
 3. Set the hold ID, left/right hand, grab area, and `HoldStyle_Default` (or a duplicated visual profile). Give every playable hold a unique ID.
 4. Press **Build / Update Hold** in the Inspector. It wires visual feedback and fits a `SphereCollider` when there is no manually authored collider. Use **Visual Bounds** for automatic model-sized grabs, or **Root Collider** for a designer-authored grab volume.
 
-`SwiftReachCourse` uses the same surface-distance calculation for contact and release. Its **Release Completion Mode** can be set to **Any Direction** for natural release, or **Pull Direction Only** to ignore sideways tracking jumps.
+`ExperimentalClimbRun` uses the same surface-distance calculation for contact and release while it owns generated holds.
 
 ## Runtime placement from code
 
@@ -34,7 +34,7 @@ ClimbingHold hold = HoldRuntimeSpawner.SpawnAndRegister(
     HoldHand.Left);
 ```
 
-`SpawnAndRegister` adds the result to `SwiftReachCourse`, so hand filtering, grab evaluation, state colors, dust, sound, chalk, and completion all work without updating the course's Inspector array. `Spawn` remains available for decorative holds or systems that register holds themselves. `SpawnAndRegister` resolves duplicate IDs to a unique suffix such as `CourseA_H05_02`.
+`Spawn` configures a generated hold before activation, including hand filtering, state colors, dust, sound, and chalk. `ExperimentalClimbRun` owns registration and completion; decorative callers can use the same factory without registering a course.
 
 For data-driven generation, keep each placement in a `HoldSpawnDefinition` and use the matching overload:
 

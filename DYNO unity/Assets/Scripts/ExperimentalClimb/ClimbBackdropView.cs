@@ -19,7 +19,10 @@ namespace SuperVision.ExperimentalClimb
         public float Opacity { get; private set; } = 1;
         public Vector3[] Mounts { get; private set; }
         public Mesh SurfaceMesh { get; private set; }
-        public ClimbGroundView Ground { get; private set; }
+        /// <summary>Lower edge of the generated cliff, retained for environment anchoring.</summary>
+        public Vector3[] BaseRim { get; private set; }
+        /// <summary>Fixed authored-floor reference in the cliff's local coordinate frame.</summary>
+        public Vector3 FloorReference { get; private set; }
         ClimbGroundStyle groundStyle;
         public float OutlineOpacity => outlineMaterial == null ? 0 : outlineMaterial.GetFloat("_Opacity");
         IClimbLayout layout;
@@ -62,6 +65,12 @@ namespace SuperVision.ExperimentalClimb
             SummitHeight=Mathf.Max(layout.Bounds.max.y+style.summitRise,minimumSummitHeight);
             var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight);
             SurfaceMesh=geometry.Mesh;
+            BaseRim=geometry.BaseRim;
+            var baseCenter=Vector3.zero;
+            foreach(var point in BaseRim) baseCenter+=point;
+            if(BaseRim.Length>0) baseCenter/=BaseRim.Length;
+            else baseCenter=SurfaceMesh.bounds.center;
+            FloorReference=new Vector3(baseCenter.x,-Mathf.Clamp(groundStyle.eyeClearance,.8f,1.4f),baseCenter.z);
             gameObject.AddComponent<MeshFilter>().sharedMesh=SurfaceMesh;
             face=gameObject.AddComponent<MeshRenderer>();face.sharedMaterial=surfaceMaterial;
             face.shadowCastingMode=ShadowCastingMode.Off;face.receiveShadows=false;
@@ -82,9 +91,6 @@ namespace SuperVision.ExperimentalClimb
             SummitLanding=new Vector3(centerX,SummitHeight,Mathf.Min(back-.25f,Mathf.Max(SummitEdgeStart.z,SummitEdgeEnd.z)+.55f));
             chalk=new GameObject("Summit grip chalk — central 60cm").AddComponent<SummitEdgeView>();
             chalk.transform.SetParent(transform,false);chalk.Build(SummitEdgeStart,SummitEdgeEnd,front.Slope.y);
-            Ground=new GameObject("Cliff starting ground").AddComponent<ClimbGroundView>();
-            Ground.transform.SetParent(transform,false);
-            Ground.Build(layout.Seed,groundStyle,geometry.BaseRim,back,surfaceMaterial);
             IsBuilt=true;Apply();
         }
         void ApplyRockTexture(Material material)
@@ -142,7 +148,6 @@ namespace SuperVision.ExperimentalClimb
         {
             if(surfaceMaterial==null)return;
             chalk?.SetReveal(reveal);
-            Ground?.SetAppearance(reveal,Opacity);
             surfaceMaterial.SetFloat("_Reveal",reveal);surfaceMaterial.SetFloat("_Opacity",Opacity);
             surfaceMaterial.SetFloat("_ZWrite",Opacity>=.999f?1:0);surfaceMaterial.renderQueue=Opacity>=.999f?2000:3000;
             face.enabled=Opacity>.001f && reveal>.001f;

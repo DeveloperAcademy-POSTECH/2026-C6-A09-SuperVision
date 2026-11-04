@@ -6,6 +6,7 @@ using UnityEditor.Build.Profile;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using SuperVision.CourseStart;
 
 // Batch-only developer build; never overwrites the team measurement scene/profile.
 public static class DevelopmentLauncherExport
@@ -35,8 +36,8 @@ public static class DevelopmentLauncherExport
             PlayerSettings.VisionOS.sdkVersion = Environment.GetEnvironmentVariable("DYNO_LAUNCHER_SDK") == "device" ? VisionOSSdkVersion.Device : VisionOSSdkVersion.Simulator;
             BuildProfile.SetActiveBuildProfile(null);
             // Reuse the existing measurement integration (resources and platform adapter).
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath, true) };
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { scenePath }, target = BuildTarget.VisionOS, locationPathName = output, options = BuildOptions.Development });
+            EditorBuildSettings.scenes = ForestEnvironmentSceneSetup.MainAndForestScenes;
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { scenePath, ForestEnvironmentScene.Path }, target = BuildTarget.VisionOS, locationPathName = output, options = BuildOptions.Development });
             if (report.summary.result != BuildResult.Succeeded || !File.Exists(Path.Combine(output, "ReachMeasureIntegration.json")))
                 throw new InvalidOperationException("Measurement integration/export failed");
             Debug.Log("DEVELOPMENT_LAUNCHER_EXPORT_PASSED"); exit = 0;

@@ -122,8 +122,8 @@ public static class SuperVisionVisionOSPostprocessor
         // The climbing profile retains its original rendering mode and permissions.
         var profile = BuildProfile.GetActiveBuildProfile();
         var scenes = profile != null && profile.overrideGlobalScenes ? profile.scenes : EditorBuildSettings.scenes;
-        bool measurementOnly = scenes.Where(scene => scene.enabled).Select(scene => scene.path)
-            .SequenceEqual(new[] { ReachMeasurementSetup.ScenePath });
+        bool measurementOnly = ForestEnvironmentSceneSetup.IsMeasurementWithForest(
+            scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray());
         if (measurementOnly)
         {
             string cppRoot = Path.Combine(exportRoot, "Il2CppOutputProject/Source/il2cppOutput");

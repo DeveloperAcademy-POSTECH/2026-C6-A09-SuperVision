@@ -85,7 +85,7 @@ namespace SuperVision.Climbing
         }
 
         /// <summary>
-        /// Uses the hold ID as a stable seed: every Level_Fade hold receives a
+        /// Uses the hold ID as a stable seed: every generated hold receives a
         /// varied model, but it does not reshuffle while the player is training.
         /// </summary>
         [ContextMenu("Apply Random Model Variant")]
@@ -115,7 +115,7 @@ namespace SuperVision.Climbing
             GameObject root = new GameObject("ModelVariant_Runtime");
             generatedModelRoot = root.transform;
             generatedModelRoot.SetParent(visual, false);
-            // Legacy Level_Fade holds use a non-uniform root scale. Compensate
+            // Scene-authored holds may use a non-uniform root scale. Compensate
             // before any rotation so imported FBXs keep their authored shape.
             generatedModelRoot.localScale = InverseLossyScale(visual.lossyScale);
 

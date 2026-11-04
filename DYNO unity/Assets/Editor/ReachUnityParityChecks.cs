@@ -9,6 +9,7 @@ using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using SuperVision.CourseStart;
 
 public static class ReachUnityParityChecks
 {
@@ -110,7 +111,7 @@ public static class ReachUnityParityChecks
             string fixture=Environment.GetEnvironmentVariable("C6_EXPORT_FIXTURE");
             Require(!string.IsNullOrEmpty(fixture),"Missing fixture path");
             BuildProfile.SetActiveBuildProfile(null);
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath,true)};
+            EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
             var apply=typeof(SuperVisionVisionOSPostprocessor).GetMethod("Apply",BindingFlags.Static|BindingFlags.NonPublic);
             apply.Invoke(null,new object[]{fixture});
             var info=new PlistDocument();info.ReadFromFile(Path.Combine(fixture,"Info.plist"));
@@ -127,18 +128,18 @@ public static class ReachUnityParityChecks
             Require(project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift")==guid,"Idempotent registration");
             Require(File.ReadAllText(Path.Combine(fixture,"UnityMetalMainApp.swift")).Contains("ReachUnityRootView()"),"Measurement uses original SwiftUI window");
             Require(File.ReadAllText(Path.Combine(fixture,"UnityCompositorSpace.swift")).Contains("measuring ? .mixed : VisionOSImmersionStyle"),"Existing compositor and measurement binding retained");
-            // The measurement-only settings must not leak into a climbing export.
+            // Measurement-only settings must not leak into the Forest-only export.
             File.WriteAllText(Path.Combine(fixture,"VisionOSSettings.swift"),"import SwiftUI\nvar VisionOSImmersionStyle: ImmersionStyle = .full\nvar VisionOSUpperLimbVisibility: Visibility = .hidden\n");
             foreach(var entry in configurations.values) entry.AsDict().SetString("UISceneInitialImmersionStyle","UIImmersionStyleFull");
             File.WriteAllText(Path.Combine(fixture,"Info.plist"),info.WriteToString());
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene("Assets/Scenes/Level_Fade.unity",true)};
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ForestEnvironmentScene.Path,true)};
             apply.Invoke(null,new object[]{fixture});
-            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("ImmersionStyle = .full"),"Climbing immersion unchanged");
-            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("Visibility = .hidden"),"Climbing hand visibility unchanged");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("ImmersionStyle = .full"),"Forest-only export immersion unchanged");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("Visibility = .hidden"),"Forest-only export hand visibility unchanged");
             var climbingInfo=new PlistDocument();climbingInfo.ReadFromFile(Path.Combine(fixture,"Info.plist"));
             var climbingConfigurations=climbingInfo.root["UIApplicationSceneManifest"].AsDict()["UISceneConfigurations"].AsDict()["CPSceneSessionRoleImmersiveSpaceApplication"].AsArray();
-            foreach(var entry in climbingConfigurations.values) Require(entry.AsDict()["UISceneInitialImmersionStyle"].AsString()=="UIImmersionStyleFull","Climbing initial style unchanged");
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath,true)};
+            foreach(var entry in climbingConfigurations.values) Require(entry.AsDict()["UISceneInitialImmersionStyle"].AsString()=="UIImmersionStyleFull","Forest-only export initial style unchanged");
+            EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
             File.Delete(Path.Combine(fixture,"Il2CppOutputProject/Source/il2cppOutput/fixture.cpp"));
             bool refused=false;
             try { apply.Invoke(null,new object[]{fixture}); }
@@ -156,9 +157,9 @@ public static class ReachUnityParityChecks
             Require(EditorUserBuildSettings.activeBuildTarget==BuildTarget.VisionOS,"Launch Unity with -buildTarget VisionOS; the visionOS package postprocessor is compiled only for the active platform.");
             Require(!string.IsNullOrEmpty(output) && !Directory.Exists(output),"Export requires a fresh output folder");
             BuildProfile.SetActiveBuildProfile(null);
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath,true)};
+            EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes=new[]{ReachMeasurementSetup.ScenePath},target=BuildTarget.VisionOS,
+                scenes=new[]{ReachMeasurementSetup.ScenePath,ForestEnvironmentScene.Path},target=BuildTarget.VisionOS,
                 locationPathName=output,options=BuildOptions.None });
             Require(report.summary.result==BuildResult.Succeeded,"visionOS export failed: "+report.summary.result);
             Require(File.Exists(Path.Combine(output,"ReachMeasureIntegration.json")),"Full measurement postprocess did not finish");

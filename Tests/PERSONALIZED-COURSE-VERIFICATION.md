@@ -1,13 +1,13 @@
 # #18 개인화 실험 검증 — 2026-11-03
 
 
-## 2026-11-05 최신 develop 통합·기기 빌드 (설치 대기)
+## 2026-11-05 최신 develop 통합·기기 빌드·설치
 
 - 사용자 요청으로 최신 `origin/develop`의 `e3a6abb`를 `feat/#18-directional-challenges`에 로컬 병합했다(`47ce06a`). 기존 공통 명치 끝점/자유로운 현재 B 획득 `8b9c283`을 유지한다. 원격 develop SHA를 재확인했으며 푸시/원격 PR 병합은 하지 않았다.
 - 유일한 충돌인 `PlaceholderCourseView`는 개인화 `ChallengePresentation` 연결과 develop의 forest additive scene 로딩/검사를 함께 유지하고 구식 MountainBackdrop prefab 경로를 제거했다. 최신 숲·미니맵·카운트다운 둘러보기·정리 변경을 포함한다.
 - 병합 후 Unity 실제 JSON/planner/motor **1826개 및 34홀드 전체 모의 등반 통과**. 네 A를 끝점1cm 전에 놓고 네 B를 획득하며12회복·pause/reacquire를 확인했다. 기존 Swift 증폭 검사 및 launcher cleanup8개도 통과했다. SearchDatabase 인덱싱 예외와 숲 바위 convex hull 경고는 로그에 별도 보존했다.
 - 일반 Unity Device export(`BuildOptions.None`)와 타이틀 통합 검사, Xcode xros **Debug/Release 빌드 성공**. 새 숲 terrain shader 최초 컴파일로 출력 시간이 길어졌다. Debug 개발 서명 deep/strict·EXP 아이콘11개 record·빌드 소스17개 해시 및 원본/출력 SwiftUI 일치를 확인했다. 자동 시작/촬영 입력은 포함하지 않는다.
-- 설치 대상은 **DYNO A-B 18 / com.dyno.personalized18 / build20261105.18**. 설치 시 Vision Pro가 unavailable로 바뀌어 CoreDevice4016으로 실패했다. 사용자 잠금 해제 후 재시도도 같은 오류이며 무선 연결 복구 대기다. **이 빌드 설치 완료 아님**. 이전 설치본20261104.19와 구분한다.
+- 설치 대상은 **DYNO A-B 18 / com.dyno.personalized18 / build20261105.18**. 설치 시 Vision Pro가 unavailable로 바뀌어 CoreDevice4016으로 실패했다. 사용자 연결 복구 후 재시도하여 **설치 성공**했고 기기 앱 목록에서 이름·식별자·빌드 번호를 확인했다. 이전 설치본20261104.19를 갱신했다.
 - 사용자 요청대로 Simulator 실행/녹화는 하지 않았다. 실제 착용/손 동작도 미검증이다. Unity가 자동 변경한 upstream orphan meta 및 누락 VolumeProfile 참조의 로컬 변경은 근거를 보존하고 복원했다. 기존 미추적 개인 meta는 유지했다.
 - 근거: `.local-work/develop-integration-20261105/`의 check-play/play/amplification/cleanup/export/Debug/Release 로그, integration.json, built-source-hashes.json, ready.json, icon-check.json, install-attempt1.json 및 install-retry.log. 설치 상태는 ready.json과 기기 앱 목록 확인 결과를 따른다.
 

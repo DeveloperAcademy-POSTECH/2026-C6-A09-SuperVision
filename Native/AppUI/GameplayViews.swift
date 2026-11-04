@@ -131,8 +131,6 @@ fileprivate struct DevelopmentGameMenu: View {
     @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
-    @AppStorage("DYNO.Minimap.billboardEnabled") private var billboardEnabled = false
-    @AppStorage("DYNO.Minimap.billboardAmount") private var billboardAmount = 0.25
     @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
     var body: some View {
         ZStack {
@@ -168,18 +166,6 @@ fileprivate struct DevelopmentGameMenu: View {
                         Text("0% 윤곽선 · 50% 반투명 · 100% 전체").font(.caption).foregroundStyle(.secondary)
                     }
 
-                    VStack(spacing: 8) {
-                        Toggle("미니맵이 나를 향하게", isOn: $billboardEnabled)
-                        HStack {
-                            Text("따라오는 정도")
-                            Slider(value: $billboardAmount, in: 0...1, step: 0.05)
-                                .disabled(!billboardEnabled).accessibilityLabel("미니맵 회전 정도")
-                            Text("\(Int((billboardAmount * 100).rounded()))%")
-                                .monospacedDigit().frame(width: 48)
-                        }
-                        Text("위치는 고정 · 좌우 회전만 · 0% 고정 / 100% 나를 향함")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
 #if targetEnvironment(simulator)
                     DisclosureGroup("개발용 종료 UI 확인") {
                         Button("완등 성공 표시 (모의)") { send(7) }

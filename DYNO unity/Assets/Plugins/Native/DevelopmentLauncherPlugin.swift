@@ -100,11 +100,3 @@ public func developmentCliffOpacity() -> Float {
     let value = UserDefaults.standard.object(forKey: "DYNO.Development.cliffOpacity") as? NSNumber
     return min(1, max(0, value?.floatValue ?? 1))
 }
-
-@_cdecl("RC_MinimapBillboardAmount")
-public func minimapBillboardAmount() -> Float {
-    let d = UserDefaults.standard
-    guard d.bool(forKey: "DYNO.Minimap.billboardEnabled") else { return 0 }
-    let value = (d.object(forKey: "DYNO.Minimap.billboardAmount") as? NSNumber)?.floatValue ?? 0.25
-    return value.isFinite ? min(1, max(0, value)) : 0
-}

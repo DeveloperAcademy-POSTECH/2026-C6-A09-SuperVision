@@ -32,7 +32,14 @@ namespace SuperVision.MountainMinimap
                 var path=Primitive(PrimitiveType.Cube,"Route",Color.gray);PoseRod(path,geometry.route[i-1],geometry.route[i],.018f);
                 fills.Add(Primitive(PrimitiveType.Cube,"Climbed route",lime));
             }
-            marker=Primitive(PrimitiveType.Sphere,"Current position",lime);marker.localScale=Vector3.one*.11f;
+            marker=new GameObject("Current position").transform;
+            marker.SetParent(transform,false);
+            var markerPrefab=Resources.Load<GameObject>("MinimapPositionMarker");
+            if(markerPrefab!=null) Instantiate(markerPrefab,marker,false);
+            else {
+                var fallback=Primitive(PrimitiveType.Sphere,"Temporary position marker",lime);
+                fallback.SetParent(marker,false);fallback.localScale=Vector3.one*.11f;
+            }
             var label=new GameObject("Progress percentage");label.transform.SetParent(transform,false);
             label.transform.localPosition=new Vector3(0,-.18f,.25f);label.transform.localRotation=Quaternion.Euler(0,180,0);
             percentage=label.AddComponent<TextMesh>();percentage.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -41,20 +48,19 @@ namespace SuperVision.MountainMinimap
             ShowProgress(0);
         }
         Quaternion restingRotation;
-        public static Quaternion BillboardRotation(Quaternion rest, Vector3 mapPosition, Vector3 headPosition, float amount) {
+        public static Quaternion BillboardRotation(Quaternion rest, Vector3 mapPosition, Vector3 headPosition) {
             var direction = headPosition - mapPosition; direction.y = 0;
-            if (direction.sqrMagnitude < .0001f || !float.IsFinite(amount)) return rest;
-            return Quaternion.Slerp(rest, Quaternion.LookRotation(direction), Mathf.Clamp01(amount));
+            if (direction.sqrMagnitude < .0001f) return rest;
+            return Quaternion.Slerp(rest, Quaternion.LookRotation(direction), .5f);
         }
-        public void UpdateBillboard(Vector3 headPosition, float amount, float deltaTime) {
-            var target = BillboardRotation(restingRotation, transform.position, headPosition, amount);
+        public void UpdateBillboard(Vector3 headPosition, float deltaTime) {
+            var target = BillboardRotation(restingRotation, transform.position, headPosition);
             transform.rotation = Quaternion.Slerp(transform.rotation, target, 1 - Mathf.Exp(-6 * Mathf.Max(0, deltaTime)));
         }
 #if UNITY_VISIONOS && !UNITY_EDITOR
-        [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_MinimapBillboardAmount();
         void LateUpdate() {
             var head = Camera.main;
-            if (head != null) UpdateBillboard(head.transform.position, RC_MinimapBillboardAmount(), Time.unscaledDeltaTime);
+            if (head != null) UpdateBillboard(head.transform.position, Time.unscaledDeltaTime);
         }
 #endif
         Material TerrainMaterial(Color color) {

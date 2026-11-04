@@ -5,6 +5,40 @@ import simd
     @MainActor static func main() async throws {
         var count=0
         func check(_ ok:Bool,_ name:String) { precondition(ok,name);count+=1;print("PASS \(name)") }
+        let headFixed = ReachBallPathConfiguration.headFixed
+        check(headFixed.duration == 13 && headFixed.startDelay == 0, "head-fixed 6 + 1 + 6 second timing")
+        for route in ReachRoute.allCases {
+            for hand in AffectedHand.allCases {
+                func position(_ seconds: Double) -> SIMD3<Float> {
+                    headFixed.position(route: route, hand: hand, progress: seconds / headFixed.duration)
+                }
+                let start = position(0), end = position(6)
+                check(simd_distance(start, position(13)) < 0.00001, "head-fixed route returns to its start")
+                check(simd_distance(end, position(6.5)) < 0.00001 && simd_distance(end, position(7)) < 0.00001 &&
+                      simd_distance(end, position(5.8)) > 0.0001 && simd_distance(end, position(7.2)) > 0.0001,
+                      "endpoint is held exactly between seconds six and seven")
+                check(headFixed.approachPosition(route: route, hand: hand, progress: 0) == headFixed.center &&
+                      headFixed.approachPosition(route: route, hand: hand, progress: 1) == start, "initial approach meets route")
+                switch route {
+                case .horizontalSweep:
+                    let yaw = atan2(start.x, -start.z) * 180 / .pi
+                    check(abs(yaw - hand.sign * 65) < 0.001 && abs(start.x + end.x) < 0.00001 && start.z == end.z,
+                          "130 degree mirrored sweep stays in front")
+                    check(start.y == -0.10 && position(3).y == start.y && abs(position(3).z + 0.8) < 0.00001,
+                          "horizontal guide remains 10 cm below the head")
+                case .frontalArc:
+                    check(start.x * hand.sign > 0 && end.x * hand.sign < 0 && position(3).y > 0.65 &&
+                          start.z == position(3).z, "frontal guide passes up and across")
+                case .sagittalArc:
+                    check(start.y == -0.20 && end.y > 0.75 && start.z < 0, "sagittal guide begins 20 cm below head")
+                    for i in 0...26 {
+                        let p = position(Double(i) / 2)
+                        precondition(abs(simd_length(p) - 0.8) < 0.00001 && p.x == hand.sign * 0.20)
+                    }
+                default: preconditionFailure("unexpected active route")
+                }
+            }
+        }
         for route in ReachRoute.allCases {
             let config=ReachBallPathConfiguration.defaults(for:route)
             let start=config.position(route:route,hand:.right,progress:0), end=config.position(route:route,hand:.right,progress:0.5)

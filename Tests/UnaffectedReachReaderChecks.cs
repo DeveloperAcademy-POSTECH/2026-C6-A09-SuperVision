@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 using SuperVision.ReachData;
@@ -17,6 +18,16 @@ public static class UnaffectedReachReaderChecks {
                 string resultJson=File.ReadAllText(Path.Combine(root,side+"-unaffected/workspace.json"));
                 var raw=ReachWorkspaceReader.ReadRaw(rawJson);var result=ReachWorkspaceReader.Read(resultJson);var model=result.modeledReach;
                 Check(raw.schemaVersion==3&&raw.affectedSide==side&&raw.forwardReach.hand==healthy,"role/schema "+side);
+                string hiddenJoints=Regex.Replace(rawJson, "\"(wristTracked|middleFingerKnuckleTracked)\"\\s*:\\s*true", "\"$1\":false");
+                Check(hiddenJoints!=rawJson,"legacy joint flags found");
+                bool refusedLegacy=false;
+                try {ReachWorkspaceReader.ReadRaw(hiddenJoints);} catch (InvalidDataException) {refusedLegacy=true;}
+                Check(refusedLegacy,"legacy midpoint still requires both joints");
+                string palm=Regex.Replace(hiddenJoints, "\"tracking\"\\s*:\\s*\\{", "\"tracking\":{\"positionSource\":\"trackedPalmCenter\",\"positionEstimated\":false,\"trackedKnuckleCount\":2,");
+                Check(ReachWorkspaceReader.ReadRaw(palm).forwardReach.recognitionHands[0].tracking.trackedKnuckleCount==2,"tracked palm accepts index and ring with middle joint occluded");
+                bool refusedPalm=false;
+                try {ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2","\"trackedKnuckleCount\":1"));} catch (InvalidDataException) {refusedPalm=true;}
+                Check(refusedPalm,"one knuckle cannot validate a measured palm");
                 Check(!raw.forwardReach.maximumExtensionVerified&&raw.forwardReach.forwardDistance>0&&raw.forwardReach.recognitionHands.Length==2,"guided pose, not verified extension");
                 Check(Array.TrueForAll(raw.arms,a=>a.observations.Length==0&&a.report==null),"no healthy movement ledger");
                 Check(model!=null&&model.hand==healthy&&model.frameID==raw.frame.id&&model.measurementID==raw.forwardReach.id,"model/source identity");

@@ -43,3 +43,42 @@ struct EnvironmentFeedback: View {
         player = try? AVAudioPlayer(data:wav); player?.volume = volume; player?.play()
     }
 }
+
+
+// Window dismissal leaves the coordinator in charge of both the spatial card and its voice.
+@MainActor final class ReachGuidanceVoice {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var lastCue: String?
+    private var readingOpening = false
+
+    func update(_ snapshot: ReachSpatialProgressSnapshot?) {
+        guard let snapshot, snapshot.visible else {
+            if lastCue != nil {
+                synthesizer.stopSpeaking(at: .immediate)
+                lastCue = nil
+                readingOpening = false
+            }
+            return
+        }
+        let voiced = ["observingStart", "preparing", "measuring", "returning"]
+        guard voiced.contains(snapshot.state) else {
+            if ["paused", "completed", "interrupted"].contains(snapshot.state), synthesizer.isSpeaking {
+                synthesizer.stopSpeaking(at: .immediate)
+                lastCue = nil
+                readingOpening = false
+            }
+            return
+        }
+        let key = "\(snapshot.attempt)/\(snapshot.stage)/\(snapshot.state)"
+        guard key != lastCue else { return }
+        // Finish the opening sentence. On the next tick speak the then-current card.
+        if readingOpening && synthesizer.isSpeaking { return }
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: snapshot.instruction.replacingOccurrences(of: "\n", with: " "))
+        utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        synthesizer.speak(utterance)
+        readingOpening = snapshot.state == "observingStart"
+        lastCue = key
+    }
+}

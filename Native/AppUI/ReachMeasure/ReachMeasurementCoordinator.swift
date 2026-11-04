@@ -17,7 +17,7 @@ final class ReachMeasurementCoordinator {
     private func resetRecognitionHold() {
         bothHandsValidSince = nil; previousRecognitionTimes = [:]; lastValidRecognitionTime = nil
     }
-    private(set) var recognitionHint = "손목과 가운데손가락 시작 관절이 보이도록 해주세요."
+    private(set) var recognitionHint = "양손의 손바닥이 보이도록 해주세요."
     private(set) var forwardReach: ReachForwardReachMeasurement?
     private(set) var unaffectedRecord: ReachRawRecord?
     private(set) var unaffectedResult: ReachWorkspaceResult?
@@ -96,7 +96,7 @@ final class ReachMeasurementCoordinator {
             workflowStatus:"inProgress",frame:nil,arms:AffectedHand.allCases.map { .init(hand:$0,workflowStatus:$0 == unaffectedHand ? "inProgress":"notStarted",observations:[],events:[],report:nil) })
         unaffectedRecord = nil; unaffectedResult = nil; result = nil
         storageState = .idle; storageMessage = ""; selectedResultHand = unaffectedHand
-        recognitionHint = "손목과 가운데손가락 시작 관절이 보이도록 해주세요."
+        recognitionHint = "양손의 손바닥이 보이도록 해주세요."
         forwardReach = nil; recognizedHands = [:]; resetRecognitionHold(); protocolStage = .recognizingBothHands
         session.hand = unaffectedHand; session.prepare(demo: demo); session.waitingForBothHands = true
     }

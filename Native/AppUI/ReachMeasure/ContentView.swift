@@ -49,7 +49,7 @@ struct ContentView: View {
         .foregroundStyle(ReachTheme.ink)
         .preferredColorScheme(.dark)
         .background(showsOnboarding || session.active ? Color.clear : ReachTheme.paper)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 46))
+        .glassBackgroundEffect(in: .rect(cornerRadius: session.active && !showsOnboarding && !showsAffectedIntroduction ? 36 : 46))
         .opacity(session.active && session.spatialGuidanceRequested ? 0 : 1)
         .task {
             #if DEBUG
@@ -227,6 +227,12 @@ struct ContentView: View {
         [.calibrating, .movementPreview, .measuring].contains(session.phase)
     }
     private var movementInstruction: String {
+        if session.usesHeadFixedROM {
+            if session.isAwaitingReturnHold { return ReachGuidanceCopy.returning }
+            return session.phase == .measuring
+                ? ReachGuidanceCopy.movement(session.currentRoute)
+                : ReachGuidanceCopy.prepare(session.currentRoute)
+        }
         if session.usesBallGuidance {
             return session.phase == .measuring ? "공을 눈으로 따라가세요." : (session.routeIndex > 0 ? "한 번 더 공을 향해 팔을 뻗어주세요" : "공을 향해 팔을 뻗어주세요")
         }
@@ -240,6 +246,12 @@ struct ContentView: View {
     // while the underlying checks continue unchanged. Media readiness is deferred.
     private var affectedIntroduction: some View {
         VStack(spacing: 0) {
+            Text(ReachGuidanceCopy.opening)
+                .font(.system(size: 28, weight: .bold))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .frame(height: 84)
+                .accessibilityAddTraits(.isHeader)
             VStack(spacing: 50) {
                 Image("ReachIntroductionBall").resizable().scaledToFit()
                     .frame(width: 70, height: 70)
@@ -264,27 +276,37 @@ struct ContentView: View {
 
     private var displayedMovementInstruction: String {
         if session.isUserPaused { return "일시정지" }
+        if session.isObservingBallStart || (session.usesHeadFixedROM && [.checking, .spaceChecking].contains(session.phase)) {
+            return ReachGuidanceCopy.opening
+        }
         if session.isShowingDemonstration { return "공을 눈으로 따라가세요." }
-        if session.showsStartRecognitionCheck { return "✓" }
+        if session.showsStartRecognitionCheck || session.showsMovementCompletionCheck { return "✓" }
         if needsHandRecovery { return "환측 손을 다시 보여주세요" }
         return movementInstruction
     }
     private func movementWindow(size: CGSize) -> some View {
         ZStack(alignment: .topLeading) {
-            Image("ReachBallGlow").resizable().frame(width: 500, height: 91).blur(radius: 30)
-                .frame(width: 500, height: 250, alignment: .bottom).accessibilityHidden(true)
+            let checked = session.showsStartRecognitionCheck || session.showsMovementCompletionCheck
+            let fill = checked ? 1 : CGFloat(session.progressForSpatialBackdrop)
+            ZStack(alignment: .top) {
+                Color("ReachGuideLime").opacity(0.18)
+                Image("ReachBallGlow").resizable().frame(width: 500, height: 91)
+            }
+            .frame(width: 500, height: 250 * fill, alignment: .top).clipped()
+            .frame(width: 500, height: 250, alignment: .bottom)
+            .accessibilityHidden(true)
             HStack(spacing: 0) {
                 Text("\(session.routeIndex + 1)").foregroundStyle(Color("ReachGuideLime"))
                 Text("/3").foregroundStyle(ReachTheme.muted)
             }.font(.system(size: 17, weight: .semibold)).padding(.horizontal, 16).padding(.vertical, 6)
                 .background(.white.opacity(0.16), in: .capsule).padding(20)
+                .opacity(checked ? 0 : 1)
                 .accessibilityIdentifier("reach.ball-progress")
             Text(displayedMovementInstruction)
                 .font(.system(size: 24, weight: .semibold)).multilineTextAlignment(.center)
                 .frame(width: 500, height: 250).accessibilityIdentifier("reach.movement-heading")
         }
         .frame(width: 500, height: 250).clipShape(.rect(cornerRadius: 36))
-        .glassBackgroundEffect(in: .rect(cornerRadius: 36))
     }
     private var trackingDetails: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -375,10 +397,19 @@ struct ContentView: View {
             Text("환측 측정은 진행하지 않았어요. 새 측정에서는 양손을 다시 인식합니다.").font(.callout)
         }.multilineTextAlignment(.center)
     }
-    // Results are still calculated and persisted; the removed range viewer is not presented.
-    private var results: some View {
-        Text(measurement.savedRecordCommitVerified ? "측정이 완료됐어요" : "측정 기록을 저장하고 있어요")
-            .font(.system(size: 28, weight: .bold))
+    @ViewBuilder private var results: some View {
+        if let raw = measurement.record, measurement.savedRecordCommitVerified,
+           let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
+            ReachMeasuredResultView(record: raw, result: result).id(result.attemptID)
+        } else if measurement.isViewingSavedRecord {
+            Text("이 기록에는 저장이 확인된 최종 결과가 없어요.").font(.headline)
+        } else if case .failed = measurement.storageState {
+            Text("결과를 저장하지 못했어요. 아래에서 다시 시도해 주세요.").font(.headline)
+        } else if measurement.hasUnsavedData {
+            ProgressView("측정 기록을 저장하고 있어요")
+        } else {
+            Text("완료된 측정 결과가 없어요.").font(.headline)
+        }
     }
     private var failure: some View {
         ReachWindowHeading(title: "측정을 진행할 수 없어요", subtitle: session.errorMessage ?? "손 추적 상태를 확인해주세요.")
@@ -390,7 +421,9 @@ struct ContentView: View {
         session.usesBallGuidance = true
         session.usesHandPlacementPreparation = true
         session.observesBallStartBeforePlacement = true
-        session.startHoldBeforeFixingSeconds = 3
+        session.startHoldBeforeFixingSeconds = 1.5
+        session.usesHeadFixedROM = true
+        session.checkFeedbackSeconds = 0.7
         session.usesSpatialCheckFeedback = true
         measurement.bothHandsRecognitionHoldSeconds = 0.6
         session.demonstratesEachMovement = false

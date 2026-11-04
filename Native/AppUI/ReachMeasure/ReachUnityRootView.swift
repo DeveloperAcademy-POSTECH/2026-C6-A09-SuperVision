@@ -43,6 +43,7 @@ import Observation
     private var dismiss: (() async -> Void)?
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
+    private let guidanceVoice = ReachGuidanceVoice()
     private var sawSpace = false
     private var sawSystemSpace = false
     func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
@@ -87,6 +88,11 @@ import Observation
                         case .success(true): break // Next arm uses the same frozen reference.
                         case .success(false), .failure:
                             // A failure is already exposed to the UI; retain the snapshot for retry.
+                            if session.mainWindowHidden {
+                                ReachMeasurementWindowRoute.shared.resumesMeasurement = true
+                                session.mainWindowHidden = false
+                                self.showWindow?()
+                            }
                             await self.dismiss?(); session.spaceIsOpen = false
                         }
                     }
@@ -106,9 +112,7 @@ import Observation
                 } else if session.mainWindowHidden && (!session.active || !session.spaceIsOpen) {
                     session.mainWindowHidden = false
                     ReachMeasurementWindowRoute.shared.resumesMeasurement = true
-                    // Successful completion stays out of the removed range-results Window.
-                    // Interruptions and failed writes still expose recovery/retry controls.
-                    if session.phase != .completed || !measurement.savedRecordCommitVerified { self.showWindow?() }
+                    self.showWindow?()
                 }
                 ReachDeviceDiagnostics.heartbeat(session: session)
                 publishDisplay()
@@ -118,6 +122,7 @@ import Observation
     }
     private func publishDisplay() {
         let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
+        guidanceVoice.update(packet.spatialProgress)
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

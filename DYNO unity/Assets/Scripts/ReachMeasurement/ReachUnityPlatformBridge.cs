@@ -15,7 +15,7 @@ using UnityEngine.XR.Management;
 public sealed class ReachUnityPlatformBridge : MonoBehaviour
 {
     [Serializable] public class Point { public float x,y,z; public Point(Vector3 p) { x=p.x; y=p.y; z=-p.z; } }
-    [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
+    [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public double sourceTime; public int trackedKnuckleCount; public Point trackedPalmCenter; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
     [Serializable] public class Surface { public string id,kind; public float[] matrix; public float width,depth; }
     [Serializable] public class Sensors {
         public bool immersiveReady,providerRunning,headValid,planesRunning;
@@ -24,7 +24,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     }
     [Serializable] public class Display {
         public ReachSpatialProgressState spatialProgress;
-        public bool hasTarget,hasPalm,hasStart,hasGuidanceBall;
+        public bool hasTarget,hasPalm,hasStart,hasGuidanceBall,showStartMarker;
         public Point guidanceBall; public double guidanceProgress; public string guidanceState;
         public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
     }
@@ -55,7 +55,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #if UNITY_VISIONOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void RC_ReachPublishSensors([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
     [DllImport("__Internal")] static extern int RC_ReachReadControl();
-    [DllImport("__Internal")] static extern int RC_ReachReadHands(IntPtr provider,[Out] int[] flags,[Out] float[] positions);
+    [DllImport("__Internal")] static extern int RC_ReachReadPalms(IntPtr provider,[Out] int[] flags,[Out] float[] positions,[Out] double[] sourceTimes);
     [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
     [DllImport("__Internal")] static extern int RC_ReachCopyPlaneExtent(IntPtr provider,ulong idLow,ulong idHigh,[Out] float[] matrix,out float width,out float height);
     [DllImport("__Internal")] static extern int RC_ReachCopyRender([Out] byte[] bytes,int capacity);
@@ -87,8 +87,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         target=Dot("Automatic guidance ball (not measured hand)",guidanceBallDiameter,guidanceBallColor);
         palm=Dot("Observed palm (blue, measured)",0.016f,new Color(.12f,.5f,1f));
         start=Dot("Movement start",0.024f,Color.blue);
-        region=Dot("Return region",1, new Color(0,.3f,1,.14f));
+        region=Dot("Saved palm start position",.09f,new Color(184f/255f,1f,0f,.5f));
         transparentMaterial=region.GetComponent<Renderer>().material;
+        transparentMaterial.SetOverrideTag("RenderType","Transparent");
         transparentMaterial.SetFloat("_Surface",1); transparentMaterial.SetFloat("_ZWrite",0);
         transparentMaterial.SetFloat("_SrcBlend",(float)UnityEngine.Rendering.BlendMode.SrcAlpha);
         transparentMaterial.SetFloat("_DstBlend",(float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -208,11 +209,15 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #endif
         if(display!=null) Render(display);
     }
-    Hand NativeHand(int[] flags,float[] positions,int hand) {
+    Hand NativeHand(int[] flags,float[] positions,double[] sourceTimes,int hand) {
         int f=hand*4,p=hand*6;
         var result=new Hand { tracked=flags[f]!=0,skeletonKnown=true,skeletonAvailable=flags[f+1]!=0,
-            wristValid=flags[f+2]!=0,knuckleValid=flags[f+3]!=0,sourceAge=positions[12+hand] };
+            wristValid=flags[f+2]!=0,knuckleValid=flags[f+3]!=0,sourceAge=positions[12+hand],sourceTime=sourceTimes[hand] };
         if(trackingSpace==null) { result.wristValid=false;result.knuckleValid=false;return result; }
+        result.trackedKnuckleCount=flags[8+hand];
+        int palm=14+3*hand;
+        if(result.trackedKnuckleCount>=2)
+            result.trackedPalmCenter=new Point(trackingSpace.TransformPoint(new Vector3(positions[palm],positions[palm+1],-positions[palm+2])));
         result.wrist=new Point(trackingSpace.TransformPoint(new Vector3(positions[p],positions[p+1],-positions[p+2])));
         result.knuckle=new Point(trackingSpace.TransformPoint(new Vector3(positions[p+3],positions[p+4],-positions[p+5])));
         return result;
@@ -226,14 +231,14 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if((RC_ReachReadControl()&1)!=0) {
             foreach(var provider in ReachVisionOSNativeAccess.ActiveProviders())
                 if(RC_ReachProviderState(provider)==3) nativeError="공간 추적이 중단됐어요. 측정을 종료하고 다시 시작해주세요.";
-            var flags=new int[8];var positions=new float[14];
+            var flags=new int[10];var positions=new float[20];var sourceTimes=new double[2];
             diagnosticStatePointer=ReachVisionOSNativeAccess.HandProvider;
             diagnosticNativeState=RC_ReachProviderState(diagnosticStatePointer);
             nativeHandsRunning=diagnosticNativeState==1;
             diagnosticReadPointer=ReachVisionOSNativeAccess.HandProvider;
-            diagnosticReadResult=RC_ReachReadHands(diagnosticReadPointer,flags,positions);
+            diagnosticReadResult=RC_ReachReadPalms(diagnosticReadPointer,flags,positions,sourceTimes);
             if(diagnosticReadResult!=0) {
-                left=NativeHand(flags,positions,0);right=NativeHand(flags,positions,1);handsAt=Time.realtimeSinceStartupAsDouble;
+                left=NativeHand(flags,positions,sourceTimes,0);right=NativeHand(flags,positions,sourceTimes,1);handsAt=Time.realtimeSinceStartupAsDouble;
             } else { left=new Hand();right=new Hand(); }
         }
 #endif
@@ -305,17 +310,15 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(spatialProgress==null)spatialProgress=new ReachSpatialProgress(transform,progressStyle);
         spatialProgress.Apply(progressInbox.Current(now),frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity);
         var currentProgress=progressInbox.Current(now);
-        spatialProgress.PresentAboveBall(currentProgress,frame.hasGuidanceBall?frame.guidanceBall:null,frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity);
-        if(headCamera!=null) {
-            if(frame.hasGuidanceBall)AvoidPanelOcclusion(frame.guidanceBall,frame.demo);
+        spatialProgress.PresentAboveBall(currentProgress,frame.hasGuidanceBall?frame.guidanceBall:null,frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity,headCamera!=null?headCamera.transform:null);
+        if(!frame.hasGuidanceBall && headCamera!=null) {
             if(frame.hasPalm)AvoidPanelOcclusion(frame.palm,frame.demo);
             if(frame.showTrail&&frame.trail!=null)foreach(var point in frame.trail)AvoidPanelOcclusion(point,frame.demo);
         }
         // Keep sensor packets and reference transforms intact; this is visibility only.
-        // Only the white dotted trail represents the observed hand. Keep legacy point/return
-        // DTO fields for readers, but never display their blue debug geometry.
+        // The translucent marker is the captured palm position, independent of the moving guide.
         Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter); Place(palm,frame.palm,false,.016f);
-        Place(start,frame.start,false,.024f); Place(region,frame.start,false,frame.radius*2);
+        Place(start,frame.start,false,.024f); Place(region,frame.start,frame.showStartMarker && currentProgress!=null && currentProgress.visible,.09f);
         // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.
         if(shownTrailKey!=frame.trailKey) { dottedTrail?.Dispose(); nextTrailUpdate=0; shownTrailKey=frame.trailKey; }
         if(!frame.showTrail || string.IsNullOrEmpty(frame.trailKey)) { dottedTrail?.Dispose(); nextTrailUpdate=0; }

@@ -61,6 +61,22 @@ import simd
                 check(flow.savedRecordCommitVerified && flow.storageState == .saved,"single-joint result commits successfully")
                 let record = flow.record!, arm = record.arms.first { $0.hand == s.hand }!
                 let loaded = try await store.loadSnapshot(store.root.appendingPathComponent(record.attemptID))
+                var modern = loaded.raw
+                let a = modern.arms.firstIndex(where: { $0.hand == s.hand })!
+                let i = modern.arms[a].observations.firstIndex(where: { $0.inclusion == "observed" })!
+                var tracked = actual
+                tracked.positionSource = "trackedPalmCenter"
+                tracked.wristTracked = false
+                tracked.middleFingerKnuckleTracked = false
+                tracked.trackedKnuckleCount = 2
+                modern.arms[a].observations[i].tracking = tracked
+                modern.arms[a].observations[i].jointMethod = "trackedPalmCenter"
+                try ReachWorkspaceIO.validate(modern)
+                modern.arms[a].observations[i].tracking.trackedKnuckleCount = 1
+                check((try? ReachWorkspaceIO.validate(modern)) == nil, "observed palm without two MCPs cannot be loaded")
+                modern.arms[a].observations[i].inclusion = "excluded"
+                modern.arms[a].observations[i].tracking.trackedKnuckleCount = nil
+                try ReachWorkspaceIO.validate(modern)
                 check(loaded.mode == .final && loaded.raw.attemptID == record.attemptID,"saved single-joint attempt restores")
                 check(arm.observations.filter { $0.inclusion == "observed" }.allSatisfy { $0.jointMethod == source && $0.tracking.positionSource == source && $0.tracking.positionEstimated == false },"saved actual raw records anatomical source")
                 check(arm.report?.palmMethod == source,"report declares its actual anatomical reference")

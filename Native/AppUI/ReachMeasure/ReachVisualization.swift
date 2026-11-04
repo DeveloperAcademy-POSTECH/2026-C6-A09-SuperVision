@@ -1,12 +1,33 @@
 import Foundation
 import simd
 
+enum ReachGuidanceCopy {
+    static let opening = "앉은 상태로 고개만 돌려 공을 눈으로 따라가세요"
+    static let returning = "연두색 시작점으로 손을 돌려\n3초 동안 유지해 주세요."
+
+    static func prepare(_ route: ReachRoute) -> String {
+        route == .sagittalArc
+            ? "손을 몸 앞 아래쪽에 두고\n잠시 유지해 주세요."
+            : "공을 향해 편안하게 손을 뻗고\n잠시 유지해 주세요."
+    }
+
+    static func movement(_ route: ReachRoute) -> String {
+        switch route {
+        case .horizontalSweep: return "공을 따라 손을 움직이세요.\n편안한 범위에서 좌우로 움직여 주세요."
+        case .frontalArc: return "공을 따라 손을 움직이세요.\n편안한 범위에서 옆으로 들어 올려 주세요."
+        case .sagittalArc: return "공을 따라 손을 움직이세요.\n아래에서 위로 올린 뒤 다시 내려 주세요."
+        default: return "공을 따라 손을 움직이세요."
+        }
+    }
+}
+
 struct ReachDisplayPoint: Codable, Equatable {
     var x: Float; var y: Float; var z: Float
     init(_ p: SIMD3<Float>) { x=p.x; y=p.y; z=p.z }
 }
 struct UnityDisplayFrame: Encodable {
     var hasTarget=false, hasPalm=false, hasStart=false
+    var showStartMarker=false
     var target: ReachDisplayPoint?; var palm: ReachDisplayPoint?; var start: ReachDisplayPoint?
     var radius: Float=0
     var trail: [ReachDisplayPoint]=[]; var guides: [ReachDisplayPoint]=[]
@@ -37,6 +58,7 @@ struct UnityDisplayFrame: Encodable {
         result.hasStart=[.movementPreview,.measuring].contains(session.phase) && session.movementStartWorld != nil
         result.start=session.movementStartWorld.map(ReachDisplayPoint.init)
         result.hasGuidanceBall=session.spatialPresentationAllowed && session.usesBallGuidance && session.ballConfiguration.isValid && session.spaceIsOpen && !session.waitingForBothHands && ([.calibrating,.movementPreview,.measuring].contains(session.phase) || (session.spatialGuidanceRequested && [.checking,.spaceChecking].contains(session.phase)))
+        result.showStartMarker = session.usesHeadFixedROM && result.hasStart && result.hasGuidanceBall && includeSpatialProgress
         result.guidanceBall=result.hasGuidanceBall ? ReachDisplayPoint(session.ballPosition) : nil
         result.guidanceProgress=session.displayedBallGuidance.progress; result.guidanceState=session.displayedBallGuidance.state.rawValue
         result.radius=session.movementReturnRadius; result.route=session.routeIndex; result.demo=session.isDemo
@@ -113,22 +135,28 @@ extension ReachVisualizationState {
         else if completed { state="completed";instruction="세 동작 측정이 완료됐어요";status="측정 결과를 저장하고 있어요";tracking="unknown" }
         else if s.phase == .completed { state="interrupted";instruction="측정을 종료했어요";status="완료한 동작만 표시해요";tracking="unknown" }
         else if s.isUserPaused || s.phase == .posturePaused { state="paused";instruction="잠시 쉬는 중이에요";status="2D 창에서 측정을 이어갈 수 있어요";tracking="paused" }
-        else if s.isObservingBallStart { state="observingStart";instruction="공을 눈으로 따라가세요.";status="공의 시작 위치를 확인해주세요";tracking="unknown" }
+        else if s.isObservingBallStart || (s.usesHeadFixedROM && [.checking, .spaceChecking].contains(s.phase)) { state="observingStart";instruction=s.usesHeadFixedROM ? ReachGuidanceCopy.opening : "공을 눈으로 따라가세요.";status="공의 시작 위치를 확인해주세요";tracking="unknown" }
         else if s.isShowingDemonstration { state="demonstrating";instruction="공을 눈으로 따라가세요.";status="시범 이동 · 측정 기록 제외";tracking="unknown" }
         else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status="손 인식·출발점 준비 완료" }
+        else if s.isAwaitingReturnHold {
+            state="returning";instruction=ReachGuidanceCopy.returning;status="출발점에서 실제 손의 복귀를 확인하고 있어요"
+        }
         else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction="환측 손을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }
         else if s.phase == .measuring {
-            state="measuring";instruction="공을 따라 손을 움직이세요.";status="손 추적 정상 · 실제 손의 움직임을 관측해요"
+            state="measuring";instruction=s.usesHeadFixedROM ? ReachGuidanceCopy.movement(s.currentRoute) : "공을 따라 손을 움직이세요.";status="손 추적 정상 · 실제 손의 움직임을 관측해요"
             if s.ballGuidance.state == .finished { status="공 안내 완료 · 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요" }
         } else if s.canStartFirstMovement { status="준비 완료 · 2D 창에서 측정 시작을 눌러주세요" }
         else if s.phase == .movementPreview { status=s.preparationNeedsReturn ? "출발 영역에서 준비해주세요":"준비 중 · 조건이 충족되면 시작해요" }
-        if state == "preparing" && s.routeIndex > 0 { instruction="한 번 더 공을 향해 팔을 뻗어주세요" }
+        if state == "preparing" {
+            if s.usesHeadFixedROM { instruction=ReachGuidanceCopy.prepare(s.currentRoute) }
+            else if s.routeIndex > 0 { instruction="한 번 더 공을 향해 팔을 뻗어주세요" }
+        }
         let bars = done.map { Float($0 ? 1 : 0) }
         let start=s.ballConfiguration.position(route:s.currentRoute,hand:s.hand,progress:0)
         let position=s.worldPosition(spatialPlacement.anchor(start:start,configuration:s.ballConfiguration))
         return .init(visible:visible,stream:spatialStream,sequence:sequence,generatedAt:generatedAt,attempt:s.frameID ?? "pending",state:state,
             instruction:instruction,status:status,tracking:tracking,stage:s.displayedRouteIndex,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
-            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:s.motionProgress,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind)
+            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:s.usesHeadFixedROM ? Float(s.progressForSpatialBackdrop) : s.motionProgress,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind)
     }
 }
 

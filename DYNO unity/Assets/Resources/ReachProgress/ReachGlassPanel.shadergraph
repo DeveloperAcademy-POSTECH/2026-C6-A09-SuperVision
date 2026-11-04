@@ -513,7 +513,7 @@
     "m_FunctionName": "ReachFrostedGlass",
     "m_FunctionSource": "",
     "m_FunctionSourceUsePragmas": true,
-    "m_FunctionBody": "// Display-only frosted glass approximation. No passthrough sampling.\nfloat2 p = (UV - 0.5) * float2(2.0, 1.0);\nfloat radius = 0.184; // 46px radius on a 500x250 panel\nfloat2 q = abs(p) - (float2(1.0, 0.5) - radius);\nfloat distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;\nfloat aa = max(fwidth(distance), 0.001);\nfloat mask = 1.0 - smoothstep(-aa, aa, distance);\nfloat rim = 1.0 - smoothstep(0.003, 0.018, abs(distance));\nfloat top = pow(saturate(UV.y), 4.0);\nfloat sheen = 0.10 * exp(-18.0 * abs(UV.y - (0.78 - 0.12 * UV.x)));\nColor = lerp(Tint.rgb * 0.65, float3(0.82, 0.88, 0.92), saturate(rim * (0.18 + top * 0.32) + sheen));\nAlpha = mask * saturate(Tint.a + rim * 0.22 + top * 0.06);"
+    "m_FunctionBody": "// Display-only frosted glass approximation. No passthrough sampling.\nfloat2 p = (UV - 0.5) * float2(2.0, 1.0);\nfloat radius = 0.144; // 36px radius on a 500x250 panel\nfloat2 q = abs(p) - (float2(1.0, 0.5) - radius);\nfloat distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;\nfloat aa = max(fwidth(distance), 0.001);\nfloat mask = 1.0 - smoothstep(-aa, aa, distance);\nfloat rim = 1.0 - smoothstep(0.003, 0.018, abs(distance));\nfloat top = pow(saturate(UV.y), 4.0);\nfloat sheen = 0.10 * exp(-18.0 * abs(UV.y - (0.78 - 0.12 * UV.x)));\nColor = lerp(Tint.rgb * 0.65, float3(0.82, 0.88, 0.92), saturate(rim * (0.18 + top * 0.32) + sheen));\nAlpha = mask * saturate(Tint.a + rim * 0.22 + top * 0.06);"
 }
 
 {

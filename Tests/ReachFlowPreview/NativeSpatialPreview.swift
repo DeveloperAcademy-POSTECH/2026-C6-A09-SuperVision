@@ -24,10 +24,10 @@ enum PreviewConfiguration {
             VStack(spacing:0) {
                 Spacer(minLength:0)
                 ZStack(alignment:.top) {
-                    Color(red:0.65,green:0.69,blue:0.55).opacity(0.42)
+                    Color("ReachGuideLime").opacity(0.22)
                     Image("ReachBallGlow").resizable().frame(width:500,height:91).opacity(0.2)
                 }.frame(width:500,height:250*fill).clipped()
-            }.frame(width:500,height:250).clipShape(.rect(cornerRadius:46))
+            }.frame(width:500,height:250).clipShape(.rect(cornerRadius:36))
             HStack(spacing: 0) {
                 Text("\((snapshot?.stage ?? 0)+1)").foregroundStyle(Color("ReachGuideLime"))
                 Text("/3").foregroundStyle(.white.opacity(0.5))
@@ -47,7 +47,7 @@ enum PreviewConfiguration {
                 .frame(width: 500).offset(y: 218)
         }
         .frame(width: 500,height: 250)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 46))
+        .glassBackgroundEffect(in: .rect(cornerRadius: 36))
         .allowsHitTesting(false)
     }
 }
@@ -56,6 +56,7 @@ enum PreviewConfiguration {
     let root = Entity()
     let ball = ModelEntity(mesh: .generateSphere(radius: 0.06),
                            materials: [SimpleMaterial(color: .red, roughness: 0.18, isMetallic: false)])
+    private let startMarker = ModelEntity()
     let trail = ModelEntity()
     var packet: UnityDisplayFrame?
     private var lastTrailKey = ""
@@ -65,6 +66,10 @@ enum PreviewConfiguration {
     private(set) var panelWidth: Float = 0
     init() {
         root.name="Swift measurement visuals";ball.name="Direction guide, not observed hand"
+        var lime=UnlitMaterial(color: .init(red:184.0/255.0,green:1,blue:0,alpha:1))
+        lime.blending = .transparent(opacity: .init(floatLiteral:0.5))
+        startMarker.model=ModelComponent(mesh:.generateSphere(radius:0.045),materials:[lime])
+        root.addChild(startMarker);startMarker.isEnabled=false
         root.addChild(ball);root.addChild(trail);ball.isEnabled=false;trail.isEnabled=false
         let light=DirectionalLight();light.light.intensity=2500
         light.orientation=simd_quatf(angle:-.pi/4,axis:[1,0,0])*simd_quatf(angle:-.pi/4,axis:[0,1,0])
@@ -72,9 +77,11 @@ enum PreviewConfiguration {
     }
     func apply(_ frame: UnityDisplayFrame?, panel: Entity?) {
         packet=frame
-        guard let frame else {ball.isEnabled=false;trail.isEnabled=false;panel?.isEnabled=false;return}
+        guard let frame else {ball.isEnabled=false;startMarker.isEnabled=false;trail.isEnabled=false;panel?.isEnabled=false;return}
         let visible=frame.spatialProgress?.visible == true
         ball.isEnabled=visible && frame.hasGuidanceBall
+        startMarker.isEnabled=visible && frame.showStartMarker && frame.start != nil
+        if let start=frame.start {startMarker.position=Self.point(start)}
         if let p=frame.guidanceBall {ball.position=Self.point(p)} // Native -z is forward: no Unity z reflection.
         if let panel, let snapshot=frame.spatialProgress {
             panel.isEnabled=visible

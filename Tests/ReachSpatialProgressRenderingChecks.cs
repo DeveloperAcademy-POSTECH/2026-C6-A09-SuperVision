@@ -86,7 +86,17 @@ public static class ReachSpatialProgressRenderingChecks {
             var point=packet.guidanceBall;
             Check(live.InstructionRoot.transform.position.y>point.y,"instruction is above guide ball");
             Capture(live.InstructionRoot,"ball-instruction");
+            packet.showStartMarker=true;packet.hasStart=true;
+            packet.start=new ReachUnityPlatformBridge.Point(new Vector3(.12f,1.1f,.45f));
+            bridge.Render(packet);
+            var marker=objects[3];
+            Check(marker.activeSelf && Vector3.Distance(marker.transform.position,new Vector3(.12f,1.1f,.45f))<.0001f,"fixed return marker uses the saved palm in world space");
+            Check(Mathf.Abs(marker.transform.localScale.x-.09f)<.0001f,"return marker diameter is 9 cm");
+            var savedPalm=marker.transform.position;
             var previous=live.InstructionRoot.transform.position;point.x+=.1f;bridge.Render(packet);
+            Check(marker.transform.position==savedPalm,"moving the guide leaves the palm start marker fixed");
+            packet.showStartMarker=false;bridge.Render(packet);
+            Check(!marker.activeSelf,"start marker clears when the next movement has no capture");
             Check(Mathf.Abs(live.InstructionRoot.transform.position.x-previous.x-.1f)<.0001f,"instruction follows guide position without changing measurement state");
             foreach(var state in new[]{"preparing","trackingLost","completed"}) {
                 packet.spatialProgress.state=state;packet.spatialProgress.sequence++;packet.spatialProgress.generatedAt=ReachSpatialProgressInbox.Now;

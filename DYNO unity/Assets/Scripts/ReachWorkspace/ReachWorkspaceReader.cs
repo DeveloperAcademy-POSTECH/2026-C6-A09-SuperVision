@@ -39,7 +39,11 @@ namespace SuperVision.ReachData
     }
     [Serializable] public sealed class TrackingFlag { public string name; public bool known,value; }
     // Additive affected-tracking provenance. Missing metadata retains legacy midpoint meaning.
-    [Serializable] public sealed class ObservationTracking { public string positionSource; public bool positionEstimated; }
+    [Serializable] public sealed class ObservationTracking {
+        public string positionSource;
+        public bool positionEstimated,providerRunning,handTracked,skeletonAvailable;
+        public int trackedKnuckleCount;
+    }
     [Serializable] public sealed class Observation {
         public string id,hand,route,phase,frameID,jointMethod,inclusion,reason;
         public int sequence,segmentID; public double time,sourceTime; public bool sourceTimeKnown;
@@ -54,7 +58,11 @@ namespace SuperVision.ReachData
         public int schemaVersion; public string measurementProtocol,sessionID,attemptID,affectedSide,createdAt,updatedAt,workflowStatus;
         public bool isSynthetic; public Frame frame; public RawArm[] arms; public ForwardReach forwardReach; public KinematicParameters kinematicParameters;
     }
-    [Serializable] public sealed class RecognitionTracking { public bool providerRunning,handTracked,skeletonAvailable,wristTracked,middleFingerKnuckleTracked; }
+    [Serializable] public sealed class RecognitionTracking {
+        public bool providerRunning,handTracked,skeletonAvailable,wristTracked,middleFingerKnuckleTracked,positionEstimated;
+        public string positionSource;
+        public int trackedKnuckleCount;
+    }
     [Serializable] public sealed class RecognizedHand { public string hand; public Position position; public double sourceTime; public RecognitionTracking tracking; }
     [Serializable] public sealed class ForwardReach {
         public string id,hand,capturedAt,interpretation; public Position position; public float forwardDistance,headToHandDistance;
@@ -96,6 +104,14 @@ namespace SuperVision.ReachData
             }
             Require(count<=100000&&!string.IsNullOrEmpty(p.shoulderMethod)&&!string.IsNullOrEmpty(p.clipping),"Invalid sampling / assumptions");
         }
+        static void ValidateTrackedPalm(ReachJsonPresence tracking,int count,bool estimated,bool observed)
+        {
+            var jointCount=tracking.Field("trackedKnuckleCount");
+            if(observed || (jointCount!=null && jointCount.Kind!='0')) Field(tracking,"trackedKnuckleCount",'n');
+            Field(tracking,"positionEstimated",'b');
+            Require(!estimated && count>=0 && count<=3,"Invalid tracked palm provenance");
+            if(observed) Require(count>=2,"A measured palm requires at least two tracked knuckles");
+        }
         static void ValidateForwardReach(ForwardReach m,ReachJsonPresence fields,Frame frame,string affected) {
             Require(m!=null&&Guid.TryParse(m.id,out _)&&Hand(m.hand)&&m.hand!=affected&&Valid(m.position)&&m.position.z<0&&!m.maximumExtensionVerified,"Invalid forward reach");
             fields.Object("position").Position();Field(fields,"maximumExtensionVerified",'b');
@@ -108,8 +124,17 @@ namespace SuperVision.ReachData
             Require(m.recognitionHands!=null&&m.recognitionHands.Length==2&&hands.Count==2&&m.recognitionHands[0].hand=="left"&&m.recognitionHands[1].hand=="right","Both recognition sources required");
             for(int i=0;i<2;i++) {
                 var h=m.recognitionHands[i];var node=hands[i];node.Object("position").Position();Field(node,"sourceTime",'n');
-                var tracking=node.Object("tracking");foreach(string key in new[]{"providerRunning","handTracked","skeletonAvailable","wristTracked","middleFingerKnuckleTracked"})Field(tracking,key,'b');
-                Require(Valid(h.position)&&h.position.z<0&&Finite(h.sourceTime)&&m.monotonicTime>=h.sourceTime&&m.monotonicTime-h.sourceTime<=m.maximumSourceAge&&h.tracking!=null&&h.tracking.providerRunning&&h.tracking.handTracked&&h.tracking.skeletonAvailable&&h.tracking.wristTracked&&h.tracking.middleFingerKnuckleTracked,"Invalid/stale recognition source");
+                var tracking=node.Object("tracking");
+                foreach(string key in new[]{"providerRunning","handTracked","skeletonAvailable"}) Field(tracking,key,'b');
+                Require(Valid(h.position)&&h.position.z<0&&Finite(h.sourceTime)&&m.monotonicTime>=h.sourceTime&&m.monotonicTime-h.sourceTime<=m.maximumSourceAge&&h.tracking!=null&&h.tracking.providerRunning&&h.tracking.handTracked&&h.tracking.skeletonAvailable,"Invalid/stale recognition source");
+                if(h.tracking.positionSource=="trackedPalmCenter") {
+                    Field(tracking,"positionSource",'s');
+                    ValidateTrackedPalm(tracking,h.tracking.trackedKnuckleCount,h.tracking.positionEstimated,true);
+                } else {
+                    Field(tracking,"wristTracked",'b');
+                    Field(tracking,"middleFingerKnuckleTracked",'b');
+                    Require(h.tracking.wristTracked&&h.tracking.middleFingerKnuckleTracked&&!h.tracking.positionEstimated,"Legacy recognition requires both tracked joints");
+                }
                 if(h.hand==m.hand) Require(Vector3.Distance(h.position.Vector,m.position.Vector)<.00001f,"Measured hand mismatch");
             }
             Require(m.recognitionHands[0].position.x<m.recognitionHands[1].position.x,"Parallel forward pose required");
@@ -236,12 +261,21 @@ namespace SuperVision.ReachData
                     Require(o!=null&&o.hand==arm.hand&&o.sequence>prior&&ids.Add(o.id)&&Finite(o.time)&&o.time>=0&&(!o.sourceTimeKnown||Finite(o.sourceTime))&&o.segmentID>=0&&r.frame!=null&&o.frameID==r.frame.id,"Invalid raw observation");
                     Require((o.inclusion=="observed"&&Valid(o.position))||(o.inclusion=="excluded"&&(o.position==null||Valid(o.position))),"Invalid observation evidence");
                     if(!original.HasObject("tracking")) o.tracking=null;
+                    if(o.jointMethod=="trackedPalmCenter") Require(o.tracking!=null && o.tracking.positionSource==o.jointMethod,"Missing tracked palm provenance");
                     if(o.tracking!=null) {
                         var tracking=original.Object("tracking");
                         var source=tracking.Field("positionSource");
                         var estimated=tracking.Field("positionEstimated");
                         if(source!=null&&source.Kind!='0') {
-                            Require(source.Kind=='s'&&(o.tracking.positionSource=="wrist"||o.tracking.positionSource=="middleFingerKnuckle"),"Invalid affected position source");
+                            Require(source.Kind=='s'&&(o.tracking.positionSource=="wrist"||o.tracking.positionSource=="middleFingerKnuckle"||o.tracking.positionSource=="trackedPalmCenter"),"Invalid affected position source");
+                            if(o.tracking.positionSource=="trackedPalmCenter") {
+                                bool observed=o.inclusion=="observed";
+                                ValidateTrackedPalm(tracking,o.tracking.trackedKnuckleCount,o.tracking.positionEstimated,observed);
+                                if(observed) {
+                                    foreach(string key in new[]{"providerRunning","handTracked","skeletonAvailable"}) Field(tracking,key,'b');
+                                    Require(o.tracking.providerRunning&&o.tracking.handTracked&&o.tracking.skeletonAvailable,"Invalid palm tracking flags");
+                                }
+                            }
                             Require(o.jointMethod==o.tracking.positionSource,"Joint method / position source mismatch");
                         }
                         if(estimated!=null&&estimated.Kind!='0') Require(estimated.Kind=='b',"Invalid estimated position flag");

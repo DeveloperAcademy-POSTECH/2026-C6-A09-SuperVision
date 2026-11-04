@@ -40,6 +40,14 @@ enum ReachWorkspaceIO {
                       p.sourceTimeKnown == (p.sourceTime != nil), p.sourceTime?.isFinite != false, p.segmentID>=0, p.position?.vector.allFinite != false,
                       p.inclusion == "observed" || p.inclusion == "excluded",
                       raw.frame?.id == p.frameID, p.inclusion != "observed" || p.position != nil else { throw ReachDataError.invalid("raw observation") }
+                if p.tracking.positionSource == "trackedPalmCenter" || p.jointMethod == "trackedPalmCenter" {
+                    let count = p.tracking.trackedKnuckleCount
+                    guard p.jointMethod == "trackedPalmCenter", p.tracking.positionSource == p.jointMethod, p.tracking.positionEstimated == false,
+                          count.map({ (0...3).contains($0) }) != false,
+                          p.inclusion != "observed" || (p.tracking.providerRunning == true && p.tracking.hasKnownMeasurementPosition) else {
+                        throw ReachDataError.invalid("tracked palm evidence")
+                    }
+                }
                 if let context=p.boundaryContext {
                     guard context.startPosition.vector.allFinite, context.returnRadius.isFinite,context.returnRadius>0 else { throw ReachDataError.invalid("boundary context") }
                 }

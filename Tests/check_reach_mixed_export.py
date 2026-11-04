@@ -45,8 +45,10 @@ def main():
     native = swift('ReachUnityPlaneExtent.mm')
     require('retained provider snapshot preserved', 'ar_plane_detection_provider_copy_all_plane_anchors(provider)' in native and 'RC_ReachCopyPlaneExtent' in native)
     require('canonical native plane reader', native == (repo/'DYNO unity/Assets/Plugins/Native/ReachUnityPlaneExtent.mm').read_text())
+    hands = swift('ReachUnityHandSnapshot.mm')
+    require('observed palm native bridge', 'RC_ReachReadPalms' in hands and hands == (repo/'DYNO unity/Assets/Plugins/Native/ReachUnityHandSnapshot.mm').read_text())
     hashes = {}
-    for name in ['ReachVisualization.swift', 'ReachSession.swift', 'ReachGeometry.swift', 'HandTrackingService.swift', 'ReachUnityRootView.swift', 'ContentView.swift', 'ReachMeasurementCoordinator.swift', 'ReachWorkspaceStore.swift']:
+    for name in ['ReachVisualization.swift', 'ReachSession.swift', 'ReachGeometry.swift', 'HandTrackingService.swift', 'ReachUnityRootView.swift', 'ContentView.swift', 'ReachMeasurementCoordinator.swift', 'ReachWorkspaceStore.swift', 'ReachROMResult.swift', 'ROMCalibration.swift', 'ROMResultRenderer.swift', 'ReachMeasuredResultView.swift']:
         source = (repo / 'Native/AppUI/ReachMeasure' / name).read_bytes()
         exported = (root / 'SuperVision/AppUI/ReachMeasure' / name).read_bytes()
         require('canonical Native copy: ' + name, source == exported)

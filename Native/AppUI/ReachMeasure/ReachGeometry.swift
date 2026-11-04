@@ -234,9 +234,11 @@ struct HandTrackingState: Codable, Equatable {
     // Optional additive metadata: nil preserves pre-existing midpoint records.
     var positionSource: String? = nil
     var positionEstimated: Bool? = nil
+    var trackedKnuckleCount: Int? = nil
     var hasKnownMeasurementPosition: Bool {
         guard positionEstimated != true else { return false }
         switch positionSource {
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
         case "wrist": return wristTracked == true
         case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
         case nil: return wristTracked == true && middleFingerKnuckleTracked == true
@@ -246,6 +248,7 @@ struct HandTrackingState: Codable, Equatable {
     var hasMeasurementPosition: Bool {
         guard positionEstimated != true else { return false }
         switch positionSource {
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
         case "wrist": return wristTracked == true
         case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
         case nil: return wristTracked != false && middleFingerKnuckleTracked != false
@@ -653,7 +656,7 @@ struct ReachHandObservation {
     func isValid(now: Double, maximumAge: Double) -> Bool {
         guard let position, position.allFinite, let time else { return false }
         return tracking.providerRunning == true && tracking.handTracked == true && tracking.skeletonAvailable == true &&
-            tracking.wristTracked == true && tracking.middleFingerKnuckleTracked == true &&
+            (tracking.positionSource == "trackedPalmCenter" ? tracking.hasKnownMeasurementPosition : tracking.wristTracked == true && tracking.middleFingerKnuckleTracked == true && tracking.positionEstimated != true) &&
             ReachGeometry.isFresh(now: now, timestamp: time, maximumAge: maximumAge)
     }
 }
@@ -737,6 +740,17 @@ struct ReachBallPathConfiguration {
     var speed: Float = 0.07 // metres/second, constant along each circular arc
     var startDelay: Double = 0.5
     var center = SIMD3<Float>(0.10, -0.25, -0.40) // frozen head frame; x mirrored for left
+    private(set) var usesHeadFixedPath = false
+    private static let legSeconds: Double = 6
+    private static let dwellSeconds: Double = 1
+    static var headFixed: Self {
+        var path = Self()
+        path.usesHeadFixedPath = true
+        path.radius = 0.8
+        path.startDelay = 0
+        path.center = [0, -0.10, -path.radius]
+        return path
+    }
     static func defaults(for route: ReachRoute) -> Self {
         var value = Self()
         if route == .frontalArc { value.speed = 0.06 }
@@ -744,9 +758,54 @@ struct ReachBallPathConfiguration {
         return value
     }
     var isValid: Bool { radius.isFinite && radius > 0 && speed.isFinite && speed > 0 && startDelay.isFinite && startDelay >= 0 && center.allFinite }
+    var duration: Double {
+        usesHeadFixedPath ? 2 * Self.legSeconds + Self.dwellSeconds : Double(2 * Float.pi * radius / speed)
+    }
     func position(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
+        if usesHeadFixedPath {
+            let time = Self.clampProgress(progress) * duration
+            // Six seconds out, hold the endpoint for a second, then six seconds back.
+            let phase = min(time, duration - time) / Self.legSeconds
+            let travel = Self.ease(phase)
+            switch route {
+            case .horizontalSweep:
+                let angle = hand.sign * (65 * Float.pi / 180) * (1 - 2 * travel)
+                return [radius * sin(angle), -0.10, -radius * cos(angle)]
+            case .frontalArc:
+                let angle = Float.pi * travel
+                return [hand.sign * radius * cos(angle), -0.10 + radius * sin(angle), -0.20]
+            case .sagittalArc:
+                let lateral: Float = 0.20
+                let startHeight: Float = -0.20
+                let yzRadius = sqrt(radius * radius - lateral * lateral)
+                let lowerAngle = asin(startHeight / yzRadius)
+                let angle = lowerAngle + (.pi / 2 - lowerAngle) * travel
+                let height = travel == 0 ? startHeight : yzRadius * sin(angle)
+                return [hand.sign * lateral, height, -yzRadius * cos(angle)]
+            default:
+                return center // Legacy report routes never receive a guided measurement.
+            }
+        }
         var origin = center; origin.x *= hand.sign
         return origin + route.roundTripPoint(Float(progress),hand:hand) * radius
+    }
+
+    /// Turn from the initial forward cue to the route start without cutting across the body.
+    func approachPosition(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
+        let start = position(route: route, hand: hand, progress: 0)
+        let t = Self.ease(progress)
+        if t == 0 { return center }
+        if t == 1 { return start }
+        let yaw = atan2(start.x, -start.z) * t
+        let horizontal = radius + (simd_length(SIMD2(start.x, start.z)) - radius) * t
+        return [sin(yaw) * horizontal, center.y + (start.y - center.y) * t, -cos(yaw) * horizontal]
+    }
+    private static func clampProgress(_ progress: Double) -> Double {
+        progress.isNaN ? 0 : min(1, max(0, progress))
+    }
+    private static func ease(_ progress: Double) -> Float {
+        let t = Float(clampProgress(progress))
+        return t * t * (3 - 2 * t)
     }
 }
 struct ReachBallGuidance {
@@ -763,8 +822,7 @@ struct ReachBallGuidance {
             elapsed += now-previousTime
         }
         previousTime = now; wasAdvancing = advancing
-        let duration = Double(2 * Float.pi * configuration.radius / configuration.speed)
-        progress = min(1,max(0,(elapsed-configuration.startDelay)/duration))
+        progress = min(1,max(0,(elapsed-configuration.startDelay)/configuration.duration))
         if progress >= 1 { state = .finished }
         else if !advancing { state = elapsed == 0 ? .waiting : .paused }
         else if elapsed < configuration.startDelay { state = .delaying }

@@ -34,6 +34,13 @@ public static class ReachSingleJointReaderChecks {
                 bool found=false;foreach(var arm in excluded.arms)foreach(var point in arm.observations)if(point.tracking!=null&&point.tracking.positionEstimated)found|=point.inclusion=="excluded";
                 Check(found,"display-only estimate remains excluded "+source);
             }
+            string palm=Metadata(json,"trackedPalmCenter",false)
+                .Replace("\"positionSource\":\"trackedPalmCenter\"", "\"trackedKnuckleCount\":2,\"positionSource\":\"trackedPalmCenter\"");
+            var validPalm=First(ReachWorkspaceReader.ReadRaw(palm));
+            Check(validPalm.tracking.trackedKnuckleCount==2 && validPalm.jointMethod=="trackedPalmCenter","two-knuckle palm records remain readable");
+            Refuse(palm.Replace("\"trackedKnuckleCount\":2", "\"trackedKnuckleCount\":1"),"single-knuckle palm cannot be observed");
+            Refuse(palm.Replace("\"trackedKnuckleCount\":2,", ""),"missing palm joint count rejected");
+            Refuse(palm.Replace("\"positionEstimated\":false", "\"positionEstimated\":true"),"predicted palm cannot be observed");
             var workspace=ReachWorkspaceReader.ReadFile(Path.Combine(root,"final/workspace.json"));
             Check(workspace.AffectedArm.workspace.points.Length>0,"derived affected workspace remains readable");
             string v1=Regex.Replace(json,"\"schemaVersion\"\\s*:\\s*2,","\"schemaVersion\":1,",RegexOptions.None);

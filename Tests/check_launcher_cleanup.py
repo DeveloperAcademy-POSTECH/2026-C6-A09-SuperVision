@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(prefix="dyno-export-cleanup-") as folder:
     subprocess.run([
         str(mono / "mcs"), "-define:UNITY_EDITOR_OSX", "-out:" + str(binary),
         str(repo / "Tests/LauncherCleanupChecks.cs"),
+        str(repo / "DYNO unity/Assets/Scripts/CourseStart/ForestEnvironmentScene.cs"),
         str(repo / "DYNO unity/Assets/Editor/CourseStart/DevelopmentLauncherExport.cs"),
     ], check=True)
     subprocess.run([str(mono / "mono"), str(binary), folder], check=True)

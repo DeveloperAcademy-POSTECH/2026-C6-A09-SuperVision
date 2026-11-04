@@ -81,6 +81,14 @@ namespace SuperVision.CourseStart
     public class DevelopmentCourseController { public UnityEngine.TextAsset syntheticInput; public PlaceholderCourseView courseView; }
 }
 public static class ReachMeasurementSetup { public const string ScenePath = "original-scene"; }
+public static class ForestEnvironmentSceneSetup
+{
+    public static UnityEditor.EditorBuildSettingsScene[] MainAndForestScenes => new[]
+    {
+        new UnityEditor.EditorBuildSettingsScene(ReachMeasurementSetup.ScenePath, true),
+        new UnityEditor.EditorBuildSettingsScene(SuperVision.CourseStart.ForestEnvironmentScene.Path, true)
+    };
+}
 namespace UnityEditor
 {
     public enum BuildTarget { VisionOS, Other }

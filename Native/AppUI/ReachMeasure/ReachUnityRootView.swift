@@ -106,7 +106,9 @@ import Observation
                 } else if session.mainWindowHidden && (!session.active || !session.spaceIsOpen) {
                     session.mainWindowHidden = false
                     ReachMeasurementWindowRoute.shared.resumesMeasurement = true
-                    self.showWindow?()
+                    // Successful completion stays out of the removed range-results Window.
+                    // Interruptions and failed writes still expose recovery/retry controls.
+                    if session.phase != .completed || !measurement.savedRecordCommitVerified { self.showWindow?() }
                 }
                 ReachDeviceDiagnostics.heartbeat(session: session)
                 publishDisplay()

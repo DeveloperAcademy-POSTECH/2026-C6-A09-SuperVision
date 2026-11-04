@@ -9,7 +9,6 @@ struct ContentView: View {
     @State private var showsRecognitionCheck = false
     private let recognizedColor = Color(red: 244/255, green: 1, blue: 217/255)
     @State private var chosenHand: AffectedHand?
-    @State private var showsDiagnostics = false
     @State private var showsTrackingDetails = false
 
     // Figma 690:1060: enter directly at side selection; no extra welcome step.
@@ -115,6 +114,7 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(650))
             guard !Task.isCancelled, measurement.protocolStage == .recognitionComplete else { return }
             showsRecognitionCheck = true
+            ReachRecognitionSound.shared.playOnce(id:measurement.forwardReach?.id ?? "")
         }
     }
 
@@ -157,9 +157,11 @@ struct ContentView: View {
                                 .accessibilityHidden(true)
                         }
                         .padding(20).frame(width: 360)
+                        .frame(height: 410)
                         .background((chosenHand == hand ? recognizedColor : .white).opacity(0.1), in: .rect(cornerRadius: 28))
                         .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(chosenHand == hand ? recognizedColor : .clear, lineWidth: 2))
-                        .contentShape(.rect(cornerRadius: 28))
+                        .contentShape(.interaction, RoundedRectangle(cornerRadius: 28))
+                        .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 28))
                     }
                     .buttonStyle(.plain)
                     .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 28))
@@ -373,40 +375,10 @@ struct ContentView: View {
             Text("환측 측정은 진행하지 않았어요. 새 측정에서는 양손을 다시 인식합니다.").font(.callout)
         }.multilineTextAlignment(.center)
     }
+    // Results are still calculated and persisted; the removed range viewer is not presented.
     private var results: some View {
-        VStack(spacing: 22) {
-            Text("현재 나의 가동 범위").font(.system(size: 29, weight: .bold))
-            Text(!measurement.savedRecordCommitVerified ? "저장 완료 확인 불가 · 기록 조회" : (measurement.record?.workflowStatus == "completed" ? (measurement.record?.measurementProtocol == .affectedThreePlaneV1 ? "환측 측정 완료" : "양팔 측정 완료") : "측정 중단 또는 일부 데이터"))
-                .font(.callout).foregroundStyle(ReachTheme.muted)
-            Picker("결과 팔", selection: Bindable(measurement).selectedResultHand) {
-                ForEach(measurement.record?.arms.filter { $0.report != nil }.map(\.hand) ?? [], id: \.self) { hand in
-                    Text(hand.title).tag(hand)
-                }
-            }.pickerStyle(.segmented)
-            if measurement.isViewingSavedRecord {
-                Text("과거 기록 조회 · 새 측정은 처음부터 시작하며 이전 손 좌표와 합치지 않아요.").font(.caption)
-            }
-            if let report = measurement.selectedReport {
-                if report.isDemo { Text("시뮬레이션 결과 · 실제 환자 데이터가 아닙니다").font(.caption).foregroundStyle(ReachTheme.amber) }
-                ReachRegionView(report: report)
-                Text("실제 관측과 추정을 구분해 확인해주세요. 미측정 영역은 도달 불가능하다는 뜻이 아닙니다.")
-                    .font(.callout).foregroundStyle(ReachTheme.muted).multilineTextAlignment(.center)
-                if report.samples.isEmpty { Text("손 위치를 기록하지 못했어요. 다시 측정해주세요.").foregroundStyle(ReachTheme.amber) }
-                DisclosureGroup("상세 기록") {
-                    VStack(alignment: .leading, spacing: 20) {
-                        ReachCloud(samples: report.samples).frame(height: 280)
-                        ReachResultDetails(report: report)
-                        TrackingGapSummary(gaps: report.trackingGaps ?? [])
-                    }.padding(.top, 12)
-                }
-            } else {
-                Text("이 팔의 완료 보고서가 없어요. 저장된 원본 관측은 유지됩니다.").foregroundStyle(ReachTheme.muted)
-            }
-            if let pose = measurement.unaffectedRecord?.forwardReach {
-                Text("건측 \(pose.hand.title)의 인식 시점 리치와 모델 기반 추정은 별도 attempt에 저장됐어요.").font(.caption)
-            }
-            Text("자리를 옮기면 새로 측정해주세요.").font(.caption).foregroundStyle(ReachTheme.muted)
-        }
+        Text(measurement.savedRecordCommitVerified ? "측정이 완료됐어요" : "측정 기록을 저장하고 있어요")
+            .font(.system(size: 28, weight: .bold))
     }
     private var failure: some View {
         ReachWindowHeading(title: "측정을 진행할 수 없어요", subtitle: session.errorMessage ?? "손 추적 상태를 확인해주세요.")
@@ -419,6 +391,7 @@ struct ContentView: View {
         session.usesHandPlacementPreparation = true
         session.observesBallStartBeforePlacement = true
         session.startHoldBeforeFixingSeconds = 3
+        session.usesSpatialCheckFeedback = true
         measurement.bothHandsRecognitionHoldSeconds = 0.6
         session.demonstratesEachMovement = false
         session.usesBodyReferencedGuidance = true

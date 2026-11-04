@@ -35,6 +35,16 @@ final class PreviewDiskFault: @unchecked Sendable {
     let store: ReachWorkspaceStore
     let folder: URL
     let disk: PreviewDiskFault
+    private var lifecycle: Task<Void,Never>?
+    private var finalizedAttempt: String?
+    private let visualization=ReachVisualizationState()
+    private(set) var displayFrame: UnityDisplayFrame?
+    var nativeSpatialDiagnostics: [String:Double] = [:]
+    var nativeWindowHidden = false
+    func activate() {
+        guard lifecycle == nil else { return }
+        lifecycle=Task { await run() }
+    }
     var missingMedia = false
     var status = "실제 ContentView · 합성 입력 대기"
     private var events: [[String:String]] = []
@@ -72,18 +82,27 @@ final class PreviewDiskFault: @unchecked Sendable {
             }
             let phase = "\(session.phase) / \(session.hand.rawValue) / \(session.currentRoute.rawValue) / requests=\(measurement.movementSaveRequestCount)"
             if phase != lastPhase { note(phase); lastPhase = phase }
-            if session.spaceIsOpen && session.phase == .completed {
+            if (session.spaceIsOpen || PreviewConfiguration.nativeSpatial) && [.completed,.failed].contains(session.phase) && measurement.record?.attemptID != finalizedAttempt {
+                finalizedAttempt=measurement.record?.attemptID
                 runner?.cancel()
                 if let runner { await runner.value }
                 runner = nil
                 let next = await measurement.completeArmOrSession()
+                if case .failure(let error) = next, PreviewConfiguration.nativeSpatial {
+                    session.spaceIsOpen=false;note("SAVE FAILURE retained for retry: \(error)")
+                }
                 if case .success(false) = next {
                     session.spaceIsOpen = false
                     note("FINAL saved=\(measurement.storageState == .saved) synthetic=\(measurement.record?.isSynthetic == true) requests=\(measurement.movementSaveRequestCount)")
                     let output:[String:Any] = ["unaffectedSaved":measurement.unaffectedResult?.modeledReach != nil,"unaffectedPoints":measurement.unaffectedResult?.modeledReach?.points.count ?? 0,"unaffectedAttempt":measurement.unaffectedRecord?.attemptID ?? "","affectedAttempt":measurement.record?.attemptID ?? "","schemaVersion":measurement.record?.schemaVersion ?? 0,"measurementProtocol":measurement.record?.measurementProtocol?.rawValue ?? "legacy-bilateral","simulated":true,"unityPlayer":false,"requests":measurement.movementSaveRequestCount,"writes":await store.writeCount,"workspaceBuilds":await store.workspaceBuildCount,"saved":measurement.storageState == .saved,"leftRoutes":measurement.record?.arms[0].report?.routes.count ?? 0,"rightRoutes":measurement.record?.arms[1].report?.routes.count ?? 0,"automaticReasons":measurement.record?.arms.flatMap { $0.report?.routes.map { $0.endReason.rawValue } ?? [] } ?? []]
+                    if PreviewConfiguration.nativeSpatial,
+                       let data=try? JSONSerialization.data(withJSONObject:nativeSpatialDiagnostics,options:[.prettyPrinted,.sortedKeys]) {
+                        try? data.write(to:folder.appendingPathComponent("native-spatial.json"),options:.atomic)
+                    }
                     if let data=try? JSONSerialization.data(withJSONObject:output,options:[.prettyPrinted,.sortedKeys]) { try? data.write(to:folder.appendingPathComponent("preview-result.json"),options:.atomic) }
                 }
             }
+            if PreviewConfiguration.nativeSpatial {displayFrame=visualization.frame(session:session,includeSpatialProgress:measurement.protocolStage == .affected)}
             try? await Task.sleep(for:.milliseconds(33))
         }
     }
@@ -91,7 +110,7 @@ final class PreviewDiskFault: @unchecked Sendable {
 @main struct ReachFlowPreviewApp: App {
     @State private var driver = PreviewDriver()
     var body: some SwiftUI.Scene {
-        WindowGroup {
+        WindowGroup(id:"reach-preview") {
             ContentView().environment(driver.session).environment(driver.measurement)
                 .environment(\.reachMissingInstructionMedia, driver.missingMedia)
                 .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
@@ -100,14 +119,17 @@ final class PreviewDiskFault: @unchecked Sendable {
                         Text(driver.status).font(.caption.monospaced())
                     }.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(0.85))
                 }
-                .task { await driver.run() }
+                .task { driver.activate() }
         }
         .windowStyle(.plain)
         .windowResizability(.contentSize)
         .defaultSize(width:880,height:750)
         // A transparent QA space satisfies the original ContentView open/close action.
         // This does NOT demonstrate production hand tracking in a Window-only app.
-        ImmersiveSpace(id:"CompositorSpace") { RealityView { _ in } }
+        ImmersiveSpace(id:"CompositorSpace") {
+            if PreviewConfiguration.nativeSpatial {NativeReachSpace(driver:driver)}
+            else {RealityView { _ in }}
+        }
             .immersionStyle(selection:.constant(.mixed),in:.mixed)
     }
 }

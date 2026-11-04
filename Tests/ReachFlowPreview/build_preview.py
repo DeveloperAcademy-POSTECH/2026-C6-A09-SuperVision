@@ -17,11 +17,12 @@ def main():
     parser.add_argument('--repo',type=Path,default=Path(__file__).resolve().parents[2])
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--ref',help='Optional Git commit/ref; fixes the source version without changing branches')
+    parser.add_argument('--native-spatial',action='store_true',help='QA-only RealityKit ball/trail + native SwiftUI glass attachment; synthetic input')
     args=parser.parse_args()
     repo=args.repo.resolve(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=False)
     src=repo/'Native/AppUI/ReachMeasure'; build=output/'Sources';build.mkdir()
     app=output/'ReachFlowPreview.app';app.mkdir()
-    names=['ReachUnityRootView.swift','ReachVisualization.swift','ReachDeviceDiagnostics.swift','ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachRegionView.swift','TrackingGapSummary.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
+    names=['ReachUnityRootView.swift','ReachVisualization.swift','ReachDeviceDiagnostics.swift','ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
     names += ['ReachBoundaryModel.swift']
     def source_path(name):
         return 'Native/SwiftCore/ReachAmplification/'+name if name == 'ReachBoundaryModel.swift' else 'Native/AppUI/ReachMeasure/'+name
@@ -40,6 +41,8 @@ def main():
             code=code.replace('    private var startedAt: Double = 0','''    func previewResetClock(_ now: Double) { startedAt = now; previousTick = now; lastRecord = now; lastTickTime = now }
     private var startedAt: Double = 0''')
         if name=='ContentView.swift':
+            if args.native_spatial:
+                code=code.replace('await start(demo: false)', 'await start(demo: true)')
             marker='            // Explicit opt-in for repeatable simulator QA; never enabled by default.'
             assert marker in code
             code=code.replace(marker,'''            if ProcessInfo.processInfo.arguments.contains("--flow-preview-autoplay"), session.phase == .welcome {
@@ -58,8 +61,8 @@ def main():
                 code=code.replace(marker,marker+'.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PreviewLayoutProbe.record("'+ident+'", $0) }')
         (build/name).write_text(code)
     sdk=subprocess.check_output(['xcrun','--sdk','xrsimulator','--show-sdk-path'],text=True).strip()
-    run(['xcrun','swiftc','-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*[str(build/name) for name in names],str(Path(__file__).with_name('PreviewApp.swift')),str(Path(__file__).with_name('WindowUICases.swift')),'-o',str(app/'ReachFlowPreview')])
-    info={'CFBundleIdentifier':'com.supervision.ReachFlowPreviewQA','CFBundleName':'ReachFlowPreview','CFBundleDisplayName':'Reach QA · 합성 입력','CFBundleExecutable':'ReachFlowPreview','CFBundlePackageType':'APPL','CFBundleVersion':'1','CFBundleShortVersionString':'1.0','MinimumOSVersion':'26.0','UIDeviceFamily':[7],'UIApplicationSceneManifest':{'UIApplicationSupportsMultipleScenes':True},'UISupportedInterfaceOrientations':['UIInterfaceOrientationLandscapeLeft'],'LSRequiresIPhoneOS':True}
+    run(['xcrun','swiftc','-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*(['-D','REACH_NATIVE_SPATIAL_PREVIEW'] if args.native_spatial else []),*[str(build/name) for name in names],str(Path(__file__).with_name('NativeReachTrailGeometry.swift')),str(Path(__file__).with_name('NativeSpatialPreview.swift')),str(Path(__file__).with_name('PreviewApp.swift')),str(Path(__file__).with_name('WindowUICases.swift')),'-o',str(app/'ReachFlowPreview')])
+    info={'CFBundleIdentifier':'com.supervision.ReachNativeSpatialPreviewQA' if args.native_spatial else 'com.supervision.ReachFlowPreviewQA','CFBundleName':'ReachFlowPreview','CFBundleDisplayName':'Reach Swift QA · 합성 입력' if args.native_spatial else 'Reach QA · 합성 입력','CFBundleExecutable':'ReachFlowPreview','CFBundlePackageType':'APPL','CFBundleVersion':'1','CFBundleShortVersionString':'1.0','MinimumOSVersion':'26.0','UIDeviceFamily':[7],'UIApplicationSceneManifest':{'UIApplicationSupportsMultipleScenes':True},'UISupportedInterfaceOrientations':['UIInterfaceOrientationLandscapeLeft'],'LSRequiresIPhoneOS':True}
     with (app/'Info.plist').open('wb') as file:plistlib.dump(info,file)
     run(['xcrun','actool',str(repo/'Native/Assets/ReachMeasure.xcassets'),'--compile',str(app),'--platform','xrsimulator','--minimum-deployment-target','26.0','--target-device','vision','--output-partial-info-plist',str(output/'assets.plist')])
     compiled_assets=json.loads(subprocess.check_output(['xcrun','assetutil','--info',str(app/'Assets.car')],text=True))
@@ -75,7 +78,7 @@ def main():
         assert any(row.get('Name')==name and row.get('SizeOnDisk',0)>0 for row in compiled_assets),name
     shutil.copytree(repo/'Native/Assets/ReachInstructionVideos',app/'ReachInstructionVideos')
     run(['codesign','--force','--sign','-',str(app)])
-    (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'assetSHA256':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['Native/Assets/ReachMeasure.xcassets','Native/Assets/ReachInstructionVideos'] for p in (repo/base).rglob('*') if p.is_file()},'validatedAssetColors':validated_colors,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)','read-only geometry probes in temporary QA sources']},indent=2))
+    (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'assetSHA256':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['Native/Assets/ReachMeasure.xcassets','Native/Assets/ReachInstructionVideos'] for p in (repo/base).rglob('*') if p.is_file()},'validatedAssetColors':validated_colors,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'nativeSpatial':args.native_spatial,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)','read-only geometry probes in temporary QA sources']},indent=2))
     print('QA app:',app)
 
 

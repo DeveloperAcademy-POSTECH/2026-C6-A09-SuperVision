@@ -231,6 +231,27 @@ struct HandTrackingState: Codable, Equatable {
     var skeletonAvailable: Bool? = nil
     var wristTracked: Bool? = nil
     var middleFingerKnuckleTracked: Bool? = nil
+    // Optional additive metadata: nil preserves pre-existing midpoint records.
+    var positionSource: String? = nil
+    var positionEstimated: Bool? = nil
+    var hasKnownMeasurementPosition: Bool {
+        guard positionEstimated != true else { return false }
+        switch positionSource {
+        case "wrist": return wristTracked == true
+        case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
+        case nil: return wristTracked == true && middleFingerKnuckleTracked == true
+        default: return false
+        }
+    }
+    var hasMeasurementPosition: Bool {
+        guard positionEstimated != true else { return false }
+        switch positionSource {
+        case "wrist": return wristTracked == true
+        case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
+        case nil: return wristTracked != false && middleFingerKnuckleTracked != false
+        default: return false
+        }
+    }
 }
 enum TrackingLossReason: String, Codable {
     case valid, handUnavailable, providerUnavailable, handNotTracked, skeletonUnavailable
@@ -748,5 +769,40 @@ struct ReachBallGuidance {
         else if !advancing { state = elapsed == 0 ? .waiting : .paused }
         else if elapsed < configuration.startDelay { state = .delaying }
         else { state = progress < 0.5 ? .outbound : .returning }
+    }
+}
+
+// Affected measurement only. Healthy recognition continues using the strict midpoint.
+// Lock one REAL tracked joint per run. A recent two-joint offset can bridge brief
+// primary-joint occlusion for DISPLAY ONLY; the positionEstimated flag excludes it
+// from actual observations, workspace boundaries, start capture and completion.
+struct ReachMeasurementHandResolver {
+    enum Reference: String { case wrist, middleFingerKnuckle }
+    private(set) var reference: Reference?
+    private var offset: SIMD3<Float>?
+    private var calibratedAt: Double?
+    static let maximumEstimateAge: Double = 0.25
+    mutating func reset() { self = Self() }
+    mutating func resolve(wrist: SIMD3<Float>?, knuckle: SIMD3<Float>?, time: Double) -> (position: SIMD3<Float>, source: String, estimated: Bool)? {
+        guard time.isFinite else { return nil }
+        let wrist = wrist.flatMap { $0.allFinite ? $0 : nil }
+        let knuckle = knuckle.flatMap { $0.allFinite ? $0 : nil }
+        if reference == nil {
+            if wrist != nil { reference = .wrist }
+            else if knuckle != nil { reference = .middleFingerKnuckle }
+        }
+        if let wrist, let knuckle {
+            let value = wrist - knuckle
+            if simd_length(value) >= 0.01 && simd_length(value) <= 0.25 {
+                offset = value; calibratedAt = time
+            } else { offset = nil; calibratedAt = nil }
+        }
+        let point = reference == .wrist ? wrist : knuckle
+        guard let reference else { return nil }
+        if let point { return (point, reference.rawValue, false) }
+        guard let offset, let calibratedAt, time >= calibratedAt,
+              time-calibratedAt <= Self.maximumEstimateAge else { return nil }
+        let alternate = reference == .wrist ? knuckle.map { $0 + offset } : wrist.map { $0 - offset }
+        return alternate.map { ($0, reference.rawValue, true) }
     }
 }

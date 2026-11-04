@@ -33,19 +33,33 @@ public static class ReachSpatialProgressRenderingChecks {
             Check(!inbox.Receive(current,now+.2),"older publisher packet rejected");
             var partial=Read("measuring");partial.stream="partial-invalid";partial.sequence=1;partial.generatedAt=now+.3;partial.bars[partial.stage]=.5f;
             Check(!inbox.Receive(partial,now+.3),"preparation/excursion fractions cannot enter completion slots");
+            var invalidMotion=Read("measuring");invalidMotion.stream="invalid-motion";invalidMotion.sequence=1;invalidMotion.generatedAt=now+.4;invalidMotion.motionProgress=float.NaN;
+            Check(!inbox.Receive(invalidMotion,now+.4),"non-finite motion progress rejected");
+            invalidMotion.motionProgress=1.01f;Check(!inbox.Receive(invalidMotion,now+.4),"motion progress outside unit range rejected");
             using(var panel=new ReachSpatialProgress(host.transform,style)) {
                 foreach(var name in new[]{"preparing","measuring","lost","paused","completed"}) {
                     var frame=Read(name);panel.Apply(frame,Matrix4x4.identity);Canvas.ForceUpdateCanvases();
                     Check(panel.Root==panel.InstructionRoot&&panel.Root.activeSelf,"one panel only "+name);
                     Check(panel.Root.GetComponentsInChildren<Button>(true).Length==0&&panel.Root.GetComponentsInChildren<GraphicRaycaster>(true).Length==0,"read-only panel "+name);
                     var texts=panel.Root.GetComponentsInChildren<Text>();
-                    Check(texts.Length==2&&Array.Exists(texts,t=>t.name=="Primary instruction"&&t.text==frame.instruction),"Figma instruction and single badge only "+name);
-                    Check(Array.Exists(texts,t=>t.name=="Current stage"&&t.text.Contains((frame.stage+1)+"</color>")&&t.text.Contains("/3")),"current stage badge "+name);
-                    Check(!Array.Exists(panel.Root.GetComponentsInChildren<Transform>(true),t=>t.name.Contains("Folder")||t.name.Contains("Progress track")||t.name.Contains("Completed movement slot")),"no folder tabs or progress bars instantiated "+name);
+                    bool checkedState=frame.state=="startRecognized"||frame.state=="movementCompleted"||frame.state=="completed";
+                    Check(checkedState ? panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf : texts.Length==2&&Array.Exists(texts,t=>t.name=="Primary instruction"&&t.text==frame.instruction),"Figma instruction or native check only "+name);
+                    Check(checkedState ? !panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf : Array.Exists(texts,t=>t.name=="Current stage"&&t.text.Contains((frame.stage+1)+"</color>")&&t.text.Contains("/3")),"badge hidden on check, correct stage otherwise "+name);
+                    Check(!Array.Exists(panel.Root.GetComponentsInChildren<Transform>(true),t=>t.name.Contains("Folder")||t.name.Contains("Completed movement slot")),"no folder tabs or old three-slot completion UI "+name);
                     Check(((RectTransform)panel.Root.transform).sizeDelta==new Vector2(500,250),"Figma 500x250 panel "+name);
                     Capture(panel.Root,name+"-instruction");
                 }
-                var p=Read("measuring");panel.Apply(p,Matrix4x4.identity);var original=panel.Root.transform.position;
+                var p=Read("measuring");p.motionProgress=.37f;panel.Apply(p,Matrix4x4.identity);var original=panel.Root.transform.position;
+                var fill=(RectTransform)panel.Root.transform.Find("Panel progress clip/Panel progress fill");
+                Check(fill.sizeDelta.x==500&&Mathf.Abs(fill.sizeDelta.y-250*.37f)<.0001f,"whole panel fills vertically from authoritative Swift progress");
+                p.state="trackingLost";panel.Apply(p,Matrix4x4.identity);
+                Check(fill.sizeDelta.x==500&&Mathf.Abs(fill.sizeDelta.y-250*.37f)<.0001f,"tracking loss cannot advance progress locally");
+                p.motionProgress=0;p.state="preparing";panel.Apply(p,Matrix4x4.identity);
+                Check(!fill.gameObject.activeSelf,"new movement and retake reset current-motion fill");
+                p.state="startRecognized";panel.Apply(p,Matrix4x4.identity);
+                Check(panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf&&!panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf,"recognized check has no badge or long instruction");
+                p.state="movementCompleted";p.motionProgress=1;panel.Apply(p,Matrix4x4.identity);
+                Check(fill.sizeDelta.y==250&&panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf,"actual motion completion check fills the whole panel");
                 var next=Read("preparing");next.stage=1;panel.Apply(next,Matrix4x4.identity);
                 Check(panel.Root.GetComponentsInChildren<Text>()[0].text.Contains("2</color>"),"next stage replaces old badge");
                 panel.Root.SetActive(false);panel.Apply(p,Matrix4x4.identity);Check(panel.Root.activeSelf&&panel.Root.transform.position==original,"reactivation applies current full state");
@@ -79,7 +93,7 @@ public static class ReachSpatialProgressRenderingChecks {
                 packet.hasGuidanceBall=false;bridge.Render(packet);
                 var texts=live.InstructionRoot.GetComponentsInChildren<Text>();
                 Check(live.Root==live.InstructionRoot&&live.Root.activeSelf,"one panel even when ball hidden "+state);
-                Check(Array.Exists(texts,t=>t.text==packet.spatialProgress.instruction),"Swift remains instruction source "+state);
+                Check(state=="completed" ? live.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf : Array.Exists(texts,t=>t.text==packet.spatialProgress.instruction),"Swift remains instruction/check source "+state);
                 Check(live.InstructionRoot.GetComponentsInChildren<Button>(true).Length==0,"panel has no measurement controls "+state);
             }
             live.Dispose();field.SetValue(bridge,null);bridge.Render(packet);live=(ReachSpatialProgress)field.GetValue(bridge);

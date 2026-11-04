@@ -38,10 +38,13 @@ namespace SuperVision.ReachData
         public KinematicEstimate modeledReach;
     }
     [Serializable] public sealed class TrackingFlag { public string name; public bool known,value; }
+    // Additive affected-tracking provenance. Missing metadata retains legacy midpoint meaning.
+    [Serializable] public sealed class ObservationTracking { public string positionSource; public bool positionEstimated; }
     [Serializable] public sealed class Observation {
         public string id,hand,route,phase,frameID,jointMethod,inclusion,reason;
         public int sequence,segmentID; public double time,sourceTime; public bool sourceTimeKnown;
         public Position position; public TrackingFlag[] trackingFlags; public BoundaryContext boundaryContext;
+        public ObservationTracking tracking;
     }
     [Serializable] public sealed class Event { public double time; public string kind; }
     [Serializable] public sealed class Sample { public string id,route,positionReference; public double time; public Position position,target,headPosition; public bool environmentConflict; }
@@ -232,6 +235,18 @@ namespace SuperVision.ReachData
                     if(!original.HasObject("boundaryContext")) o.boundaryContext=null;else original.Object("boundaryContext").Object("startPosition").Position();
                     Require(o!=null&&o.hand==arm.hand&&o.sequence>prior&&ids.Add(o.id)&&Finite(o.time)&&o.time>=0&&(!o.sourceTimeKnown||Finite(o.sourceTime))&&o.segmentID>=0&&r.frame!=null&&o.frameID==r.frame.id,"Invalid raw observation");
                     Require((o.inclusion=="observed"&&Valid(o.position))||(o.inclusion=="excluded"&&(o.position==null||Valid(o.position))),"Invalid observation evidence");
+                    if(!original.HasObject("tracking")) o.tracking=null;
+                    if(o.tracking!=null) {
+                        var tracking=original.Object("tracking");
+                        var source=tracking.Field("positionSource");
+                        var estimated=tracking.Field("positionEstimated");
+                        if(source!=null&&source.Kind!='0') {
+                            Require(source.Kind=='s'&&(o.tracking.positionSource=="wrist"||o.tracking.positionSource=="middleFingerKnuckle"),"Invalid affected position source");
+                            Require(o.jointMethod==o.tracking.positionSource,"Joint method / position source mismatch");
+                        }
+                        if(estimated!=null&&estimated.Kind!='0') Require(estimated.Kind=='b',"Invalid estimated position flag");
+                        Require(!o.tracking.positionEstimated||o.inclusion=="excluded","Estimated positions cannot be observed measurements");
+                    }
                     if(o.boundaryContext!=null) Require(Valid(o.boundaryContext.startPosition)&&Finite(o.boundaryContext.returnRadius)&&o.boundaryContext.returnRadius>0,"Invalid boundary context");
                     prior=o.sequence;
                 }

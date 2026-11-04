@@ -169,6 +169,8 @@ public static class SuperVisionVisionOSPostprocessor
             newEntry = AddTitleGameWindows(newEntry);
         }
 
+        RemoveRetiredMeasurementSources(project, exportRoot);
+
         var sources = new List<SwiftSource>();
         AddSources(project, appFolder, "SuperVision/AppUI", appTarget, sources);
         AddSources(project, coreFolder, "SuperVision/SwiftCore", frameworkTarget, sources);
@@ -259,6 +261,28 @@ public static class SuperVisionVisionOSPostprocessor
         Debug.Log("[SuperVisionPostprocess] OK: AppUI=" + appCount +
             ", SwiftCore=" + coreCount + ", newReferences=" + newReferences +
             "; WindowGroups are present; output=" + exportRoot);
+    }
+
+    // Exact previously managed result viewers only. Incremental exports otherwise retain
+    // deleted Swift sources and their PBXSourcesBuildPhase entries from the previous build.
+    internal static void RemoveRetiredMeasurementSources(PBXProject project, string exportRoot)
+    {
+        foreach (string name in new[] { "ReachRegionView.swift", "TrackingGapSummary.swift" })
+        {
+            string path = "SuperVision/AppUI/ReachMeasure/" + name;
+            string guid = project.FindFileGuidByProjectPath(path);
+            if (!string.IsNullOrEmpty(guid))
+            {
+                foreach (string targetName in new[] { AppTargetName, FrameworkTargetName })
+                {
+                    string target = project.TargetGuidByName(targetName);
+                    if (!string.IsNullOrEmpty(target)) project.RemoveFileFromBuild(target, guid);
+                }
+                project.RemoveFile(guid);
+            }
+            string output = Path.Combine(exportRoot, path.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(output)) File.Delete(output);
+        }
     }
 
     private static void AddSources(PBXProject project, string folder,

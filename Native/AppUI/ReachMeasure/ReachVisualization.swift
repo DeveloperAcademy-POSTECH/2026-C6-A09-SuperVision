@@ -96,6 +96,9 @@ struct ReachSpatialProgressSnapshot: Encodable {
     var right: ReachDisplayPoint
     var up: ReachDisplayPoint
     var forward: ReachDisplayPoint
+    var motionProgress: Float = 0
+    var feedbackID: String = ""
+    var feedbackKind: String = ""
 }
 extension ReachVisualizationState {
     func spatialSnapshot(session s: ReachSession, enabled: Bool, sequence: Int, generatedAt: Double) -> ReachSpatialProgressSnapshot {
@@ -106,7 +109,8 @@ extension ReachVisualizationState {
         let lost = s.palmWorld == nil || s.showHandRecovery
         var state = "preparing", instruction = "공을 향해 팔을 뻗어주세요", status = "현재 동작을 준비하고 있어요", tracking = lost ? "lost":"normal"
         if s.routeIndex > 0 { status = "이전 동작 완료 · 다음 동작을 준비하세요" }
-        if completed { state="completed";instruction="세 동작 측정이 완료됐어요";status="측정 결과를 저장하고 있어요";tracking="unknown" }
+        if s.showsMovementCompletionCheck { state="movementCompleted";instruction="✓";status="동작 측정 완료";tracking="unknown" }
+        else if completed { state="completed";instruction="세 동작 측정이 완료됐어요";status="측정 결과를 저장하고 있어요";tracking="unknown" }
         else if s.phase == .completed { state="interrupted";instruction="측정을 종료했어요";status="완료한 동작만 표시해요";tracking="unknown" }
         else if s.isUserPaused || s.phase == .posturePaused { state="paused";instruction="잠시 쉬는 중이에요";status="2D 창에서 측정을 이어갈 수 있어요";tracking="paused" }
         else if s.isObservingBallStart { state="observingStart";instruction="공을 눈으로 따라가세요.";status="공의 시작 위치를 확인해주세요";tracking="unknown" }
@@ -114,7 +118,7 @@ extension ReachVisualizationState {
         else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status="손 인식·출발점 준비 완료" }
         else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction="환측 손을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }
         else if s.phase == .measuring {
-            state="measuring";instruction="공을 눈으로 따라가세요.";status="손 추적 정상 · 실제 손의 움직임을 관측해요"
+            state="measuring";instruction="공을 따라 손을 움직이세요.";status="손 추적 정상 · 실제 손의 움직임을 관측해요"
             if s.ballGuidance.state == .finished { status="공 안내 완료 · 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요" }
         } else if s.canStartFirstMovement { status="준비 완료 · 2D 창에서 측정 시작을 눌러주세요" }
         else if s.phase == .movementPreview { status=s.preparationNeedsReturn ? "출발 영역에서 준비해주세요":"준비 중 · 조건이 충족되면 시작해요" }
@@ -123,8 +127,8 @@ extension ReachVisualizationState {
         let start=s.ballConfiguration.position(route:s.currentRoute,hand:s.hand,progress:0)
         let position=s.worldPosition(spatialPlacement.anchor(start:start,configuration:s.ballConfiguration))
         return .init(visible:visible,stream:spatialStream,sequence:sequence,generatedAt:generatedAt,attempt:s.frameID ?? "pending",state:state,
-            instruction:instruction,status:status,tracking:tracking,stage:s.routeIndex,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
-            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward))
+            instruction:instruction,status:status,tracking:tracking,stage:s.displayedRouteIndex,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
+            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:s.motionProgress,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind)
     }
 }
 

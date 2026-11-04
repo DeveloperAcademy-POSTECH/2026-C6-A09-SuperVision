@@ -6,6 +6,8 @@ using UnityEngine.UI;
 [Serializable] public sealed class ReachSpatialProgressState {
     public bool visible; public string stream=""; public long sequence; public double generatedAt;
     public string attempt="", state="preparing", instruction="", status="", tracking="unknown";
+    public string feedbackID="", feedbackKind="";
+    public float motionProgress; // Swift real-hand motion estimate, independent of completed slots.
     public int stage; public float[] bars=new float[3]; public bool[] completed=new bool[3];
     public ReachUnityPlatformBridge.Point instructionAnchor, anchor, right, up, forward;
 }
@@ -19,6 +21,7 @@ public sealed class ReachSpatialProgressInbox {
         if(data==null) {current=null;return false;}
         if(string.IsNullOrEmpty(data.stream)||data.sequence<1||!double.IsFinite(data.generatedAt)||data.generatedAt>now+.5||now-data.generatedAt>MaximumAge)return false;
         if(data.stream==stream ? data.sequence<=sequence : data.generatedAt<=generation)return false;
+        if(!float.IsFinite(data.motionProgress)||data.motionProgress<0||data.motionProgress>1)return false;
         if(data.stage<0||data.stage>2||data.bars==null||data.bars.Length!=3||data.completed==null||data.completed.Length!=3)return false;
         if(data.visible && (!Finite(data.instructionAnchor)||!Finite(data.anchor)||!Finite(data.right)||!Finite(data.up)||!Finite(data.forward)))return false;
         for(int i=0;i<3;i++)if(!float.IsFinite(data.bars[i])||data.bars[i]!=(data.completed[i]?1:0))return false;
@@ -37,36 +40,53 @@ public sealed class ReachSpatialProgressInbox {
     public Vector3 offset=Vector3.zero; // metres in frozen head basis, on top of the native placement
     [Range(24,48)] public int instructionSize=24;
     [Range(14,24)] public int detailSize=17;
+    public bool feedbackSound=true;
+    [Range(0,1)] public float feedbackVolume=.22f;
     public Color panel=new Color(128/255f,128/255f,128/255f,.3f);
     public Color current=new Color(184/255f,1,0,1);
+    public Color progressTint=new Color(.65f,.69f,.55f,.42f);
     public Color complete=new Color(.514f,.89f,.804f,1);
     public Color warning=new Color(1,.75f,.32f,1);
 }
 // Figma 690:1173 / 690:1245: one 500x250 glass-like instruction panel.
-// No folder tabs, completion bars, extra status panel, or measurement decisions.
+// Bottom-up panel fill and native-shape check; no folders, extra windows, or measurement decisions.
 public sealed class ReachSpatialProgress : IDisposable {
     readonly ReachSpatialProgressStyle style; readonly Transform parent;
-    GameObject root; RectTransform rect; Text instruction,stage;
+    readonly ReachMeasurementFeedback feedback=new ReachMeasurementFeedback();
+    GameObject root,check; RectTransform rect; Text instruction,stage;
+    Image motionFill;
     Image background; RawImage glow; Font font; Sprite rounded,borderSprite; Texture2D corners,borderTexture;
     // Preserve callers' lifetime accessors; both refer to the same sole panel.
     public GameObject Root => root;
     public GameObject InstructionRoot => root;
     public ReachSpatialProgress(Transform parent,ReachSpatialProgressStyle style) { this.parent=parent;this.style=style; }
     public void Apply(ReachSpatialProgressState data,Matrix4x4 anchor) {
-        if(data==null || !data.visible || data.anchor==null || data.instructionAnchor==null) { Hide();return; }
+        var feedbackPoint=data?.instructionAnchor;
+        if(data==null || !data.visible || data.anchor==null || data.instructionAnchor==null) {
+            feedback.Present(data,Vector3.zero,false,0);Hide();return;
+        }
         EnsureView();if(root==null)return;
+        feedback.Present(data,feedbackPoint!=null?anchor.MultiplyPoint3x4(Point(feedbackPoint)):Vector3.zero,style.feedbackSound,style.feedbackVolume);
         root.SetActive(true);
         Place(data.instructionAnchor,style.instructionOffset,data,anchor);
+        bool checkedState=data.state=="startRecognized"||data.state=="movementCompleted"||data.state=="completed";
+        instruction.gameObject.SetActive(!checkedState);check.SetActive(checkedState);
+        stage.transform.parent.gameObject.SetActive(!checkedState);
+        // Fill the glass Window itself, bottom to top; no separate track or bar.
+        float fill=checkedState?1:Mathf.Clamp01(data.motionProgress);
+        motionFill.rectTransform.sizeDelta=new Vector2(500,250*fill);
+        motionFill.color=style.progressTint;
+        motionFill.gameObject.SetActive(fill>0);
         instruction.text=data.instruction;instruction.fontSize=style.instructionSize*3;
         instruction.resizeTextForBestFit=true;instruction.resizeTextMinSize=60;instruction.resizeTextMaxSize=Mathf.Max(20,style.instructionSize)*3;
         stage.text="<color=#B8FF00>"+(data.stage+1)+"</color><color=#FFFFFF80>/3</color>";
-        // Original preparation glow asset. The moving-measurement frame has no glow.
-        if(glow!=null)glow.gameObject.SetActive(data.state=="preparing"||data.state=="startRecognized");
+        if(glow!=null)glow.gameObject.SetActive(fill>0);
     }
     public void PresentAboveBall(ReachSpatialProgressState data, ReachUnityPlatformBridge.Point ball, Matrix4x4 anchor) {
         if(data==null || !data.visible || root==null) { Hide();return; }
         root.SetActive(true);
         Place(ball??data.anchor,ball!=null?new Vector3(0,style.ballInstructionLift,0):Vector3.zero,data,anchor);
+        feedback.Move(anchor.MultiplyPoint3x4(Point(ball??data.anchor)));
     }
     void Place(ReachUnityPlatformBridge.Point position,Vector3 offset,ReachSpatialProgressState data,Matrix4x4 anchor) {
         Vector3 right=Direction(data.right,Vector3.right),up=Direction(data.up,Vector3.up),forward=Direction(data.forward,Vector3.forward);
@@ -121,27 +141,56 @@ public sealed class ReachSpatialProgress : IDisposable {
         var glass=Resources.Load<Material>("ReachProgress/ReachGlassPanel");
         if(glass!=null) { background.material=glass; background.type=Image.Type.Simple; }
         else Debug.LogWarning("[ReachProgress] URP glass material missing; using transparent UI fallback");
-        var border=Box("Figma glass border",rect,new Vector2(500,250),Vector2.zero,new Color(1,1,1,.4f));border.sprite=borderSprite;
+        // Two nested clips keep the outer corners rounded and the rising edge flat.
+        var clip=Box("Panel progress clip",rect,new Vector2(500,250),Vector2.zero,Color.white);
+        clip.gameObject.AddComponent<Mask>().showMaskGraphic=false;
+        var fillRect=Node("Panel progress fill",clip.transform,new Vector2(500,0),Vector2.zero);
+        fillRect.anchorMin=fillRect.anchorMax=new Vector2(.5f,0);
+        fillRect.pivot=new Vector2(.5f,0);
+        motionFill=fillRect.gameObject.AddComponent<Image>();motionFill.color=style.progressTint;motionFill.raycastTarget=false;
+        fillRect.gameObject.AddComponent<RectMask2D>();
         var texture=Resources.Load<Texture2D>("ReachProgress/Glow");
         if(texture!=null) {
-            var r=Node("Figma 690:1250 glow",rect,new Vector2(500,91),new Vector2(0,-79.5f));
+            var r=Node("Figma fill-edge glow",fillRect,new Vector2(500,91),Vector2.zero);
+            r.anchorMin=r.anchorMax=new Vector2(.5f,1);r.pivot=new Vector2(.5f,1);
             glow=r.gameObject.AddComponent<RawImage>();glow.texture=texture;glow.color=new Color(1,1,1,.2f);glow.raycastTarget=false;
-            // Keep the original gradient clipped inside the rounded panel.
-            // A standard UI mask preserves rounded clipping independently of the
-            // graph's transparent alpha and its generated Canvas stencil pass.
-            var clip=Box("Preparation glow clip",rect,new Vector2(500,250),Vector2.zero,Color.white);
-            clip.gameObject.AddComponent<Mask>().showMaskGraphic=false;
-            r.SetParent(clip.transform,false);
         }
+        var border=Box("Figma glass border",rect,new Vector2(500,250),Vector2.zero,new Color(1,1,1,.4f));border.sprite=borderSprite;
         var badge=Box("Figma stage badge",rect,new Vector2(64,37),new Vector2(-198,86.5f),new Color(106/255f,106/255f,106/255f,.8f));
         stage=Label("Current stage",badge.transform,new Vector2(64,37),Vector2.zero,17);stage.supportRichText=true;
         stage.fontSize=51;stage.rectTransform.sizeDelta*=3;stage.rectTransform.localScale=Vector3.one/3;
         instruction=Label("Primary instruction",rect,new Vector2(1380,360),Vector2.zero,style.instructionSize*3);
         instruction.rectTransform.localScale=Vector3.one/3;
+        var checkRect=Node("Figma checkmark.circle.fill",rect,new Vector2(32,32),Vector2.zero);
+        check=checkRect.gameObject;check.AddComponent<ReachCheckGraphic>().raycastTarget=false;check.SetActive(false);
     }
     public void Hide() {if(root!=null)root.SetActive(false);}
     public void Dispose() {
-        Release(root);Release(rounded);Release(corners);Release(borderSprite);Release(borderTexture);root=null;rect=null;glow=null;
+        feedback.Dispose();
+        Release(root);Release(rounded);Release(corners);Release(borderSprite);Release(borderTexture);root=null;rect=null;glow=null;check=null;motionFill=null;
     }
     static void Release(UnityEngine.Object obj) { if(obj==null)return;if(Application.isPlaying)UnityEngine.Object.Destroy(obj);else UnityEngine.Object.DestroyImmediate(obj); }
+}
+
+// Unity equivalent of Figma's SF Symbol checkmark.circle.fill, using native UI geometry.
+// This avoids platform-specific font glyphs and remains sharp at world-space panel scale.
+public sealed class ReachCheckGraphic : MaskableGraphic {
+    protected override void OnPopulateMesh(VertexHelper mesh) {
+        mesh.Clear();const int segments=64;float radius=rectTransform.rect.width*.5f;
+        var white=new Color(1,1,1,.96f);mesh.AddVert(Vector3.zero,white,Vector2.zero);
+        for(int i=0;i<=segments;i++) {
+            float a=2*Mathf.PI*i/segments;mesh.AddVert(new Vector3(Mathf.Cos(a)*radius,Mathf.Sin(a)*radius),white,Vector2.zero);
+            if(i>0)mesh.AddTriangle(0,i,i+1);
+        }
+        var ink=new Color(.18f,.21f,.16f,1);
+        Stroke(mesh,new Vector2(-.43f,0)*radius,new Vector2(-.1f,-.3f)*radius,.14f*radius,ink);
+        Stroke(mesh,new Vector2(-.1f,-.3f)*radius,new Vector2(.47f,.36f)*radius,.14f*radius,ink);
+    }
+    static void Stroke(VertexHelper mesh,Vector2 a,Vector2 b,float halfWidth,Color color) {
+        Vector2 d=(b-a).normalized,n=new Vector2(-d.y,d.x)*halfWidth;
+        int i=mesh.currentVertCount;
+        mesh.AddVert(a+n,color,Vector2.zero);mesh.AddVert(a-n,color,Vector2.zero);
+        mesh.AddVert(b-n,color,Vector2.zero);mesh.AddVert(b+n,color,Vector2.zero);
+        mesh.AddTriangle(i,i+1,i+2);mesh.AddTriangle(i,i+2,i+3);
+    }
 }

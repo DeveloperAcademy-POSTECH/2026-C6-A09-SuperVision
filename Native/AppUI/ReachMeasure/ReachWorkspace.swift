@@ -249,7 +249,7 @@ enum ReachWorkspaceBuilder {
                 var last: ReachRawObservation?
                 for x in ordered {
                     var reason = x.reason
-                    var valid = x.inclusion == "observed" && x.frameID == frame.id && x.hand == hand && x.position?.vector.allFinite == true && x.time.isFinite
+                    var valid = x.inclusion == "observed" && x.tracking.positionEstimated != true && x.frameID == frame.id && x.hand == hand && x.position?.vector.allFinite == true && x.time.isFinite
                     if let previous = last, let p = x.position, let q = previous.position,
                        previous.segmentID == x.segmentID, previous.route == x.route, x.time-previous.time < 0.15,
                        x.time > previous.time, simd_distance(p.vector,q.vector)>0.08 { valid = false; reason = "positionJump" }

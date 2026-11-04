@@ -43,7 +43,7 @@ import simd
   check(first.status.contains("측정 시작"),"first ready status references existing 2D control")
   s.startFirstMovement();frames(25,palm)
   let movingPacket=frame(),moving=movingPacket.spatialProgress!,originalAnchor=moving.anchor,originalInstruction=moving.instructionAnchor
-  check(moving.state=="measuring" && moving.instruction=="공을 눈으로 따라가세요." && moving.tracking=="normal","guidance derives from actual recording phase")
+  check(moving.state=="measuring" && moving.instruction=="공을 따라 손을 움직이세요." && moving.tracking=="normal","guidance derives from actual recording phase")
   check(moving.bars==[0,0,0] && !moving.completed.contains(true),"recording never partially fills completion slots")
   let raw=try encoder.encode(s.rawObservations),samples=try encoder.encode(s.samples)
   let a=frame().spatialProgress!,b=frame().spatialProgress!

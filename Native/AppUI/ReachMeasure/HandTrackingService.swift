@@ -39,6 +39,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
     private(set) var environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
     private var hand: AffectedHand = .right
     private var running = false
+    private var measurementResolver = ReachMeasurementHandResolver()
     private let diagnosticsEnabled = ProcessInfo.processInfo.arguments.contains("--reach-device-diagnostics")
     private var diagnosticNextLog = 0.0
     private var diagnosticLastPacket: Double?
@@ -54,6 +55,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
 
     func start(hand: AffectedHand) async throws {
         self.hand = hand; running = true; hands = [:]; latest = nil; errorMessage = nil
+        measurementResolver.reset()
         diagnosticLastPacket = nil; diagnosticLastValidHand = nil; diagnosticLastValidReceipt = nil; diagnosticNextLog = 0
         ReachUnityTransport.configure(right: hand == .right, running: true)
         refreshDevice(at: CACurrentMediaTime())
@@ -81,12 +83,20 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
             handTracked: selected.skeletonKnown ? selected.tracked : nil, skeletonAvailable: selected.skeletonKnown ? selected.skeletonAvailable : nil,
             wristTracked: selected.skeletonKnown && selected.skeletonAvailable ? selected.wristValid : nil,
             middleFingerKnuckleTracked: selected.skeletonKnown && selected.skeletonAvailable ? selected.knuckleValid : nil)
-        if selected.tracked && selected.skeletonKnown && selected.skeletonAvailable && selected.sourceAge.isFinite && selected.sourceAge >= 0 && selected.wristValid && selected.knuckleValid {
-            let center = (selected.wrist.value + selected.knuckle.value)*0.5
-            latest = center.x.isFinite && center.y.isFinite && center.z.isFinite ? PalmObservation(palm: center,time: received-Double(selected.sourceAge)) : nil
-            statusMessage = "\(hand.title) 손바닥 위치를 인식하고 있어요"
+        let allowed = frame.providerRunning && frame.handPermission != 2 && frame.worldPermission != 2 && frame.error.isEmpty &&
+            deviceTransform != nil && frame.immersiveReady && selected.tracked && selected.skeletonKnown && selected.skeletonAvailable &&
+            selected.sourceAge.isFinite && selected.sourceAge >= 0 && selected.sourceAge < 0.25
+        let resolved = allowed ? measurementResolver.resolve(
+            wrist: selected.wristValid ? selected.wrist.value : nil,
+            knuckle: selected.knuckleValid ? selected.knuckle.value : nil, time: received-Double(selected.sourceAge)) : nil
+        if let resolved {
+            trackingState.positionSource = resolved.source
+            trackingState.positionEstimated = resolved.estimated
+            latest = PalmObservation(palm: resolved.position,time: received-Double(selected.sourceAge))
+            statusMessage = "\(hand.title) 손 위치를 인식하고 있어요"
         } else {
             latest = nil
+            trackingState.positionSource = measurementResolver.reference?.rawValue
             if !frame.providerRunning { statusMessage = "Unity XR Hands 공급자 시작을 기다리고 있어요" }
             else if !selected.tracked {
                 let other = hand == .right ? frame.left : frame.right
@@ -94,8 +104,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
             }
             else if !selected.skeletonKnown || !selected.skeletonAvailable { statusMessage = "손은 보이지만 관절 위치를 확인하고 있어요" }
             else if !selected.sourceAge.isFinite || selected.sourceAge < 0 || selected.sourceAge >= 0.25 { statusMessage = "손의 원본 관측 갱신을 기다리고 있어요" }
-            else if !selected.wristValid { statusMessage = "손목 위치를 확인하지 못했어요" }
-            else { statusMessage = "가운데손가락 시작 관절을 확인하고 있어요" }
+            else { statusMessage = "기준 손 관절의 위치를 다시 확인하고 있어요" }
         }
         if diagnosticsEnabled {
             let freshHand = latest.map { ReachGeometry.isFresh(now:time, timestamp:$0.time, maximumAge:0.25) } ?? false
@@ -104,9 +113,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
                 (deviceTransform == nil ? "head-invalid" :
                 (!selected.tracked ? "selected-hand-not-tracked" :
                 (!selected.skeletonKnown || !selected.skeletonAvailable ? "skeleton-unavailable" :
-                (!selected.wristValid ? "wrist-invalid" :
-                (!selected.knuckleValid ? "knuckle-invalid" :
-                (!freshHand ? "source-stale-or-invalid" : "accepted"))))))
+                (!freshHand ? "source-stale-or-invalid" : "accepted"))))
             diagnose(time:time, received:received, bytes:data.count, stage:stage)
         }
         environmentSnapshot = EnvironmentSnapshot(isRunning: frame.planesRunning, surfaces: frame.planes.compactMap { p in
@@ -132,6 +139,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
         })
     }
     func stop() {
+        measurementResolver.reset()
         running = false; ReachUnityTransport.configure(right: hand == .right,running: false)
         hands = [:]; latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
         environmentSnapshot = EnvironmentSnapshot(isRunning: false,surfaces: [])

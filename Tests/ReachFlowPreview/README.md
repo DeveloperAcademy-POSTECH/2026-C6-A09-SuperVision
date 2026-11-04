@@ -1,3 +1,27 @@
+# Swift 공간 렌더링 비교 모드 (Unity 없이 실행)
+
+`build_preview.py --native-spatial`은 별도 bundle `com.supervision.ReachNativeSpatialPreviewQA`를 만든다. 기존 Unity 앱과 기본 QA 앱을 대체하지 않는다.
+
+- RealityKit ModelEntity의 빨간 구(지름 0.12m), SwiftUI glassBackgroundEffect Attachment의 500×250 안내/단일 단계 배지, 실제 관측 DTO의 흰 점선 메시를 표시한다.
+- 진행 정도는 별도 막대 없이 glass 패널 자체가 아래에서 위로 채워지는 방식으로 표시한다. 체크 화면은 전체가 채워지며, 실제 손 기반 snapshot 진행률을 사용한다.
+- 기존 ReachSession/Coordinator/Store와 Unity에도 보내는 동일한 표시 snapshot을 사용한다. 렌더러에 출발점·완료·경로 clock 판정을 복제하지 않는다. native 좌표의 -z 전방을 그대로 사용한다.
+- 팔 선택·양손 인식·첫 시작 버튼은 기존 ContentView를 사용한다. Start 후 2D 창을 닫고, 정상 저장 완료 시 가동 범위 결과창은 다시 열지 않는다. 중단·저장 실패 시 복구 UI는 유지한다. run loop는 창 수명과 분리한다.
+- **합성 손/머리 입력 전용 비교 앱이다.** 수동으로 팔을 선택하고 시작할 수 있지만 실제 손 추적·어깨 측정·권한 처리는 연결하지 않는다. 앱 내부에 합성 입력 표시가 유지되며 저장도 별도 synthetic 컨테이너다.
+- `--flow-preview-autoplay`를 전달할 때만 첫 시작 버튼을 대행한다. 기본 실행에서는 사용자가 시작을 누른다.
+- Attachment의 실제 bounds로 폭 0.42m를 맞추고, Unity와 같은 공 위 0.23m 위치에 표시한다. 사용자 머리를 따라 움직이는 UI를 추가하지 않는다. 실기기 선명도/가독성/시야 범위는 별도 확인한다.
+
+```sh
+python3 Tests/ReachFlowPreview/check_native_trail.py
+python3 Tests/ReachFlowPreview/build_preview.py --native-spatial --output /tmp/ReachSwift-build
+python3 Tests/ReachFlowPreview/run_preview.py --native-spatial --app-output /tmp/ReachSwift-build --output /tmp/ReachSwift-run --device <visionOS-Simulator-UDID> --record
+```
+
+직접 조작할 때는 생성된 앱을 Simulator에 설치한 후 autoplay 인수 없이 실행한다. Unity Metal CompositorSpace에 RealityView를 얹은 구현이 아니라, **독립 QA 앱의 RealityKit ImmersiveSpace**다. 제품 적용에는 native ARKit 센서 adapter와 공간 수명 통합 검증이 추가로 필요하다.
+
+기존 Unity 선택 이유는 #75·#78에서 기존 Unity 렌더러 재사용을 명시했고, 제품의 3D 공간이 Unity Metal을 사용하기 때문이다. SwiftUI 공/공간 UI가 불가능해서가 아니다. 현재 비교 모드는 이 경계를 바꾸지 않고 native glass와 렌더링을 평가한다.
+
+---
+
 # Issue #78 Unity 공간 UI QA
 
 `python3 Tests/check_reach_spatial_progress.py --output <fixtures>`는 실제 Session의 준비·관측·이탈·복귀·완료와 재측정, 좌우 배치, 건측/과거 결과 제외를 검증한다. raw/result 계산은 UI로 변경하지 않는다. 완료 진행 바는 실제 동작이 끝난 칸만 1로 채우는 3칸 구조이며 준비·이탈·복귀의 부분 진행률은 사용하지 않는다. 안내는 최초 정면 고정, 폴더·3칸은 공 영역 위쪽의 별도 앵커로 검증한다.
@@ -29,7 +53,7 @@ attempts to retain all six existing video/layout checks; it never switches arms
 inside a measurement attempt. Older six-task descriptions below are historical.
 
 
-This target compiles the **production ContentView, result views, ReachSession,
+This target compiles the **production ContentView, ReachSession,
 ReachMeasurementCoordinator and ReachWorkspaceStore**. The sensor input and Unity
 transport are fake. It is **not the exported Unity player**, and it does not validate
 real hand tracking, camera/plane sensing, Unity world markers, permissions or device accuracy.

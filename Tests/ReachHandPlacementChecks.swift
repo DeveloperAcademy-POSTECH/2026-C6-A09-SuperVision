@@ -97,7 +97,7 @@ import simd
    check(s.phase == .measuring && s.spatialGuidanceRequested,"ready begins measurement without reopening 2D")
    s.prepare(demo:false);check(!s.spatialGuidanceRequested,"new attempt restores initial 2D start policy")
   }
-  // Product policy: explicit first Start, a stationary 2-second visual cue, then
+  // Product policy: explicit first Start, a 2-second center-to-start visual cue, then
   // fresh actual-hand preparation. No visual cue position is ever measured.
   for hand in AffectedHand.allCases {
    let s=ReachSession();s.usesBallGuidance=true;s.usesHandPlacementPreparation=true;s.observesBallStartBeforePlacement=true;s.startHoldBeforeFixingSeconds=3;s.usesBodyReferencedGuidance=true;s.hand=hand;s.prepare(demo:false);s.spaceIsOpen=true;s.confirmRecognitionReference(head)
@@ -108,15 +108,17 @@ import simd
    var packet=ReachVisualizationState().frame(session:s)
    check(!packet.hasGuidanceBall && packet.spatialProgress?.visible == false,"no Unity panel duplicates the first 2D Start screen")
    s.requestSpatialGuidance();let position=s.ballPosition
+   check(abs(s.localPosition(position).x)<0.00001,"visual preparation begins at initial head-front center")
    for _ in 0..<30 {tick(palm)}
    packet=ReachVisualizationState().frame(session:s)
-   check(s.isObservingBallStart && s.movementStartWorld==nil && s.ballPosition==position,"first second observes stationary ball without capturing start")
+   check(s.isObservingBallStart && s.movementStartWorld==nil && s.ballPosition != position,"first second follows center-to-start ball without capturing start")
    check(packet.spatialProgress?.state=="observingStart" && packet.spatialProgress?.instruction=="공을 눈으로 따라가세요.","look instruction is a distinct visible preparation state")
    let elapsed=s.ballStartObservationElapsed;for _ in 0..<30 {tick(nil,headValid:false)}
    check(s.ballStartObservationElapsed==elapsed,"missing head pauses visual preparation clock")
    for _ in 0..<35 {tick(nil)}
    packet=ReachVisualizationState().frame(session:s)
    check(!s.isObservingBallStart && s.movementStartWorld==nil && s.rawObservations.isEmpty,"two-second visual cue alone cannot produce a hand start or samples")
+   check(simd_distance(s.localPosition(s.ballPosition),s.ballConfiguration.position(route:s.currentRoute,hand:hand,progress:0))<0.00001,"visual approach ends at exact route start")
    check(packet.spatialProgress?.instruction=="공을 향해 팔을 뻗어주세요","reach instruction appears even before the hand enters view")
    for _ in 0..<12 {tick(palm)}
    packet=ReachVisualizationState().frame(session:s)

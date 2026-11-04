@@ -133,7 +133,7 @@
                   ]
                 },
                 "jointMethod": {
-                  "const": "wrist-middleFingerKnuckle midpoint"
+                  "enum": ["wrist-middleFingerKnuckle midpoint", "wrist", "middleFingerKnuckle"]
                 },
                 "tracking": {
                   "type": "object",
@@ -187,7 +187,9 @@
                           "type": "null"
                         }
                       ]
-                    }
+                    },
+                    "positionSource": { "enum": ["wrist", "middleFingerKnuckle", null] },
+                    "positionEstimated": { "type": ["boolean", "null"] }
                   },
                   "additionalProperties": false
                 },

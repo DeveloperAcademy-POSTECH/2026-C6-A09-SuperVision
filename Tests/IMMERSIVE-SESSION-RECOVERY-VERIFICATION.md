@@ -31,9 +31,15 @@
 
 ## 실행·녹화 및 남은 확인
 
-전용 `DYNO Recovery 97` Simulator 부팅은 `launchd failed to respond` / NSPOSIXError60으로 실패했다. Device Hub 입력도 CUA `noWindowsAvailable(-10005)` 오류로 실패했다. **이번 수정의 Simulator 앱 설치/실행·화면 검증·녹화는 수행하지 못했다.** 다른 기기나 CoreSimulator 서비스를 종료하지 않았다.
+최초 전용 `DYNO Recovery 97` 부팅은 `launchd failed to respond` / NSPOSIXError60으로 실패했다. 2026-11-05 재시도에서는 CLI 부팅에 `Invalid connectionUUID specified`/22, Device Hub에 화면 연결 시간 초과/4002 및 display identifier 없음/19가 기록됐다. 이 단계는 앱 실행 전 환경 실패다.
 
-Vision Pro에서 크라운/홈 이탈→복귀→타이틀→새 게임, HUD/큰 메뉴/결과 X 닫기와 실제 렌더러 재생성이 남은 확인 항목이다. UIKit/Unity 실제 생명주기 순서와 기기 부하에서의 유예시간 적합성을 자동 검사 성공으로 대체하지 않는다. 기기 설치/실행·해결 확인, 원격 코드 푸시/PR/병합은 수행하지 않았다.
+새 전용 `DYNO Recovery 97 Retry`(visionOS27.0)에서는 초기 화면 연결 시간 초과 뒤 compact 뷰로 전환하여 홈 화면을 확인했다. 최종 네이티브 Debug 앱 설치(exit0)·실행(PID24755)·스플래시→타이틀 표시, Device Hub의 실제 Home 버튼으로 타이틀이 흐려지고 앱 아이콘이 나오는 동작은 **직접 관찰하고 녹화했다**. Unity/IL2CPP 콘텐츠는 위 #68 재사용 빌드라는 제한이 동일하다.
+
+**게임 진입·게임 도중 홈 복귀·X 닫기 복구는 검증 미완료**다. 화면 내 타이틀 버튼과 홈 앱 아이콘 모두 클릭으로 전환되지 않았다. 콘텐츠 입력 모드 선택·반복/긴 클릭·포인터 캡처도 시도했으나 해결되지 않아 앱 코드의 원인으로 확정하지 않는다. 새 기기만 재시작한 뒤에도 화면 연결 시간 초과가 재발했다. 뷰어를 재연결하여 앱 재실행(PID27918)·타이틀을 다시 확인했으나 시작 버튼 입력 문제는 동일했다. 다른 작업의 기기나 공용 CoreSimulator 서비스는 종료하지 않았다.
+
+로컬 재녹화: `.local-work/recovery97-title-home-confirmed.mp4`(H.264,3840×2160,약39초,정상 종료 및 전체 디코딩 검사), 보기용 `.local-work/recovery97-title-home-review.mp4`. 최초 녹화는 기기 종료와 겹쳐 파일이 손상되어 근거에서 제외했다. **타이틀/홈 표시 및 입력 시도 영상이며 소프트락 해결 성공 영상이 아니다.**
+
+Vision Pro에서 크라운/홈 이탈→복귀→타이틀→새 게임, HUD/큰 메뉴/결과 X 닫기와 실제 렌더러 재생성이 남은 확인 항목이다. UIKit/Unity 실제 생명주기 순서와 기기 부하에서의 유예시간 적합성을 자동 검사 성공으로 대체하지 않는다. 실기기 설치/실행·해결 확인, 원격 코드 푸시/PR/병합은 수행하지 않았다.
 
 ## 재실행
 

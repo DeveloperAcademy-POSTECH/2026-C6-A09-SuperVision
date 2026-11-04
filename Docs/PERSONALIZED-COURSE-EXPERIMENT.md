@@ -9,7 +9,7 @@
 
 ## 실행 — 공통 끝점 구현
 
-Unity 6000.3.27f1, develop e5cfec4 및 PR #71·#74·#76 통합 기반. `DYNO_PERSONALIZED=1`을 설정하고 `TitleEntryBuildVerification.Run`으로 Export한다. `DYNO_TITLE_EXPORT`는 새 출력 경로, `DYNO_TITLE_SDK=device`는 기기용이며 생략하면 Simulator다. 실험 Info.plist 플래그가 없으면 기존 랜덤 코스를 유지한다.
+Unity 6000.3.27f1, 최신 develop `e3a6abb` 및 PR #71·#74·#76 통합 기반(로컬 병합 `47ce06a`, 2026-11-05). 최신 기기용 build20261105.18은 Debug/Release 빌드·서명 완료이며 무선 기기 연결 불가로 설치 대기 중이다. 이전 설치본은20261104.19다. `DYNO_PERSONALIZED=1`을 설정하고 `TitleEntryBuildVerification.Run`으로 Export한다. `DYNO_TITLE_EXPORT`는 새 출력 경로, `DYNO_TITLE_SDK=device`는 기기용이며 생략하면 Simulator다. 실험 Info.plist 플래그가 없으면 기존 랜덤 코스를 유지한다.
 
 개인화 실험 export는 **DYNO A-B 18** / `com.dyno.personalized18` / 파란 **EXP** 배지의 `DYNOExperimentIcon`을 함께 사용한다. 기존 DYNO EXP의 3-layer 아이콘을 재사용하며 일반 export의 이름·식별자·아이콘은 유지한다. 게임의 실험 플래그와 Unity의 Development Build 옵션은 별개다.
 

@@ -113,8 +113,7 @@ struct DevelopmentTitleView: View {
                 if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
                    let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
                     ReachUnityTransport.configure(right: true, running: true)
-                    send(1)
-                    return
+                    send(1); return
                 }
                 try? await Task.sleep(for: .milliseconds(50))
             }

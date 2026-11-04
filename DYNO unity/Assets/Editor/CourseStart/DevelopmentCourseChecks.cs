@@ -34,7 +34,6 @@ public static class DevelopmentCourseChecks
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
     {
-        ClimbGroundChecks.Verify();
         MountainMapChecks.Verify();
         SummitTopOutChecks.Verify();
         SeededClimbLayoutChecks.Verify();
@@ -111,7 +110,7 @@ public static class DevelopmentCourseChecks
                 var backdrop = controller.courseView.Backdrop;
                 Check(backdrop.IsBuilt && backdrop.SurfaceMesh.vertexCount > 0, "Cliff generated after hold fitting");
                 CheckCliff(backdrop);
-                CheckGround();
+                CheckFloorReference();
                 backgroundPosition=controller.courseView.EnvironmentRoot.position;
                 Check(controller.courseView.EnvironmentRoot.parent!=backdrop.transform.parent,"Distant scenery is separate from moving cliff");
                 foreach(var hold in controller.courseView.ClimbRun.Holds) {
@@ -125,10 +124,9 @@ public static class DevelopmentCourseChecks
                 backdrop.SetOpacity(.5f,true);
                 Check(backdrop.IsVisible && backdrop.OutlineOpacity>0,"Half opacity retains silhouette");
                 backdrop.SetVisible(false);
-                Check(!backdrop.IsVisible && !backdrop.Ground.IsVisible && backdrop.OutlineOpacity>0 && controller.courseView.ClimbRun.Holds[31].gameObject.activeInHierarchy, "Zero opacity retains outlines and holds");
+                Check(!backdrop.IsVisible && backdrop.OutlineOpacity>0 && controller.courseView.ClimbRun.Holds[31].gameObject.activeInHierarchy, "Zero opacity retains outlines and holds");
                 Check(controller.courseView.ClimbRun.Motor.Height==height,"Appearance does not move gameplay");
                 backdrop.SetVisible(true);
-                Check(backdrop.Ground.IsVisible,"Ground follows full cliff visibility");
                 Check(backdrop.OutlineOpacity==0,"Full cliff hides outlines");
                 Check(backdrop.SummitHeight>=controller.courseView.ClimbRun.MinimumSummitHeight,"Summit clears actual normal hold contact bounds by 30cm");
                 controller.Pause();
@@ -162,7 +160,7 @@ public static class DevelopmentCourseChecks
                         sourceTime = Time.realtimeSinceStartupAsDouble }, default);
                     replayTime = Time.realtimeSinceStartupAsDouble; stage = 8; return;
                 }
-                CheckGround();
+                CheckFloorReference();
                 var minimap = controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
                 Check(minimap.Progress.valid && Mathf.Abs(minimap.Progress.fraction - controller.courseView.ClimbRun.ProgressFraction) < .02f,
                     "Minimap observes actual motor progress");
@@ -195,7 +193,7 @@ public static class DevelopmentCourseChecks
             else if (stage == 17)
             {
                 var run = controller.courseView.ClimbRun;
-                CheckGround();
+                CheckFloorReference();
                 Check(run.IsPaused && run.Summit.Offset == frozenSummitOffset && run.Summit.Travel == frozenSummitTravel,
                     "Pause freezes automatic ascent/landing");
                 Check(controller.RemainingSeconds == frozenTime && controller.EndReason != 3 && run.ProgressFraction < 1,
@@ -206,7 +204,7 @@ public static class DevelopmentCourseChecks
             }
             else if (stage == 8)
             {
-                CheckGround();
+                CheckFloorReference();
                 Check(controller.RemainingSeconds == frozenTime && controller.courseView.ClimbRun.Motor.Height == frozenHeight,
                     "Pause freezes both clock and climbing while input changes");
                 Check(Mathf.Abs(controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().Progress.height - frozenHeight*.9f) < .0001f, "Paused minimap stays fixed");
@@ -232,7 +230,7 @@ public static class DevelopmentCourseChecks
             else if ((stage == 10 || stage == 11 || stage == 12 || stage == 14) && controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
             {
                 var run = controller.courseView.ClimbRun;
-                CheckGround();
+                CheckFloorReference();
                 Check(controller.RemainingSeconds > 179 && run.Motor.Height == 0 && run.UsedHoldCount == 0 && !run.UsedSimulatedInput,
                     "Restart resets time, height, used holds and simulated input: " +
                     $"time={controller.RemainingSeconds}, height={run.Motor.Height}, used={run.UsedHoldCount}, simulated={run.UsedSimulatedInput}");
@@ -264,7 +262,7 @@ public static class DevelopmentCourseChecks
                     Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Results, "Return request starts from results");
                     removedRun = run; removedCourse = run.gameObject;
                     removedPresentation = new UnityEngine.Object[] {
-                        controller.courseView.Backdrop, controller.courseView.Backdrop.Ground, controller.courseView.Backdrop.Ground.Geometry.Terrain, controller.courseView.Backdrop.Ground.GroundMaterial, controller.courseView.Gloves, controller.courseView.EnvironmentRoot
+                        controller.courseView.Backdrop, controller.courseView.Gloves, controller.courseView.EnvironmentRoot
                     };
                     Check(Array.TrueForAll(removedPresentation, item => item != null), "Cliff, gloves and environment exist before return");
                     titleRequestFrame = Time.frameCount;
@@ -291,7 +289,7 @@ public static class DevelopmentCourseChecks
             else if (stage == 16 && controller.courseView.Backdrop != null && controller.courseView.Backdrop.IsBuilt)
             {
                 CheckCliff(controller.courseView.Backdrop);
-                CheckGround();
+                CheckFloorReference();
                 controller.ReturnToTitle();
                 if(++geometrySeeds==10) { Debug.Log("CLIFF_GEOMETRY_CHECKS_PASSED seeds=10 actual-mesh-mounts/grouped-facets/summit/stationary-scenery");Finish(0); }
                 else { controller.courseView.courseSeed=geometrySeeds+1;controller.Begin(); }
@@ -305,16 +303,12 @@ public static class DevelopmentCourseChecks
         }
         catch (Exception error) { Debug.LogException(error); Finish(1); }
     }
-    static void CheckGround()
+    static void CheckFloorReference()
     {
-        var backdrop=controller.courseView.Backdrop;var ground=backdrop.Ground;var run=controller.courseView.ClimbRun;
-        Check(ground!=null && ground.Geometry!=null,"Ground built with cliff");
+        var backdrop=controller.courseView.Backdrop;var run=controller.courseView.ClimbRun;
         Check(backdrop.SummitHeight>=run.MinimumSummitHeight-.0001f,"Natural cliff preserves the latest summit hold clearance");
-        Check(ground.transform.parent==backdrop.transform && ground.transform.localPosition==Vector3.zero,"Ground inherits the cliff frame");
-        var point=new Vector3(0,ground.Geometry.FloorY,0);
-        var expected=run.transform.TransformPoint(point-Vector3.up*run.Motor.Height+(run.Summit?.Offset??Vector3.zero));
-        Check(Vector3.Distance(ground.transform.TransformPoint(point),expected)<.0001f,"Ground follows ascent and summit without head following");
-        Check(Mathf.Abs(ground.Geometry.FloorY+controller.courseView.groundStyle.eyeClearance)<.0001f,"Initial floor height stays fixed through restart/head turns");
+        Check(backdrop.BaseRim!=null && backdrop.BaseRim.Length>=2,"Cliff exposes its lower rim for authored environment anchoring");
+        Check(Mathf.Abs(backdrop.FloorReference.y+controller.courseView.groundStyle.eyeClearance)<.0001f,"Initial floor reference stays fixed through restart/head turns");
     }
     static void CheckCliff(SuperVision.ExperimentalClimb.ClimbBackdropView cliff)
     {

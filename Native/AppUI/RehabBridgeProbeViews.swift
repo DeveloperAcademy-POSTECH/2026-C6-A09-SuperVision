@@ -14,6 +14,7 @@ private enum ProbeKeys {
 }
 
 struct RehabSettingsBridgePOCView: View {
+    @State private var measurementRoute = ReachMeasurementWindowRoute.shared
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @AppStorage("RC.Measurement.active") private var measurementActive = false
     @State private var mode = 2
@@ -21,7 +22,9 @@ struct RehabSettingsBridgePOCView: View {
     @State private var isOpening = false
 
     var body: some View {
-        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
+        if measurementRoute.resumesMeasurement {
+            ReachUnityRootView(onReturnToTitle: { measurementRoute.resumesMeasurement = false })
+        } else if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
             DevelopmentTitleView()
         } else if measurementActive {
             ReachUnityRootView()

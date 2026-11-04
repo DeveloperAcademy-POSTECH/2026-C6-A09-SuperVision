@@ -8,6 +8,15 @@ final class ReachMeasurementCoordinator {
     private(set) var protocolStage: ProtocolStage = .affected
     private(set) var recognizedHands: [AffectedHand: ReachHandObservation] = [:]
     private(set) var recognitionTime = 0.0
+    // Runtime requests a short continuous both-hands acquisition. Legacy isolated
+    // callers can retain single-pose capture without changing stored data semantics.
+    var bothHandsRecognitionHoldSeconds: Double = 0
+    private var bothHandsValidSince: Double?
+    private var previousRecognitionTimes: [AffectedHand:Double] = [:]
+    private var lastValidRecognitionTime: Double?
+    private func resetRecognitionHold() {
+        bothHandsValidSince = nil; previousRecognitionTimes = [:]; lastValidRecognitionTime = nil
+    }
     private(set) var recognitionHint = "손목과 가운데손가락 시작 관절이 보이도록 해주세요."
     private(set) var forwardReach: ReachForwardReachMeasurement?
     private(set) var unaffectedRecord: ReachRawRecord?
@@ -88,13 +97,13 @@ final class ReachMeasurementCoordinator {
         unaffectedRecord = nil; unaffectedResult = nil; result = nil
         storageState = .idle; storageMessage = ""; selectedResultHand = unaffectedHand
         recognitionHint = "손목과 가운데손가락 시작 관절이 보이도록 해주세요."
-        forwardReach = nil; recognizedHands = [:]; protocolStage = .recognizingBothHands
+        forwardReach = nil; recognizedHands = [:]; resetRecognitionHold(); protocolStage = .recognizingBothHands
         session.hand = unaffectedHand; session.prepare(demo: demo); session.waitingForBothHands = true
     }
     func observeHands(_ hands: [AffectedHand: ReachHandObservation], now: Double, head: simd_float4x4? = nil) {
         recognizedHands = hands; recognitionTime = now
         guard protocolStage == .recognizingBothHands, session.active, session.spaceIsOpen,
-              AffectedHand.allCases.allSatisfy({ handIsValid($0) }) else { return }
+              AffectedHand.allCases.allSatisfy({ handIsValid($0) }) else { resetRecognitionHold(); return }
         if session.phase == .positioning {
             if let head { session.confirmRecognitionReference(head) } else { session.confirmSeatReference() }
         }
@@ -110,7 +119,20 @@ final class ReachMeasurementCoordinator {
             headToHandDistance:simd_length(position),frame:frame,capturedAt:ISO8601DateFormatter().string(from:Date()),
             monotonicTime:now,maximumSourceAge:session.configuration.staleSeconds,recognitionHands:pose)
         guard (try? measurement.validate()) != nil else {
+            resetRecognitionHold()
             recognitionHint = "양팔을 나란히 정면으로 뻗어주세요. 손 위치를 다시 확인합니다."; return
+        }
+        if bothHandsRecognitionHoldSeconds > 0 {
+            if let previous = lastValidRecognitionTime, now-previous > session.configuration.staleSeconds { resetRecognitionHold() }
+            // Repeated cached samples cannot satisfy the continuous recognition window.
+            if !previousRecognitionTimes.isEmpty && !AffectedHand.allCases.allSatisfy({ hand in
+                guard let time = hands[hand]?.time, let previous = previousRecognitionTimes[hand] else { return false }
+                return time > previous
+            }) { return }
+            previousRecognitionTimes = Dictionary(uniqueKeysWithValues:pose.map { ($0.hand,$0.sourceTime) })
+            lastValidRecognitionTime = now
+            if bothHandsValidSince == nil { bothHandsValidSince = now }
+            guard now-bothHandsValidSince! >= bothHandsRecognitionHoldSeconds else { return }
         }
         forwardReach = measurement; protocolStage = .recognitionComplete
         // Keep the sensor session gated: no healthy-arm trajectory or repeated movement.
@@ -214,9 +236,15 @@ final class ReachMeasurementCoordinator {
                     storageMessage = "저장 실패: \(error.localizedDescription) · 데이터를 유지하고 있어요. 다시 시도해주세요."
                 }
             }
+            // Presentation time for Figma's recognized hands -> checkmark sequence.
+            // Persistence already finished; no synthetic measurements are introduced.
+            let feedbackAttempt = record?.attemptID
+            if failed.isEmpty, protocolStage == .recognitionComplete, unaffectedResult != nil {
+                try? await Task.sleep(for: .milliseconds(1800))
+            }
             worker = nil
             storageState = failed.isEmpty ? (savedAttemptID == record?.attemptID && savedAttemptID != nil ? .saved : .idle) : .failed(storageMessage)
-            if failed.isEmpty, protocolStage == .recognitionComplete, let measurement = forwardReach,
+            if !Task.isCancelled, feedbackAttempt == record?.attemptID, failed.isEmpty, protocolStage == .recognitionComplete, let measurement = forwardReach,
                unaffectedResult != nil, session.active, session.spaceIsOpen {
                 startAffected(after:measurement)
             }

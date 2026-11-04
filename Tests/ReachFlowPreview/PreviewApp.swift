@@ -61,7 +61,7 @@ final class PreviewDiskFault: @unchecked Sendable {
         defer { runner?.cancel() }
         note("QA source UI / simulated input / no Unity player")
         while !Task.isCancelled {
-            if session.canStartFirstMovement { session.startFirstMovement() }
+            if ProcessInfo.processInfo.arguments.contains("--flow-preview-autoplay"), session.canRequestSpatialGuidance { session.requestSpatialGuidance() }
             if measurement.needsRunnerRestart {
                 runner?.cancel(); if let runner { await runner.value }; runner = nil
                 measurement.needsRunnerRestart = false
@@ -101,7 +101,10 @@ final class PreviewDiskFault: @unchecked Sendable {
                     }.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(0.85))
                 }
                 .task { await driver.run() }
-        }.defaultSize(width:880,height:750)
+        }
+        .windowStyle(.plain)
+        .windowResizability(.contentSize)
+        .defaultSize(width:880,height:750)
         // A transparent QA space satisfies the original ContentView open/close action.
         // This does NOT demonstrate production hand tracking in a Window-only app.
         ImmersiveSpace(id:"CompositorSpace") { RealityView { _ in } }

@@ -683,6 +683,33 @@ struct ReachForwardReachMeasurement: Codable {
     }
 }
 
+// Display-only body reference in the frozen initial-head frame, metres.
+// Head/device tracking does not provide a measured shoulder. Optional externally
+// calibrated shoulder input is accepted, but never required or inferred from #73's model.
+struct ReachGuidanceBodyReference {
+    var shoulder: SIMD3<Float>
+    var source: String
+    var radius: Float
+    var forwardOffset: Float
+    static func make(hand: AffectedHand, shoulder: SIMD3<Float>? = nil,
+                     halfShoulderWidth: Float = 0.18, headToShoulderDrop: Float = 0.22,
+                     radius: Float = 0.50, forwardOffset: Float = 0.75) -> Self {
+        let provided = shoulder.flatMap { $0.allFinite && $0.x * hand.sign > 0 && $0.y < 0 ? $0 : nil }
+        return .init(shoulder: provided ?? [hand.sign * halfShoulderWidth, -headToShoulderDrop, 0],
+                     source: provided == nil ? "estimated relative to initial head; not measured anatomy" : "externally calibrated shoulder in initial-head frame",
+                     radius: radius, forwardOffset: forwardOffset)
+    }
+    func path(for route: ReachRoute, hand: AffectedHand) -> ReachBallPathConfiguration {
+        var path = ReachBallPathConfiguration.defaults(for: route)
+        // A forward-shifted teaching arc prevents the cue from passing through the
+        // inferred torso. Its size is an adjustable visual prior, not arm length/ROM.
+        path.center = [shoulder.x * hand.sign, shoulder.y, shoulder.z - forwardOffset]
+        path.radius = radius
+        path.speed *= radius / 0.16 // preserve the previous per-movement cycle time
+        return path
+    }
+}
+
 // #75 display-only scaffold. Never a measurement target, reach estimate or detector input.
 struct ReachBallPathConfiguration {
     var radius: Float = 0.16

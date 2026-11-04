@@ -23,9 +23,9 @@ public static class ReachBallRenderingChecks {
                 var frame=JsonUtility.FromJson<ReachUnityPlatformBridge.Display>(File.ReadAllText(Environment.GetEnvironmentVariable("REACH_BALL_DISPLAY")));
                 Check(frame.hasGuidanceBall&&frame.hasPalm&&frame.guidanceState!=null,"actual Swift display decodes separate ball and hand");
                 bridge.Render(frame);
-                Check(target.activeSelf&&palm.activeSelf&&target.transform.position!=palm.transform.position,"two distinct spatial objects");
+                Check(target.activeSelf&&!palm.activeSelf&&!start.activeSelf&&!region.activeSelf,"guide visible without blue hand/start/return markers");
                 Check(Vector3.Distance(target.transform.position,new Vector3(frame.guidanceBall.x,frame.guidanceBall.y,-frame.guidanceBall.z))<.00001f,"existing canonical-to-Unity transform");
-                Check(target.transform.localScale.x>palm.transform.localScale.x,"guidance ball and small actual hand distinct");
+                Check(frame.guidanceBall!=frame.palm,"guide and observed hand DTO data remain independent");
                 var ball=target.transform.position;bridge.Render(frame);
                 Check(target.transform.position==ball,"unchanged paused packet cannot drift via smoothing");
                 frame.trailKey="segments";frame.showTrail=true;frame.demo=false;

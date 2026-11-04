@@ -38,7 +38,10 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [Range(.05f,.95f)] public float trailDashFraction=.5f;
     [Min(.0001f)] public float trailThickness=.002f;
     [Range(1,90)] public float trailRefreshHz=20;
-    public Color trailColor=new Color(.12f,.5f,1f,.65f);
+    [Header("Directional guide ball (not a contact target)")]
+    public Color guidanceBallColor=new Color(1f,.12f,.10f,1f);
+    [Min(.01f)] public float guidanceBallDiameter=.12f;
+    public Color trailColor=new Color(1f,1f,1f,.85f);
     double nextTrailUpdate; string shownTrailKey;
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
@@ -81,7 +84,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
         dottedTrail=new ReachDottedTrail(transform,markerMaterial);
-        target=Dot("Automatic guidance ball (not measured hand)",0.05f,Color.white);
+        target=Dot("Automatic guidance ball (not measured hand)",guidanceBallDiameter,guidanceBallColor);
         palm=Dot("Observed palm (blue, measured)",0.016f,new Color(.12f,.5f,1f));
         start=Dot("Movement start",0.024f,Color.blue);
         region=Dot("Return region",1, new Color(0,.3f,1,.14f));
@@ -301,15 +304,18 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         progressInbox.Receive(frame.spatialProgress,now);
         if(spatialProgress==null)spatialProgress=new ReachSpatialProgress(transform,progressStyle);
         spatialProgress.Apply(progressInbox.Current(now),frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity);
+        var currentProgress=progressInbox.Current(now);
+        spatialProgress.PresentAboveBall(currentProgress,frame.hasGuidanceBall?frame.guidanceBall:null,frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity);
         if(headCamera!=null) {
             if(frame.hasGuidanceBall)AvoidPanelOcclusion(frame.guidanceBall,frame.demo);
             if(frame.hasPalm)AvoidPanelOcclusion(frame.palm,frame.demo);
             if(frame.showTrail&&frame.trail!=null)foreach(var point in frame.trail)AvoidPanelOcclusion(point,frame.demo);
         }
         // Keep sensor packets and reference transforms intact; this is visibility only.
-        // Autonomous guide and actual hand remain separate; neither writes sensor input.
-        Place(target,frame.guidanceBall,frame.hasGuidanceBall,.05f); Place(palm,frame.palm,frame.hasPalm,.016f);
-        Place(start,frame.start,frame.hasStart,.024f); Place(region,frame.start,frame.hasStart,frame.radius*2);
+        // Only the white dotted trail represents the observed hand. Keep legacy point/return
+        // DTO fields for readers, but never display their blue debug geometry.
+        Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter); Place(palm,frame.palm,false,.016f);
+        Place(start,frame.start,false,.024f); Place(region,frame.start,false,frame.radius*2);
         // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.
         if(shownTrailKey!=frame.trailKey) { dottedTrail?.Dispose(); nextTrailUpdate=0; shownTrailKey=frame.trailKey; }
         if(!frame.showTrail || string.IsNullOrEmpty(frame.trailKey)) { dottedTrail?.Dispose(); nextTrailUpdate=0; }

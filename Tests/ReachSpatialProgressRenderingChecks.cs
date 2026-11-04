@@ -5,6 +5,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Rendering;
 public static class ReachSpatialProgressRenderingChecks {
     static int checks;
     static void Check(bool ok,string name) {if(!ok)throw new Exception(name);checks++;Debug.Log("SPATIAL UI PASS "+name);}
@@ -35,30 +36,25 @@ public static class ReachSpatialProgressRenderingChecks {
             using(var panel=new ReachSpatialProgress(host.transform,style)) {
                 foreach(var name in new[]{"preparing","measuring","lost","paused","completed"}) {
                     var frame=Read(name);panel.Apply(frame,Matrix4x4.identity);Canvas.ForceUpdateCanvases();
-                    Check(panel.Root.activeSelf&&panel.Root.GetComponentsInChildren<Button>(true).Length==0&&panel.Root.GetComponentsInChildren<GraphicRaycaster>(true).Length==0,"read-only panel "+name);
-                    var texts=panel.InstructionRoot.GetComponentsInChildren<Text>();
-                    Check(Array.Exists(texts,t=>t.name=="Primary instruction"&&t.text==frame.instruction),"full instruction "+name);
-                    Check(Array.Exists(panel.Root.GetComponentsInChildren<Text>(),t=>t.text.StartsWith((frame.stage+1)+"/3")),"stage number "+name);
-                    var images=panel.Root.GetComponentsInChildren<Image>();int fills=0;
-                    foreach(var image in images)if(image.name=="Completed movement slot") {Check(image.fillAmount==(frame.completed[fills]?1:0),"actual completion slot "+name+" "+fills);fills++;}
-                    Check(fills==3,"three folder bars "+name);
-                    panel.InstructionRoot.SetActive(false);Capture(panel.Root,name+"-slots");
-                    panel.InstructionRoot.SetActive(true);panel.Root.SetActive(false);Capture(panel.InstructionRoot,name+"-instruction");panel.Root.SetActive(true);
-                    Check(panel.Root.GetComponentsInChildren<Text>().Length>0&&panel.InstructionRoot.GetComponentsInChildren<Button>(true).Length==0,"separate read-only completion and instruction roots");
+                    Check(panel.Root==panel.InstructionRoot&&panel.Root.activeSelf,"one panel only "+name);
+                    Check(panel.Root.GetComponentsInChildren<Button>(true).Length==0&&panel.Root.GetComponentsInChildren<GraphicRaycaster>(true).Length==0,"read-only panel "+name);
+                    var texts=panel.Root.GetComponentsInChildren<Text>();
+                    Check(texts.Length==2&&Array.Exists(texts,t=>t.name=="Primary instruction"&&t.text==frame.instruction),"Figma instruction and single badge only "+name);
+                    Check(Array.Exists(texts,t=>t.name=="Current stage"&&t.text.Contains((frame.stage+1)+"</color>")&&t.text.Contains("/3")),"current stage badge "+name);
+                    Check(!Array.Exists(panel.Root.GetComponentsInChildren<Transform>(true),t=>t.name.Contains("Folder")||t.name.Contains("Progress track")||t.name.Contains("Completed movement slot")),"no folder tabs or progress bars instantiated "+name);
+                    Check(((RectTransform)panel.Root.transform).sizeDelta==new Vector2(500,250),"Figma 500x250 panel "+name);
+                    Capture(panel.Root,name+"-instruction");
                 }
-                panel.Apply(partial,Matrix4x4.identity);
-                Check(Array.TrueForAll(panel.Root.GetComponentsInChildren<Image>(),image=>image.name!="Completed movement slot"||image.fillAmount==0),"renderer uses actual completion flags even for a malformed partial bar");
-                var p=Read("measuring");panel.Apply(p,Matrix4x4.identity);var original=panel.Root.transform.position;var front=panel.InstructionRoot.transform.position;
-                var next=Read("measuring");next.anchor.x+=.2f;next.stage=1;panel.Apply(next,Matrix4x4.identity);
-                Check(panel.Root.transform.position!=original&&panel.InstructionRoot.transform.position==front,"only completion panel moves to new path anchor");
-                panel.Apply(p,Matrix4x4.identity);
+                var p=Read("measuring");panel.Apply(p,Matrix4x4.identity);var original=panel.Root.transform.position;
+                var next=Read("preparing");next.stage=1;panel.Apply(next,Matrix4x4.identity);
+                Check(panel.Root.GetComponentsInChildren<Text>()[0].text.Contains("2</color>"),"next stage replaces old badge");
                 panel.Root.SetActive(false);panel.Apply(p,Matrix4x4.identity);Check(panel.Root.activeSelf&&panel.Root.transform.position==original,"reactivation applies current full state");
                 panel.AvoidOccluding(Vector3.zero,original*2);Check(!panel.Root.activeSelf,"hide instead of covering a known hand/trail point");
                 panel.Apply(p,Matrix4x4.identity);panel.AvoidOccluding(Vector3.zero,original*.5f);Check(panel.Root.activeSelf,"near hand in front of panel stays visible");
-                style.offset=new Vector3(.1f,.05f,.1f);style.width=.5f;panel.Apply(p,Matrix4x4.identity);
+                style.instructionOffset=new Vector3(.1f,.05f,.1f);style.instructionWidth=.5f;panel.Apply(p,Matrix4x4.identity);
                 Check(Mathf.Abs(panel.Root.transform.localScale.x-.001f)<.000001f&&panel.Root.transform.position!=original,"placement and size settings applied");
-                p.visible=false;panel.Apply(p,Matrix4x4.identity);Check(!panel.Root.activeSelf&&!panel.InstructionRoot.activeSelf,"space close/recognition hides both panels");
-                panel.Dispose();var latest=Read("completed");panel.Apply(latest,Matrix4x4.identity);Check(panel.Root.activeSelf,"late reconstruction needs no old event replay");
+                p.visible=false;panel.Apply(p,Matrix4x4.identity);Check(!panel.Root.activeSelf,"space close/recognition hides panel");
+                panel.Dispose();panel.Apply(Read("completed"),Matrix4x4.identity);Check(panel.Root.activeSelf,"late reconstruction needs no old event replay");
             }
             // Exercise the actual nested display DTO and bridge's lazy reconstruction path.
             var packet=JsonUtility.FromJson<ReachUnityPlatformBridge.Display>(File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("REACH_SPATIAL_FIXTURES"),"display.json")));
@@ -69,9 +65,25 @@ public static class ReachSpatialProgressRenderingChecks {
             for(int i=0;i<4;i++){objects[i]=new GameObject(fields[i]);typeof(ReachUnityPlatformBridge).GetField(fields[i],flags).SetValue(bridge,objects[i]);}
             bridge.Render(packet);var field=typeof(ReachUnityPlatformBridge).GetField("spatialProgress",flags);
             var live=(ReachSpatialProgress)field.GetValue(bridge);
-            Check(live.Root!=null&&live.Root.activeSelf,"actual Swift nested packet drives existing bridge");
+            Check(live.InstructionRoot!=null&&live.InstructionRoot.activeSelf&&live.Root==live.InstructionRoot,"actual packet shows sole Figma instruction panel");
+            var unified=live.InstructionRoot.GetComponentsInChildren<Text>();
+            Check(unified.Length==2&&Array.Exists(unified,t=>t.text.Contains("1</color>")),"single 1/3 badge replaces folder tabs");
+            Check(Array.Exists(unified,t=>t.text==packet.spatialProgress.instruction),"actual Swift instruction shown without extra status");
+            var point=packet.guidanceBall;
+            Check(live.InstructionRoot.transform.position.y>point.y,"instruction is above guide ball");
+            Capture(live.InstructionRoot,"ball-instruction");
+            var previous=live.InstructionRoot.transform.position;point.x+=.1f;bridge.Render(packet);
+            Check(Mathf.Abs(live.InstructionRoot.transform.position.x-previous.x-.1f)<.0001f,"instruction follows guide position without changing measurement state");
+            foreach(var state in new[]{"preparing","trackingLost","completed"}) {
+                packet.spatialProgress.state=state;packet.spatialProgress.sequence++;packet.spatialProgress.generatedAt=ReachSpatialProgressInbox.Now;
+                packet.hasGuidanceBall=false;bridge.Render(packet);
+                var texts=live.InstructionRoot.GetComponentsInChildren<Text>();
+                Check(live.Root==live.InstructionRoot&&live.Root.activeSelf,"one panel even when ball hidden "+state);
+                Check(Array.Exists(texts,t=>t.text==packet.spatialProgress.instruction),"Swift remains instruction source "+state);
+                Check(live.InstructionRoot.GetComponentsInChildren<Button>(true).Length==0,"panel has no measurement controls "+state);
+            }
             live.Dispose();field.SetValue(bridge,null);bridge.Render(packet);live=(ReachSpatialProgress)field.GetValue(bridge);
-            Check(live.Root!=null&&live.Root.activeSelf,"late bridge view rebuild applies cached current snapshot");
+            Check(live.InstructionRoot!=null&&live.InstructionRoot.activeSelf&&live.Root==live.InstructionRoot,"late reconstruction restores only Figma panel");
             live.Dispose();UnityEngine.Object.DestroyImmediate(owner);foreach(var obj in objects)UnityEngine.Object.DestroyImmediate(obj);
             UnityEngine.Object.DestroyImmediate(host);Debug.Log("SPATIAL UI COMPLETE: "+checks+" checks");EditorApplication.Exit(0);
         } catch(Exception e){Debug.LogException(e);EditorApplication.Exit(1);}
@@ -82,13 +94,17 @@ public static class ReachSpatialProgressRenderingChecks {
         camera.transform.position=panel.transform.position-panel.transform.forward*.75f;camera.transform.rotation=panel.transform.rotation;
         camera.orthographic=true;camera.orthographicSize=.15f;
         camera.nearClipPlane=.01f;camera.farClipPlane=10;camera.fieldOfView=60;camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(.23f,.25f,.28f);
-        var rt=new RenderTexture(1200,800,24);camera.targetTexture=rt;Canvas.ForceUpdateCanvases();camera.Render();
+        var rt=new RenderTexture(1200,800,24);camera.targetTexture=rt;Canvas.ForceUpdateCanvases();
+        if(GraphicsSettings.currentRenderPipeline!=null) RenderPipeline.SubmitRenderRequest(camera,new RenderPipeline.StandardRequest{destination=rt});
+        else camera.Render();
         var previous=RenderTexture.active;RenderTexture.active=rt;var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
         image.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);image.Apply();
         int bright=0,clipped=0;var pixels=image.GetPixels();
         for(int i=0;i<pixels.Length;i++)if(pixels[i].r>.65f&&pixels[i].g>.65f&&pixels[i].b>.65f) {bright++;int x=i%image.width;if(x<20||x>=image.width-20)clipped++;}
         Check(bright>100,"actual rendered text pixels "+name);
         Check(clipped==0,"long Korean instruction stays within panel "+name);
+        var corner=image.GetPixel(45,125);var background=camera.backgroundColor;
+        Check(Vector3.Distance(new Vector3(corner.r,corner.g,corner.b),new Vector3(background.r,background.g,background.b))<.04f,"gradient and glass stay inside rounded panel "+name);
         File.WriteAllBytes(Path.Combine(output,name+".png"),image.EncodeToPNG());
         RenderTexture.active=previous;camera.targetTexture=null;UnityEngine.Object.DestroyImmediate(image);UnityEngine.Object.DestroyImmediate(rt);UnityEngine.Object.DestroyImmediate(obj);
     }

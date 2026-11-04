@@ -2,16 +2,30 @@ import SwiftUI
 import UIKit
 import UnityFramework
 import QuartzCore
+import Observation
+
+// Process-local route survives closing the control Window, without restoring stale
+// measurement state on the next application launch.
+@MainActor @Observable final class ReachMeasurementWindowRoute {
+    static let shared = ReachMeasurementWindowRoute()
+    var resumesMeasurement = false
+}
 
 @MainActor struct ReachUnityRootView: View {
     var onReturnToTitle: (() -> Void)? = nil
     private let coordinator = ReachUnityCoordinator.shared
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
         ContentView().environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
-            .onAppear { coordinator.activate { await dismissSpace() } }
+            .onAppear {
+                coordinator.activate(dismiss: { await dismissSpace() },
+                    hideWindow: { dismissWindow(id: "rehab-settings") },
+                    showWindow: { openWindow(id: "rehab-settings") })
+            }
             .safeAreaInset(edge: .top) {
-                if let onReturnToTitle, !coordinator.session.spaceIsOpen && !coordinator.session.isOpening {
+                if let onReturnToTitle, coordinator.session.phase != .welcome && coordinator.session.phase != .setup, !coordinator.session.spaceIsOpen && !coordinator.session.isOpening {
                     Button("타이틀로") { onReturnToTitle() }.padding(8)
                 }
             }
@@ -27,11 +41,15 @@ import QuartzCore
     private var lifecycle: Task<Void,Never>?
     private var runner: Task<Void,Never>?
     private var dismiss: (() async -> Void)?
+    private var hideWindow: (() -> Void)?
+    private var showWindow: (() -> Void)?
     private var sawSpace = false
     private var sawSystemSpace = false
-    func activate(dismiss: @escaping () async -> Void) {
+    func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
         self.dismiss = dismiss
+        self.hideWindow = hideWindow; self.showWindow = showWindow
         if !session.spaceIsOpen { ReachMeasurementImmersion.setMeasuring(false) }
+        if session.mainWindowHidden && session.active { hideWindow() }
         guard lifecycle == nil else { return }
         lifecycle = Task {
             while !Task.isCancelled {
@@ -78,6 +96,17 @@ import QuartzCore
                     if let runner { await runner.value }
                     runner = nil; sawSpace = false; sawSystemSpace = false
                     if !session.isOpening { ReachMeasurementImmersion.setMeasuring(false) }
+                }
+                // Hide as soon as the first Start opens spatial preparation. Keep the
+                // Window closed through subsequent preparation/tracking gaps.
+                if session.usesBallGuidance && measurement.protocolStage == .affected && session.spatialGuidanceRequested && session.active && !session.mainWindowHidden {
+                    ReachMeasurementWindowRoute.shared.resumesMeasurement = true
+                    session.mainWindowHidden = true
+                    self.hideWindow?()
+                } else if session.mainWindowHidden && (!session.active || !session.spaceIsOpen) {
+                    session.mainWindowHidden = false
+                    ReachMeasurementWindowRoute.shared.resumesMeasurement = true
+                    self.showWindow?()
                 }
                 ReachDeviceDiagnostics.heartbeat(session: session)
                 publishDisplay()

@@ -7,7 +7,6 @@
 | 항목 | 코드와 문서 상태 | 완료 판단 |
 |---|---|---|
 | 1번: 손바닥 점·궤적 확인 | 측정 Scene, 손 선택, 머리 기준, 기록·저장 및 실행 안내 반영 | Editor 검사 통과 / 실제 기기 확인 대기 |
-| 2번: HandPoseFollower 손바닥 기준점 | 선택형 PalmMidpoint, 세 점, 추적 누락 무효화 및 설정 안내 반영 | Editor 검사 통과 / 실제 손 추종 확인 대기 |
 | 세 동작 수동 측정 | 손 인식·동작별 준비·수동 완료·동작별 기록 구현 | Editor 검사 통과 / 기기 확인 대기 |
 | 휴식·추적 품질 | 같은 동작 휴식·재개, 동작별 누락/휴식 구간·시간 기록 | Editor 검사 통과 / 기기 확인 대기 |
 | 왕복 자동 완료 | 출발·이동·복귀·머무름의 연속 관측으로 완료, 수동 버튼 유지 | Editor 검사 통과 / 기기 확인 대기 |
@@ -21,7 +20,7 @@ Unity가 손 관절을 읽고, 손목(Wrist)과 가운데손가락 시작 관절
 
 현재는 입력 검증 기반에 세 동작 안내·수동 완료를 추가했습니다. 실제 주변 면 검사, 가동범위 요약, 후보 생성, 클라이밍 연결은 아직 포함하지 않습니다. 자유 궤적은 전체 가동범위나 충돌 없는 공간의 증거가 아닙니다.
 
-현재 Desktop 저장소의 `feat/#15-unity-reach-measurement` 브랜치에 측정 1단계 코드를 반영했습니다. 검증은 Documents의 별도 복사본에서 수행한 동일 코드 기준입니다. 측정 Scene은 `ReachPalmSource`를 사용합니다. `HandPoseFollower`에도 선택형 Palm Midpoint 모드를 추가했으며, 기존 Scene은 기본 Single Joint 모드를 유지합니다.
+현재 측정 Scene은 `ReachPalmSource`를 사용합니다. 검증은 Documents의 별도 복사본에서 수행한 동일 코드 기준이며, 실제 기기 검증은 별도로 필요합니다.
 
 ## 1. 프로젝트 열기
 
@@ -42,11 +41,9 @@ Unity가 손 관절을 읽고, 손목(Wrist)과 가운데손가락 시작 관절
 
 상단 메뉴에서 **Tools → SuperVision → Measurement → Open Step 1 Preview**를 선택합니다.
 
-- 이미 만들어진 `Assets/Scenes/ReachMeasurement_Preview.unity`를 열거나, 없으면 기존 Level_Fade의 XR 리그를 활용해 만듭니다.
-- 기존 Level_Fade는 저장하거나 수정하지 않습니다. 현재 편집 중인 다른 Scene이 있으면 Unity가 먼저 저장 여부를 묻습니다.
+- `Assets/Scenes/ReachMeasurement_Preview.unity`를 직접 엽니다. 파일이 없으면 새로 생성하지 말고 저장소 상태를 복구하세요.
 - 측정 Scene에는 기존 벽/홀드/LevelManager가 없습니다. XR 리그와 측정 컨트롤러만 사용합니다.
-- 기존 Scene 선택 브리지는 측정 Scene에서 실행되지 않게 분기했습니다.
-- 메뉴 실행 후 Hierarchy(왼쪽 오브젝트 목록)의 **Reach Measurement Step 1**이 선택됩니다.
+- 메뉴 실행 후 Hierarchy(왼쪽 오브젝트 목록)에 **Reach Measurement Step 1**이 있는지 확인합니다.
 - Inspector(오른쪽 속성 창)에서 Source, Origin, Head, Marker Material이 연결되어 있어야 합니다. 메뉴가 자동으로 연결하므로 직접 드래그할 필요가 없습니다.
 
 ## 3. Editor에서 세 동작 수동 플로우 확인
@@ -133,7 +130,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 - `Assets/Scripts/ReachMeasurement/ReachMovementFlow.cs`: 세 동작 정의·인식/준비/측정/종료 상태.
 - `Assets/Scripts/ReachMeasurement/MeasurementOrigin.cs`: 고정 기준과 좌표 왕복 변환.
 - `Assets/Scripts/ReachMeasurement/ReachMeasurementPreview.cs`: 표시, 분리된 궤적, 기록·저장.
-- `Assets/Editor/ReachMeasurementSetup.cs`: Scene 자동 구성, Inspector 조작, 좌표 검사.
+- `Assets/Editor/ReachMeasurementSetup.cs`: 측정 Scene 열기, Inspector 조작, 좌표 검사.
 - `Assets/Editor/ReachMeasurementVerification.cs`: Play 모드 상태/누락 검증.
 - `Assets/Plugins/Native/ReachMeasurementPlugin.swift`: Unity와 SwiftUI 제어 연결.
 - `Native/AppUI/RehabBridgeProbeViews.swift`: 기존 코스 화면과 측정 제어 화면 분기.
@@ -141,23 +138,6 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 Unity XR Hands 공식 문서: https://docs.unity3d.com/Packages/com.unity.xr.hands@1.7/manual/hand-data/xr-hand-data-model.html
 
 검증 범위와 알려진 Editor 인덱싱 오류: [검증 기록](../Tests/STEP1-VERIFICATION.md).
-
-
-## 기존 HandPoseFollower에서 손바닥 모드 사용하기
-
-측정 전용 Scene은 이미 ReachPalmSource로 세 점을 표시하므로 아래 설정을 추가할 필요가 없습니다. 기존 클라이밍 손 오브젝트에도 같은 기준점을 쓰고 싶을 때 적용하세요.
-
-1. Play를 끈 상태에서 Level_Fade를 엽니다.
-2. Hierarchy에서 `HandTrarget_Right`(기존 오브젝트 이름)를 선택합니다. 찾기 어려우면 HandPoseFollower 컴포넌트가 붙은 손 오브젝트를 선택하세요.
-3. Inspector의 Hand Pose Follower에서 **Tracking Point → Palm Midpoint**를 선택합니다. 기본값 **Single Joint**는 기존 검지 끝 추적입니다. Palm 모드에서는 Joint Id 설정을 사용하지 않습니다.
-4. **Use Right Hand**를 켜면 오른손, 끄면 왼손입니다. 실행 중 코드에서는 `SelectHand(bool)`로 바꿀 수 있고, 바꾼 직후 이전 손 좌표는 무효 처리됩니다.
-5. **Show Palm Markers**를 켜고, **Palm Marker Material**에 Project 창의 `MeasurementPreviewUnlit` 재질을 연결하세요. 기기 빌드에서 셰이더가 포함되도록 재질을 명시적으로 연결하는 것을 권장합니다.
-6. Editor에서 Play하면 WASDQE 가상 손, T키 누락 모의를 사용할 수 있습니다. 파랑=손목, 노랑=가운데손가락 시작 관절, 초록=중간점입니다. 가상 관절 간격은 예시이며 실제 관절 추적 검증이 아닙니다.
-7. 실기기에서는 두 관절의 유효한 좌표가 모두 있어야 `IsTracked=true`입니다. 갱신이 0.25초 이상 없거나 손/관절이 누락되면 점이 숨겨지고 `IsTracked=false`가 됩니다. 기존 SwiftReachCourse는 이 값을 통해 무효 입력을 판정에서 제외합니다.
-
-Follower는 Palm 모드에서 자신의 위치를 실제 중간점으로 이동합니다. 회전은 손목 회전이며 손바닥 방향을 새로 추정한 값이 아닙니다. 기존처럼 Camera Offset 바로 아래에 있는 손 오브젝트를 전제로 합니다. 마커는 손 오브젝트의 작은 스케일을 상속하지 않도록 별도로 생성·정리합니다.
-
-기존 Scene/Prefab의 모드를 자동으로 바꾸지 않았습니다. 따라서 모드 선택을 Scene에 저장하면 그 설정은 별도 Scene 변경으로 Git에 나타납니다. 실제 손으로 따라가는지와 가림 시 누락 여부는 Vision Pro에서 확인해야 합니다.
 
 
 ## 이번 수동 플로우에서 아직 하지 않는 것

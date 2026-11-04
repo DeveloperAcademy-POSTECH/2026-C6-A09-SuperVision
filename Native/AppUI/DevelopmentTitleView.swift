@@ -15,13 +15,11 @@ import UIKit
 struct DevelopmentTitleView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
-    @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @State private var measuring = false
     @State private var phase = 0
     @State private var gameSessionPresent = false
-    @State private var countdown = 0
     @State private var pending = false
     @State private var opening = false
     @State private var showSplash = true
@@ -41,9 +39,8 @@ struct DevelopmentTitleView: View {
                 ReachUnityRootView(onReturnToTitle: { measuring = false })
             } else {
                 VStack(spacing: 20) {
-                    Text(phase == 3 ? "DYNO · DEBUG" : "DYNO").font(.largeTitle.bold())
-                    switch phase {
-                    case 0:
+                    Text("DYNO").font(.largeTitle.bold())
+                    if phase == 0 {
                         Text("개발용 시작 화면").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
@@ -57,17 +54,7 @@ struct DevelopmentTitleView: View {
                         }
                         Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
-                    case 1:
-                        ProgressView("정면을 보고 잠시 기다려 주세요")
-                    case 5:
-                        ProgressView("게임 공간으로 전환 중")
-                    case 2, 6, 7, 8, 9:
-                        EmptyView()
-                    case 3:
-                        Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
-                        Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
-                        Button("창 닫기") { AppAudio.shared.playButton(); dismissWindow(id: "rehab-settings") }
-                    default:
+                    } else {
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
                         Text("편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
                         Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
@@ -97,7 +84,6 @@ struct DevelopmentTitleView: View {
                 ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)
             }
             phase = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
-            countdown = defaults.integer(forKey: "DYNO.Development.countdown")
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
     }

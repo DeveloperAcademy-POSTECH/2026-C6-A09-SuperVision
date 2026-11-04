@@ -24,7 +24,6 @@ import XCTest
             .containing(.button, identifier: "CloseButton").firstMatch
         let close = root.buttons["CloseButton"]
         XCTAssertTrue(waitEnabled(close, timeout: 10))
-        print("RECOVERY97_SYSTEM_X=" + root.debugDescription)
         close.tap()
     }
     func testHUDSystemXAndHomeReturn() throws {
@@ -40,45 +39,38 @@ import XCTest
         start.tap()
         XCTAssertTrue(waitEnabled(pause))
         Thread.sleep(forTimeInterval: 2)
-        print("RECOVERY97_PLAYING=" + app.debugDescription)
-        let spaceID = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.SuperVision.DYNO:SFBSystemService-'"))
-            .allElementsBoundByIndex.first { $0.frame.width > 1000 }?.identifier
-        XCTAssertNotNil(spaceID, "An immersive Unity scene must be present before closing the HUD")
+        let spaceID = try XCTUnwrap(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.SuperVision.DYNO:SFBSystemService-'"))
+            .allElementsBoundByIndex.first { $0.frame.width > 1000 }?.identifier,
+            "An immersive Unity scene must be present before closing the HUD")
         let hudID = scene(containing: "일시정지", app: app).identifier
         closeScene(hudID, chrome: chrome)
         XCTAssertTrue(resume.waitForExistence(timeout: 15))
         XCTAssertFalse(start.exists, "HUD X must not return to Title")
-        XCTAssertTrue(app.otherElements[spaceID!].exists, "HUD X must preserve the same immersive scene")
-        print("RECOVERY97_HUD_X_PAUSED=" + app.debugDescription)
+        XCTAssertTrue(app.otherElements[spaceID].exists, "HUD X must preserve the same immersive scene")
         Thread.sleep(forTimeInterval: 2)
         resume.tap()
         waitGone(resume)
         XCTAssertTrue(waitEnabled(pause))
-        XCTAssertTrue(app.otherElements[spaceID!].exists)
-        print("RECOVERY97_HUD_X_RESUMED=" + app.debugDescription)
-        print("RECOVERY97_BEFORE_HOME=" + app.debugDescription)
+        XCTAssertTrue(app.otherElements[spaceID].exists)
         XCUIDevice.shared.press(.home)
-        print("RECOVERY97_HOME_ENTERED")
         Thread.sleep(forTimeInterval: 5)
         app.activate()
         XCTAssertTrue(start.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["게임 공간이 종료되어 시작 화면으로 돌아왔어요. 다시 시작할 수 있어요."].exists)
         let newTitleID = scene(containing: "바로 게임하러 가기", app: app).identifier
         XCTAssertEqual(oldTitleID, newTitleID, "Return must reveal the original centered Title window")
-        print("RECOVERY97_HOME_TITLE=" + app.debugDescription)
         Thread.sleep(forTimeInterval: 3)
         start.tap()
         XCTAssertTrue(waitEnabled(pause))
         pause.tap()
         XCTAssertTrue(resume.waitForExistence(timeout: 15))
         let menuID = scene(containing: "이어하기", app: app).identifier
-        let secondSpaceID = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.SuperVision.DYNO:SFBSystemService-'"))
-            .allElementsBoundByIndex.first { $0.frame.width > 1000 }!.identifier
+        let secondSpaceID = try XCTUnwrap(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.SuperVision.DYNO:SFBSystemService-'"))
+            .allElementsBoundByIndex.first { $0.frame.width > 1000 }?.identifier)
         // Focus the menu before targeting its chrome; Simulator chrome controls
         // share 2D coordinates across windows even when scene IDs differ.
         scene(containing: "이어하기", app: app).staticTexts["일시정지"].firstMatch.tap()
         closeScene(menuID, chrome: chrome)
-        print("RECOVERY97_AFTER_MENU_X=" + app.debugDescription)
         waitGone(resume)
         XCTAssertTrue(waitEnabled(pause))
         XCTAssertTrue(app.otherElements[secondSpaceID].exists)
@@ -87,8 +79,6 @@ import XCTest
         resume.tap()
         waitGone(resume)
         XCTAssertTrue(waitEnabled(pause))
-        print("RECOVERY97_REENTERED=" + app.debugDescription)
         Thread.sleep(forTimeInterval: 2)
-        print("RECOVERY97_END")
     }
 }

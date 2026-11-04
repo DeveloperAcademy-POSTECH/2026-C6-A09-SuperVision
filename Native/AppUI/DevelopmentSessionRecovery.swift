@@ -42,7 +42,6 @@ import UnityFramework
         // abandon the run once the space is gone or the whole app backgrounds.
         let abandon = !hasForegroundSpace || UIApplication.shared.applicationState == .background
         if abandon { policy.applicationInterrupted() }
-        print("[DevelopmentRecovery] Interruption abandon=\(abandon) space=\(hasForegroundSpace)")
         let d = UserDefaults.standard
         if d.integer(forKey: "DYNO.Development.phase") == 3 { d.set(4, forKey: "DYNO.Development.command") }
         ReachUnityTransport.configure(right: true, running: false)
@@ -74,9 +73,6 @@ import UnityFramework
         }
         // visionOS backgrounds its last closed window without onDisappear.
         if previous != .background && phase == .background { restoreControls(afterClosing: id) }
-    }
-    func windowClosed(_ id: String) {
-        window(id, phase: .background)
     }
     private var hasForegroundSpace: Bool {
         UIApplication.shared.connectedScenes.contains {
@@ -129,10 +125,7 @@ import UnityFramework
         let (sensorData, received) = ReachUnityTransport.readSensors()
         let rendererReady = now - received < 1 &&
             (try? JSONDecoder().decode(SensorReadiness.self, from: sensorData))?.immersiveReady == true
-        let spaceActive = rendererReady && UIApplication.shared.connectedScenes.contains {
-            $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" &&
-            ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)
-        }
+        let spaceActive = rendererReady && hasForegroundSpace
         if !policy.watching && !transition && !restoring &&
             !d.bool(forKey: "DYNO.Development.nativeRecovery") && DevelopmentSessionPolicy.isGame(phase) {
             policy.begin(now: now)

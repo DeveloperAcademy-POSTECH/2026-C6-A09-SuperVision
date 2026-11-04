@@ -60,7 +60,7 @@ struct DevelopmentLaunchRecovery: ViewModifier {
                 openWindow(id: "rehab-settings", value: "rehab-settings"); dismissWindow(id: windowID)
             }
         }
-        .onDisappear { DevelopmentSessionRecovery.shared.windowClosed(windowID) }
+        .onDisappear { DevelopmentSessionRecovery.shared.window(windowID, phase: .background) }
     }
 }
 #endif

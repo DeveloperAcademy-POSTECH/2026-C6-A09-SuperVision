@@ -682,3 +682,44 @@ struct ReachForwardReachMeasurement: Codable {
         }
     }
 }
+
+// #75 display-only scaffold. Never a measurement target, reach estimate or detector input.
+struct ReachBallPathConfiguration {
+    var radius: Float = 0.16
+    var speed: Float = 0.07 // metres/second, constant along each circular arc
+    var startDelay: Double = 0.5
+    var center = SIMD3<Float>(0.10, -0.25, -0.40) // frozen head frame; x mirrored for left
+    static func defaults(for route: ReachRoute) -> Self {
+        var value = Self()
+        if route == .frontalArc { value.speed = 0.06 }
+        if route == .sagittalArc { value.speed = 0.06; value.center = [0.16,-0.20,-0.40] }
+        return value
+    }
+    var isValid: Bool { radius.isFinite && radius > 0 && speed.isFinite && speed > 0 && startDelay.isFinite && startDelay >= 0 && center.allFinite }
+    func position(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
+        var origin = center; origin.x *= hand.sign
+        return origin + route.roundTripPoint(Float(progress),hand:hand) * radius
+    }
+}
+struct ReachBallGuidance {
+    enum State: String { case waiting, delaying, outbound, returning, finished, paused }
+    private(set) var elapsed = 0.0
+    private(set) var state: State = .waiting
+    private(set) var progress = 0.0
+    private var previousTime: Double?
+    private var wasAdvancing = false
+    mutating func reset() { self = Self() }
+    mutating func update(now: Double, advancing: Bool, configuration: ReachBallPathConfiguration) {
+        guard now.isFinite, configuration.isValid else { previousTime = nil; wasAdvancing = false; return }
+        if let previousTime, now >= previousTime, now-previousTime <= 0.25, advancing && wasAdvancing {
+            elapsed += now-previousTime
+        }
+        previousTime = now; wasAdvancing = advancing
+        let duration = Double(2 * Float.pi * configuration.radius / configuration.speed)
+        progress = min(1,max(0,(elapsed-configuration.startDelay)/duration))
+        if progress >= 1 { state = .finished }
+        else if !advancing { state = elapsed == 0 ? .waiting : .paused }
+        else if elapsed < configuration.startDelay { state = .delaying }
+        else { state = progress < 0.5 ? .outbound : .returning }
+    }
+}

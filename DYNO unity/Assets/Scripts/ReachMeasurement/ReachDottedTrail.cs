@@ -9,12 +9,16 @@ public sealed class ReachDottedTrail : IDisposable {
     readonly Transform parent; readonly Material template;
     readonly List<Vector3> vertices=new List<Vector3>(); readonly List<int> triangles=new List<int>();
     GameObject view; Mesh mesh; Material material;
+    float width=.002f; Color tint; Vector4 lastStyle; Color lastTint;
     object lastPoints; string lastKey; bool lastVisible;
     public int DashCount { get; private set; }
     public ReachDottedTrail(Transform parent, Material template) { this.parent=parent;this.template=template; }
-    public void Apply(ReachUnityPlatformBridge.Display frame, Matrix4x4 anchor) {
+    public void Apply(ReachUnityPlatformBridge.Display frame, Matrix4x4 anchor, float spacing=.022f, float dashFraction=.5f, float thickness=.002f, Color? color=null) {
+        width=Mathf.Max(.0001f,thickness);tint=color ?? new Color(.12f,.5f,1f,.45f);
         if(string.IsNullOrEmpty(frame.trailKey)) { Dispose(); return; }
-        if(ReferenceEquals(lastPoints,frame.trail) && lastKey==frame.trailKey && lastVisible==frame.showTrail) return;
+        var style=new Vector4(spacing,dashFraction,thickness,0);
+        if(ReferenceEquals(lastPoints,frame.trail) && lastKey==frame.trailKey && lastVisible==frame.showTrail && style==lastStyle && tint==lastTint) return;
+        lastStyle=style;lastTint=tint;
         lastPoints=frame.trail;lastKey=frame.trailKey;lastVisible=frame.showTrail;
         vertices.Clear();triangles.Clear();DashCount=0;
         if(!frame.showTrail || frame.trail==null || frame.trailSegments==null || frame.trail.Length!=frame.trailSegments.Length) {
@@ -24,8 +28,8 @@ public sealed class ReachDottedTrail : IDisposable {
         float length=0;
         for(int i=1;i<points.Length;i++) if(segments[i]==segments[i-1] && points[i]!=null && points[i-1]!=null)
             length+=Vector3.Distance(Convert(points[i-1],frame.demo,anchor),Convert(points[i],frame.demo,anchor));
-        float period=Mathf.Max(.022f,length/Mathf.Max(1,MaximumDashes-points.Length-1));
-        float dash=period*.5f,along=0;
+        float period=Mathf.Max(Mathf.Max(.001f,spacing),length/Mathf.Max(1,MaximumDashes-points.Length-1));
+        float dash=period*Mathf.Clamp(dashFraction,.05f,.95f),along=0;
         for(int i=1;i<points.Length;i++) {
             if(segments[i]!=segments[i-1] || points[i]==null || points[i-1]==null) { along=0;continue; }
             var a=Convert(points[i-1],frame.demo,anchor);var b=Convert(points[i],frame.demo,anchor);
@@ -41,15 +45,15 @@ public sealed class ReachDottedTrail : IDisposable {
             along+=distance;
         }
         if(DashCount==0) { if(mesh!=null) mesh.Clear();if(view!=null)view.SetActive(false);return; }
-        EnsureView(); mesh.Clear();mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);mesh.RecalculateBounds();view.SetActive(true);
+        EnsureView(); material.color=tint; mesh.Clear();mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);mesh.RecalculateBounds();view.SetActive(true);
     }
     static Vector3 Convert(ReachUnityPlatformBridge.Point point,bool demo,Matrix4x4 anchor) {
         var p=new Vector3(point.x,point.y,-point.z);return demo ? anchor.MultiplyPoint3x4(p) : p;
     }
     void AddDash(Vector3 a,Vector3 b) {
         var d=(b-a).normalized;
-        var u=Vector3.Cross(d,Mathf.Abs(d.y)<.9f ? Vector3.up : Vector3.right).normalized*.001f;
-        var v=Vector3.Cross(d,u).normalized*.001f;
+        var u=Vector3.Cross(d,Mathf.Abs(d.y)<.9f ? Vector3.up : Vector3.right).normalized*(width*.5f);
+        var v=Vector3.Cross(d,u).normalized*(width*.5f);
         AddQuad(a,b,u);AddQuad(a,b,v);DashCount++;
     }
     void AddQuad(Vector3 a,Vector3 b,Vector3 side) {
@@ -63,7 +67,7 @@ public sealed class ReachDottedTrail : IDisposable {
         view.transform.SetParent(null,true);view.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);view.transform.localScale=Vector3.one;
         mesh=new Mesh { name="Reach bounded dashed mesh" };mesh.MarkDynamic();
         view.AddComponent<MeshFilter>().sharedMesh=mesh;
-        material=new Material(template);material.color=new Color(.12f,.5f,1f,.45f);
+        material=new Material(template);material.color=tint;
         material.SetFloat("_Surface",1);material.SetFloat("_ZWrite",1);material.SetFloat("_Cull",0);
         material.SetFloat("_SrcBlend",(float)BlendMode.SrcAlpha);material.SetFloat("_DstBlend",(float)BlendMode.OneMinusSrcAlpha);
         material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");material.SetOverrideTag("RenderType","Transparent");material.renderQueue=3000;

@@ -23,7 +23,8 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         public Surface[] planes=Array.Empty<Surface>(); public int handPermission,worldPermission; public string error="";
     }
     [Serializable] public class Display {
-        public bool hasTarget,hasPalm,hasStart;
+        public bool hasTarget,hasPalm,hasStart,hasGuidanceBall;
+        public Point guidanceBall; public double guidanceProgress; public string guidanceState;
         public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
     }
     readonly List<XRHandSubsystem> handSystems=new List<XRHandSubsystem>();
@@ -31,6 +32,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     XRHandSubsystem hands; Camera headCamera; Transform trackingSpace; ARPlaneManager planes;
     double handsAt=double.NegativeInfinity; Hand left=new Hand(),right=new Hand();
     int handPermission,worldPermission; float publishAt,planeAt; float diagnosticAt; Surface[] surfaces=Array.Empty<Surface>();
+    [Header("Display-only hand trail")]
+    [Min(.001f)] public float trailSpacing=.022f;
+    [Range(.05f,.95f)] public float trailDashFraction=.5f;
+    [Min(.0001f)] public float trailThickness=.002f;
+    [Range(1,90)] public float trailRefreshHz=20;
+    public Color trailColor=new Color(.12f,.5f,1f,.65f);
+    double nextTrailUpdate; string shownTrailKey;
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
     ReachDottedTrail dottedTrail;
@@ -69,8 +77,8 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
         dottedTrail=new ReachDottedTrail(transform,markerMaterial);
-        target=Dot("Reach target",0.024f,new Color(.514f,.89f,.804f));
-        palm=Dot("Observed palm",0.016f,new Color(.514f,.89f,.804f));
+        target=Dot("Automatic guidance ball (not measured hand)",0.05f,Color.white);
+        palm=Dot("Observed palm (blue, measured)",0.016f,new Color(.12f,.5f,1f));
         start=Dot("Movement start",0.024f,Color.blue);
         region=Dot("Return region",1, new Color(0,.3f,1,.14f));
         transparentMaterial=region.GetComponent<Renderer>().material;
@@ -266,13 +274,12 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         obj.SetActive(false); return obj;
     }
     void Place(GameObject obj,Point point,bool visible,float diameter) {
-        visible=visible && point!=null; bool appeared=visible && !obj.activeSelf; obj.SetActive(visible);
+        visible=visible && point!=null; obj.SetActive(visible);
         if(!visible) return;
         var desired=UnityPoint(point);
         if(display.demo && demoInitialized) desired=demoAnchor.MultiplyPoint3x4(desired);
-        // Match the original display-only 45ms smoothing; raw samples are untouched.
-        obj.transform.position=obj==target && !appeared && route==display.route ?
-            Vector3.Lerp(obj.transform.position,desired,1-Mathf.Exp(-Time.unscaledDeltaTime/.045f)) : desired;
+        // Keep freezes exact; raw samples are untouched.
+        obj.transform.position=desired; // Native monotonic clock owns guide progress, including freezes.
         obj.transform.localScale=Vector3.one*diameter;
     }
     void Pool(List<GameObject> objects,Point[] points,float size,Color color,string title) {
@@ -287,10 +294,16 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         }
         if(!frame.demo) demoInitialized=false;
         // Keep sensor packets and reference transforms intact; this is visibility only.
-        // The target duplicates the actual palm in three-plane measurement.
-        Place(target,frame.target,false,.024f); Place(palm,frame.palm,frame.hasPalm,.016f);
+        // Autonomous guide and actual hand remain separate; neither writes sensor input.
+        Place(target,frame.guidanceBall,frame.hasGuidanceBall,.05f); Place(palm,frame.palm,frame.hasPalm,.016f);
         Place(start,frame.start,frame.hasStart,.024f); Place(region,frame.start,frame.hasStart,frame.radius*2);
-        dottedTrail?.Apply(frame,demoAnchor);
+        // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.
+        if(shownTrailKey!=frame.trailKey) { dottedTrail?.Dispose(); nextTrailUpdate=0; shownTrailKey=frame.trailKey; }
+        if(!frame.showTrail || string.IsNullOrEmpty(frame.trailKey)) { dottedTrail?.Dispose(); nextTrailUpdate=0; }
+        else if(Time.realtimeSinceStartupAsDouble>=nextTrailUpdate) {
+            dottedTrail?.Apply(frame,demoAnchor,trailSpacing,trailDashFraction,trailThickness,trailColor);
+            nextTrailUpdate=Time.realtimeSinceStartupAsDouble+1.0/Mathf.Max(1,trailRefreshHz);
+        }
         Pool(trail,null,.005f,Color.white,"Observed trail");
         Pool(guides,null,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
     }

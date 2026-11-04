@@ -61,6 +61,7 @@ final class PreviewDiskFault: @unchecked Sendable {
         defer { runner?.cancel() }
         note("QA source UI / simulated input / no Unity player")
         while !Task.isCancelled {
+            if session.canStartFirstMovement { session.startFirstMovement() }
             if measurement.needsRunnerRestart {
                 runner?.cancel(); if let runner { await runner.value }; runner = nil
                 measurement.needsRunnerRestart = false

@@ -15,6 +15,7 @@ import simd
 // QA-only target, never copied to Native or Unity Assets. No real sensor permissions.
 @MainActor enum ReachUnityTransport {
     static func configure(right: Bool, running: Bool) {}
+    static func render(_ data: Data) {}
     static func readSensors() -> (Data,Double) { (Data(),0) }
 }
 final class PreviewDiskFault: @unchecked Sendable {
@@ -60,6 +61,10 @@ final class PreviewDiskFault: @unchecked Sendable {
         defer { runner?.cancel() }
         note("QA source UI / simulated input / no Unity player")
         while !Task.isCancelled {
+            if measurement.needsRunnerRestart {
+                runner?.cancel(); if let runner { await runner.value }; runner = nil
+                measurement.needsRunnerRestart = false
+            }
             if session.spaceIsOpen && session.active && runner == nil {
                 // Real production run(), including its synthetic sensor generator and timing.
                 runner = Task { await session.run() }
@@ -74,7 +79,7 @@ final class PreviewDiskFault: @unchecked Sendable {
                 if case .success(false) = next {
                     session.spaceIsOpen = false
                     note("FINAL saved=\(measurement.storageState == .saved) synthetic=\(measurement.record?.isSynthetic == true) requests=\(measurement.movementSaveRequestCount)")
-                    let output:[String:Any] = ["schemaVersion":measurement.record?.schemaVersion ?? 0,"measurementProtocol":measurement.record?.measurementProtocol?.rawValue ?? "legacy-bilateral","simulated":true,"unityPlayer":false,"requests":measurement.movementSaveRequestCount,"writes":await store.writeCount,"workspaceBuilds":await store.workspaceBuildCount,"saved":measurement.storageState == .saved,"leftRoutes":measurement.record?.arms[0].report?.routes.count ?? 0,"rightRoutes":measurement.record?.arms[1].report?.routes.count ?? 0,"automaticReasons":measurement.record?.arms.flatMap { $0.report?.routes.map { $0.endReason.rawValue } ?? [] } ?? []]
+                    let output:[String:Any] = ["unaffectedSaved":measurement.unaffectedResult?.modeledReach != nil,"unaffectedPoints":measurement.unaffectedResult?.modeledReach?.points.count ?? 0,"unaffectedAttempt":measurement.unaffectedRecord?.attemptID ?? "","affectedAttempt":measurement.record?.attemptID ?? "","schemaVersion":measurement.record?.schemaVersion ?? 0,"measurementProtocol":measurement.record?.measurementProtocol?.rawValue ?? "legacy-bilateral","simulated":true,"unityPlayer":false,"requests":measurement.movementSaveRequestCount,"writes":await store.writeCount,"workspaceBuilds":await store.workspaceBuildCount,"saved":measurement.storageState == .saved,"leftRoutes":measurement.record?.arms[0].report?.routes.count ?? 0,"rightRoutes":measurement.record?.arms[1].report?.routes.count ?? 0,"automaticReasons":measurement.record?.arms.flatMap { $0.report?.routes.map { $0.endReason.rawValue } ?? [] } ?? []]
                     if let data=try? JSONSerialization.data(withJSONObject:output,options:[.prettyPrinted,.sortedKeys]) { try? data.write(to:folder.appendingPathComponent("preview-result.json"),options:.atomic) }
                 }
             }

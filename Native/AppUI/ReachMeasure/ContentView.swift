@@ -20,13 +20,16 @@ struct ContentView: View {
                         if session.isDemo {
                             Text("시뮬레이션 · 실제 환자 측정이 아닙니다").font(.caption).foregroundStyle(ReachTheme.amber)
                         }
-                        switch session.phase {
+                        if measurement.protocolStage != .affected && session.active {
+                            bothHandsRecognition
+                        } else { switch session.phase {
                         case .welcome: welcome(height: min(340, geometry.size.height * 0.48))
                         case .setup: setup
-                        case .completed: results
+                        case .completed:
+                            if measurement.record?.measurementProtocol == .unaffectedForwardKinematicsV1 { unaffectedSummary } else { results }
                         case .failed: failure
                         default: liveControls(mediaHeight: min(330, max(190, geometry.size.height * 0.43)))
-                        }
+                        } }
                     }
                     .padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 20)
                     .frame(maxWidth: 820).frame(maxWidth: .infinity)
@@ -53,7 +56,7 @@ struct ContentView: View {
 
     private func welcome(height: CGFloat) -> some View {
         VStack(spacing: 28) {
-            ReachWindowHeading(title: "팔을 움직일 수 있는 범위를 확인해요.\n시작하기 전 바른 자세로 앉아주세요.", subtitle: "왼팔부터 오른팔까지, 각각 세 가지 동작을 측정합니다.")
+            ReachWindowHeading(title: "팔을 움직일 수 있는 범위를 확인해요.\n시작하기 전 바른 자세로 앉아주세요.", subtitle: "양손을 확인한 뒤 건측과 환측을 순서대로 측정합니다.")
             Image("ReachWelcome").resizable().scaledToFit().frame(height: height)
                 .clipShape(.rect(cornerRadius: 12)).accessibilityLabel("의자에 바르게 앉은 동작 안내 인물")
             DisclosureGroup("저장된 측정 결과") {
@@ -67,9 +70,41 @@ struct ContentView: View {
         }
     }
 
+    private var bothHandsRecognition: some View {
+        VStack(spacing: 0) {
+            if measurement.protocolStage == .recognitionComplete {
+                Spacer()
+                Image(systemName:"checkmark.circle.fill").font(.system(size:40))
+                Text("인식 완료").font(.system(size:28,weight:.bold)).padding(.top,20)
+                Text("건측 리치를 기록하고 모델 기반 추정 공간을 준비하고 있어요.").font(.callout).padding(.top,12)
+                Spacer()
+            } else {
+            Text("앉아서 양 팔을 앞으로 뻗어주세요.")
+                .font(.system(size:28,weight:.bold)).multilineTextAlignment(.center).frame(height:82)
+            Spacer(minLength:40)
+            HStack(spacing:112) {
+                recognitionHand(.left, asset:"ReachRecognizeLeft")
+                recognitionHand(.right, asset:"ReachRecognizeRight")
+            }
+            Spacer(minLength:40)
+            Text(measurement.recognitionHint).font(.callout).foregroundStyle(ReachTheme.muted)
+            Text("편안한 범위에서 최대한 앞으로 뻗어주세요. 팔꿈치의 완전한 신전 여부는 확인하지 않아요.").font(.caption).foregroundStyle(ReachTheme.muted)
+            }
+        }.frame(minHeight:500).accessibilityIdentifier("reach.both-hands")
+    }
+    private func recognitionHand(_ hand: AffectedHand, asset: String) -> some View {
+        VStack(spacing:14) {
+            Image(asset).resizable().scaledToFit().frame(width:209,height:243)
+                .scaleEffect(x: hand == .right ? -1 : 1, y:1)
+                .opacity(measurement.handIsValid(hand) ? 1 : 0.45)
+            Text("\(hand.title) · \(hand == measurement.affectedHand ? "환측" : "건측")")
+            Label(measurement.handIsValid(hand) ? "인식 완료" : "손을 확인하고 있어요", systemImage:measurement.handIsValid(hand) ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(measurement.handIsValid(hand) ? ReachTheme.accent : ReachTheme.muted)
+        }.font(.callout).accessibilityIdentifier("reach.hand-"+hand.rawValue)
+    }
     private var setup: some View {
         VStack(spacing: 26) {
-            ReachWindowHeading(title: "어느 쪽 팔이 환측인가요?", subtitle: "환측을 선택해도 측정은 왼팔 → 오른팔 순서로 진행합니다.")
+            ReachWindowHeading(title: "어느 쪽 팔이 환측인가요?", subtitle: "반대쪽 건측을 먼저 측정한 뒤, 선택한 환측의 세 동작을 측정합니다.")
             HStack(spacing: 20) {
                 ForEach(AffectedHand.allCases) { hand in
                     Button {
@@ -166,7 +201,10 @@ struct ContentView: View {
         let layout = ReachMovementLayout(available: size)
         let instruction = session.instructionID
         return VStack(spacing: ReachMovementLayout.spacing) {
-            ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
+            HStack {
+                Text("환측 측정").font(.caption)
+                ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
+            }
                 .frame(height: ReachMovementLayout.progressHeight)
             Text(movementInstruction).font(.system(size: 26, weight: .bold)).lineSpacing(3)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity)
@@ -231,7 +269,7 @@ struct ContentView: View {
 
     private var storageStatus: some View {
         VStack(spacing: 8) {
-            if measurement.storageState == .saving { ProgressView("파일 저장 중…").font(.callout) }
+            if measurement.storageState == .saving { ProgressView(measurement.protocolStage == .recognitionComplete ? "건측 공간 추정·저장 중…" : "파일 저장 중…").font(.callout) }
             if case .failed = measurement.storageState {
                 Text("파일을 저장하지 못했어요. 측정 데이터는 유지하고 있습니다.")
                     .font(.callout).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
@@ -295,7 +333,10 @@ struct ContentView: View {
         }.frame(maxWidth: .infinity).accessibilityIdentifier("reach.movement-actions")
     }
     @ViewBuilder private var measurementButtons: some View {
-        if session.phase == .positioning {
+        if measurement.protocolStage != .affected {
+            Button("다시 인식하기") { session.recalibrateSeat() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
+        }
+        if session.phase == .positioning && measurement.protocolStage == .affected {
             Button("여기서 시작") {
                 ReachDeviceDiagnostics.event("seat tapped enabled=\(session.canConfirmSeat) phase=\(session.phase)")
                 session.confirmSeatReference()
@@ -315,6 +356,20 @@ struct ContentView: View {
         Button("종료", role: .destructive) { ReachDeviceDiagnostics.event("finish tapped phase=\(session.phase)"); session.finish(completed: false) }.buttonStyle(ReachPrimaryButton())
     }
 
+    private var unaffectedSummary: some View {
+        VStack(spacing:22) {
+            ReachWindowHeading(title:"건측 리치 기록",subtitle:"인식 시점의 측정값과 모델 기반 추정을 구분해 저장해요.")
+            if let pose = measurement.record?.forwardReach {
+                Text("\(pose.hand.title) · 머리 기준 전방 거리 \(Int(pose.forwardDistance*100)) cm")
+                Text("이 거리는 실제 팔 길이가 아니며, 팔꿈치의 완전한 신전은 확인하지 않았어요.").font(.callout).foregroundStyle(ReachTheme.muted)
+            } else { Text("유효한 양손 인식 자세를 기록하기 전에 종료됐어요.") }
+            if let model = measurement.unaffectedResult?.modeledReach {
+                Text("모델 기반 추정 · \(model.points.count)개 자세 샘플")
+                Text("추정 어깨 위치·분절 비율·관절 범위에 의존하며, 실제 측정 공간이나 임상 검증 결과가 아닙니다.").font(.callout).foregroundStyle(ReachTheme.muted)
+            }
+            Text("환측 측정은 진행하지 않았어요. 새 측정에서는 양손을 다시 인식합니다.").font(.callout)
+        }.multilineTextAlignment(.center)
+    }
     private var results: some View {
         VStack(spacing: 22) {
             Text("현재 나의 가동 범위").font(.system(size: 29, weight: .bold))
@@ -344,6 +399,9 @@ struct ContentView: View {
             } else {
                 Text("이 팔의 완료 보고서가 없어요. 저장된 원본 관측은 유지됩니다.").foregroundStyle(ReachTheme.muted)
             }
+            if let pose = measurement.unaffectedRecord?.forwardReach {
+                Text("건측 \(pose.hand.title)의 인식 시점 리치와 모델 기반 추정은 별도 attempt에 저장됐어요.").font(.caption)
+            }
             Text("자리를 옮기면 새로 측정해주세요.").font(.caption).foregroundStyle(ReachTheme.muted)
         }
     }
@@ -354,7 +412,7 @@ struct ContentView: View {
         guard !session.isOpening, !session.spaceIsOpen, !measurement.hasUnsavedData else { return }
         measurement.affectedSide = chosenHand == .right ? .right : .left
         ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
-        measurement.begin(demo:demo)
+        measurement.beginWithUnaffected(demo:demo)
         session.isOpening = true
         ReachMeasurementImmersion.setMeasuring(true)
         defer { session.isOpening = false }

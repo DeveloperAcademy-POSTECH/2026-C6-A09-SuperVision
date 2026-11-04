@@ -12,6 +12,7 @@ import simd
 public enum ReachBoundaryStore {
     private struct Envelope: Decodable {
         struct Arm: Decodable { var hand: String; var boundaryModel: ReachBoundaryModel? }
+        var measurementProtocol: String?
         var affectedSide: String
         var isSynthetic: Bool
         var workflowStatus: String
@@ -28,6 +29,7 @@ public enum ReachBoundaryStore {
     /// The model of `hand` ("left"/"right"), or of the affected side when `hand` is nil.
     public static func model(workspaceJSON data: Data, hand: String? = nil) throws -> ReachBoundaryModel? {
         let envelope = try JSONDecoder().decode(Envelope.self, from: data)
+        guard envelope.measurementProtocol != "unaffected-forward-kinematics-v1" else { return nil }
         let side = hand ?? envelope.affectedSide
         guard let model = envelope.arms.first(where: { $0.hand == side })?.boundaryModel else { return nil }
         try model.validate()

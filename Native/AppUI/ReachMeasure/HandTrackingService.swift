@@ -30,6 +30,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
 }
 @MainActor @Observable final class HandTrackingService {
     struct PalmObservation { var palm: SIMD3<Float>; var time: Double }
+    private(set) var hands: [AffectedHand: ReachHandObservation] = [:]
     private(set) var latest: PalmObservation?
     private(set) var trackingState = HandTrackingState()
     private(set) var deviceTransform: simd_float4x4?
@@ -52,7 +53,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
     }
 
     func start(hand: AffectedHand) async throws {
-        self.hand = hand; running = true; latest = nil; errorMessage = nil
+        self.hand = hand; running = true; hands = [:]; latest = nil; errorMessage = nil
         diagnosticLastPacket = nil; diagnosticLastValidHand = nil; diagnosticLastValidReceipt = nil; diagnosticNextLog = 0
         ReachUnityTransport.configure(right: hand == .right, running: true)
         refreshDevice(at: CACurrentMediaTime())
@@ -62,13 +63,14 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
         let (data, received) = ReachUnityTransport.readSensors()
         guard time >= received, time-received < 0.25,
               let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data) else {
-            latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
+            hands = [:]; latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
             environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
             statusMessage = "Unity 추적 좌표의 갱신을 기다리고 있어요"
             let reason = data.isEmpty ? "transport-empty" : (time < received ? "receipt-after-tick" : (time-received >= 0.25 ? "transport-stale" : "decode-failed"))
             diagnose(time:time, received:received, bytes:data.count, stage:reason)
             return
         }
+        hands = Self.observations(frame: frame, received: received, now: time)
         if diagnosticsEnabled { diagnosticLastPacket = received }
         if frame.handPermission == 2 { errorMessage = "손 추적 권한이 거부됐어요. 기기 설정에서 손 추적 접근을 허용해주세요." }
         if frame.worldPermission == 2 { errorMessage = "주변 공간 접근이 거부됐어요. 기기 설정에서 주변 공간 접근을 허용해주세요." }
@@ -113,9 +115,25 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
                                    worldFromSurface: matrix, width: p.width, depth: p.depth)
         })
     }
+    // Unity already publishes both hands in the same packet. Never configure a second provider.
+    static func observations(frame: UnitySensorFrame, received: Double, now: Double) -> [AffectedHand: ReachHandObservation] {
+        guard frame.immersiveReady, ReachGeometry.isFresh(now: now, timestamp: received, maximumAge: 0.25) else { return [:] }
+        let headValid = frame.headValid && unityMatrix(frame.head) != nil
+        return Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map { hand in
+            let source = hand == .left ? frame.left : frame.right
+            let state = HandTrackingState(providerRunning: frame.providerRunning && frame.handPermission != 2 && frame.worldPermission != 2 && frame.error.isEmpty,
+                handTracked: source.skeletonKnown ? source.tracked : nil,
+                skeletonAvailable: source.skeletonKnown ? source.skeletonAvailable : nil,
+                wristTracked: source.skeletonKnown && source.skeletonAvailable ? source.wristValid : nil,
+                middleFingerKnuckleTracked: source.skeletonKnown && source.skeletonAvailable ? source.knuckleValid : nil)
+            let center = (source.wrist.value + source.knuckle.value) * 0.5
+            let timestamp: Double? = source.sourceAge.isFinite && source.sourceAge >= 0 ? received - Double(source.sourceAge) : nil
+            return (hand, ReachHandObservation(position: headValid && center.allFinite ? center : nil, time: timestamp, tracking: state))
+        })
+    }
     func stop() {
         running = false; ReachUnityTransport.configure(right: hand == .right,running: false)
-        latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
+        hands = [:]; latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
         environmentSnapshot = EnvironmentSnapshot(isRunning: false,surfaces: [])
     }
 }

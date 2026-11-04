@@ -21,7 +21,7 @@ def main():
     repo=args.repo.resolve(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=False)
     src=repo/'Native/AppUI/ReachMeasure'; build=output/'Sources';build.mkdir()
     app=output/'ReachFlowPreview.app';app.mkdir()
-    names=['ReachVisualization.swift','ReachDeviceDiagnostics.swift','ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachRegionView.swift','TrackingGapSummary.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
+    names=['ReachUnityRootView.swift','ReachVisualization.swift','ReachDeviceDiagnostics.swift','ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachRegionView.swift','TrackingGapSummary.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
     names += ['ReachBoundaryModel.swift']
     def source_path(name):
         return 'Native/SwiftCore/ReachAmplification/'+name if name == 'ReachBoundaryModel.swift' else 'Native/AppUI/ReachMeasure/'+name
@@ -71,7 +71,7 @@ def main():
         if any(abs(a-b)>0.0001 for a,b in zip(actual,expected)):
             raise RuntimeError('Compiled color differs from design token: '+colorset.stem+'; use decimal strings such as 1.000 instead of integer 1')
         validated_colors[colorset.stem]=actual
-    for name in ['ReachWelcome','ReachPalmCheck']:
+    for name in ['ReachWelcome','ReachPalmCheck','ReachRecognizeLeft','ReachRecognizeRight']:
         assert any(row.get('Name')==name and row.get('SizeOnDisk',0)>0 for row in compiled_assets),name
     shutil.copytree(repo/'Native/Assets/ReachInstructionVideos',app/'ReachInstructionVideos')
     run(['codesign','--force','--sign','-',str(app)])

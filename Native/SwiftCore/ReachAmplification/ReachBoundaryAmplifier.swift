@@ -5,7 +5,7 @@ import simd
 ///
 /// Per reach:
 /// 1. The start point follows the resting hand. A reach begins when the hand comes
-///    `departureDistance` closer to the holds (or, with no holds, farther from the
+///    `departureDistance` closer to any nearby hold (or, with no holds, farther from the
 ///    boundary center).
 /// 2. At departure every hold gets its own reach R = distance from the start to the
 ///    measured boundary in that hold's direction (`ReachBoundaryModel.rayDistance`).
@@ -291,12 +291,14 @@ public struct ReachBoundaryAmplifier: Sendable {
     }
 
     /// How much closer to the goal the hand came since `start`.
-    /// Holds: toward their middle (AmplificationDemo). No holds: away from the boundary center.
+    /// Holds: the most it came closer to any one nearby hold. (The demo used the holds'
+    /// middle, but on a climbing wall there are holds above and below the hand, so the
+    /// middle sits at the hand and a reach up never came closer to it.)
+    /// No holds: away from the boundary center.
     private func approachDistance(from start: SIMD3<Float>, to hand: SIMD3<Float>) -> Float {
         let nearby = holds.filter { simd_distance($0.center, start) <= configuration.maximumHoldDistance }
-        if !nearby.isEmpty {
-            let middle = nearby.map(\.center).reduce(SIMD3<Float>.zero, +) / Float(nearby.count)
-            return simd_distance(start, middle) - simd_distance(hand, middle)
+        if let approach = nearby.map({ simd_distance(start, $0.center) - simd_distance(hand, $0.center) }).max() {
+            return approach
         }
         guard holds.isEmpty, let center = model?.center.vector else { return 0 }
         return simd_distance(hand, center) - simd_distance(start, center)

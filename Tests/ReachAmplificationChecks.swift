@@ -263,6 +263,53 @@ struct ReachAmplificationChecks {
                 check(simd_distance(output.virtualHand, expected) < 0.002, "single-target output matches equations (1)–(4) with G(d)")
             }
         }
+        // (g) Mid-wall: holds above AND below the hand, as while climbing. Their middle is level
+        //     with the hand, so a reach up never came closer to it and never started.
+        //     All holds stay within maximumHoldDistance during the reach, so the middle cannot
+        //     shift as holds enter or leave that range.
+        do {
+            let wallZ = c.z - 0.35
+            let wall = (-3...3).map { i -> ReachBoundaryAmplifier.Hold in
+                let side: Float = i % 2 == 0 ? 0.12 : -0.12
+                return ReachBoundaryAmplifier.Hold(center: SIMD3<Float>(c.x + side, c.y + 0.2 * Float(i), wallZ), radius: holdRadius)
+            }
+            let released = 3, next = 5                          // same-side holds, 0.4 m apart
+            let palm = wall[released].center + [0, 0, 0.06]     // just let go: palm in front of the hold
+            let middle = wall.map(\.center).reduce(SIMD3<Float>.zero, +) / Float(wall.count)
+            check(abs(middle.y - palm.y) < 0.01, "mid-wall setup: the holds' middle is level with the hand")
+            let goal = wall[next].center + [0, 0, 0.06]
+            check(wall.allSatisfy { simd_distance($0.center, palm) < 1.1 && simd_distance($0.center, goal) < 1.1 }, "mid-wall setup: every hold stays in range")
+
+            var amp = ReachBoundaryAmplifier(model: uniform)
+            amp.setHolds(wall)
+            var time = 0.0
+            var outputs = rest(&amp, at: palm, start: &time, seconds: 0.5)
+            outputs += move(&amp, from: palm, to: goal, start: &time, seconds: 1.0)
+            check(outputs.contains { $0.phase == .reaching }, "mid-wall reach up departs")
+            check(amp.currentTargets.contains { $0.holdIndex == next && $0.isAmplifiable }, "next hold beyond the boundary is amplifiable")
+            check(outputs.map(\.gain).max()! > 1.3 && outputs.map { simd_length($0.offset) }.max()! > 0.03, "mid-wall reach is amplified")
+            checkContinuity(outputs, rate: 0.8, "mid-wall reach")
+
+            // Pulling the hand back toward the body comes closer to no hold: no reach.
+            var back = ReachBoundaryAmplifier(model: uniform)
+            back.setHolds(wall)
+            time = 0
+            var pulled = rest(&back, at: palm, start: &time, seconds: 0.5)
+            pulled += move(&back, from: palm, to: palm + [0, 0, 0.15], start: &time, seconds: 0.6)
+            check(pulled.allSatisfy { $0.phase != .reaching }, "pulling the hand back does not start a reach")
+
+            // Holds moving with the scenery (the other hand pulls) never start a reach by themselves.
+            var still = ReachBoundaryAmplifier(model: uniform)
+            still.setHolds(wall)
+            time = 0
+            var resting = rest(&still, at: palm, start: &time, seconds: 0.5)
+            for k in 1...30 {
+                let drop = SIMD3<Float>(0, 0.01 * Float(k), 0)
+                still.setHolds(wall.map { ReachBoundaryAmplifier.Hold(center: $0.center - drop, radius: $0.radius) })
+                resting += rest(&still, at: palm, start: &time, seconds: 0.03)
+            }
+            check(resting.allSatisfy { $0.phase != .reaching }, "moving holds alone do not start a reach")
+        }
 
         // MARK: Real measurement pipeline (synthetic fixture raw.json)
         let raw = try ReachWorkspaceIO.decodeRaw(Data(contentsOf: repo.appendingPathComponent("Docs/ReachWorkspaceExamples/assumed/raw.json")))
@@ -346,6 +393,6 @@ struct ReachAmplificationChecks {
         check(rcReachAmpUpdate(handStart.x, handStart.y, handStart.z, 10, 1, &out) == 0 || out[0] == handStart.x, "reset drops the offset")
         check(rcReachAmpUpdate(0, 0, 0, 10, 0, nil) == -1, "null output rejected")
 
-        print("PASS paper equations (1)–(4), G(d) ramp, directional boundary (observed/inferred/unknown, smooth, conservative), ray distance, inside/boundary/unknown holds, no-hold boundary target, continuity/release, workspace.json/store integration, latest-measurement loader and C ABI")
+        print("PASS paper equations (1)–(4), G(d) ramp, directional boundary (observed/inferred/unknown, smooth, conservative), ray distance, inside/boundary/unknown holds, mid-wall departure with holds above and below, no-hold boundary target, continuity/release, workspace.json/store integration, latest-measurement loader and C ABI")
     }
 }

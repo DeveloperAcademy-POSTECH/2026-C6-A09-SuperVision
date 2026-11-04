@@ -16,6 +16,8 @@ public static class PersonalizedPlayChecks {
     static PersonalizedPlayChecks(){if(SessionState.GetBool(Key,false))Attach();}
     static void Attach(){start=EditorApplication.timeSinceStartup;EditorApplication.update+=Tick;}
     public static void Run(){
+        AssumedReachRegionChecks.Run(Path.GetFullPath(Path.Combine(Application.dataPath,"../..","Docs/ReachWorkspaceExamples")));
+        PersonalizedCourseChecks.Run();
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         var camera=new GameObject("Camera").AddComponent<Camera>();camera.tag="MainCamera";camera.gameObject.AddComponent<AudioListener>();
         var root=new GameObject("Personalized play verification");var v=root.AddComponent<PlaceholderCourseView>();
@@ -36,6 +38,7 @@ public static class PersonalizedPlayChecks {
             for(int i=0;i<run.Count;i++){
                 Check(run.Holds[i].GetComponent<OrientedHoldContact>().Distance(run.transform.TransformPoint(plan.positions[i]))<.001f,"Fitted contact "+i);
                 Check(plan.IsAvailable(i)||float.IsPositiveInfinity(run.Distance(i,plan.positions[i])),"Locked recovery cannot be grabbed");
+                Check(run.Holds[i].gameObject.activeInHierarchy,"Recovery preview geometry exists before B");
             }
             foreach(var pair in plan.Pairs)Check(pair.SurfaceExtra>=pair.MinimumExtra,"Actual fitted B surface keeps extra reach");
             CheckChallengeColors(run,plan);
@@ -48,6 +51,9 @@ public static class PersonalizedPlayChecks {
             int target=order[index],h=plan.RecommendedHands[target];double now=Time.realtimeSinceStartupAsDouble;float dt=lastSample==0?0:Mathf.Min((float)(now-lastSample),.035f);lastSample=now;
             var p=plan.positions[target]-Vector3.up*run.Motor.Height;
             if(EditorApplication.timeSinceStartup-lastLog>10){lastLog=EditorApplication.timeSinceStartup;Debug.Log($"Personalized replay index={index} target={target} held={run.Motor.Grips.Held(h)} release={run.Motor.Grips.LastRelease(h)} height={run.Motor.Height} hand={hand} point={p}");}
+            if(grabbed&&run.Motor.Grips.Held(h)!=target){
+                view.SetPaused(true);view.SetPaused(false);grabbed=false;aligned=false;hand=new Vector3(0,-.5f,.1f);wait=0;
+            }
             if(!grabbed){
                 var approach=p;if(!aligned)approach.z=.08f;
                 hand=Vector3.MoveTowards(hand,approach,.5f*dt);
@@ -58,11 +64,12 @@ public static class PersonalizedPlayChecks {
                 wait+=dt;
                 float finish=index+1<order.Length?plan.ArrivalHeights[order[index+1]]:plan.GoalHeight;
                 if(wait>.1f)hand+=Vector3.down*.12f*dt;
-                if(run.Motor.Height>=finish-(index+1==order.Length?0:.001f)){
+                bool isA=plan.Pairs.Any(pair=>pair.A==target);
+                if(run.Motor.Height>=finish-(index+1==order.Length?0:isA?.00001f:.001f)){
                     view.SetPaused(true);float height=run.Motor.Height;
                     Check(run.Motor.Challenge.Pairs.All(pair=>pair.Completed||height<=pair.Cap+.0001f),"No uncompleted B bypass");
                     view.SetPaused(false);hand=new Vector3(0,-.5f,.1f);grabbed=false;aligned=false;index++;
-                    if(index==order.Length){Check(run.Motor.Challenge.Complete,"All B grips required");Check(run.Motor.Completed,"Course completed through real motor");Finish(0);return;}
+                    if(index==order.Length){Check(run.Motor.Challenge.Complete&&plan.Pairs.All(p=>p.AReady&&p.APullProgress>=p.Cap-p.AStart-.0001f),"All A strokes and fresh B grips required");Check(run.Motor.Completed,"Course completed through real motor");Finish(0);return;}
                 }
             }
             var frame=new ClimbHandFrame{tracked=true,gripKnown=true,squeezed=true,wrist=hand,contact=hand,sourceTime=now};
@@ -78,7 +85,7 @@ public static class PersonalizedPlayChecks {
         int ordinary=Enumerable.Range(0,run.Count).First(i=>plan.Pairs.All(p=>p.A!=i&&p.B!=i));
         var normal=SurfaceColor(run.Holds[ordinary]);
         foreach(var pair in plan.Pairs) {
-            Check(SurfaceColor(run.Holds[pair.A])==SurfaceColor(run.Holds[pair.B]),"A and B share a challenge color");
+            if(pair==run.Motor.Challenge.Current)Check(SurfaceColor(run.Holds[pair.A])!=SurfaceColor(run.Holds[pair.B]),"Current A stands out from waiting B");
             foreach(int index in new[]{pair.A,pair.B}) {
                 var feedback=run.Holds[index].GetComponent<HoldFeedbackController>();
                 var initial=SurfaceColor(run.Holds[index]);

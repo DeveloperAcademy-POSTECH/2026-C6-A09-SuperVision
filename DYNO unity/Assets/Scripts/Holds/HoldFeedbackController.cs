@@ -82,6 +82,7 @@ namespace SuperVision.Climbing
         private float completedAt = -100f;
         private float presentationAlpha = 1f;
         private Color? courseAccent;
+        private float courseVisibility = 1f;
         private MaterialPropertyBlock propertyBlock;
         private Material contactDustMaterial;
         private AudioClip proceduralGripClip;
@@ -140,6 +141,15 @@ namespace SuperVision.Climbing
         public void SetCourseAccent(Color? accent)
         {
             courseAccent = accent;
+            ApplyStateColor();
+        }
+
+        /// <summary>Independent course preview tint; does not interfere with the scene reveal alpha.</summary>
+        public void SetCourseVisibility(float visibility)
+        {
+            visibility = Mathf.Clamp01(visibility);
+            if (Mathf.Approximately(courseVisibility, visibility)) return;
+            courseVisibility = visibility;
             ApplyStateColor();
         }
 
@@ -486,6 +496,7 @@ namespace SuperVision.Climbing
                     state == HoldFeedbackState.Holding ? 0.35f : state == HoldFeedbackState.Completed ? 0.15f : 0f);
             if (!availableForActiveHand)
                 color = Color.Lerp(color, new Color(0.10f, 0.12f, 0.14f, 1f), 0.78f);
+            color = Color.Lerp(new Color(.27f, .28f, .26f, color.a), color, courseVisibility);
             color.a *= presentationAlpha;
 
             foreach (Renderer renderer in visualRenderers)

@@ -22,7 +22,8 @@ namespace SuperVision.ExperimentalClimb
         public int[] Recovery=new int[0];
         public Vector3[] RecoveryStarts=new Vector3[0];
         public string DirectionLabel => Direction==ReachDirection.Up ? "UP" : Direction==ReachDirection.UpForward ? "UP+FWD" : "FWD";
-        public float Cap;
+        public float Cap, AStart, APullProgress;
+        public bool AReady;
         public bool Completed;
     }
     public sealed class ChallengeGate {
@@ -30,8 +31,29 @@ namespace SuperVision.ExperimentalClimb
         public ChallengeGate(ChallengePair[] pairs) { Pairs=pairs; }
         public float Limit => Pairs.Where(p=>!p.Completed).Select(p=>p.Cap).DefaultIfEmpty(float.PositiveInfinity).Min();
         public bool Complete => Pairs.All(p=>p.Completed);
+        public ChallengePair Current => Pairs.FirstOrDefault(p=>!p.Completed);
+        // Ordinary holds cannot spend the ascent reserved for the active A stroke.
+        public float LimitFor(int hold) => Pairs.Where(p=>!p.Completed)
+            .Select(p=>p.AReady||p==Current&&hold==p.A ? p.Cap : p.AStart+p.APullProgress)
+            .DefaultIfEmpty(float.PositiveInfinity).Min();
+        public void RecordPull(int hold,float before,float after) {
+            var p=Current;
+            if(p==null||p.A!=hold||p.AReady||after<=before)return;
+            p.APullProgress=Mathf.Min(p.Cap-p.AStart,p.APullProgress+Mathf.Max(0,after-Mathf.Max(before,p.AStart)));
+            if(p.APullProgress>=p.Cap-p.AStart-.0001f && after>=p.Cap-.0001f) {
+                p.AReady=true;Prepared?.Invoke(p);
+            }
+        }
         public event Action<int,int> Acquired;
-        public void Acquire(int hold,int hand=-1) { foreach(var p in Pairs) if(p.B==hold&&!p.Completed){p.Completed=true;Acquired?.Invoke(hold,hand);} }
+        public event Action<ChallengePair> Prepared;
+        public event Action<int> EarlyB;
+        // Called on a new grip only: holding B early never auto-completes when A becomes ready.
+        public void Acquire(int hold,int hand=-1) {
+            var p=Current;
+            if(p==null||p.B!=hold)return;
+            if(!p.AReady){EarlyB?.Invoke(hold);return;}
+            p.Completed=true;Acquired?.Invoke(hold,hand);
+        }
     }
     // No new reach inference: candidates only use supported triangles of the existing assumed region.
     // Ratios and spacing are experimental, not clinical ROM or comfort thresholds.
@@ -52,6 +74,7 @@ namespace SuperVision.ExperimentalClimb
         public readonly float EndHeight;
         public readonly Result Input;
         readonly System.Random random;
+        readonly AssumedReachRegionReader.PreparedQueries[] queries=new AssumedReachRegionReader.PreparedQueries[2];
         // Prototype values, not clinical thresholds. Direction refers to the fixed measurement frame.
         public const float OrdinaryFraction=.55f, ChallengeFraction=.92f;
         public const float ContactAllowance=.11f; // Conservative diagonal of fitted XY half-widths plus contact padding.
@@ -72,6 +95,7 @@ namespace SuperVision.ExperimentalClimb
             Input=input;Seed=seed;EndHeight=endHeight;random=new System.Random(seed);
             var easy=new List<Vector3>[2];var recovery=new List<Vector3>[2];
             for(int h=0;h<2;h++) {
+                queries[h]=new AssumedReachRegionReader.PreparedQueries(Input.GetArm(h==0?"left":"right").assumedRegion);
                 easy[h]=Candidates(h,OrdinaryFraction,.12f);
                 recovery[h]=new List<Vector3>();
                 foreach(float fraction in new[]{.35f,.45f,.55f})recovery[h].AddRange(Candidates(h,fraction,RecoveryPull,.12f));
@@ -113,7 +137,7 @@ namespace SuperVision.ExperimentalClimb
                             endpoints[hand]=LocalTargets[recoveryIds[row]]-Vector3.up*RecoveryPull;
                             recoveryHeight+=RecoveryPull;
                         }
-                        pairs.Add(new ChallengePair {A=a,B=b,Preparation=preparation,Cap=cap,RecommendedHand=bHand,
+                        pairs.Add(new ChallengePair {A=a,B=b,Preparation=preparation,Cap=cap,AStart=height+.48f,RecommendedHand=bHand,
                             Direction=direction,ReferenceCenter=Flip(Input.GetArm(bHand==0?"left":"right").assumedRegion.center.Vector),
                             PreparationEnd=start,Target=option.Target,MinimumExtra=option.MinimumExtra,ExitPull=option.ExitPull,
                             Recovery=recoveryIds,RecoveryStarts=recoveryStarts,
@@ -149,7 +173,7 @@ namespace SuperVision.ExperimentalClimb
                 float e=elevation*Mathf.Deg2Rad,y=yaw*Mathf.Deg2Rad;
                 var axis=new Vector3(Mathf.Sin(y)*Mathf.Cos(e),Mathf.Sin(e),Mathf.Cos(y)*Mathf.Cos(e));
                 if(!MatchesDirection(axis,direction))continue;
-                var evidence=AssumedReachRegionReader.RadialLimit(region,Flip(axis));
+                var evidence=queries[hand].RadialLimit(Flip(axis));
                 if(!evidence.RadialLimit.HasValue)continue;
                 float radius=evidence.RadialLimit.Value;
                 var center=Flip(region.center.Vector);var target=center+axis*radius*ChallengeFraction;
@@ -164,10 +188,10 @@ namespace SuperVision.ExperimentalClimb
                 foreach(var preparation in preparations) {
                     var start=preparation-Vector3.up*.12f;var delta=target-start;
                     if(!MatchesDirection(delta,direction)||delta.y<.18f||delta.magnitude-ContactAllowance<minimum)continue;
-                    var startEvidence=AssumedReachRegionReader.Query(region,Flip(start),Input.frame.id);
+                    var startEvidence=queries[hand].Query(Flip(start),Input.frame.id);
                     if(!startEvidence.RadialLimit.HasValue||startEvidence.RadiusFromCenter.Value>startEvidence.RadialLimit.Value*.72f)continue;
                     bool supported=true;int samples=Mathf.CeilToInt(delta.magnitude/.02f);
-                    for(int k=0;k<=samples&&supported;k++)supported=AssumedReachRegionReader.Query(region,Flip(Vector3.Lerp(start,target,k/(float)samples)),Input.frame.id).State=="assumedReachable";
+                    for(int k=0;k<=samples&&supported;k++)supported=queries[hand].Query(Flip(Vector3.Lerp(start,target,k/(float)samples)),Input.frame.id).State=="assumedReachable";
                     if(!supported)continue;
                     result.Add(new TargetOption{Target=target,Preparation=preparation,MinimumExtra=minimum,ExitPull=exitPull});
                     if(++accepted>=5)break;
@@ -185,7 +209,7 @@ namespace SuperVision.ExperimentalClimb
                 directions.Add(Flip(new Vector3(Mathf.Sin(y)*Mathf.Cos(e),Mathf.Sin(e),Mathf.Cos(y)*Mathf.Cos(e))));
             }
             foreach(var direction in directions) {
-                var limit=AssumedReachRegionReader.RadialLimit(r,direction);
+                var limit=queries[hand].RadialLimit(direction);
                 if(!limit.RadialLimit.HasValue)continue;
                 var p=Flip(r.center.Vector+direction.normalized*limit.RadialLimit.Value*fraction);
                 if(p.z<minimumDepth||p.y<EndHeight+.13f||Mathf.Abs(p.x)>.65f||!PullSupported(hand,p,pull))continue;
@@ -194,18 +218,16 @@ namespace SuperVision.ExperimentalClimb
             return result;
         }
         bool PathSupported(int hand,Vector3 from,Vector3 to) {
-            var region=Input.GetArm(hand==0?"left":"right").assumedRegion;
             int samples=Mathf.Max(1,Mathf.CeilToInt(Vector3.Distance(from,to)/.02f));
-            for(int i=0;i<=samples;i++)if(AssumedReachRegionReader.Query(region,Flip(Vector3.Lerp(from,to,i/(float)samples)),Input.frame.id).State!="assumedReachable")return false;
+            for(int i=0;i<=samples;i++)if(queries[hand].Query(Flip(Vector3.Lerp(from,to,i/(float)samples)),Input.frame.id).State!="assumedReachable")return false;
             return true;
         }
         bool PullSupported(int hand,Vector3 p,float distance) {
             if(distance<0)return false;
-            var r=Input.GetArm(hand==0?"left":"right").assumedRegion;
             int count=Mathf.CeilToInt(distance/.02f);
             for(int i=0;i<=count;i++) {
                 var q=Flip(p-Vector3.up*distance*i/Mathf.Max(1,count));
-                if(AssumedReachRegionReader.Query(r,q,Input.frame.id).State!="assumedReachable")return false;
+                if(queries[hand].Query(q,Input.frame.id).State!="assumedReachable")return false;
             }
             return true;
         }

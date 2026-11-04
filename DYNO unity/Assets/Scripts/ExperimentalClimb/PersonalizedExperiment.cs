@@ -87,7 +87,7 @@ namespace SuperVision.ExperimentalClimb {
             public Vector3[] contacts;public int[] recommendedHands;public float[] arrivalHeights;public ChallengePair[] challenges;
         }
         [Serializable] sealed class Acquisition {
-            public int hold,hand;public float height;public double time;
+            public int hold,hand;public bool aReady;public float aPullProgress;public float height;public double time;
             public bool amplificationRequested,amplificationEffective,syntheticInput;
             public Vector3 realWrist,virtualContact;
             public float gain;
@@ -100,6 +100,8 @@ namespace SuperVision.ExperimentalClimb {
         LineRenderer[] guides;Material guideMaterial;
         public void Initialize(ExperimentalClimbRun value,PersonalizedCourse course,Material source) {
             run=value;plan=course;labels=new TextMesh[run.Count];
+            run.Motor.Challenge.Prepared+=p=>Debug.Log("[ChallengeGate] A_READY hold="+p.A+" pull="+p.APullProgress+" height="+run.Motor.Height);
+            run.Motor.Challenge.EarlyB+=hold=>Debug.Log("[ChallengeGate] B_BEFORE_A hold="+hold);
             reachStarts=new Vector3[plan.Pairs.Length,2];startValid=new bool[plan.Pairs.Length,2];
             foreach(var pair in plan.Pairs) {
                 run.Holds[pair.A].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(ChallengeAccent);
@@ -116,7 +118,7 @@ namespace SuperVision.ExperimentalClimb {
                     int pairIndex=Array.FindIndex(plan.Pairs,p=>p.B==hold);var pair=plan.Pairs[pairIndex];
                     bool valid=hand>=0&&hand<2&&startValid[pairIndex,hand]&&frame.tracked;
                     var delta=valid?frame.wrist-reachStarts[pairIndex,hand]:Vector3.zero;
-                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{plannedDirection=pair.Direction.ToString(),recommendedHand=pair.RecommendedHand,reachStartValid=valid,realReachStart=valid?reachStarts[pairIndex,hand]:Vector3.zero,realReachDelta=delta,realReachDistance=delta.magnitude,directionMatched=valid&&PersonalizedCourse.MatchesDirection(delta,pair.Direction),plannedSurfaceExtra=pair.SurfaceExtra,hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
+                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{aReady=pair.AReady,aPullProgress=pair.APullProgress,plannedDirection=pair.Direction.ToString(),recommendedHand=pair.RecommendedHand,reachStartValid=valid,realReachStart=valid?reachStarts[pairIndex,hand]:Vector3.zero,realReachDelta=delta,realReachDistance=delta.magnitude,directionMatched=valid&&PersonalizedCourse.MatchesDirection(delta,pair.Direction),plannedSurfaceExtra=pair.SurfaceExtra,hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
                     catch(IOException error){Debug.LogWarning("Personalized event not saved: "+error.Message);}
                 };
             } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}
@@ -154,19 +156,28 @@ namespace SuperVision.ExperimentalClimb {
                     if(!frame.tracked||run.IsPaused)startValid[i,h]=false;
                     else if(run.Motor.Grips.Held(h)==pair.Preparation){reachStarts[i,h]=frame.wrist;startValid[i,h]=true;}
                 }
-                bool active=!pair.Completed&&Mathf.Abs(run.Motor.Height-pair.Cap)<.01f;
+                bool active=pair==run.Motor.Challenge.Current&&pair.AReady;
                 guides[i].enabled=active;
                 if(active){guides[i].SetPosition(0,pair.PreparationEnd);guides[i].SetPosition(1,pair.Target);}
             }
             for(int i=0;i<labels.Length;i++) {
                 string text=plan.RecommendedHands[i]==0?"L":"R";Color color=Color.white;
                 foreach(var p in plan.Pairs) {
-                    if(Array.IndexOf(p.Recovery,i)>=0){text="EASY · "+text;color=new Color(.8f,.9f,1f);}
-                    if(p.Preparation==i){text="READY · "+text;color=new Color(.8f,.9f,1f);}
-                    if(p.A==i){text="A · "+text;color=Color.cyan;}
-                    if(p.B==i){text=(p.Completed?"OK": "B")+" · "+text;color=p.Completed?Color.green:Color.cyan;
-                        if(!p.Completed&&run.Motor.Height>=p.Cap-.005f){text="> "+text+" <";color=Color.Lerp(Color.cyan,Color.white,.5f+.5f*Mathf.Sin(Time.unscaledTime*4));}
-                        text+="\n"+(p.Completed&&run.Motor.Height<p.Cap+p.ExitPull-.005f?
+                    if(Array.IndexOf(p.Recovery,i)>=0){text=(p.Completed?"EASY · ":"LATER · ")+text;color=p.Completed?new Color(.8f,.9f,1f):new Color(.55f,.57f,.55f,.45f);}
+                    if(p.Preparation==i){color=new Color(.55f,.6f,.6f);}
+                    if(p.A==i){
+                        bool active=p==run.Motor.Challenge.Current&&!p.AReady;
+                        text=(p.AReady?"A OK":"1 · A")+" · "+text;
+                        if(active)text="> "+text+" <\nPULL "+Mathf.RoundToInt(p.APullProgress*100)+"/"+Mathf.RoundToInt((p.Cap-p.AStart)*100)+"cm";
+                        color=active?Color.cyan:new Color(.6f,.6f,.7f);
+                        run.Holds[i].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(active?ChallengeAccent:Color.Lerp(ChallengeAccent,Color.gray,.65f));
+                    }
+                    if(p.B==i){text=(p.Completed?"OK": "2 · B")+" · "+text;color=p.Completed?Color.green:Color.cyan;
+                        if(!p.Completed&&p.AReady){text="> "+text+" <";color=Color.Lerp(Color.cyan,Color.white,.5f+.5f*Mathf.Sin(Time.unscaledTime*4));}
+                        bool ready=p==run.Motor.Challenge.Current&&p.AReady;
+                        if(!p.Completed&&!ready)color=new Color(.6f,.6f,.7f);
+                        run.Holds[i].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(ready||p.Completed?ChallengeAccent:Color.Lerp(ChallengeAccent,Color.gray,.65f));
+                        text+="\n"+(!p.AReady?"AFTER A · "+p.DirectionLabel:p.Completed&&run.Motor.Height<p.Cap+p.ExitPull-.005f?
                             "PULL "+Mathf.RoundToInt(Mathf.Max(0,run.Motor.Height-p.Cap)*100)+"/"+Mathf.RoundToInt(p.ExitPull*100)+"cm":p.DirectionLabel);}
                 }
                 labels[i].text=text;labels[i].color=color;

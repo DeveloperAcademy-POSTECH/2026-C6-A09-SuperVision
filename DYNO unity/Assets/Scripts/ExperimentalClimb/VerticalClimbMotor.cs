@@ -13,6 +13,7 @@ namespace SuperVision.ExperimentalClimb
         readonly ClimbHandFrame[] previous = new ClimbHandFrame[2];
         readonly bool[] baseline = new bool[2];
         readonly float[] stable = new float[2];
+        readonly int[] observedHeld = {-1,-1};
         public ChallengeGate Challenge { get; set; }
         public float Height { get; private set; }
         public int Owner { get; private set; } = -1;
@@ -48,7 +49,7 @@ namespace SuperVision.ExperimentalClimb
         public void Suspend()
         {
             grips.Suspend();Owner=-1;
-            for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}
+            for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;observedHeld[h]=-1;}
         }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now)
         {
@@ -56,17 +57,28 @@ namespace SuperVision.ExperimentalClimb
             var frames=new[]{left,right};var moves=new[]{Motion(0,left,now),Motion(1,right,now)};
             var oldHeld=new[]{grips.Held(0),grips.Held(1)};
             for(int h=0;h<2;h++)grips.Step(h,frames[h],moves[h],contacts);
-            for(int h=0;h<2;h++) if(grips.Held(h)>=0) Challenge?.Acquire(grips.Held(h),h);
+            for(int h=0;h<2;h++) {
+                int held=grips.Held(h);
+                if(held>=0&&held!=observedHeld[h])Challenge?.Acquire(held,h);
+                observedHeld[h]=held;
+            }
             int old=Owner;
             int selected=old>=0&&grips.Held(old)>=0?old:-1;
             for(int h=0;h<2;h++) if(grips.Held(h)>=0 && (selected<0 || contacts.Height(grips.Held(h))>contacts.Height(grips.Held(selected))+.01f)) selected=h;
+            // A may sit below the other preparation hold. Keep that supporting grip free,
+            // but use A's motion for the reserved stroke regardless of the hand holding it.
+            var current=Challenge?.Current;
+            if(current!=null&&!current.AReady)for(int h=0;h<2;h++)
+                if(grips.Held(h)==current.A && (selected<0||grips.Held(selected)!=current.A))selected=h;
             Owner=selected;
             if(Owner<0 || old!=Owner || oldHeld[Owner]!=grips.Held(Owner)) return; // Never reward the acquisition/support-switch sample.
             int other=1-Owner;
-            if(grips.Held(other)>=0 && contacts.Height(grips.Held(other))<=contacts.Height(grips.Held(Owner))) grips.Release(other,ClimbRelease.SupportChanged);
+            if(grips.Held(other)>=0 && contacts.Height(grips.Held(other))<=contacts.Height(grips.Held(Owner))) {grips.Release(other,ClimbRelease.SupportChanged);observedHeld[other]=grips.Held(other);}
             var move=moves[Owner];
             if(!move.valid || move.downSpeed<settings.minimumPullSpeed || move.downSpeed>=settings.fastPullSpeed || move.delta.magnitude<=0 || -move.delta.y/move.delta.magnitude<settings.minimumDownFraction) return;
-            Height=Mathf.Min(Mathf.Min(GoalHeight,Challenge?.Limit??float.PositiveInfinity),Height-move.delta.y);
+            float before=Height;
+            Height=Mathf.Max(before,Mathf.Min(Mathf.Min(GoalHeight,Challenge?.LimitFor(grips.Held(Owner))??float.PositiveInfinity),Height-move.delta.y));
+            Challenge?.RecordPull(grips.Held(Owner),before,Height);
             if((Challenge==null?grips.Held(Owner)==FinalHold:Challenge.Complete) && Height>=GoalHeight) { Height=GoalHeight;Completed=true; }
         }
     }

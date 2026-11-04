@@ -152,15 +152,20 @@ namespace SuperVision.ExperimentalClimb
                 completionSent=true;IsPaused=true;Debug.Log($"[ExperimentalClimb] Completed height={Motor.Height:F3} simulated={UsedSimulatedInput}");Completed?.Invoke();
             }
         }
+        float[] courseVisibility;
         void RefreshFeedback()
         {
             if(Motor==null)return;
+            bool initializeVisibility=courseVisibility==null;
+            if(initializeVisibility)courseVisibility=new float[feedback.Count];
             for(int i=0;i<feedback.Count;i++)
             {
                 bool available=!(Layout is PersonalizedCourse personal)||personal.IsAvailable(i);
-                if(VisualsFitted&&Holds[i].gameObject.activeSelf!=available)Holds[i].gameObject.SetActive(available);
+                // Preview geometry stays present. Contact eligibility remains controlled by Distance().
+                float target=available?1f:.12f;
+                courseVisibility[i]=initializeVisibility?target:Mathf.MoveTowards(courseVisibility[i],target,Time.unscaledDeltaTime/.65f);
                 bool held=Motor.Grips.Held(0)==i||Motor.Grips.Held(1)==i;
-                feedback[i].SetHandAvailability(available);
+                feedback[i].SetCourseVisibility(courseVisibility[i]);
                 feedback[i].SetState(Motor.Completed&&i==Motor.FinalHold?HoldFeedbackState.Completed:held?HoldFeedbackState.Holding:usedHolds.Contains(i)?HoldFeedbackState.Completed:HoldFeedbackState.Target);
             }
         }

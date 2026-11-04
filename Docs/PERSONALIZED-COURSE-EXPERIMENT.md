@@ -4,6 +4,8 @@
 
 Unity 6000.3.27f1, develop e5cfec4 및 PR #71·#74·#76 통합 기반. `DYNO_PERSONALIZED=1`을 설정하고 `TitleEntryBuildVerification.Run`으로 Export한다. `DYNO_TITLE_EXPORT`는 새 출력 경로, `DYNO_TITLE_SDK=device`는 기기용이며 생략하면 Simulator다. 실험 Info.plist 플래그가 없으면 기존 랜덤 코스를 유지한다.
 
+개인화 실험 export는 **DYNO A-B 18** / `com.dyno.personalized18` / 파란 **EXP** 배지의 `DYNOExperimentIcon`을 함께 사용한다. 기존 DYNO EXP의 3-layer 아이콘을 재사용하며 일반 export의 이름·식별자·아이콘은 유지한다. 게임의 실험 플래그와 Unity의 Development Build 옵션은 별개다.
+
 1. PR #74 통합 후 새 측정은 환측 한쪽만 기록하므로 현재 양손 A/B 실험에 사용할 수 없다. 기존 schema v1의 완료된 양손 자료만 실측 입력으로 지원한다. 최신 실측 revision 하나를 읽으며 미완료·부족 자료는 재확인을 안내한다. 측정 없이 예제로 확인할 때는 타이틀의 **더미 데이터로 테스트**를 켠다. 미완료 실측을 이전 자료나 합성으로 자동 대체하지 않는다.
 2. 준비 화면에서 정면을 본 채 파란 높이선을 명치에 맞추고 측정 당시 앉은 자세/방향을 확인한다. 더미 사용 시에는 현재 편안히 앉아 정면을 보고 있음을 확인한다. 이는 사용자 확인에 의한 head/yaw 상대 기준 재설정이다. 명치 추적이나 기존 AR world의 정확한 자동 재등록을 뜻하지 않는다.
 3. A/B 도전 네 세트(양손 × 위·위앞 각 하나)와 준비·회복 홀드를 포함한 일반 홀드26개를 생성한다. A와 B의 표면은 같은 보라색 계열로 일반 홀드와 구분하며, 잡기 밝기/초크 피드백과 A/B 글자를 유지한다. L/R은 권장 손이다. 다른 손도 정상 잡기 가능하며 벌점이 없다.

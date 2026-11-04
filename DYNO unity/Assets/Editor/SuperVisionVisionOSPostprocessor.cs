@@ -28,7 +28,8 @@ public static class SuperVisionVisionOSPostprocessor
     private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
     private const string AppDisplayName = "DYNO";
     private const string AppBundleIdentifier = "com.SuperVision.DYNO";
-    private const string AppIconName = "DYNOAppIcon";
+    private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
+        ? "DYNOExperimentIcon" : "DYNOAppIcon";
 
     private sealed class SwiftSource
     {
@@ -213,8 +214,8 @@ public static class SuperVisionVisionOSPostprocessor
         }
 
         SyncAssetCatalog(project, exportRoot,
-            Path.Combine(repoRoot, "Native/Assets/DYNOAppIcon.xcassets"),
-            "SuperVision/DYNOAppIcon.xcassets", appTarget);
+            Path.Combine(repoRoot, "Native/Assets/" + AppIconName + ".xcassets"),
+            "SuperVision/" + AppIconName + ".xcassets", appTarget);
         SyncFolderReference(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/AppAudio"),
             "SuperVision/AppAudio", appTarget);

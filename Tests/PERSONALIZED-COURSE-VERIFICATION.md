@@ -1,5 +1,14 @@
 # #18 개인화 실험 검증 — 2026-11-03
 
+## 2026-11-04 EXP 아이콘·Vision Pro 설치
+
+- A 필수 당김/회복 미리보기 `e3e9510`의 게임 코드를 유지하고, `DYNO_PERSONALIZED=1` export에 기존 DYNO EXP 3-layer 카탈로그를 연결했다. 앱 이름 **DYNO A-B 18**, 식별자 `com.dyno.personalized18`, 빌드 `20261104.18`이다. 일반 export는 기존 DYNO 아이콘을 사용한다. 개인화 실험 플래그와 Unity Development Build 옵션은 별개다.
+- Unity Device/BuildOptions.None 새 출력 성공. 실제 Unity JSON 경로의 배치/순서 검사 **1211개** 및 타이틀 통합 멱등 검사 통과. 촬영용 자동 시작/모의 손 어댑터는 포함하지 않으며 출력 SwiftUI와 제품 원본이 일치한다. 게임/후처리19개 파일의 빌드 전후 해시가 동일하다.
+- Xcode xros **Debug·Release 빌드 모두 성공**, 설치용 Debug 개발 서명 deep/strict 검증 성공. 최종 Assets.car에서 EXP 아이콘11 record와3개 레이어 이름을 확인했다.
+- 연결된 POS Vision Pro(visionOS27.2)에 유선으로 설치 성공(exit0), 기기의 앱 목록에서 이름·식별자·빌드 번호가 일치함을 재확인했다. 기존 일반 DYNO/XZ 앱과 별도 설치다. 설치한 것은 Debug 앱이며 실제 착용 화면·손 추적·등반 체감/증폭 ON은 이번에 검증하지 않았다.
+- 동일 예제 코스는 시작 화면의 **더미 데이터로 테스트**를 켜서 사용한다. 증폭은 기존 기본 ON이며 이전 Simulator 영상과1:1 비교하려면 일시정지에서 OFF로 전환한다. 현재 환측 전용 측정만으로 양손 코스 조건을 충족한 것으로 처리하지 않는다.
+- 근거는 `.local-work/ab-device-20261104/`의 export/Debug/Release 로그, source-hashes.json, icon-check.json, install.json, apps-after.json, ready.json이다. 서명 자료와 설치 산출물은 로컬에만 보관한다. 다른 대화 변경 병합·원격 푸시 없음.
+
 ## 2026-11-04 A 필수 당김·단계 강조·회복 미리보기 (Simulator 검증 완료)
 
 - 사용자 승인으로 B 선획득 통과를 변경했다. 일반/준비/B 홀드의 당김은 A 시작 높이에서 멈추며 A의 실제 유효 상승만 전용 구간에 누적한다. A 끝점 이후 새로운 B 그립이 있어야 통과한다. 손의 좌우는 강제하지 않는다. 일시정지·재잡기는 진행량을 보존하고 무효/불연속 입력은 진행량을 주지 않는다.

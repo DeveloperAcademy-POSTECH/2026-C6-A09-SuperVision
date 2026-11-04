@@ -4,13 +4,12 @@
 
 | 작업 | Git 원본 | 담당 영역 |
 |---|---|---|
-| Unity Scene·홀드·Fade/Scroll 연출 | `DYNO unity/Assets/Scenes/`, `DYNO unity/Assets/Scripts/` | Unity/레벨 디자인 |
+| Unity Scene·홀드·Forest 환경 | `DYNO unity/Assets/Scenes/`, `DYNO unity/Assets/Scripts/CourseStart/`, `ExperimentalClimb/`, `Holds/` | Unity/레벨 디자인 |
 | Unity 측정 입력·기록 | `DYNO unity/Assets/Scripts/ReachMeasurement/` | Unity 측정 |
 | 측정 제어 브리지 | `DYNO unity/Assets/Plugins/Native/ReachMeasurementPlugin.swift`, `Native/AppUI/RehabBridgeProbeViews.swift` | Unity/SwiftUI |
 | 측정 테스트·설정 | `DYNO unity/Assets/Editor/ReachMeasurement*.cs` | Editor 도구·검증 |
-| Unity 손 추적 | `DYNO unity/Assets/Scripts/HandPoseFollower.cs` | Unity XR |
-| Swift 홀드 거리·체류 판정 | `DYNO unity/Assets/Plugins/Native/GestureReachPlugin.swift` | Swift 계산 |
-| Unity↔Swift 브리지 | `DYNO unity/Assets/Scripts/NativeGestureBridge.cs`, `Assets/Plugins/Native/*.swift` | 공동 계약 |
+| Unity 손 추적·표시 | `DYNO unity/Assets/Scripts/ReachMeasurement/`, `ReachUnityPlatformBridge.cs` | Unity XR 측정 |
+| Unity↔Swift 측정 브리지 | `ReachUnityPlatformBridge.cs`, `Assets/Plugins/Native/ReachMeasurementPlugin.swift` | 공동 계약 |
 | SwiftUI 설정·결과 View | `Native/AppUI/**/*.swift` | SwiftUI |
 | 새 Swift 계산 파일 | `Native/SwiftCore/**/*.swift` | Swift 계산 |
 | Xcode Swift 소스 등록 | `DYNO unity/Assets/Editor/SuperVisionVisionOSPostprocessor.cs` | 빌드/통합 |
@@ -54,14 +53,13 @@
 
 ## 5. 주의할 변경
 - **Postprocessor v2**는 `Native/AppUI`와 `Native/SwiftCore`의 `*.swift`를 자동 추가하지만 새 C ABI·WindowGroup을 자동으로 설계하지 않습니다.
-- **`NextSceneOnComplete.cs`**는 Scene에 남아 있더라도 POC의 코스 선택 후 `RehabBridgeProbe`에서 비활성화됩니다. 독립 Scene 자동 순환과 SwiftUI 제어를 동시에 사용하지 마세요.
+- Forest 환경은 `Lv_Forest_ClimbEnvironment`를 additive로 로드합니다. `ForestEnvironmentSceneSetup.MainAndForestScenes`와 `ForestEnvironmentScene.Path`를 함께 갱신하세요.
 
 
-## 6. 측정 1번·2번 변경 시
+## 6. 측정 변경 시
 
 - 현재 개발 원본은 사용 중인 Desktop 저장소입니다. Documents의 검증용 복사본이나 Unity 생성 Xcode 복사본을 새 원본으로 삼지 마세요.
-- 1번은 `ReachMeasurement_Preview`와 `ReachPalmSource`/`MeasurementOrigin`/`ReachMeasurementPreview`, 2번은 기존 `HandPoseFollower`의 선택형 `PalmMidpoint`입니다. 전체 측정 플로우의 2단계와 혼동하지 않습니다.
-- 기존 Follower는 기본 `SingleJoint`를 유지합니다. Scene/Prefab에서 모드를 바꾸면 그 변경과 관련 `.meta`를 따로 확인합니다.
+- 측정은 `ReachMeasurement_Preview`와 `ReachPalmSource`/`MeasurementOrigin`/`ReachMeasurementPreview`로 구성합니다. 별도 레거시 손 Follower나 POC 씬을 추가하지 않습니다.
 - 측정 Scene·표시 재질·새 코드의 `.meta`를 함께 커밋합니다. Scene의 YAML 줄 수는 직접 작성한 C# 줄 수와 구분합니다.
 - 패키지·Editor 자동 갱신은 기능 구현과 구분해 검토합니다. 현재 선언 버전은 `ProjectVersion.txt`/`manifest.json`을 기준으로 확인합니다.
 - 문서 업데이트 시 [아키텍처](ARCHITECTURE.md), [브리지](BRIDGE-CONTRACT.md), [검증](TESTING.md), [실행 안내](MEASUREMENT-STEP1-KO.md)를 함께 확인합니다.
@@ -81,7 +79,7 @@
 
 `ReachMovementFlow`의 휴식 상태, 기존 `ReachMeasurementPreview`의 기록 gating과 `ReachTrackingQuality`의 별도 gap/rest 기록을 함께 봅니다. `ReachPalmSource.QualityReason`은 제공 가능한 상태만 구분하며 개별 관절의 미확인 원인은 추정하지 않습니다. `ReachTrackingQuality.cs`와 해당 .meta를 함께 포함합니다.
 
-휴식 중 동작 완료 차단, 준비/휴식의 누락 시간 제외, JSON schema 3, native 명령 8/9와 상태 함수 계약을 확인하세요. 주변 공간 검사·홀드 후보 계산·추정 영역·홀드 배치는 여전히 별도 작업입니다. 왕복 자동 완료는 아래 후속 구현에 포함됩니다. Scene·기존 Follower·패키지·버전은 변경하지 않습니다.
+휴식 중 동작 완료 차단, 준비/휴식의 누락 시간 제외, JSON schema 3, native 명령 8/9와 상태 함수 계약을 확인하세요. 주변 공간 검사·홀드 후보 계산·추정 영역·홀드 배치는 여전히 별도 작업입니다. 왕복 자동 완료는 아래 후속 구현에 포함됩니다. 측정 Scene·패키지·버전은 변경하지 않습니다.
 
 
 ## 9. 자동 왕복 완료 변경 범위

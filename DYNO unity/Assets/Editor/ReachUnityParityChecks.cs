@@ -128,17 +128,17 @@ public static class ReachUnityParityChecks
             Require(project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift")==guid,"Idempotent registration");
             Require(File.ReadAllText(Path.Combine(fixture,"UnityMetalMainApp.swift")).Contains("ReachUnityRootView()"),"Measurement uses original SwiftUI window");
             Require(File.ReadAllText(Path.Combine(fixture,"UnityCompositorSpace.swift")).Contains("measuring ? .mixed : VisionOSImmersionStyle"),"Existing compositor and measurement binding retained");
-            // The measurement-only settings must not leak into a climbing export.
+            // Measurement-only settings must not leak into the Forest-only export.
             File.WriteAllText(Path.Combine(fixture,"VisionOSSettings.swift"),"import SwiftUI\nvar VisionOSImmersionStyle: ImmersionStyle = .full\nvar VisionOSUpperLimbVisibility: Visibility = .hidden\n");
             foreach(var entry in configurations.values) entry.AsDict().SetString("UISceneInitialImmersionStyle","UIImmersionStyleFull");
             File.WriteAllText(Path.Combine(fixture,"Info.plist"),info.WriteToString());
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene("Assets/Scenes/Level_Fade.unity",true)};
+            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ForestEnvironmentScene.Path,true)};
             apply.Invoke(null,new object[]{fixture});
-            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("ImmersionStyle = .full"),"Climbing immersion unchanged");
-            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("Visibility = .hidden"),"Climbing hand visibility unchanged");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("ImmersionStyle = .full"),"Forest-only export immersion unchanged");
+            Require(File.ReadAllText(Path.Combine(fixture,"VisionOSSettings.swift")).Contains("Visibility = .hidden"),"Forest-only export hand visibility unchanged");
             var climbingInfo=new PlistDocument();climbingInfo.ReadFromFile(Path.Combine(fixture,"Info.plist"));
             var climbingConfigurations=climbingInfo.root["UIApplicationSceneManifest"].AsDict()["UISceneConfigurations"].AsDict()["CPSceneSessionRoleImmersiveSpaceApplication"].AsArray();
-            foreach(var entry in climbingConfigurations.values) Require(entry.AsDict()["UISceneInitialImmersionStyle"].AsString()=="UIImmersionStyleFull","Climbing initial style unchanged");
+            foreach(var entry in climbingConfigurations.values) Require(entry.AsDict()["UISceneInitialImmersionStyle"].AsString()=="UIImmersionStyleFull","Forest-only export initial style unchanged");
             EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
             File.Delete(Path.Combine(fixture,"Il2CppOutputProject/Source/il2cppOutput/fixture.cpp"));
             bool refused=false;

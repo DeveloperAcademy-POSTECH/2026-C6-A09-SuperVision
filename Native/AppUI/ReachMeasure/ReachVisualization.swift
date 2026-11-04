@@ -11,6 +11,7 @@ struct UnityDisplayFrame: Encodable {
     var radius: Float=0
     var trail: [ReachDisplayPoint]=[]; var guides: [ReachDisplayPoint]=[]
     var hasGuidanceBall=false; var guidanceBall: ReachDisplayPoint?; var guidanceProgress=0.0; var guidanceState="waiting"
+    var spatialProgress: ReachSpatialProgressSnapshot?
     var route=0; var demo=false
     var showTrail=false; var trailSegments: [Int]=[]; var trailKey=""
 }
@@ -18,14 +19,19 @@ struct UnityDisplayFrame: Encodable {
 @MainActor final class ReachVisualizationState {
     static let shared = ReachVisualizationState()
     static let maximumPoints=1024
+    var spatialPlacement=ReachSpatialPlacement()
+    fileprivate let spatialStream=UUID().uuidString
+    private var spatialSequence=0
     private var key=""
     private var count = -1
     private var points: [ReachDisplayPoint]=[]
     private var segments: [Int]=[]
-    func frame(session: ReachSession) -> UnityDisplayFrame {
+    func frame(session: ReachSession, includeSpatialProgress: Bool = true) -> UnityDisplayFrame {
         let measuring=session.spaceIsOpen && session.phase == .measuring
         let preparing: Set<ReachSession.Phase> = [.positioning,.checking,.spaceChecking,.calibrating,.movementPreview]
         var result=UnityDisplayFrame()
+        spatialSequence += 1
+        result.spatialProgress=spatialSnapshot(session:session,enabled:includeSpatialProgress,sequence:spatialSequence,generatedAt:Date().timeIntervalSince1970)
         result.hasPalm=session.spaceIsOpen && (preparing.contains(session.phase) || (session.usesBallGuidance && measuring)) && session.palmWorld != nil && !session.isUserPaused
         result.palm=session.palmWorld.map(ReachDisplayPoint.init)
         result.hasStart=[.movementPreview,.measuring].contains(session.phase) && session.movementStartWorld != nil
@@ -68,5 +74,64 @@ struct UnityDisplayFrame: Encodable {
             index+=1;previous=sample
         }
         return (points,segments)
+    }
+}
+
+// Read-only completion slots. Each slot is empty until its actual movement completes.
+struct ReachSpatialProgressSnapshot: Encodable {
+    var visible: Bool
+    var stream: String
+    var sequence: Int
+    var generatedAt: Double
+    var attempt: String
+    var state: String
+    var instruction: String
+    var status: String
+    var tracking: String
+    var stage: Int
+    var bars: [Float]
+    var completed: [Bool]
+    var instructionAnchor: ReachDisplayPoint
+    var anchor: ReachDisplayPoint
+    var right: ReachDisplayPoint
+    var up: ReachDisplayPoint
+    var forward: ReachDisplayPoint
+}
+extension ReachVisualizationState {
+    func spatialSnapshot(session s: ReachSession, enabled: Bool, sequence: Int, generatedAt: Double) -> ReachSpatialProgressSnapshot {
+        let done = ReachRoute.allCases.map { route in s.routeObservations.contains { $0.route == route && [.automaticRoundTrip,.userConfirmed].contains($0.endReason) } }
+        let completed = done.allSatisfy { $0 }
+        let visible = enabled && s.usesBallGuidance && s.spaceIsOpen && !s.waitingForBothHands && s.frameID != nil &&
+            [.calibrating,.movementPreview,.measuring,.posturePaused,.completed].contains(s.phase)
+        let lost = s.palmWorld == nil || s.showHandRecovery
+        var state = "preparing", instruction = "공을 향해 팔을 뻗어주세요", status = "현재 동작을 준비하고 있어요", tracking = lost ? "lost":"normal"
+        if s.routeIndex > 0 { status = "이전 동작 완료 · 다음 동작을 준비하세요" }
+        if completed { state="completed";instruction="세 동작 측정이 완료됐어요";status="측정 결과를 저장하고 있어요";tracking="unknown" }
+        else if s.phase == .completed { state="interrupted";instruction="측정을 종료했어요";status="완료한 동작만 표시해요";tracking="unknown" }
+        else if s.isUserPaused || s.phase == .posturePaused { state="paused";instruction="잠시 쉬는 중이에요";status="2D 창에서 측정을 이어갈 수 있어요";tracking="paused" }
+        else if lost { state="trackingLost";instruction="환측 손을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }
+        else if s.phase == .measuring {
+            state="measuring";instruction="공을 따라 손을 움직이세요";status="손 추적 정상 · 실제 손의 움직임을 관측해요"
+            if s.ballGuidance.state == .finished { status="공 안내 완료 · 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요" }
+        } else if s.canStartFirstMovement { status="준비 완료 · 2D 창에서 측정 시작을 눌러주세요" }
+        else if s.phase == .movementPreview { status=s.preparationNeedsReturn ? "출발 영역에서 준비해주세요":"준비 중 · 조건이 충족되면 시작해요" }
+        let bars = done.map { Float($0 ? 1 : 0) }
+        let start=s.ballConfiguration.position(route:s.currentRoute,hand:s.hand,progress:0)
+        let position=s.worldPosition(spatialPlacement.anchor(start:start,configuration:s.ballConfiguration))
+        return .init(visible:visible,stream:spatialStream,sequence:sequence,generatedAt:generatedAt,attempt:s.frameID ?? "pending",state:state,
+            instruction:instruction,status:status,tracking:tracking,stage:s.routeIndex,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
+            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward))
+    }
+}
+
+struct ReachSpatialPlacement {
+    var instructionPosition=SIMD3<Float>(0,0,-0.85) // initial head front, fixed across movements
+    var lift: Float=0.35
+    var depth: Float=0.30
+    var clearanceAbovePath: Float=0.14 // default half panel + ball radius + margin
+    func anchor(start: SIMD3<Float>, configuration: ReachBallPathConfiguration) -> SIMD3<Float> {
+        var point=start + SIMD3<Float>(0,lift,-depth)
+        point.y=max(point.y,configuration.center.y+configuration.radius+clearanceAbovePath)
+        return point
     }
 }

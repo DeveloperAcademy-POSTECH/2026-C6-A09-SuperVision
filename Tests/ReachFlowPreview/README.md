@@ -1,3 +1,9 @@
+# Issue #78 Unity 공간 UI QA
+
+`python3 Tests/check_reach_spatial_progress.py --output <fixtures>`는 실제 Session의 준비·관측·이탈·복귀·완료와 재측정, 좌우 배치, 건측/과거 결과 제외를 검증한다. raw/result 계산은 UI로 변경하지 않는다. 완료 진행 바는 실제 동작이 끝난 칸만 1로 채우는 3칸 구조이며 준비·이탈·복귀의 부분 진행률은 사용하지 않는다. 안내는 최초 정면 고정, 폴더·3칸은 공 영역 위쪽의 별도 앵커로 검증한다.
+
+Unity 검증은 production `ReachSpatialProgress`, `ReachUnityPlatformBridge`, `ReachDottedTrail` 및 Resources/ReachProgress를 포함한 독립 Unity 프로젝트에서 `Tests/ReachSpatialProgressRenderingChecks.cs`를 Editor 스크립트로 컴파일한다. `REACH_SPATIAL_FIXTURES=<fixtures> REACH_SPATIAL_SCREENSHOTS=<captures> Unity -batchmode -projectPath <project> -executeMethod ReachSpatialProgressRenderingChecks.Run -logFile <log>`로 실제 한글·폴더·진행 바·상태 수신·늦은 재생성·픽셀/잘림을 확인한다. 캡처는 패널 검토용 카메라의 실제 Unity 렌더이며 실기기 또는 Unity Player 실행 결과가 아니다. 기존 센서/공/저장 회귀는 별도로 계속 실행한다.
+
 # Issue #75 공 안내 QA
 
 `check_reach_ball_guidance.py --output <folder>`는 production 경로·clock·첫 버튼·이후 자동 준비·추적 누락·휴식·실제 손 왕복·최종 저장을 좌우별로 검증하고 `display.json`을 생성한다. Unity Editor에서 production `ReachUnityPlatformBridge`/`ReachDottedTrail`와 `Tests/ReachBallRenderingChecks.cs`를 컴파일하고 `REACH_BALL_DISPLAY=<folder>/display.json -executeMethod ReachBallRenderingChecks.Run`으로 실제 DTO·구 분리·좌표 변환·점선 gap/reset/config를 검증한다. 실측 센서·실기기 또는 Unity Player 실행 검증은 아니다.

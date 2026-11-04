@@ -151,3 +151,11 @@ Simulator 최종 앱 설치·실행(PID18614) 후 본게임 벽/홀드·타이�
 수정 후 크기0.6·좌측5cm·깊이+10cm·초기 방향/드리프트·회전 좌표 검사와 기존 표면/화살표/머리 상태·Editor15시점 검사가 통과했고 Editor 프로세스도 exit0으로 종료됐다. 첫 Device 내보내기는 해당 Editor 종료 전 실행으로 프로젝트 잠금에 실패했으며 정상 종료 확인 뒤 재시도했다. 렌더링은 `output/head91-layout06-editor/`로 실제 기기 화면이 아니다.
 
 최종 새 Device export·Xcode Debug/Release·EXP 개발 서명 검사 통과. 첫 설치는45초 시간초과했고 당시 기기 앱은9104였다. 같은 연결에서 재시도해 `DYNO Head 91` build `20261105.9105` 설치 성공 후 앱 목록으로 버전을 재확인했다. 실제 착용에서의 위치/크기 체감은 사용자 재확인 전이다. 근거는 `.local-work/head91-layout06/`의 검사/빌드·`install-retry.json`·`installed-app-final.json`. 원격 푸시·PR 변경 없음.
+
+## PR #99 최종 검증 (2026-11-05)
+
+사용자는 build9105의 실제 기기 결과에 만족하고 푸시·PR 발행을 요청했다. 최신 develop `e3a6abb`를 충돌 없이 병합했고 오디오/환경/미사용 런타임 정리를 유지한다. 사용하지 않는 네이티브 호버 화면과 폰트 번들 복사를 제거해 최종 구현은 Unity 머리 방향 표시만 사용한다. 폰트/OFL 원본은 아틀라스 재생성용이다.
+
+통합 후 표면·화살표·배치·머리 판정·Editor15시점 검사 exit0, 새 Unity Device export·반복 후처리 검사, Xcode xros Debug/Release·개발 서명 검사 통과. 새 환경/Terrain 셰이더의 첫 컴파일 지연은 있었지만 오류 없이 완료했다. 통합판9106의 실제 기기 추가 설치/착용 확인은 수행하지 않았으며 기기에 설치·사용자 확인된 버전은9105다. Unity가 자동 변경한 무관한 설정/고아 meta와 생성 임시 파일은 PR에 포함하지 않았다. 기존 개인 미추적 `Wall_Transparent.mat.meta`는 보존한다.
+
+[PR #99](https://github.com/DeveloperAcademy-POSTECH/2026-C6-A09-SuperVision/pull/99), develop 대상, 이슈#91 자동 종료 연결과 리뷰어3명 지정. 검증 상세는 `Tests/MINIMAP-HEAD-PROGRESS.md`. 병합·이슈 종료는 수행하지 않는다.

@@ -46,6 +46,7 @@ struct RehabSettingsBridgePOCView: View {
             .pickerStyle(.segmented)
 
             Button("선택한 코스 시작") {
+                AppAudio.shared.playButton()
                 UserDefaults.standard.removeObject(forKey: ProbeKeys.debugHold)
                 UserDefaults.standard.set(mode, forKey: ProbeKeys.pendingMode)
                 UserDefaults.standard.set(mode, forKey: ProbeKeys.lastMode)
@@ -55,12 +56,14 @@ struct RehabSettingsBridgePOCView: View {
             .buttonStyle(.borderedProminent)
 
             Button(isOpening ? "Opening..." : "Unity 공간 열기/복귀") {
+                AppAudio.shared.playButton()
                 Task { await reopenImmersive() }
             }
             .disabled(isOpening)
 
 #if DEBUG && targetEnvironment(simulator)
             Button("DEBUG · 다음 홀드 1개 성공") {
+                AppAudio.shared.playButton()
                 UserDefaults.standard.set(true, forKey: ProbeKeys.debugHold)
                 print("[ProbeUI] Debug hold requested (simulator only)")
             }
@@ -119,6 +122,7 @@ struct RehabResultsBridgePOCView: View {
             Text(status).foregroundStyle(.secondary)
 
             Button(isOpening ? "Opening..." : "같은 코스 다시 시작") {
+                AppAudio.shared.playButton()
                 Task { await restartExercise() }
             }
             .disabled(isOpening)
@@ -248,6 +252,7 @@ private struct PalmTrajectoryControlsView: View {
         .onAppear { refresh() }
     }
     private func send(_ command: Int) {
+        AppAudio.shared.playButton()
         UserDefaults.standard.set(command, forKey: "RC.Measurement.command")
         pending = true
     }

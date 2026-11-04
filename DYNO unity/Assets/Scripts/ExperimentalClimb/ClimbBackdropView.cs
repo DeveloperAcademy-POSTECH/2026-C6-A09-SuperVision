@@ -19,6 +19,11 @@ namespace SuperVision.ExperimentalClimb
         public float Opacity { get; private set; } = 1;
         public Vector3[] Mounts { get; private set; }
         public Mesh SurfaceMesh { get; private set; }
+        /// <summary>Lower edge of the generated cliff, retained for environment anchoring.</summary>
+        public Vector3[] BaseRim { get; private set; }
+        /// <summary>Fixed authored-floor reference in the cliff's local coordinate frame.</summary>
+        public Vector3 FloorReference { get; private set; }
+        ClimbGroundStyle groundStyle;
         public float OutlineOpacity => outlineMaterial == null ? 0 : outlineMaterial.GetFloat("_Opacity");
         SeededClimbLayout layout;
         CliffStyle style;
@@ -30,9 +35,9 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentCliffOpacity();
 #endif
-        public void Configure(ExperimentalClimbRun run, CliffStyle appearance, bool visible)
+        public void Configure(ExperimentalClimbRun run, CliffStyle appearance, bool visible, ClimbGroundStyle ground = null)
         {
-            style = appearance; requested = visible ? 1 : 0; Opacity = requested;
+            style = appearance; groundStyle=ground??new ClimbGroundStyle(); requested = visible ? 1 : 0; Opacity = requested;
             StartCoroutine(BuildWhenReady(run));
         }
         IEnumerator BuildWhenReady(ExperimentalClimbRun run)
@@ -57,86 +62,27 @@ namespace SuperVision.ExperimentalClimb
             outlineMaterial = new Material(shader); outlineMaterial.SetColor("_BaseColor", style.outline);
             outlineMaterial.SetFloat("_Unlit", 1); outlineMaterial.SetFloat("_ZWrite", 0);
             outlineMaterial.renderQueue = 3100;
-            float left=layout.Bounds.min.x-style.sideMargin,right=layout.Bounds.max.x+style.sideMargin;
             SummitHeight=Mathf.Max(layout.Bounds.max.y+style.summitRise,minimumSummitHeight);
-            var y=new List<float>();
-            var rowFacets=new List<CliffFacet>();
-            foreach(var facet in layout.Facets) {
-                y.Add(facet.First==0?layout.Bounds.min.y-style.bottomMargin:facet.Bottom);rowFacets.Add(facet);
-                y.Add(facet.First+facet.Count==layout.Count?SummitHeight:facet.Top);rowFacets.Add(facet);
-            }
-            // A closed cross-section: back, outer ridge, shoulder, climbing face, mirrored right.
-            // Broad height-based waves keep adjacent facet rows coherent, including narrow bridges.
-            const int columns=8;
-            float back = layout.Bounds.max.z + style.summitDepth;
-            var grid=new Vector3[y.Count,columns];
-            float phase=(layout.Seed%997)*.013f;
-            for(int row=0;row<y.Count;row++) {
-                var facet=rowFacets[row];float height=y[row];
-                float Wave(float offset)=>Mathf.Sin(height*1.35f+phase+offset)*.7f+Mathf.Sin(height*2.7f+offset)*.3f;
-                float innerLeft=layout.Bounds.min.x-.16f-.05f*(1+Wave(.4f));
-                float innerRight=layout.Bounds.max.x+.16f+.05f*(1+Wave(2.1f));
-                float outerLeft=Mathf.Min(left+style.edgeVariation*Wave(0),innerLeft-.22f);
-                float outerRight=Mathf.Max(right+style.edgeVariation*Wave(2.7f),innerRight+.22f);
-                float shoulderLeft=Mathf.Lerp(innerLeft,outerLeft,.52f);
-                float shoulderRight=Mathf.Lerp(innerRight,outerRight,.52f);
-                // Outer ridges do not inherit discontinuities between climbing planes.
-                // This matters especially when the solid faces are hidden.
-                float depthLeft=layout.Bounds.center.z+style.sideTurnDepth+.08f*Wave(.8f);
-                float depthRight=layout.Bounds.center.z+style.sideTurnDepth+.08f*Wave(3.4f);
-                grid[row,1]=new Vector3(outerLeft,height,depthLeft);
-                grid[row,3]=new Vector3(innerLeft,height,facet.Depth(innerLeft,height));
-                grid[row,4]=new Vector3(innerRight,height,facet.Depth(innerRight,height));
-                grid[row,6]=new Vector3(outerRight,height,depthRight);
-                grid[row,2]=new Vector3(shoulderLeft,height,Mathf.Lerp(grid[row,3].z,depthLeft,.28f));
-                grid[row,5]=new Vector3(shoulderRight,height,Mathf.Lerp(grid[row,4].z,depthRight,.28f));
-                grid[row,0]=new Vector3(outerLeft+.16f,height,back);
-                grid[row,7]=new Vector3(outerRight-.16f,height,back);
-            }
-            var vertices = new List<Vector3>();
-            void Tri(Vector3 a, Vector3 b, Vector3 c) { vertices.Add(a);vertices.Add(b);vertices.Add(c); }
-            for(int row=0;row<y.Count-1;row++) for(int col=0;col<columns;col++) {
-                int next=(col+1)%columns;
-                var a=grid[row,col];var b=grid[row+1,col];var c=grid[row+1,next];var d=grid[row,next];
-                Tri(a,b,c);Tri(a,c,d);
-            }
-            // Caps reuse the side vertices exactly; the summit stays horizontal to its irregular rim.
-            int top=y.Count-1;
-            foreach(int row in new[]{0,top}) {
-                var center=new Vector3((grid[row,0].x+grid[row,7].x)*.5f,y[row],
-                    (back+Mathf.Max(grid[row,3].z,grid[row,4].z))*.5f);
-                for(int col=0;col<columns;col++) {
-                    int next=(col+1)%columns;
-                    if(row==top)Tri(center,grid[row,next],grid[row,col]);
-                    else Tri(center,grid[row,col],grid[row,next]);
-                }
-            }
-            SurfaceMesh = new Mesh { name="Generated cliff and summit" };
-            if(vertices.Count > 65535) SurfaceMesh.indexFormat = IndexFormat.UInt32;
-            SurfaceMesh.SetVertices(vertices);var indices = new int[vertices.Count];for(int i=0;i<indices.Length;i++)indices[i]=i;
-            SurfaceMesh.SetTriangles(indices,0);SurfaceMesh.RecalculateNormals();SurfaceMesh.RecalculateBounds();
-            gameObject.AddComponent<MeshFilter>().sharedMesh = SurfaceMesh;
-            face = gameObject.AddComponent<MeshRenderer>();face.sharedMaterial = surfaceMaterial;
-            face.shadowCastingMode = ShadowCastingMode.Off; face.receiveShadows = false;
-            // Only visible-side ridges: no rear wire cage or grid of every triangulated face.
-            foreach(int col in new[]{1,3,4,6}) {
-                var ridge=new Vector3[y.Count];
-                for(int row=0;row<y.Count;row++)ridge[row]=grid[row,col];
-                Line(col==1||col==6?"Cliff silhouette":"Cliff fold",ridge,false);
-            }
-            var rim=new Vector3[columns];
-            for(int col=0;col<columns;col++)rim[col]=grid[top,col];
-            Line("Summit rim",rim,true);
-            // Sparse, alternating seams end within a large face instead of boxing in every group.
-            for(int row=1;row<top;row+=4) {
-                bool fromLeft=(row/4)%2==0;
-                var start=grid[row,fromLeft?3:4];var end=grid[row,fromLeft?4:3];
-                Line("Rock seam",new[]{start,Vector3.Lerp(start,end,.42f)},false);
-            }
+            var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight);
+            SurfaceMesh=geometry.Mesh;
+            BaseRim=geometry.BaseRim;
+            var baseCenter=Vector3.zero;
+            foreach(var point in BaseRim) baseCenter+=point;
+            if(BaseRim.Length>0) baseCenter/=BaseRim.Length;
+            else baseCenter=SurfaceMesh.bounds.center;
+            FloorReference=new Vector3(baseCenter.x,-Mathf.Clamp(groundStyle.eyeClearance,.8f,1.4f),baseCenter.z);
+            gameObject.AddComponent<MeshFilter>().sharedMesh=SurfaceMesh;
+            face=gameObject.AddComponent<MeshRenderer>();face.sharedMaterial=surfaceMaterial;
+            face.shadowCastingMode=ShadowCastingMode.Off;face.receiveShadows=false;
+            Line("Cliff silhouette",geometry.Left,false);
+            Line("Cliff silhouette",geometry.Right,false);
+            Line("Summit rim",geometry.Rim,true);
+            float back=layout.Bounds.max.z+style.summitDepth;
             FrontDepth = SurfaceMesh.bounds.max.z;
             if(style.decorations && style.summitRock != null) {
-                AddRock(new Vector3(grid[top,0].x+.18f, SummitHeight,back-.4f), .28f, 25);
-                AddRock(new Vector3(grid[top,7].x-.22f,SummitHeight,back-.6f), .4f, -30);
+                var leftRock=geometry.Rim[0];var rightRock=geometry.Rim[1];
+                AddRock(new Vector3(leftRock.x,leftRock.y,back-.4f),.28f,25);
+                AddRock(new Vector3(rightRock.x,rightRock.y,back-.6f),.4f,-30);
             }
             var front=layout.Facets[layout.Facets.Count-1];
             float centerX=layout.Bounds.center.x;
@@ -149,8 +95,8 @@ namespace SuperVision.ExperimentalClimb
         }
         void ApplyRockTexture(Material material)
         {
-            // The generated mesh intentionally has no authored UVs. World-space triplanar projection
-            // keeps the material continuous while individual hold facets change angle and depth.
+            // The generated mesh intentionally has no authored UVs. Object-space triplanar projection
+            // keeps colour and relief attached to the moving rock without authored UV seams.
             var albedo = style.albedoTexture != null ? style.albedoTexture : Resources.Load<Texture2D>("CliffTextures/grey_plaster_diff_2k");
             var normal = style.normalTexture != null ? style.normalTexture : Resources.Load<Texture2D>("CliffTextures/grey_plaster_nor_gl_2k");
             if (albedo != null) material.SetTexture("_BaseMap", albedo);
@@ -171,6 +117,7 @@ namespace SuperVision.ExperimentalClimb
         }
         void Line(string name, Vector3[] points, bool loop)
         {
+            if(points.Length<2)return;
             var obj=new GameObject(name);obj.transform.SetParent(transform,false);
             var line=obj.AddComponent<LineRenderer>();line.useWorldSpace=false;line.loop=loop;
             for(int i=0;i<points.Length;i++)points[i]+=Vector3.back*.003f;

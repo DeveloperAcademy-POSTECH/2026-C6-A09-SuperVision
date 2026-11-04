@@ -12,8 +12,6 @@ import CoreText
 /// No eye data is exposed to the application and no hover callback changes game state.
 struct MinimapProgressCallout: View {
     var progress: Double
-    /// Arrow projection in this view's local point coordinates; supplied by the future spatial host.
-    var arrowPoint: CGPoint
     var mapSize = CGSize(width: 240, height: 280)
     var verificationSurface = false
     var symbolName = "figure.climbing" // Candidate: designer's private-use glyph still needs comparison.
@@ -26,6 +24,8 @@ struct MinimapProgressCallout: View {
 
     var body: some View {
         let labelPoint = CGPoint(x: mapSize.width + 72, y: mapSize.height * 0.45)
+        // A fixed point on the diorama's right edge avoids tracking the moving arrow.
+        let connectionPoint = CGPoint(x: mapSize.width, y: labelPoint.y)
         ZStack(alignment: .topLeading) {
             // Keep a stable activation region covering both map and detail while the detail is hidden.
             Rectangle()
@@ -37,8 +37,7 @@ struct MinimapProgressCallout: View {
 
             ZStack(alignment: .topLeading) {
                 Path { path in
-                    path.move(to: arrowPoint)
-                    path.addLine(to: CGPoint(x: mapSize.width + 8, y: labelPoint.y))
+                    path.move(to: connectionPoint)
                     path.addLine(to: CGPoint(x: labelPoint.x - 48, y: labelPoint.y))
                 }
                 .stroke(Color(red: 0.78, green: 0.96, blue: 0.38), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
@@ -85,6 +84,6 @@ private enum MinimapFont {
             .fill(.green.opacity(0.15))
             .frame(width: 240, height: 280)
             .overlay(Text("미니맵 영역\n(배치 확인용)").multilineTextAlignment(.center))
-        MinimapProgressCallout(progress: 0.39, arrowPoint: CGPoint(x: 120, y: 180), verificationSurface: true)
+        MinimapProgressCallout(progress: 0.39, verificationSurface: true)
     }.padding(40)
 }

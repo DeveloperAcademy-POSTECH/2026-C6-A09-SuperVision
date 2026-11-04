@@ -1,6 +1,6 @@
 # 첫 시작 위치: 입력·카메라 적용 진단
 
-2026-11-05. 작업 `fix/#47-pose-readiness`, 기반 `58bb47e`(#96 손 전환 포함, develop `e3a6abb`). PR #98의 런타임/브랜치는 수정하지 않는다.
+2026-11-05. 작업 `fix/#101-pose-readiness`(초기 진단 브랜치 `fix/#47-pose-readiness`), 기반 `58bb47e`(#96 손 전환 포함, develop `e3a6abb`). PR #98의 런타임/브랜치는 수정하지 않는다.
 
 ## 상태
 
@@ -69,4 +69,14 @@
 
 `.local-work/pose-input-baseline4.log`, `pose-readiness-fixed2.log`, `pose-observer-checks.log`, `pose-look-around-regression.log`, `pose-course-regression.log`, `diagnostic-source-snapshot.json`, `observer-source-snapshot.json`, `pose-diagnostic-export.log`, `pose-observer-export.log`, `pose-diagnostic-build-sign.log`, `pose-observer-build-sign.log`, 각 설치/앱 목록 JSON. 생성 Xcode·개인 서명·기기 로그는 로컬 전용이다.
 
-최종 근거는 `pose-capture-gap-final.log`, `pose-gap-final-look-around.log`, `pose-gap-final-course.log`, `pose-final-measurement.log`, `pose-gap-fixed-export.log`, `pose-gap-fixed-build-sign.log`, `pose-gap-fixed-install.json`, `pose-gap-fixed-installed-app.json` 및 `gap-fixed-source-snapshot.json`이다. 설치판과 현재 런타임·후처리·Scene의 SHA256 일치를 확인했다. 사용자 영상·원시 추적 로그·프로비저닝은 발행하지 않는다.
+최종 근거는 `pose-capture-gap-final.log`, `pose-gap-final-look-around.log`, `pose-gap-final-course.log`, `pose-final-measurement.log`, `pose-gap-fixed-export.log`, `pose-gap-fixed-build-sign.log`, `pose-gap-fixed-install.json`, `pose-gap-fixed-installed-app.json` 및 `gap-fixed-source-snapshot.json`이다. 정리 전 `b2183ea`의 런타임·후처리·Scene과 설치판의 SHA256 일치를 확인했다. 이후 PR 정리본의 검사 범위는 아래 절과 구분한다. 사용자 영상·원시 추적 로그·프로비저닝은 발행하지 않는다.
+
+
+## PR 전 코드 정리 (#101)
+
+- 더 이상 쓰지 않는 `DYNO_POSE_OBSERVE_ONLY` 비교 우회를 제거했다. 일반/진단 기기 빌드는 같은 준비 조건을 쓴다.
+- 관찰자에서 입력 action을 바꾸는 공개 proxy 세 개와 공개 driver 접근을 제거했다. Editor 검사는 패키지 driver를 직접 구성한다. 사용하지 않는 virtual 확장도 제거해 관찰자를 sealed로 제한했다.
+- 진단 exporter의 오래된 성공 버전 표시를 실제 v5 기록과 일치시켰다. 조건부 기록·분석 도구와 재발 방지 검사는 유지한다. 진단 define 없는 일반 앱에는 파일 기록기가 포함되지 않는다.
+- 정리 후 `PoseReadinessChecks.Run` 재실행 exit0: 입력32조건·0.45초 pose 공백·실제 Controller Playing/재시작 통과(`pose-pr-cleanup-checks.log`). 기존 SearchDatabase 초기 인덱싱 예외는 별도이며 검사 실패로 숨기지 않는다.
+- 새 기기 export exit0(`pose-pr-clean-export.log`), xros Debug/Release 모두 BUILD SUCCEEDED 및 exit0(`pose-pr-clean-Debug.log`, `pose-pr-clean-Release.log`). 정리본 원본 SHA256은 `pose-pr-clean-source-snapshot.json`에 저장하고 일치를 확인했다.
+- 정리본은 새로 기기에 설치하거나 착용 검사하지 않았다. 사용자 기기 검증은4706 핵심 세 동작의 범위다. PR은 손 전환 #98 브랜치를 대상으로 해 그 변경을 중복 표시하지 않는다. #98 병합 후 develop 대상 변경과 #101 자동 종료 조건 재확인이 필요하다.

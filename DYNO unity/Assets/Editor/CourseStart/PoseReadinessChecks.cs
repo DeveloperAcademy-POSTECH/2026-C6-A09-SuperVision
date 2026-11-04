@@ -20,6 +20,7 @@ public static class PoseReadinessChecks
     static bool injectedGap,checkedGap;
     static XRHMD hmd;
     static CoursePoseReadiness driver;
+    static TrackedPoseDriver poseDriver;
     static DevelopmentCourseController controller;
     static Vector3 committed;
     static CourseHeadSample committedSample;
@@ -49,11 +50,11 @@ public static class PoseReadinessChecks
         var rig=new GameObject("Input event test origin");
         var head=new GameObject("Input event test camera");head.SetActive(false);
         head.tag="MainCamera";head.transform.SetParent(rig.transform,false);head.AddComponent<Camera>();head.AddComponent<AudioListener>();
-        head.AddComponent<TrackedPoseDriver>();driver=head.AddComponent<CoursePoseReadiness>();
+        poseDriver=head.AddComponent<TrackedPoseDriver>();driver=head.AddComponent<CoursePoseReadiness>();
         driver.SpaceReadyOverride=()=>true;driver.OriginReadyOverride=()=>true;
-        driver.positionInput=new InputActionProperty(new InputAction("Position",InputActionType.Value,hmd.centerEyePosition.path,expectedControlType:"Vector3"));
-        driver.rotationInput=new InputActionProperty(new InputAction("Rotation",InputActionType.Value,hmd.centerEyeRotation.path,expectedControlType:"Quaternion"));
-        driver.trackingStateInput=new InputActionProperty(new InputAction("Tracking",InputActionType.Value,hmd.trackingState.path,expectedControlType:"Integer"));
+        poseDriver.positionInput=new InputActionProperty(new InputAction("Position",InputActionType.Value,hmd.centerEyePosition.path,expectedControlType:"Vector3"));
+        poseDriver.rotationInput=new InputActionProperty(new InputAction("Rotation",InputActionType.Value,hmd.centerEyeRotation.path,expectedControlType:"Quaternion"));
+        poseDriver.trackingStateInput=new InputActionProperty(new InputAction("Tracking",InputActionType.Value,hmd.trackingState.path,expectedControlType:"Integer"));
         head.SetActive(true);driver.BeginPlacementVisit();InputSystem.Update();
         Check(hmd.trackingState.ReadValue()==3,"Baseline device must actually report valid position and rotation");
         Check((driver.transform.localPosition-new Vector3(1,1.2f,-2)).sqrMagnitude<1e-8f,"Baseline camera must contain the cached device pose");
@@ -66,7 +67,7 @@ public static class PoseReadinessChecks
         InputSystem.QueueDeltaStateEvent(hmd.centerEyePosition,new Vector3(1,1.2f,-2));InputSystem.Update();
         Check(!Ready(),"Position without a new rotation must wait");
         InputSystem.QueueDeltaStateEvent(hmd.centerEyeRotation,Quaternion.identity);InputSystem.Update();
-        Check(Ready(),"Same-value stationary pose events must be accepted: "+JsonUtility.ToJson(driver.CaptureEvidence())+" pos="+driver.transform.localPosition+" action="+driver.positionInput.action.ReadValue<Vector3>());
+        Check(Ready(),"Same-value stationary pose events must be accepted: "+JsonUtility.ToJson(driver.CaptureEvidence())+" pos="+driver.transform.localPosition+" action="+poseDriver.positionInput.action.ReadValue<Vector3>());
         driver.BeginPlacementVisit();InputSystem.Update();
         Check(!Ready(),"Restart must not reuse previous visit's applied pose");
         PoseEvent(Vector3.zero,Quaternion.identity);Check(Ready(),"Valid zero position must be accepted");
@@ -90,12 +91,12 @@ public static class PoseReadinessChecks
         InputSystem.Update();Check(!Ready(),"An old event received now must not count as a fresh pose");
         PoseEvent(new Vector3(1,1.2f,-2),Quaternion.identity);Check(Ready(),"Current pose must recover from an old queued event");
         var other=InputSystem.AddDevice<XRHMD>("OtherPoseHMD");
-        var normalRotation=driver.rotationInput;
+        var normalRotation=poseDriver.rotationInput;
         var mixedAction=new InputAction("Mixed rotation",InputActionType.Value,other.centerEyeRotation.path,expectedControlType:"Quaternion");
-        driver.rotationInput=new InputActionProperty(mixedAction);
+        poseDriver.rotationInput=new InputActionProperty(mixedAction);
         InputSystem.QueueDeltaStateEvent(other.centerEyeRotation,Quaternion.Euler(0,30,0));
         PoseEvent(new Vector3(1,1.2f,-2),Quaternion.identity);Check(!Ready(),"Position and rotation from different devices must be rejected");
-        driver.rotationInput=normalRotation;mixedAction.Dispose();InputSystem.RemoveDevice(other);
+        poseDriver.rotationInput=normalRotation;mixedAction.Dispose();InputSystem.RemoveDevice(other);
         PoseEvent(new Vector3(1,1.2f,-2),Quaternion.identity);Check(Ready(),"Matching input source must recover");
         // Device evidence: visionOS supplies isTracked and poses, but no trackingState feature.
         // A resolved default-zero trackingState action freezes the package camera even as raw poses update.
@@ -103,12 +104,12 @@ public static class PoseReadinessChecks
         InputSystem.QueueDeltaStateEvent(hmd.trackingState,0);
         var expected=new Vector3(2,1.4f,-1);var expectedRotation=Quaternion.Euler(0,25,0);
         PoseEvent(expected,expectedRotation);
-        Check((driver.poseDriver.positionInput.action.ReadValue<Vector3>()-expected).sqrMagnitude<1e-8f,"Raw input must update while unsupported state is zero");
+        Check((poseDriver.positionInput.action.ReadValue<Vector3>()-expected).sqrMagnitude<1e-8f,"Raw input must update while unsupported state is zero");
         Check((driver.transform.localPosition-expected).sqrMagnitude>.01f,"Bound unsupported state must reproduce a frozen camera");
         var unsupportedAction=new InputAction("Unsupported trackingState",InputActionType.Value,expectedControlType:"Integer");
-        driver.poseDriver.enabled=false;
-        driver.trackingStateInput=new InputActionProperty(unsupportedAction);
-        driver.poseDriver.enabled=true;
+        poseDriver.enabled=false;
+        poseDriver.trackingStateInput=new InputActionProperty(unsupportedAction);
+        poseDriver.enabled=true;
         PoseEvent(expected,expectedRotation);
         Check((driver.transform.localPosition-expected).sqrMagnitude<1e-8f,"Unbound unsupported trackingState must restore package camera position");
         Check(Quaternion.Angle(driver.transform.localRotation,expectedRotation)<.01f,"Unbound unsupported state must restore camera rotation");

@@ -8,7 +8,7 @@
 
 Metal Scene의 위치·방향 입력은 XRHMD 하나로 통일했다. 실기기에서 제공되지 않는 trackingState에 action을 바인딩하면 기본0이 카메라 위치·회전 적용을 막을 수 있어 해당 바인딩을 비웠다. 패키지의 무바인딩 fallback으로 카메라를 갱신하고, 배치는 동일 HMD의 isTracked·새 위치/회전·원점·실제 Camera 일치를 추가로 확인한다. `ignoreTrackingState=true`나 임의 높이 차감은 사용하지 않는다. 신선한 센서 패킷의 headValid만으로 이 조건을 대체하지 않는다.
 
-진단 초기 두 빌드에서 전체 화면이 시선을 따라오는 회귀를 사용자에게서 확인했다. 원인 경로와 수정/실기기 확인 상태는 [후속 검증 기록](../Tests/POSE-READINESS-VERIFICATION.md)을 따른다. `DYNO_POSE_OBSERVE_ONLY`는 진단 비교판에서만 기존 배치 동작을 유지하는 옵션이다.
+진단 초기 두 빌드에서 전체 화면이 시선을 따라오는 회귀를 사용자에게서 확인했다. 원인 경로와 수정/실기기 확인 상태는 [후속 검증 기록](../Tests/POSE-READINESS-VERIFICATION.md)을 따른다. 비교 실험용 배치 우회 옵션은 제거했으며 일반/진단 기기 빌드가 같은 준비 조건을 사용한다.
 
 몰입 공간이 열리는 것과 머리 pose 준비를 구분한다. Swift 타이틀은 새 센서 packet의 immersiveReady와 headValid를 함께 확인한다. Unity 준비 경로는 처음 시작과 다시하기 모두 `CoursePlacementGate`를 거친다.
 

@@ -11,7 +11,7 @@ using UnityEngine.XR;
 namespace SuperVision.CourseStart
 {
     // Observes the unchanged package pose driver. Never writes camera transforms or input actions.
-    public class CoursePoseReadiness : MonoBehaviour
+    public sealed class CoursePoseReadiness : MonoBehaviour
     {
         [Serializable] public sealed class Evidence
         {
@@ -41,10 +41,7 @@ namespace SuperVision.CourseStart
         public int Visit=>visit;
         public bool TrackingSpaceValid=>evidence.trackingSpaceValid;
         TrackedPoseDriver observedDriver;
-        public TrackedPoseDriver poseDriver { get { if(observedDriver==null)observedDriver=GetComponent<TrackedPoseDriver>();return observedDriver; } }
-        public InputActionProperty positionInput { get=>poseDriver.positionInput; set=>poseDriver.positionInput=value; }
-        public InputActionProperty rotationInput { get=>poseDriver.rotationInput; set=>poseDriver.rotationInput=value; }
-        public InputActionProperty trackingStateInput { get=>poseDriver.trackingStateInput; set=>poseDriver.trackingStateInput=value; }
+        TrackedPoseDriver PoseDriver { get { if(observedDriver==null)observedDriver=GetComponent<TrackedPoseDriver>();return observedDriver; } }
 #if UNITY_EDITOR
         // Only platform availability is injected; checks still use real Input System events and camera application.
         public Func<bool> SpaceReadyOverride, OriginReadyOverride;
@@ -73,7 +70,7 @@ namespace SuperVision.CourseStart
         {
             visit++;Invalidate();RefreshSpace();
         }
-        protected virtual bool SpaceReady()
+        bool SpaceReady()
         {
 #if UNITY_EDITOR
             if(SpaceReadyOverride!=null)return SpaceReadyOverride();
@@ -84,7 +81,7 @@ namespace SuperVision.CourseStart
             return true;
 #endif
         }
-        protected virtual bool OriginReady(out string mode)
+        bool OriginReady(out string mode)
         {
 #if UNITY_EDITOR
             if(OriginReadyOverride!=null){mode="ControlledEditor";return OriginReadyOverride();}
@@ -132,11 +129,11 @@ namespace SuperVision.CourseStart
             if(!isActiveAndEnabled || (!inputEvent.IsA<StateEvent>()&&!inputEvent.IsA<DeltaStateEvent>()))return;
             RefreshSpace();sequence++;evidence.inputSequence=sequence;
             double now=Time.realtimeSinceStartupAsDouble;
-            var action=positionInput.action;
+            var action=PoseDriver.positionInput.action;
             if(action!=null)foreach(var control in action.controls)
                 if(control.device==device && control is Vector3Control position && position.ReadValueFromEvent(inputEvent,out Vector3 value))
                     positions[control]=new PositionEvent{sequence=sequence,time=now,sourceTime=inputEvent.time,value=value};
-            action=rotationInput.action;
+            action=PoseDriver.rotationInput.action;
             if(action!=null)foreach(var control in action.controls)
                 if(control.device==device && control is QuaternionControl rotation && rotation.ReadValueFromEvent(inputEvent,out Quaternion value))
                     rotations[control]=new RotationEvent{sequence=sequence,time=now,sourceTime=inputEvent.time,value=value};
@@ -144,16 +141,16 @@ namespace SuperVision.CourseStart
         void LateUpdate()=>ObserveAppliedPose();
         void ObserveAppliedPose()
         {
-            if(poseDriver==null)return;
-            var newPosition=poseDriver.positionInput.action.ReadValue<Vector3>();
-            var newRotation=poseDriver.rotationInput.action.ReadValue<Quaternion>();
+            if(PoseDriver==null)return;
+            var newPosition=PoseDriver.positionInput.action.ReadValue<Vector3>();
+            var newRotation=PoseDriver.rotationInput.action.ReadValue<Quaternion>();
             RefreshSpace();
             evidence.fresh=false;evidence.trackingSpaceValid=false;evidence.reason="space-not-ready";
             if(!evidence.spaceReady)return;
             evidence.reason="origin-not-ready";
             if(!evidence.originReady)return;
             var p=ResolvePosition();var r=ResolveRotation();
-            var tracking=trackingStateInput.action;
+            var tracking=PoseDriver.trackingStateInput.action;
             bool hasTrackingBindings=tracking!=null&&tracking.bindings.Count>0;
             var t=hasTrackingBindings?tracking.activeControl:p;
             // A stationary valid zero value can have no active control. Accept only an unambiguous source.
@@ -200,7 +197,7 @@ namespace SuperVision.CourseStart
         }
         InputControl ResolvePosition()
         {
-            var action=positionInput.action;if(action==null)return null;
+            var action=PoseDriver.positionInput.action;if(action==null)return null;
             if(action.activeControl!=null)return action.activeControl;
             InputControl found=null;
             foreach(var control in action.controls)if(positions.TryGetValue(control,out var value)&&value.sequence>barrier) {
@@ -216,7 +213,7 @@ namespace SuperVision.CourseStart
         }
         InputControl ResolveRotation()
         {
-            var action=rotationInput.action;if(action==null)return null;
+            var action=PoseDriver.rotationInput.action;if(action==null)return null;
             if(action.activeControl!=null)return action.activeControl;
             InputControl found=null;
             foreach(var control in action.controls)if(rotations.TryGetValue(control,out var value)&&value.sequence>barrier) {
@@ -229,7 +226,7 @@ namespace SuperVision.CourseStart
             // A driver can be re-enabled after our callback was registered. Recheck the actual
             // transform here so callback order never substitutes for pose coherence.
             ObserveAppliedPose();pose=applied;originEpoch=epoch;
-            if(!isActiveAndEnabled||poseDriver==null||!poseDriver.isActiveAndEnabled)return false;
+            if(!isActiveAndEnabled||PoseDriver==null||!PoseDriver.isActiveAndEnabled)return false;
             double now=Time.realtimeSinceStartupAsDouble;
             bool current=evidence.fresh&&evidence.appliedEpoch==epoch&&evidence.spaceReady&&evidence.originReady &&
                 now-evidence.positionReceived<=MaximumAge&&now-evidence.rotationReceived<=MaximumAge&&

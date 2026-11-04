@@ -56,6 +56,7 @@ namespace SuperVision.ReachAmplification
 
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadLatest(int hand);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadSelected(int hand);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpModelHand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpConfigure(float maxGain, float onsetFraction, float marginBase, float marginExtra);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpSetHolds(float[] centers, float[] radii, int count);
@@ -65,12 +66,14 @@ namespace SuperVision.ReachAmplification
 #endif
 
         /// gameFrame: course root (head at game start, horizontal forward). material: base for debug markers.
-        public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material)
+        public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material, int measuredHand = -1)
         {
             frame = gameFrame; run = climb;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-            Active = RC_ReachAmpLoadLatest(-1) == 1;
-            PareticHand = Active ? RC_ReachAmpModelHand() : -1;
+            int loaded = measuredHand >= 0 ? RC_ReachAmpLoadSelected(measuredHand) : RC_ReachAmpLoadLatest(-1);
+            if (loaded < 0) throw new System.InvalidOperationException("Selected measurement unavailable");
+            Active = loaded == 1;
+            PareticHand = measuredHand >= 0 ? measuredHand : (Active ? RC_ReachAmpModelHand() : -1);
             Active = Active && PareticHand >= 0;
             if (Active) { RC_ReachAmpConfigure(maxGain, onsetFraction, marginBase, marginExtra); RC_ReachAmpReset(); }
 #endif

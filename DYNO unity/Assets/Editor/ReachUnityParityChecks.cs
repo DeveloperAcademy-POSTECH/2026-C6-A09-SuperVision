@@ -90,7 +90,7 @@ public static class ReachUnityParityChecks
             var start=old.transform.Find("Saved palm start position");
             Require(start!=null && start.gameObject.activeSelf && Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f,"Captured palm return marker mapping");
             var tint=start.GetComponent<Renderer>().sharedMaterial.color;
-            Require(Mathf.Abs(start.localScale.x-.09f)<.00001f && Mathf.Abs(tint.a-.5f)<.0001f,"Return sphere diameter and transparency");
+            Require(Mathf.Abs(start.localScale.x-2*packet.radius)<.00001f && tint==new Color(1f,1f,1f,.5f),"White return sphere matches the measured radius and transparency");
             var measuredHand=old.transform.Find("Observed palm (blue, measured)");
             var guide=old.transform.Find("Automatic guidance ball (not measured hand)");
             Require(measuredHand!=null && !measuredHand.gameObject.activeSelf,"Debug palm is hidden");
@@ -104,20 +104,20 @@ public static class ReachUnityParityChecks
             Require(old.source.trackingSpace.localToWorldMatrix==local && bridge.enabled,"Rendering preserves tracking transform and bridge");
             bridge.Render(new ReachUnityPlatformBridge.Display());
             Require(!start.gameObject.activeSelf && !measuredHand.gameObject.activeSelf && !guide.gameObject.activeSelf,"Loss hides visuals");
-            using(var dotted=new ReachDottedTrail(old.transform,old.markerMaterial)) {
+            using(var stroke=new ReachObservedTrail(old.transform,old.markerMaterial)) {
                 var line=new ReachUnityPlatformBridge.Display { showTrail=true,trailKey="left/one",trailSegments=new[]{0,0},
                     trail=new[]{new ReachUnityPlatformBridge.Point(new Vector3(0,1,.4f)),new ReachUnityPlatformBridge.Point(new Vector3(1,1,.4f))} };
-                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"Observed dashed mesh");
-                var drawn=GameObject.Find("Reach observed dashed trail");
+                stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==1,"A continuous edge joins adjacent observations");
+                var drawn=GameObject.Find("Reach observed hand trail");
                 Require(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>.98f,"Full observed span");
                 Require(Mathf.Abs(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.center.z-.4f)<.002f,"Canonical Z converted exactly once");
-                line.showTrail=false;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0 && !drawn.activeSelf,"Inactive display hides mesh");
-                line.showTrail=true;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"Visible display uses existing history");
+                line.showTrail=false;stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==0 && !drawn.activeSelf,"Inactive display hides mesh");
+                line.showTrail=true;stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount>0,"Visible display uses existing history");
                 line.trailSegments=new[]{0,1};line.trail=(ReachUnityPlatformBridge.Point[])line.trail.Clone();
-                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"No line across tracking gap");
+                stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==0,"No line across tracking gap");
                 line.trail=new[]{new ReachUnityPlatformBridge.Point(Vector3.zero),new ReachUnityPlatformBridge.Point(Vector3.right*1000)};
-                line.trailSegments=new[]{0,0};dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0 && dotted.DashCount<=ReachDottedTrail.MaximumDashes && drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>998,"Bounded full-span dash geometry");
-                line.trailKey="";dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"End releases movement mesh");
+                line.trailSegments=new[]{0,0};stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount>0 && stroke.SegmentCount<=ReachObservedTrail.MaximumSegments && drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>998,"Bounded full-span solid geometry");
+                line.trailKey="";stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==0,"End releases movement mesh");
             }
             Debug.Log("[ReachUnity] PARITY ADAPTER PLAY VERIFIED: scene, legacy isolation, handedness, rotation, native skeleton/joint validity, native coordinates/age, packets, saved palm start sphere, loss visibility. Synthetic inputs only.");
             EditorApplication.Exit(0);
@@ -145,7 +145,7 @@ public static class ReachUnityParityChecks
             apply.Invoke(null,new object[]{fixture});project.ReadFromFile(projectPath);
             Require(project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift")==guid,"Idempotent registration");
             Require(File.ReadAllText(Path.Combine(fixture,"UnityMetalMainApp.swift")).Contains("RehabSettingsBridgePOCView()"),"Measurement uses the title/measurement window router");
-            Require(File.ReadAllText(Path.Combine(fixture,"UnityCompositorSpace.swift")).Contains("measuring ? .mixed : VisionOSImmersionStyle"),"Existing compositor and measurement binding retained");
+            Require(File.ReadAllText(Path.Combine(fixture,"UnityCompositorSpace.swift")).Contains("spaceID: \"ReachMeasurementSpace\", style: .mixed, hands: .visible"),"Dedicated mixed space for automatic hand tracking");
             // The measurement-only settings must not leak into a climbing export.
             File.WriteAllText(Path.Combine(fixture,"VisionOSSettings.swift"),"import SwiftUI\nvar VisionOSImmersionStyle: ImmersionStyle = .full\nvar VisionOSUpperLimbVisibility: Visibility = .hidden\n");
             foreach(var entry in configurations.values) entry.AsDict().SetString("UISceneInitialImmersionStyle","UIImmersionStyleFull");

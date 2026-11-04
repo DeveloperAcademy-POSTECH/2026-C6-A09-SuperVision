@@ -26,6 +26,12 @@ public static class ReachFeedbackChecks {
         Check(!late.Observe("s","a",100,100,"a/2/end","movementCompleted",true,100),"late renderer creation never replays existing completed check");
         Check(!late.Observe("s","a",101,double.NaN,"bad","movementCompleted",true,100),"non-finite generation rejected");
         Check(!late.Observe("s","a",102,97,"bad","movementCompleted",true,100),"stale packet rejected");
+        var stages = new ReachFeedbackGate();
+        stages.Observe("stream","plane",1,100,"","",true,100);
+        Check(stages.Observe("stream","plane",2,100,"p/capture","recognition",true,100),"first check sounds at palm capture");
+        Check(!stages.Observe("stream","plane",3,100,"p/capture","recognition",true,100),"capture chime does not repeat");
+        Check(stages.Observe("stream","plane",4,100,"p/go","startRecognized",true,100),"departure has a separate cue after speech");
+        Check(stages.Observe("stream","plane",5,100,"p/end","movementCompleted",true,100),"return check plays completion cue");
         Console.WriteLine("FEEDBACK CHECKS: "+count);
     }
 }

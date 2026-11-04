@@ -25,7 +25,7 @@ import Observation
                     showWindow: { openWindow(id: "rehab-settings") })
             }
             .safeAreaInset(edge: .top) {
-                if let onReturnToTitle, coordinator.session.phase != .welcome && coordinator.session.phase != .setup, !coordinator.session.spaceIsOpen && !coordinator.session.isOpening {
+                if let onReturnToTitle, coordinator.session.phase != .welcome && coordinator.session.phase != .setup, coordinator.session.phase != .completed, !coordinator.session.spaceIsOpen && !coordinator.session.isOpening {
                     Button("타이틀로") { onReturnToTitle() }.padding(8)
                 }
             }
@@ -44,6 +44,8 @@ import Observation
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
     private let guidanceVoice = ReachGuidanceVoice.shared
+    private var terminalHandled = false
+    private var publishedReview: (key: String, selection: Int)?
     private var sawSpace = false
     private var sawSystemSpace = false
     func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
@@ -55,6 +57,7 @@ import Observation
         guidanceVoice.bind(to: session, attemptID: { [weak self] in self?.measurement.record?.attemptID })
         lifecycle = Task {
             while !Task.isCancelled {
+                if session.active { terminalHandled = false }
                 if session.spaceIsOpen {
                     if measurement.needsRunnerRestart {
                         runner?.cancel(); if let runner { await runner.value }; runner = nil
@@ -80,25 +83,35 @@ import Observation
                     } else if session.active && runner == nil {
                         runner = Task { await session.run() }
                     }
-                    if session.phase == .completed || session.phase == .failed {
+                    if !terminalHandled && (session.phase == .completed || session.phase == .failed) {
+                        terminalHandled = true
                         publishDisplay() // Clear movement visuals before awaiting final persistence.
                         runner?.cancel()
                         if let runner { await runner.value }; runner = nil
                         let completion = await measurement.completeArmOrSession()
                         switch completion {
-                        case .success(true): break // Next arm uses the same frozen reference.
+                        case .success(true): terminalHandled = false
                         case .success(false), .failure:
+                            if case .success(false) = completion, session.spaceIsOpen, !measurement.isViewingSavedRecord,
+                               measurement.savedRecordCommitVerified, let raw = measurement.record, let result = measurement.result,
+                               let savedFrame = raw.frame, savedFrame.id == session.frameID,
+                               savedFrame.worldEpochID == measurement.currentWorldEpochID {
+                                ReachPathReview.shared.prepare(record: raw, result: result, inOriginalSpace: true)
+                            }
                             // A failure is already exposed to the UI; retain the snapshot for retry.
                             if session.mainWindowHidden {
                                 ReachMeasurementWindowRoute.shared.resumesMeasurement = true
                                 session.mainWindowHidden = false
                                 self.showWindow?()
                             }
-                            await self.dismiss?(); session.spaceIsOpen = false
+                            if !ReachPathReview.shared.inOriginalSpace {
+                                await self.dismiss?(); session.spaceIsOpen = false
+                            }
                         }
                     }
                 }
                 if !session.spaceIsOpen {
+                    if ReachPathReview.shared.inOriginalSpace { ReachPathReview.shared.leaveSpace() }
                     runner?.cancel()
                     if let runner { await runner.value }
                     runner = nil; sawSpace = false; sawSystemSpace = false
@@ -121,7 +134,25 @@ import Observation
             }
         }
     }
+    private struct ReviewFrame: Encodable {
+        let hasResultReview = true
+        let resultReview: ReachPalmPathResult
+        let resultSelection: Int
+        let demo: Bool
+    }
     private func publishDisplay() {
+        let review = ReachPathReview.shared
+        if session.spaceIsOpen, review.inOriginalSpace, let paths = review.result {
+            if publishedReview?.key != paths.key || publishedReview?.selection != review.selection {
+                let packet = ReviewFrame(resultReview: paths, resultSelection: review.selection, demo: session.isDemo)
+                if let data = try? JSONEncoder().encode(packet) {
+                    ReachUnityTransport.render(data)
+                    publishedReview = (paths.key, review.selection)
+                }
+            }
+            return
+        }
+        publishedReview = nil
         let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
         let interrupted = session.phase == .failed || (session.phase == .completed && session.report?.completed != true)
         let liveAttempt = measurement.protocolStage == .affected && !measurement.isViewingSavedRecord && !interrupted

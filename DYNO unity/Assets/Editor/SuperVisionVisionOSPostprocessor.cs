@@ -408,18 +408,31 @@ public static class SuperVisionVisionOSPostprocessor
                 ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)");
             code += "\n}\n\n@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }\n";
         }
-        if (hideFullHands)
+        if (hideFullHands && !code.Contains("// SUPERVISION FIXED SPACE ROLES"))
         {
-            // The title/measurement profile uses full outside measurement. Keep its
-            // configured hands in mixed; hide only their image, never hand tracking.
-            const string visible = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
-            const string fullHidden = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
-            if (!code.Contains(fullHidden))
-            {
-                if (!code.Contains(visible))
-                    throw new InvalidOperationException("Unity compositor hand visibility changed; review full/mixed integration before exporting.");
-                code = code.Replace(visible, fullHidden);
-            }
+            // ARKit hand joints require an immersive space, but the onboarding Window
+            // stays on screen. Assign the style before requesting that particular scene.
+            const string storage = "    @AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false";
+            const string configuredHands = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
+            const string runtimeHands = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string runtimeStyle = ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)";
+            const string previousStyle = ".immersionStyle(selection: Binding(get: { measuring ? .mixed : .full }, set: { _ in }), in: .mixed, .full)";
+            const string singleScene = "var unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }";
+            if (!code.Contains(storage) || !code.Contains(singleScene) ||
+                (!code.Contains(runtimeStyle) && !code.Contains(previousStyle)) ||
+                (!code.Contains(configuredHands) && !code.Contains(runtimeHands)))
+                throw new InvalidOperationException("Unrecognized Unity space declaration; cannot guarantee measurement passthrough.");
+            code = code.Replace(storage, "    // SUPERVISION FIXED SPACE ROLES\n    let spaceID: String\n    let style: ImmersionStyle\n    let hands: Visibility")
+                .Replace("ImmersiveSpace(id: \"CompositorSpace\")", "ImmersiveSpace(id: spaceID)")
+                .Replace("PolySpatialWindow(UUID(), \"CompositorSpace\",", "PolySpatialWindow(UUID(), spaceID,")
+                .Replace(runtimeStyle, ".immersionStyle(selection: .constant(style), in: style)")
+                .Replace(previousStyle, ".immersionStyle(selection: .constant(style), in: style)")
+                .Replace(configuredHands, ".upperLimbVisibility(hands)")
+                .Replace(runtimeHands, ".upperLimbVisibility(hands)")
+                .Replace(singleScene,
+                    "var unityVisionOSCompositorSpace: some Scene {\n" +
+                    "    ReachUnityCompositorScene(spaceID: \"ReachMeasurementSpace\", style: .mixed, hands: .visible)\n" +
+                    "    ReachUnityCompositorScene(spaceID: \"CompositorSpace\", style: .full, hands: .hidden)\n}");
         }
         return code;
     }

@@ -2,6 +2,13 @@ import RealityKit
 import simd
 import UIKit
 
+struct ROMResultSelection: Equatable {
+    var hand: ROMHandSide
+    var plane: ROMPlane?
+    var showRawPaths = true
+    var showVolume = true
+}
+
 /// Draws captured palm paths and the calibrated outlines in their measured
 /// world frame. The result root must be independent of the moving guide root.
 @MainActor
@@ -27,6 +34,12 @@ final class ROMResultRenderer {
         lastSummary = summary
         lastSelection = selection
         for side in summary.sides where selection.hand == side.side {
+            if selection.plane == nil, selection.showVolume, !selection.showRawPaths,
+               let horizontal = side.horizontalParameters, let upper = side.combinedFSParameters, let bounds = side.volumeBounds {
+                drawMeasuredOverview(horizontal: horizontal, upper: upper, floorY: bounds.minimum.y)
+                continue
+            }
+
             let candidates = [
                 (ROMPlane.horizontal, side.horizontalEllipse),
                 (ROMPlane.coronal, side.coronalEllipse),
@@ -105,6 +118,75 @@ final class ROMResultRenderer {
         }
     }
 
+    /// A front cutaway of the same lower extrusion and upper ellipsoid as ROMSideCalibration.contains.
+    /// Dimensions and the floor come from this hand's captures. Local +Z here faces the viewer.
+    private func drawMeasuredOverview(horizontal: ROMEnvelopeParameters, upper: ROMEnvelopeParameters, floorY: Float) {
+        var shell = TubeLines(), floor = TubeLines(), frontal = TubeLines(), farFrontal = TubeLines(), sagittal = TubeLines()
+        var grid = TubeLines(), blueRim = TubeLines(), pinkRim = TubeLines(), goldRim = TubeLines()
+        let edge = max(0.00035, simd_length(upper.radii) * 0.0025)
+        let meridians = 48, parallels = 24
+        func ring(_ center: SIMD3<Float>, _ rx: Float, _ rz: Float, _ y: Float, _ column: Int) -> SIMD3<Float> {
+            let angle = Float.pi * Float(column) / Float(meridians)
+            return [center.x + rx * cos(angle), y, -center.z + rz * sin(angle)]
+        }
+        func band(from lower: [SIMD3<Float>], to higher: [SIMD3<Float>], drawLatitude: Bool) {
+            for col in 0..<meridians {
+                shell.quad(lower[col], lower[col+1], higher[col+1], higher[col])
+                if drawLatitude { grid.add(higher[col], higher[col+1], radius: edge * 0.48) }
+                if col.isMultiple(of: 6) { grid.add(lower[col], higher[col], radius: edge * 0.48) }
+            }
+            let lo = (lower[0] + lower[meridians]) / 2, hi = (higher[0] + higher[meridians]) / 2
+            frontal.quad(lo, lower[meridians], higher[meridians], hi)
+            farFrontal.quad(lower[0], lo, hi, higher[0])
+            sagittal.quad(lo, lower[meridians / 2], higher[meridians / 2], hi)
+            pinkRim.add(lower[0], higher[0], radius: edge)
+            pinkRim.add(lower[meridians], higher[meridians], radius: edge)
+            goldRim.add(lo, hi, radius: edge)
+            goldRim.add(lower[meridians / 2], higher[meridians / 2], radius: edge)
+        }
+        let lowAngle = asin(min(1, max(0, (floorY - upper.center.y) / upper.radii.y)))
+        func upperRing(_ row: Int) -> [SIMD3<Float>] {
+            let angle = lowAngle + (.pi / 2 - lowAngle) * Float(row) / Float(parallels)
+            let y = upper.center.y + upper.radii.y * sin(angle)
+            return (0...meridians).map { ring(upper.center, upper.radii.x * cos(angle), upper.radii.z * cos(angle), y, $0) }
+        }
+        var base = upperRing(0)
+        if floorY < upper.center.y {
+            base = (0...meridians).map { ring(horizontal.center, horizontal.radii.x, horizontal.radii.z, floorY, $0) }
+            let top = base.map { SIMD3<Float>($0.x,upper.center.y,$0.z) }
+            band(from: base, to: top, drawLatitude: true)
+        }
+        let center = (base[0] + base[meridians]) / 2
+        for col in 0..<meridians {
+            floor.face(center, base[col], base[col+1])
+            blueRim.add(base[col], base[col+1], radius: edge)
+        }
+        blueRim.add(base[0], base[meridians], radius: edge)
+        goldRim.add(center, base[meridians/2], radius: edge)
+        var lower = upperRing(0)
+        for row in 1...parallels {
+            let higher = upperRing(row)
+            band(from: lower, to: higher, drawLatitude: row.isMultiple(of: 4))
+            lower = higher
+        }
+        let blue = UIColor(red: 0.23, green: 0.63, blue: 1, alpha: 1)
+        let rose = UIColor(red: 1, green: 0.40, blue: 0.48, alpha: 1)
+        let gold = UIColor(red: 1, green: 0.71, blue: 0.19, alpha: 1)
+        add(frontal, color: rose, opacity: 0.78, name: "Coronal section")
+        add(farFrontal, color: .init(red:0.82, green:0.65, blue:0.93, alpha:1), opacity: 0.75, name: "Coronal far section")
+        add(floor, color: blue, opacity: 0.83, name: "Horizontal section")
+        add(sagittal, color: gold, opacity: 0.85, name: "Sagittal section")
+        add(shell, color: .init(red:0.86,green:0.67,blue:0.96,alpha:1), opacity: 0.22, name: "Measured envelope")
+        add(grid, color: .darkGray, opacity: 0.35, name: "Envelope grid")
+        add(blueRim, color: blue, opacity: 1, name: "Horizontal rim")
+        add(pinkRim, color: rose, opacity: 1, name: "Coronal rim")
+        add(goldRim, color: gold, opacity: 1, name: "Sagittal rim")
+        let origin = ModelEntity(mesh: .generateSphere(radius: edge * 4.5),
+                                 materials: [SimpleMaterial(color: .lightGray, roughness: 0.4, isMetallic: false)])
+        origin.position = center
+        content.addChild(origin)
+    }
+
     private func appendContour(to mesh: inout TubeLines, side: ROMSideCalibration,
                                frame: ROMReferenceFrame, origin: SIMD3<Float>,
                                firstAxis: SIMD3<Float>, secondAxis: SIMD3<Float>) {
@@ -150,6 +232,7 @@ final class ROMResultRenderer {
         material.color = .init(tint: color)
         material.blending = .transparent(opacity: .init(floatLiteral: opacity))
         material.writesDepth = false
+        material.faceCulling = .none
         let entity = ModelEntity(mesh: mesh, materials: [material])
         entity.name = name
         content.addChild(entity)
@@ -251,6 +334,14 @@ final class ROMResultRenderer {
     private struct TubeLines {
         var positions: [SIMD3<Float>] = []
         var indices: [UInt32] = []
+
+        mutating func face(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>) {
+            let start = UInt32(positions.count)
+            positions += [a,b,c]; indices += [start,start+1,start+2]
+        }
+        mutating func quad(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, _ d: SIMD3<Float>) {
+            face(a,b,c); face(a,c,d)
+        }
 
         mutating func addPoint(_ p: SIMD3<Float>) {
             let r: Float = 0.004

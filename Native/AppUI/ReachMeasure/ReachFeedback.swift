@@ -16,34 +16,53 @@ struct EnvironmentFeedback: View {
     }
 }
 
-// Non-spatial recognition feedback while the native control Window is still visible.
-// Spatial start/route checks are played by Unity from authoritative snapshot IDs.
+// Window confirmation for the initial bilateral capture. Per-plane cues remain spatial.
 @MainActor final class ReachRecognitionSound {
     static let shared = ReachRecognitionSound()
-    var volume: Float = 0.18
     private var recent: [String] = []
-    private var player: AVAudioPlayer?
-    func playOnce(id: String) {
-        guard !id.isEmpty, !recent.contains(id) else { return }
-        recent.append(id); if recent.count > 32 { recent.removeFirst() }
-        let rate = 44100, count = Int(0.24 * 44100)
-        var pcm = Data()
-        func append<T: FixedWidthInteger>(_ v: T, to data: inout Data) {
-            var value = v.littleEndian; withUnsafeBytes(of: &value) { data.append(contentsOf:$0) }
+    private lazy var player = try? AVAudioPlayer(data: Self.makeChime(), fileTypeHint: AVFileType.wav.rawValue)
+
+    @discardableResult func playOnce(id: String) -> Bool {
+        guard !id.isEmpty else { return false }
+        if recent.contains(id) { return true }
+        guard let player else { return false }
+        player.currentTime = 0
+        player.volume = 0.9
+        guard player.prepareToPlay(), player.play() else { return false }
+        recent.append(id)
+        if recent.count > 32 { recent.removeFirst() }
+        return true
+    }
+
+    static func makeChime() -> Data {
+        let rate = 44100, duration = 0.52
+        func note(_ t: Double, _ hz: Double) -> Double {
+            guard t >= 0, t < 0.29 else { return 0 }
+            let envelope = min(1,t/0.009) * pow(1-t/0.29, 2)
+            let phase = 2 * Double.pi * hz * t
+            return (sin(phase) + 0.25 * sin(2*phase)) * envelope / 1.25
         }
-        for i in 0..<count {
-            let t = Double(i)/Double(rate), attack = min(1,t/0.012), release = max(0,1-t/0.24)
-            let wave = (sin(2 * .pi * 660 * t) + 0.5 * sin(2 * .pi * 880 * t)) / 1.5
-            append(Int16(wave * attack * release * release * 16000),to:&pcm)
+        var samples = [Int16]()
+        samples.reserveCapacity(Int(duration*Double(rate)))
+        for i in 0..<Int(duration*Double(rate)) {
+            let t = Double(i)/Double(rate)
+            let signal = note(t,740) + note(t-0.21,1109)
+            samples.append(Int16(max(-1,min(1,signal)) * 26000).littleEndian)
         }
-        var wav = Data("RIFF".utf8); append(UInt32(36+pcm.count),to:&wav); wav.append(Data("WAVEfmt ".utf8))
-        append(UInt32(16),to:&wav); append(UInt16(1),to:&wav); append(UInt16(1),to:&wav)
-        append(UInt32(rate),to:&wav); append(UInt32(rate*2),to:&wav); append(UInt16(2),to:&wav); append(UInt16(16),to:&wav)
-        wav.append(Data("data".utf8)); append(UInt32(pcm.count),to:&wav); wav.append(pcm)
-        player = try? AVAudioPlayer(data:wav); player?.volume = volume; player?.play()
+        var wav = Data("RIFF".utf8)
+        func append<T: FixedWidthInteger>(_ v: T) {
+            var little = v.littleEndian
+            withUnsafeBytes(of: &little) { wav.append(contentsOf: $0) }
+        }
+        let bytes = samples.count * MemoryLayout<Int16>.size
+        append(UInt32(36+bytes)); wav.append(Data("WAVEfmt ".utf8))
+        append(UInt32(16)); append(UInt16(1)); append(UInt16(1)); append(UInt32(rate))
+        append(UInt32(rate*2)); append(UInt16(2)); append(UInt16(16))
+        wav.append(Data("data".utf8)); append(UInt32(bytes))
+        samples.withUnsafeBytes { wav.append(contentsOf: $0) }
+        return wav
     }
 }
-
 
 // The control window may close while a cue is playing. Keep speech and its
 // completion gate on the same lifetime as the measurement coordinator.
@@ -56,8 +75,8 @@ struct EnvironmentFeedback: View {
     private var pending: [(index: Int, text: String)] = []
     private var active: (index: Int, utterance: AVSpeechUtterance, fallbackAt: TimeInterval)?
 
-    private static let movementCues = [ReachGuidanceCopy.opening] + ReachRoute.allCases.flatMap { route in
-        [ReachGuidanceCopy.prepare(route), ReachGuidanceCopy.movement(route), ReachGuidanceCopy.returning]
+    private static let movementCues = [ReachGuidanceCopy.opening] + ReachRoute.allCases.flatMap {
+        [ReachGuidanceCopy.prepare($0), ReachGuidanceCopy.movement($0)]
     }
 
     override init() {
@@ -78,19 +97,9 @@ struct EnvironmentFeedback: View {
         guard attemptID != nil, let snapshot, snapshot.visible,
               ReachRoute.allCases.indices.contains(snapshot.stage) else { return }
 
-        let preparation = ReachCueIndex.preparation(snapshot.stage)
-        let lastCue: Int
-        switch snapshot.state {
-        case "observingStart", "demonstrating": lastCue = ReachCueIndex.approach(snapshot.stage)
-        case "preparing", "startRecognized": lastCue = preparation
-        case "movementInstruction", "measuring": lastCue = ReachCueIndex.movement(snapshot.stage)
-        case "returning", "movementCompleted": lastCue = preparation + 2
-        case "completed": lastCue = Self.movementCues.count - 1
-        default: return
-        }
-        while nextCue <= lastCue {
-            pending.append((nextCue, Self.movementCues[nextCue]))
-            nextCue += 1
+        for cue in ReachCueIndex.forPresentation(snapshot.state, stage: snapshot.stage) where cue >= nextCue {
+            pending.append((cue, Self.movementCues[cue]))
+            nextCue = cue + 1
         }
     }
 

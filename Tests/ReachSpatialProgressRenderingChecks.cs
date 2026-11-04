@@ -19,7 +19,6 @@ public static class ReachSpatialProgressRenderingChecks {
             var font=Resources.Load<Font>("ReachProgress/NanumGothic-Regular");Check(font!=null,"bundled Hangul font loads");
             font.RequestCharactersInTexture("측정 진행 상태 손 추적 정상 누락 준비 완료",30);
             Check(font.HasCharacter('측')&&font.HasCharacter('손'),"Korean glyphs available");
-            var glow=Resources.Load<Texture2D>("ReachProgress/Glow");Check(glow!=null&&glow.width==500&&glow.height==91,"original Figma asset slot matches 500x91");
             var inbox=new ReachSpatialProgressInbox();var current=Read("measuring");var now=current.generatedAt;
             Check(inbox.Receive(current,now),"actual Swift snapshot accepted");
             Check(!inbox.Receive(current,now+.1)&&inbox.Current(now+.1)==current,"duplicate does not invent transition");
@@ -38,28 +37,34 @@ public static class ReachSpatialProgressRenderingChecks {
             invalidMotion.motionProgress=1.01f;Check(!inbox.Receive(invalidMotion,now+.4),"motion progress outside unit range rejected");
             using(var panel=new ReachSpatialProgress(host.transform,style)) {
                 foreach(var name in new[]{"preparing","measuring","lost","paused","completed"}) {
-                    var frame=Read(name);panel.Apply(frame,Matrix4x4.identity);Canvas.ForceUpdateCanvases();
+                    var frame=Read(name); if(name=="preparing")frame.motionProgress=.80f; if(name=="measuring")frame.motionProgress=.48f; panel.Apply(frame,Matrix4x4.identity);Canvas.ForceUpdateCanvases();
                     Check(panel.Root==panel.InstructionRoot&&panel.Root.activeSelf,"one panel only "+name);
                     Check(panel.Root.GetComponentsInChildren<Button>(true).Length==0&&panel.Root.GetComponentsInChildren<GraphicRaycaster>(true).Length==0,"read-only panel "+name);
                     var texts=panel.Root.GetComponentsInChildren<Text>();
                     bool checkedState=frame.state=="startRecognized"||frame.state=="movementCompleted"||frame.state=="completed";
                     Check(checkedState ? panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf : texts.Length==2&&Array.Exists(texts,t=>t.name=="Primary instruction"&&t.text==frame.instruction),"Figma instruction or native check only "+name);
-                    Check(checkedState ? !panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf : Array.Exists(texts,t=>t.name=="Current stage"&&t.text.Contains((frame.stage+1)+"</color>")&&t.text.Contains("/3")),"badge hidden on check, correct stage otherwise "+name);
+                    Check(panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf && Array.Exists(texts,t=>t.name=="Current stage"&&t.text.Contains((frame.stage+1)+"</color>")&&t.text.Contains("/3")),"stage badge remains visible through confirmation "+name);
                     Check(!Array.Exists(panel.Root.GetComponentsInChildren<Transform>(true),t=>t.name.Contains("Folder")||t.name.Contains("Completed movement slot")),"no folder tabs or old three-slot completion UI "+name);
                     Check(((RectTransform)panel.Root.transform).sizeDelta==new Vector2(500,250),"Figma 500x250 panel "+name);
                     Capture(panel.Root,name+"-instruction");
                 }
                 var p=Read("measuring");p.motionProgress=.37f;panel.Apply(p,Matrix4x4.identity);var original=panel.Root.transform.position;
                 var fill=(RectTransform)panel.Root.transform.Find("Panel progress clip/Panel progress fill");
-                Check(fill.sizeDelta.x==500&&Mathf.Abs(fill.sizeDelta.y-250*.37f)<.0001f,"whole panel fills vertically from authoritative Swift progress");
+                var wash=fill.GetComponent<RawImage>();
+                var measuredUv=wash.uvRect;
+                Check(fill.sizeDelta==new Vector2(500,250) && wash.gameObject.activeSelf && measuredUv.height>1 && fill.childCount==0,"one continuous feathered background uses the Swift motion progress");
                 p.state="trackingLost";panel.Apply(p,Matrix4x4.identity);
-                Check(fill.sizeDelta.x==500&&Mathf.Abs(fill.sizeDelta.y-250*.37f)<.0001f,"tracking loss cannot advance progress locally");
-                p.motionProgress=0;p.state="preparing";panel.Apply(p,Matrix4x4.identity);
-                Check(!fill.gameObject.activeSelf,"new movement and retake reset current-motion fill");
+                Check(wash.uvRect==measuredUv,"tracking loss cannot advance progress locally");
+                p.motionProgress=.87f;p.state="preparing";panel.Apply(p,Matrix4x4.identity);
+                Check(!fill.gameObject.activeSelf,"the hand hold stays clear even when nearly complete");
+                p.motionProgress=0;panel.Apply(p,Matrix4x4.identity);
                 p.state="startRecognized";panel.Apply(p,Matrix4x4.identity);
-                Check(panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf&&!panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf,"recognized check has no badge or long instruction");
+                Check(panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf&&panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf&&!panel.Root.transform.Find("Primary instruction").gameObject.activeSelf,"first recognized packet immediately replaces the instruction with a check, even after zero hold progress");
+                var check=(RectTransform)panel.Root.transform.Find("Figma checkmark.circle.fill");
+                Check(check.sizeDelta==new Vector2(52,52),"enlarged central recognition symbol");
+                Capture(panel.Root,"start-recognized");
                 p.state="movementCompleted";p.motionProgress=1;panel.Apply(p,Matrix4x4.identity);
-                Check(fill.sizeDelta.y==250&&panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf,"actual motion completion check fills the whole panel");
+                Check(wash.uvRect.yMax<=.001f&&panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf,"actual motion completion check fills the whole panel");
                 var next=Read("preparing");next.stage=1;panel.Apply(next,Matrix4x4.identity);
                 Check(panel.Root.GetComponentsInChildren<Text>()[0].text.Contains("2</color>"),"next stage replaces old badge");
                 panel.Root.SetActive(false);panel.Apply(p,Matrix4x4.identity);Check(panel.Root.activeSelf&&panel.Root.transform.position==original,"reactivation applies current full state");
@@ -107,7 +112,7 @@ public static class ReachSpatialProgressRenderingChecks {
             bridge.Render(packet);
             var marker=objects[3];
             Check(marker.activeSelf && Vector3.Distance(marker.transform.position,new Vector3(.12f,1.1f,.45f))<.0001f,"fixed return marker uses the saved palm in world space");
-            Check(Mathf.Abs(marker.transform.localScale.x-.09f)<.0001f,"return marker diameter is 9 cm");
+            Check(Mathf.Abs(marker.transform.localScale.x-2*packet.radius)<.0001f,"visible return sphere matches the Swift acceptance radius");
             var savedPalm=marker.transform.position;
             var previous=live.InstructionRoot.transform.position;point.x+=.1f;bridge.Render(packet);
             Check(marker.transform.position==savedPalm,"moving the guide leaves the palm start marker fixed");
@@ -139,13 +144,31 @@ public static class ReachSpatialProgressRenderingChecks {
         else camera.Render();
         var previous=RenderTexture.active;RenderTexture.active=rt;var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
         image.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);image.Apply();
+        File.WriteAllBytes(Path.Combine(output,name+".png"),image.EncodeToPNG());
         int bright=0,clipped=0;var pixels=image.GetPixels();
         for(int i=0;i<pixels.Length;i++)if(pixels[i].r>.65f&&pixels[i].g>.65f&&pixels[i].b>.65f) {bright++;int x=i%image.width;if(x<20||x>=image.width-20)clipped++;}
         Check(bright>100,"actual rendered text pixels "+name);
         Check(clipped==0,"long Korean instruction stays within panel "+name);
         var corner=image.GetPixel(45,125);var background=camera.backgroundColor;
         Check(Vector3.Distance(new Vector3(corner.r,corner.g,corner.b),new Vector3(background.r,background.g,background.b))<.04f,"gradient and glass stay inside rounded panel "+name);
-        File.WriteAllBytes(Path.Combine(output,name+".png"),image.EncodeToPNG());
+        if(name=="measuring-instruction" || name=="preparing-instruction") {
+            var low=image.GetPixel(320,240);var high=image.GetPixel(320,560);
+            if(name=="measuring-instruction") {
+                var mid=image.GetPixel(320,390);
+                Check(low.g>high.g+.08f && mid.g>high.g+.025f && mid.g<low.g-.025f,"camera captures a feathered wash while moving");
+            } else Check(Mathf.Abs(low.g-high.g)<.04f,"camera captures clear glass during the hand hold");
+        }
+        if(name=="start-recognized" || name=="completed-instruction") {
+            // Sample inside the center symbol, away from the badge and the glass border.
+            int ink=0,white=0;
+            for(int y=365;y<435;y++)for(int x=565;x<635;x++) {
+                var pixel=image.GetPixel(x,y);
+                if(pixel.maxColorComponent<.35f)ink++;
+                if(Mathf.Min(pixel.r,pixel.g,pixel.b)>.8f)white++;
+            }
+            Debug.Log("QA center symbol "+name+" white="+white+" ink="+ink);
+            Check(white>900 && ink>125,"camera sees both white disc and dark tick at panel center "+name);
+        }
         RenderTexture.active=previous;camera.targetTexture=null;UnityEngine.Object.DestroyImmediate(image);UnityEngine.Object.DestroyImmediate(rt);UnityEngine.Object.DestroyImmediate(obj);
     }
 }

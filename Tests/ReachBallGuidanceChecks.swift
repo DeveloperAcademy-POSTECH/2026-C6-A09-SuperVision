@@ -23,18 +23,29 @@ import simd
                 switch route {
                 case .horizontalSweep:
                     let yaw = atan2(start.x, -start.z) * 180 / .pi
-                    check(abs(yaw - hand.sign * 65) < 0.001 && abs(start.x + end.x) < 0.00001 && start.z == end.z,
-                          "130 degree mirrored sweep stays in front")
+                    check(abs(yaw - hand.sign * 70) < 0.001 && abs(start.x + end.x) < 0.00001 && start.z == end.z,
+                          "140 degree mirrored sweep stays in front")
                     check(start.y == -0.10 && position(3.75).y == start.y && abs(position(3.75).z + 0.8) < 0.00001,
                           "horizontal guide remains 10 cm below the head")
                 case .frontalArc:
                     check(start.x * hand.sign > 0 && end.x * hand.sign < 0 && position(3.75).y > 0.65 &&
                           start.z == position(3.75).z, "frontal guide passes up and across")
                 case .sagittalArc:
-                    check(start.y == -0.20 && end.y > 0.75 && start.z < 0, "sagittal guide begins 20 cm below head")
-                    for i in 0...32 {
-                        let p = position(Double(i) / 2)
-                        precondition(abs(simd_length(p) - 0.8) < 0.00001 && p.x == hand.sign * 0.20)
+                    func pitch(_ point: SIMD3<Float>) -> Float { atan2(point.y, -point.z) * 180 / .pi }
+                    check(abs(start.y + 0.30) < 0.00001 && abs(end.y - 0.72) < 0.00001,
+                          "sagittal guide rises from 30 cm below to 72 cm above the initial head")
+                    check(abs(start.z + 0.65) < 0.00001 && abs(end.z + 0.72 / tan(75 * Float.pi / 180)) < 0.00001,
+                          "sagittal guide begins 65 cm forward and peaks in front of the head")
+                    check(abs(pitch(start) + 24.77514) < 0.001 && abs(pitch(end) - 75) < 0.001,
+                          "sagittal side-view pitch reaches 75 degrees")
+                    var previous = start
+                    for i in 1...75 {
+                        let seconds = Double(i) / 10
+                        let point = position(seconds)
+                        check(point.x == hand.sign * 0.20 && point.z < 0 && point.y >= previous.y &&
+                              pitch(point) >= pitch(previous) && simd_distance(point, position(16 - seconds)) < 0.00001,
+                              "sagittal guide rises monotonically and retraces the same planar arc")
+                        previous = point
                     }
                 default: preconditionFailure("unexpected active route")
                 }

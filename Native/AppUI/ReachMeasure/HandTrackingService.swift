@@ -14,6 +14,8 @@ struct UnityHandFrame: Decodable {
     var sourceAge: Float; var tracked: Bool; var skeletonKnown: Bool; var skeletonAvailable: Bool; var wristValid: Bool; var knuckleValid: Bool
     var wrist: UnityVector; var knuckle: UnityVector
     var trackedPalmCenter: UnityVector?
+    var wristReferencedPalmValid: Bool?
+    var wristReferencedPalmCenter: UnityVector?
     var trackedKnuckleCount: Int?
     var sourceTime: Double?
 }
@@ -61,7 +63,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
         ReachUnityTransport.configure(right: hand == .right, running: true)
         refreshDevice(at: CACurrentMediaTime())
     }
-    func refreshDevice(at time: Double) {
+    func refreshDevice(at time: Double, allowWristReference: Bool = false) {
         guard running else { return }
         let (data, received) = ReachUnityTransport.readSensors()
         guard time >= received, time-received < 0.25,
@@ -86,6 +88,21 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
            let position = observation.position, let timestamp = observation.time {
             latest = PalmObservation(palm: position, time: timestamp)
             statusMessage = "\(hand.title) 손 위치를 인식하고 있어요"
+        } else if allowWristReference, frame.immersiveReady, deviceTransform != nil, let timestamp = selected.sourceTime,
+                  trackingState.providerRunning == true, trackingState.handTracked == true,
+                  trackingState.skeletonAvailable == true, trackingState.wristTracked == true,
+                  let count = selected.trackedKnuckleCount, (0...1).contains(count),
+                  selected.sourceAge.isFinite, selected.sourceAge >= 0, selected.sourceAge < 0.15,
+                  ReachGeometry.isFresh(now: time, timestamp: timestamp, maximumAge: 0.15),
+                  selected.wristReferencedPalmValid == true, let palm = selected.wristReferencedPalmCenter?.value,
+                  palm.allFinite, selected.wrist.value.allFinite,
+                  (0.009...0.14).contains(simd_distance(palm, selected.wrist.value)) {
+            // Keep bilateral observations strict. Only the selected measurement stream
+            // carries this lower-confidence point, and the session decides where it is usable.
+            trackingState.positionSource = "wristReferencedPalm"
+            trackingState.positionEstimated = true
+            latest = PalmObservation(palm: palm, time: timestamp)
+            statusMessage = "\(hand.title) 손목을 기준으로 손바닥을 추적하고 있어요"
         } else {
             latest = nil
             if !frame.providerRunning { statusMessage = "Unity XR Hands 공급자 시작을 기다리고 있어요" }

@@ -55,7 +55,7 @@ struct DevelopmentTitleView: View {
                     case 2, 6, 7, 8, 9:
                         EmptyView()
                     case 3:
-                        Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
+                        Text(UserDefaults.standard.bool(forKey: "DYNO.Development.measuredGame") ? "마비측 측정 결과 사용" : "모의 데이터 · 임시 코스").foregroundStyle(.orange)
                         Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
                         Button("창 닫기") { dismissWindow(id: "rehab-settings") }
                     default:
@@ -98,31 +98,7 @@ struct DevelopmentTitleView: View {
         guard !opening && !pending else { return }
         opening = true; launchError = nil
         defer { opening = false }
-        // A ready sensor packet does not prove that the requested full space is visible.
-        // Always perform a deliberate space transition, including after measurement or re-entry.
-        await prepareDevelopmentReturnToTitle()
-        await dismissSpace()
-        ReachMeasurementImmersion.setMeasuring(false)
-        switch await openSpace(id: "CompositorSpace") {
-        case .opened:
-            let openedAt = CACurrentMediaTime()
-            let deadline = openedAt + 8
-            while CACurrentMediaTime() < deadline {
-                if Task.isCancelled { await dismissSpace(); return }
-                let (data, received) = ReachUnityTransport.readSensors()
-                if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
-                   let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
-                    ReachUnityTransport.configure(right: true, running: true)
-                    send(1); return
-                }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            launchError = "게임 공간 준비가 늦어지고 있어요. 다시 시도해 주세요."
-            await dismissSpace()
-        case .userCancelled: launchError = "공간 열기를 취소했어요. 다시 시도할 수 있어요."
-        case .error: launchError = "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
-        @unknown default: launchError = "게임 공간 상태를 확인하지 못했어요."
-        }
+        launchError = await openClimbingGame(result: nil, openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
@@ -133,8 +109,54 @@ struct DevelopmentTitleView: View {
         phase = 0; pending = false; opening = false
     }
 
-    private func send(_ command: Int) {
-        pending = true
-        UserDefaults.standard.set(command, forKey: "DYNO.Development.command")
+}
+
+// Both title and measurement results enter the same Unity course in full immersion.
+@MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
+                                 dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil) async -> String? {
+    let defaults = UserDefaults.standard
+    let right = result?.affectedSide != .left
+    if let result {
+        guard result.workflowStatus == "completed", !result.isSynthetic,
+              result.measurementProtocol == .affectedThreePlaneV1, let frame = result.frame,
+              let arm = result.arm(right ? .right : .left), arm.workflowStatus == "completed",
+              arm.workspace?.frameID == frame.id else { return "완료된 마비측 측정 결과를 확인할 수 없어요." }
+        do {
+            try MeasuredClimbInput.select(hand: right ? "right" : "left", frameID: frame.id, boundary: arm.boundaryModel)
+        } catch { return "측정 결과를 게임으로 전달하지 못했어요." }
     }
+
+    await prepareDevelopmentReturnToTitle()
+    await dismissSpace()
+    didDismiss?()
+    ReachMeasurementImmersion.setMeasuring(false)
+    switch await openSpace(id: "CompositorSpace") {
+    case .opened: break
+    case .userCancelled: return "게임 공간 열기를 취소했어요. 다시 시작할 수 있어요."
+    default: return "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
+    }
+    let openedAt = CACurrentMediaTime()
+    var sentAt: Date?
+    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 8 : 32) {
+        if let sentAt {
+            if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
+                let phase = defaults.integer(forKey: "DYNO.Development.phase")
+                if [2, 3, 5, 9].contains(phase) { return nil }
+                if phase == 4 { break }
+            }
+        } else {
+            let (data, received) = ReachUnityTransport.readSensors()
+            if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
+               let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
+                ReachUnityTransport.configure(right: right, running: true)
+                defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
+                sentAt = Date()
+                defaults.set(result == nil ? 1 : (right ? 10 : 9), forKey: "DYNO.Development.command")
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+    await prepareDevelopmentReturnToTitle()
+    await dismissSpace()
+    return "게임 공간을 준비하지 못했어요. 앉은 자리에서 정면을 보고 다시 시도해 주세요."
 }

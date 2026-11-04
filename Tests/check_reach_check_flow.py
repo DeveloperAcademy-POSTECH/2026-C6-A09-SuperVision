@@ -7,6 +7,6 @@ with tempfile.TemporaryDirectory(prefix='ReachBall-') as folder:
  p=Path(folder)
  (p/'ReachSession.swift').write_text((src/'ReachSession.swift').read_text().replace('private func tick(','func tick('))
  (p/'Stub.swift').write_text((r/'Tests/ReachDataFlowChecks.swift').read_text().split('@main struct')[0])
- names=['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachVisualization.swift']
+ names=['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachVisualization.swift','ROMCalibration.swift','ReachROMResult.swift','ReachPalmPathResult.swift']
  subprocess.run(['xcrun','swiftc','-whole-module-optimization','-module-cache-path',str(p/'cache'),*[str(src/n) for n in names],str(r/'Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift'),str(p/'ReachSession.swift'),str(p/'Stub.swift'),str(r/'Tests/ReachCheckFlowChecks.swift'),'-o',str(p/'checks')],check=True)
  subprocess.run([str(p/'checks'),str(p/'data'),*([str(args.output.resolve())] if args.output else [])],check=True)

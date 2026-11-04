@@ -21,6 +21,7 @@ namespace SuperVision.CourseStart
         float effectsVolume = 1;
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
+        int measuredHand = -1; // 0 left, 1 right; -1 uses the direct-game fixture.
         Coroutine preparation;
         CourseHeadSample placement;
 #if UNITY_EDITOR
@@ -97,7 +98,11 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("command", command);
 #endif
-            if (command == 1) { ReturnToTitle(); Begin(); }
+            if (command == 1 || command == 9 || command == 10) {
+                ReturnToTitle();
+                measuredHand = command == 1 ? -1 : command - 9;
+                Begin();
+            }
             else if (command == 2) ReturnToTitle();
             else if (command == 3) Resume();
             else if (command == 4) Pause();
@@ -141,12 +146,15 @@ namespace SuperVision.CourseStart
             yield return null;
             try
             {
-                if (syntheticInput == null || courseView == null) throw new InvalidOperationException("Development input/view missing");
-                var result = ReachWorkspaceReader.Read(syntheticInput.text);
-                if (!result.isSynthetic || result.workflowStatus != "completed") throw new InvalidOperationException("Completed synthetic result required");
-                if (result.arms == null || result.arms.Length != 2 || Array.Exists(result.arms,
-                    arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
-                    throw new InvalidOperationException("Bilateral observation data required for this development fixture");
+                if (courseView == null) throw new InvalidOperationException("Course view missing");
+                if (measuredHand < 0) {
+                    if (syntheticInput == null) throw new InvalidOperationException("Development input missing");
+                    var result = ReachWorkspaceReader.Read(syntheticInput.text);
+                    if (!result.isSynthetic || result.workflowStatus != "completed" || result.arms == null ||
+                        result.arms.Length != 2 || Array.Exists(result.arms, arm => arm.workflowStatus != "completed" ||
+                        arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
+                        throw new InvalidOperationException("Completed bilateral development fixture required");
+                }
 
             }
             catch (Exception error)
@@ -165,7 +173,7 @@ namespace SuperVision.CourseStart
                 }
                 if(!ready)break;
                 bool built=false;
-                try { courseView.Prepare(placement.pose);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                try { courseView.Prepare(placement.pose, measuredHand);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed(error.Message);}
                 if(!built)yield break;
                 CurrentPhase=Phase.Dissolving;

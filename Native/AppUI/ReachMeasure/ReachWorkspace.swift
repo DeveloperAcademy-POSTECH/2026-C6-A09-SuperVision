@@ -87,6 +87,85 @@ struct ReachRawObservation: Codable {
     var reason: String
     var boundaryContext: ReachBoundaryContext? = nil
 }
+extension HandTrackingState {
+    var isWristReferencedPalm: Bool {
+        positionSource == "wristReferencedPalm" && positionEstimated == true && wristTracked == true &&
+            providerRunning == true && handTracked == true && skeletonAvailable == true &&
+            (0...1).contains(trackedKnuckleCount ?? -1)
+    }
+}
+
+extension ReachRawObservation {
+    var isObservedPalmPoint: Bool {
+        phase == "measuring" && inclusion == "observed" && tracking.positionEstimated != true &&
+            time.isFinite && position?.vector.allFinite == true
+    }
+
+    var isWristReferencedPathPoint: Bool {
+        phase == "measuring" && inclusion == "excluded" && reason == "wristReferencedPalm" &&
+            jointMethod == "wristReferencedPalm" && tracking.isWristReferencedPalm &&
+            sourceTimeKnown && sourceTime?.isFinite == true && time.isFinite && position?.vector.allFinite == true
+    }
+
+    var isPalmPathPoint: Bool { isObservedPalmPoint || isWristReferencedPathPoint }
+}
+
+// Shared by the live trail and final three-plane summary. A short break can connect
+// its two observed endpoints; no interpolated position becomes a palm sample.
+enum ReachPalmPath {
+    static let maximumRecoveryInterval = 0.40
+    private static let recoverableLosses: Set<String> = [
+        "handUnavailable", "handNotTracked", "skeletonUnavailable",
+        "wristNotTracked", "knuckleNotTracked", "staleObservation"
+    ]
+
+    static func forEachPoint(in rows: [ReachRawObservation], hand: AffectedHand, route: ReachRoute,
+                             events: [SessionEvent], accepted: (ReachRawObservation) -> Bool = { _ in true },
+                             visit: (ReachRawObservation, SIMD3<Float>, Int) -> Void) {
+        var boundaries = events.filter {
+            $0.kind != "tracking_gap_stage_retained" && $0.kind != "tracking_recovered_without_resume_gate"
+        }.map(\.time).sorted().makeIterator()
+        var boundary = boundaries.next()
+        var lastRow: ReachRawObservation?
+        var lastPalm: ReachRawObservation?
+        var lastWasRecovery = false
+        var stroke = 0
+        for row in rows where row.hand == hand && row.route == route {
+            while let time = boundary, time < row.time {
+                lastPalm = nil
+                boundary = boundaries.next()
+            }
+            if let previous = lastRow, previous.frameID != row.frameID ||
+                row.sequence != previous.sequence + 1 || row.time <= previous.time { lastPalm = nil }
+            defer { lastRow = row }
+            guard row.isPalmPathPoint, accepted(row), let point = row.position?.vector else {
+                if row.phase != "measuring" || row.inclusion != "excluded" || !recoverableLosses.contains(row.reason) {
+                    lastPalm = nil
+                }
+                continue
+            }
+            let recovering = lastRow.map { !$0.isPalmPathPoint } ?? false
+            var connected = false
+            if let previous = lastPalm, let prevPoint = previous.position?.vector {
+                let dt = row.time - previous.time
+                let distance = simd_distance(point, prevPoint)
+                if previous.isWristReferencedPathPoint || row.isWristReferencedPathPoint {
+                    connected = dt > 0 && dt <= maximumRecoveryInterval &&
+                        distance <= min(0.18, 0.015 + 1.5 * Float(dt))
+                } else if dt > 0, dt <= 0.15, previous.segmentID == row.segmentID, !recovering {
+                    connected = distance <= 0.25
+                } else if dt > 0, dt <= maximumRecoveryInterval,
+                          recovering || lastWasRecovery || previous.segmentID == row.segmentID {
+                    connected = distance <= min(0.18, 0.015 + 1.5 * Float(dt))
+                }
+            }
+            if !connected { stroke += 1 }
+            visit(row, point, stroke)
+            lastPalm = row
+            lastWasRecovery = recovering
+        }
+    }
+}
 struct ReachRawArm: Codable {
     var hand: AffectedHand
     var workflowStatus: String

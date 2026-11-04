@@ -35,7 +35,7 @@ namespace SuperVision.CourseStart
         public float RevealProgress { get; private set; }
         public bool IsPrepared => content != null;
         public Pose PlacementPose { get; private set; }
-        public void Prepare(Pose placement)
+        public void Prepare(Pose placement, int measuredHand = -1)
         {
             Clear();
             camera = Camera.main;
@@ -66,7 +66,7 @@ namespace SuperVision.CourseStart
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
                 Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
-                Amplification.Initialize(content.transform, climbRun, material);
+                Amplification.Initialize(content.transform, climbRun, material, measuredHand);
                 Gloves.SetMapping(Amplification);
             }
             SetReveal(0);

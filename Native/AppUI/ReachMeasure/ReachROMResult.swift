@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 extension ROMCalibrationResult {
-    /// Use the committed workspace's accepted IDs, preserving gaps in its source observations.
+    /// Use committed optical workspace points plus tagged calibrated wrist estimates for the affected ROM path.
     /// Saved positions are already head-local. Convert −Z forward to the ROM model's +Z forward.
     static func from(record: ReachRawRecord, result: ReachWorkspaceResult) -> Self? {
         guard record.attemptID == result.attemptID, record.sessionID == result.sessionID,
@@ -21,26 +21,17 @@ extension ROMCalibrationResult {
             let routes: [(ReachRoute, ROMPlane)] = [(.horizontalSweep, .horizontal), (.frontalArc, .coronal), (.sagittalArc, .sagittal)]
             for (route, plane) in routes {
                 var requirements = ROMCaptureRequirements()
-                requirements.maximumSampleGap = 0.15
+                requirements.maximumSampleGap = ReachPalmPath.maximumRecoveryInterval
                 var capture = ROMPlaneCapture(side: side, plane: plane, referenceFrame: localFrame, requirements: requirements)
-                var previous: ReachRawObservation?
-                for observation in observations where observation.route == route {
-                    guard observation.hand == arm.hand, observation.frameID == frameID,
-                          observation.inclusion == "observed", accepted.contains(observation.id),
-                          observation.tracking.positionEstimated != true, let point = observation.position else {
-                        capture.markTrackingGap()
-                        previous = nil
-                        continue
-                    }
-                    if previous?.segmentID != observation.segmentID || previous.map({ observation.sequence - $0.sequence != 1 }) == true {
-                        capture.markTrackingGap()
-                    }
-                    if capture.append(localPalmCenter: [point.x, point.y, -point.z], timestamp: observation.time) {
-                        previous = observation
-                    } else {
-                        capture.markTrackingGap()
-                        previous = nil
-                    }
+                var previousStroke: Int?
+                ReachPalmPath.forEachPoint(in: observations, hand: arm.hand, route: route, events: arm.events,
+                                           accepted: { row in
+                    row.frameID == frameID && (accepted.contains(row.id) ||
+                        (record.measurementProtocol == .affectedThreePlaneV1 && row.isWristReferencedPathPoint))
+                }) { row, point, stroke in
+                    if previousStroke != stroke { capture.markTrackingGap() }
+                    let appended = capture.append(localPalmCenter: [point.x, point.y, -point.z], timestamp: row.time)
+                    previousStroke = appended ? stroke : nil
                 }
                 if !capture.samples.isEmpty { captures.append(capture) }
             }

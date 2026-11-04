@@ -56,6 +56,31 @@ public enum ReachBoundaryStore {
     }
 }
 
+// The result window selects its own committed arm before opening the game. Retain the
+// value across in-game restarts; a missing boundary means ordinary 1:1 hand tracking.
+public enum MeasuredClimbInput {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var selected: (hand: Int32, model: ReachBoundaryModel?)?
+
+    public static func select(hand: String, frameID: String, boundary: ReachBoundaryModel?) throws {
+        guard hand == "left" || hand == "right", !frameID.isEmpty else { throw ReachBoundaryError.invalid("measured arm") }
+        if let boundary {
+            try boundary.validate()
+            guard boundary.hand == hand, boundary.frameID == frameID else { throw ReachBoundaryError.invalid("measured frame") }
+        }
+        lock.withLock { selected = (hand == "left" ? 0 : 1, boundary?.isUsable == true ? boundary : nil) }
+    }
+
+    static func install(hand: Int32) -> Int32 {
+        let input = lock.withLock { selected }
+        guard let input, input.hand == hand else { return -1 }
+        return ReachAmplificationRuntime.install(input.model)
+    }
+}
+
+@_cdecl("RC_ReachAmpLoadSelected")
+public func rcReachAmpLoadSelected(_ hand: Int32) -> Int32 { MeasuredClimbInput.install(hand: hand) }
+
 enum ReachAmplificationRuntime {
     static let lock = NSLock()
     nonisolated(unsafe) static var amplifier = ReachBoundaryAmplifier()

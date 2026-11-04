@@ -10,9 +10,11 @@ import simd
             ["sourceAge":age,"sourceTime":timestamp-Double(age),"trackedKnuckleCount":count,"trackedPalmCenter":["x":0.1,"y":1.24,"z":-0.5],"tracked":tracked,"skeletonKnown":true,"skeletonAvailable":tracked && skeleton,"wristValid":wrist,"knuckleValid":knuckle,
              "wrist":["x":0.1,"y":1.2,"z":-0.5],"knuckle":["x":0.1,"y":1.28,"z":-0.5]]
         }
-        func publish(wrist: Bool = true, knuckle: Bool = true, world: Int = 1, head: Bool = true, skeleton: Bool = true, age: Float = 0, provider: Bool = true, count: Int = 3) throws {
+        func publish(wrist: Bool = true, knuckle: Bool = true, world: Int = 1, head: Bool = true, skeleton: Bool = true, age: Float = 0, provider: Bool = true, count: Int = 3, reference: [String:Double]? = nil) throws {
+            var right = hand(true,wrist,knuckle,skeleton:skeleton,age:age,count:count,timestamp:CACurrentMediaTime())
+            if let reference { right["wristReferencedPalmCenter"] = reference; right["wristReferencedPalmValid"] = true }
             let payload: [String:Any] = ["immersiveReady":true,"providerRunning":provider,"headValid":head,"head":matrix,
-                "right":hand(true,wrist,knuckle,skeleton:skeleton,age:age,count:count,timestamp:CACurrentMediaTime()),"left":hand(false,false,false),"planesRunning":true,
+                "right":right,"left":hand(false,false,false),"planesRunning":true,
                 "planes":[["id":"0000000000000001-0000000000000002","kind":"바닥","matrix":matrix,"width":2,"depth":3]],
                 "handPermission":1,"worldPermission":world,"error":""]
             let bytes = try JSONSerialization.data(withJSONObject:payload)
@@ -90,6 +92,27 @@ import simd
         try publish(wrist:false,knuckle:false,count:2); tracker.refreshDevice(at:CACurrentMediaTime())
         precondition(tracker.latest?.palm == SIMD3<Float>(0.1,1.24,-0.5) &&
                      tracker.trackingState.positionSource == "trackedPalmCenter")
+        let projection = ["x":0.1,"y":1.24,"z":-0.5]
+        for count in [0,1] {
+            try publish(wrist:true,knuckle:false,count:count,reference:projection)
+            tracker.refreshDevice(at:CACurrentMediaTime())
+            precondition(tracker.latest == nil && tracker.trackingState.positionEstimated == false)
+            tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+            precondition(tracker.latest?.palm == SIMD3<Float>(0.1,1.24,-0.5))
+            precondition(tracker.trackingState.positionSource == "wristReferencedPalm" &&
+                         tracker.trackingState.positionEstimated == true && tracker.trackingState.trackedKnuckleCount == count)
+            precondition(tracker.hands[.right]?.position == nil && !tracker.trackingState.hasKnownMeasurementPosition)
+        }
+        try publish(wrist:false,count:1,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        precondition(tracker.latest == nil)
+        try publish(skeleton:false,count:1,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        precondition(tracker.latest == nil)
+        try publish(age:0.2,count:1,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        precondition(tracker.latest == nil)
+        try publish(count:1,reference:["x":0.0,"y":0.0,"z":0.0]); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        precondition(tracker.latest == nil)
+        try publish(count:3,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        precondition(tracker.trackingState.positionSource == "trackedPalmCenter" && tracker.trackingState.positionEstimated == false)
         var missingPalm = dualPayload
         var oldHand = hand(true,true,true)
         oldHand.removeValue(forKey:"trackedPalmCenter")

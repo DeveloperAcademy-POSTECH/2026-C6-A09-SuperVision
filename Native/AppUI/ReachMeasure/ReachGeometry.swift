@@ -735,9 +735,20 @@ struct ReachGuidanceBodyReference {
 }
 
 enum ReachCueIndex {
-    static func preparation(_ stage: Int) -> Int { 1 + 3 * stage }
-    static func approach(_ stage: Int) -> Int { stage == 0 ? 0 : preparation(stage) }
+    static let opening = 0
+    static func preparation(_ stage: Int) -> Int { 2 * stage + 1 }
     static func movement(_ stage: Int) -> Int { preparation(stage) + 1 }
+
+    // A palm can qualify between two published UI frames. A later state still
+    // enqueues its own preparation prompt before its movement direction.
+    static func forPresentation(_ state: String, stage: Int) -> [Int] {
+        switch state {
+        case "observingStart", "demonstrating": [opening]
+        case "preparing", "startRecognized": [preparation(stage)]
+        case "movementInstruction": [preparation(stage), movement(stage)]
+        default: []
+        }
+    }
 }
 
 // #75 display-only scaffold. Never a measurement target, reach estimate or detector input.
@@ -777,19 +788,21 @@ struct ReachBallPathConfiguration {
             let travel = Self.ease(phase)
             switch route {
             case .horizontalSweep:
-                let angle = hand.sign * (65 * Float.pi / 180) * (1 - 2 * travel)
+                let angle = hand.sign * (70 * Float.pi / 180) * (1 - 2 * travel)
                 return [radius * sin(angle), -0.10, -radius * cos(angle)]
             case .frontalArc:
                 let angle = Float.pi * travel
                 return [hand.sign * radius * cos(angle), -0.10 + radius * sin(angle), -0.20]
             case .sagittalArc:
-                let lateral: Float = 0.20
-                let startHeight: Float = -0.20
-                let yzRadius = sqrt(radius * radius - lateral * lateral)
-                let lowerAngle = asin(startHeight / yzRadius)
-                let angle = lowerAngle + (.pi / 2 - lowerAngle) * travel
-                let height = travel == 0 ? startHeight : yzRadius * sin(angle)
-                return [hand.sign * lateral, height, -yzRadius * cos(angle)]
+                // Metres forward and up from the initial head, viewed from the side.
+                let start = SIMD2<Float>(0.65, -0.30)
+                let lowAngle = atan2(start.y, start.x)
+                let highAngle: Float = 75 * .pi / 180
+                let lowRadius = simd_length(start)
+                let highRadius: Float = 0.72 / sin(highAngle)
+                let angle = lowAngle + (highAngle - lowAngle) * travel
+                let reach = lowRadius + (highRadius - lowRadius) * travel
+                return [hand.sign * 0.20, reach * sin(angle), -reach * cos(angle)]
             default:
                 return center // Legacy report routes never receive a guided measurement.
             }

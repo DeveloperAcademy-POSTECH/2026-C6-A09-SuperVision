@@ -16,7 +16,7 @@ public static class ImmersiveHandsVerification
         try
         {
             const string visibility = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
-            const string hidden = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string hidden = "spaceID: \"CompositorSpace\", style: .full, hands: .hidden";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.xr.visionos/package.json");
             string template = File.ReadAllText(Path.Combine(package.resolvedPath, "Runtime/Plugins/visionos/UnityCompositorSpace.swift"));
             string legacy = SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(template, false);

@@ -9,7 +9,7 @@ import simd
     var latest: PalmObservation?; var deviceTransform: simd_float4x4?; var errorMessage: String?
     func start(hand: AffectedHand) async throws {}
     func stop() {}
-    func refreshDevice(at time: Double) {}
+    func refreshDevice(at time: Double, allowWristReference: Bool = false) {}
 }
 @main struct SessionChecks {
     @MainActor static func main() {

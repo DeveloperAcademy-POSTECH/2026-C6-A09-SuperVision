@@ -5,7 +5,12 @@ import QuartzCore
 struct ContentView: View {
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openImmersiveSpace) private var openSpace
+    @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    @State private var review = ReachPathReview.shared
+    @State private var openingGame = false
+    @State private var gameLaunchError: String?
     @State private var showsRecognitionCheck = false
     private let recognizedColor = Color(red: 244/255, green: 1, blue: 217/255)
     @State private var chosenHand: AffectedHand?
@@ -22,9 +27,16 @@ struct ContentView: View {
         !session.spatialGuidanceRequested
     }
 
+    private var showsAffectedResult: Bool {
+        session.phase == .completed && measurement.record?.measurementProtocol == .affectedThreePlaneV1 &&
+            (session.report?.completed == true || measurement.result?.workflowStatus == "completed")
+    }
+
     var body: some View {
         Group {
-            if showsOnboarding {
+            if showsAffectedResult {
+                results
+            } else if showsOnboarding {
                 Group {
                     if measurement.protocolStage != .affected && session.active {
                         bothHandsRecognition
@@ -43,13 +55,13 @@ struct ContentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !showsOnboarding && !session.active { footer }
+            if !showsOnboarding && !session.active && !showsAffectedResult { footer }
         }
         .accessibilityIdentifier("reach.window")
         .foregroundStyle(ReachTheme.ink)
         .preferredColorScheme(.dark)
-        .background(showsOnboarding || session.active ? Color.clear : ReachTheme.paper)
-        .glassBackgroundEffect(in: .rect(cornerRadius: session.active && !showsOnboarding && !showsAffectedIntroduction ? 36 : 46))
+        .background(showsOnboarding || session.active || showsAffectedResult ? Color.clear : ReachTheme.paper)
+        .glassBackgroundEffect(in: .rect(cornerRadius: session.active && !showsOnboarding && !showsAffectedIntroduction ? 36 : 46), displayMode: showsAffectedResult ? .never : .always)
         .opacity(session.active && session.spatialGuidanceRequested ? 0 : 1)
         .task {
             #if DEBUG
@@ -114,7 +126,12 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(650))
             guard !Task.isCancelled, measurement.protocolStage == .recognitionComplete else { return }
             showsRecognitionCheck = true
-            ReachRecognitionSound.shared.playOnce(id:measurement.forwardReach?.id ?? "")
+            if let id = measurement.forwardReach?.id, !ReachRecognitionSound.shared.playOnce(id: id) {
+                try? await Task.sleep(for: .milliseconds(150))
+                if !Task.isCancelled && measurement.protocolStage == .recognitionComplete {
+                    ReachRecognitionSound.shared.playOnce(id: id)
+                }
+            }
         }
     }
 
@@ -234,7 +251,6 @@ struct ContentView: View {
     }
     private var movementInstruction: String {
         if session.usesHeadFixedROM {
-            if session.isGuidingReturn { return ReachGuidanceCopy.returning }
             return session.phase == .measuring
                 ? ReachGuidanceCopy.movement(session.currentRoute)
                 : ReachGuidanceCopy.prepare(session.currentRoute)
@@ -252,7 +268,7 @@ struct ContentView: View {
     // while the underlying checks continue unchanged. Media readiness is deferred.
     private var affectedIntroduction: some View {
         VStack(spacing: 0) {
-            Text(ReachGuidanceCopy.opening)
+            Text("공을 따라 움직이며\n마비측의 움직임 범위를 측정할 차례입니다.")
                 .font(.system(size: 28, weight: .bold))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -283,35 +299,50 @@ struct ContentView: View {
     private var displayedMovementInstruction: String {
         if session.isUserPaused { return "일시정지" }
         if session.isObservingBallStart || (session.usesHeadFixedROM && [.checking, .spaceChecking].contains(session.phase)) {
-            return session.routeIndex == 0 ? ReachGuidanceCopy.opening : ReachGuidanceCopy.prepare(session.currentRoute)
+            return session.routeIndex == 0 ? ReachGuidanceCopy.opening : ReachGuidanceCopy.nextPosition
         }
         if session.isShowingDemonstration { return "공을 눈으로 따라가세요." }
         if session.showsStartRecognitionCheck || session.showsMovementCompletionCheck { return "✓" }
-        if session.isAnnouncingMovement { return ReachGuidanceCopy.movement(session.currentRoute) }
+        if session.isAnnouncingMovement { return session.pendingMovementTrackingHint ?? ReachGuidanceCopy.movement(session.currentRoute) }
+        if session.isGuidingReturn { return ReachGuidanceCopy.movement(session.currentRoute) }
+        if session.phase == .calibrating, let hint = session.visiblePreparationHint { return hint }
         if needsHandRecovery { return "환측 손을 다시 보여주세요" }
         return movementInstruction
     }
     private func movementWindow(size: CGSize) -> some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .top) {
             let checked = session.showsStartRecognitionCheck || session.showsMovementCompletionCheck
-            let fill = checked ? 1 : CGFloat(session.progressForSpatialBackdrop)
-            ZStack(alignment: .top) {
-                Color("ReachGuideLime").opacity(0.18)
-                Image("ReachBallGlow").resizable().frame(width: 500, height: 91)
+            let fill = checked ? 1 : session.phase == .measuring ? session.progressForSpatialBackdrop : 0
+            if fill > 0 {
+                let front = CGFloat(fill) * 1.28 - 0.14
+                Color("ReachGuideLime").opacity(0.30)
+                    .mask {
+                        if fill >= 1 { Color.white }
+                        else {
+                            LinearGradient(colors: [.white, .clear],
+                                           startPoint: UnitPoint(x: 0.5, y: 1 - front + 0.14),
+                                           endPoint: UnitPoint(x: 0.5, y: 1 - front - 0.14))
+                        }
+                    }
+                    .accessibilityHidden(true)
             }
-            .frame(width: 500, height: 250 * fill, alignment: .top).clipped()
-            .frame(width: 500, height: 250, alignment: .bottom)
-            .accessibilityHidden(true)
             HStack(spacing: 0) {
                 Text("\(session.routeIndex + 1)").foregroundStyle(Color("ReachGuideLime"))
                 Text("/3").foregroundStyle(ReachTheme.muted)
             }.font(.system(size: 17, weight: .semibold)).padding(.horizontal, 16).padding(.vertical, 6)
                 .background(.white.opacity(0.16), in: .capsule).padding(20)
-                .opacity(checked ? 0 : 1)
                 .accessibilityIdentifier("reach.ball-progress")
-            Text(displayedMovementInstruction)
-                .font(.system(size: 24, weight: .semibold)).multilineTextAlignment(.center)
-                .frame(width: 500, height: 250).accessibilityIdentifier("reach.movement-heading")
+            Group {
+                if checked {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 52, weight: .semibold)).foregroundStyle(.white)
+                        .accessibilityLabel("인식 완료")
+                } else {
+                    Text(displayedMovementInstruction)
+                        .font(.system(size: 24, weight: .semibold)).multilineTextAlignment(.center)
+                }
+            }
+            .frame(width: 500, height: 250).accessibilityIdentifier("reach.movement-heading")
         }
         .frame(width: 500, height: 250).clipShape(.rect(cornerRadius: 36))
     }
@@ -407,23 +438,48 @@ struct ContentView: View {
     @ViewBuilder private var results: some View {
         if let raw = measurement.record, measurement.savedRecordCommitVerified,
            let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
-            VStack(alignment: .leading, spacing: 16) {
-                if !measurement.isViewingSavedRecord && raw.measurementProtocol == .affectedThreePlaneV1 {
-                    Text(ReachGuidanceCopy.completion)
-                        .font(.title3.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("reach.completion-guidance")
-                        .onAppear {
-                            ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID)
+            let hasGame = Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true && !raw.isSynthetic
+            ReachMeasuredResultView(record: raw, result: result,
+                                    buttonTitle: hasGame ? (openingGame ? "게임 준비 중…" : "게임 시작하기") : "측정 마치기",
+                                    launchError: gameLaunchError) {
+                guard !openingGame, !measurement.hasUnsavedData else { return }
+                openingGame = true
+                gameLaunchError = nil
+                Task { @MainActor in
+                    defer { openingGame = false }
+                    if hasGame {
+                        if let message = await openClimbingGame(result: result, openSpace: openSpace, dismissSpace: dismissSpace, didDismiss: {
+                            review.leaveSpace()
+                            session.spaceIsOpen = false
+                        }) {
+                            gameLaunchError = message
+                            return
                         }
+                    } else if review.inOriginalSpace {
+                        await dismissSpace()
+                        review.leaveSpace()
+                        session.spaceIsOpen = false
+                    }
+                    measurement.reset()
+                    chosenHand = nil
+                    ReachMeasurementWindowRoute.shared.resumesMeasurement = false
+                    dismissWindow(id: "rehab-settings")
                 }
-                ReachMeasuredResultView(record: raw, result: result)
+            }
+            .disabled(measurement.hasUnsavedData || openingGame || (session.spaceIsOpen && !review.inOriginalSpace) || session.isOpening)
+            .onAppear {
+                if !measurement.isViewingSavedRecord {
+                    ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID)
+                }
             }
             .id(result.attemptID)
         } else if measurement.isViewingSavedRecord {
             Text("이 기록에는 저장이 확인된 최종 결과가 없어요.").font(.headline)
         } else if case .failed = measurement.storageState {
-            Text("결과를 저장하지 못했어요. 아래에서 다시 시도해 주세요.").font(.headline)
+            VStack {
+                Text("결과를 저장하지 못했어요.").font(.headline)
+                Button("저장 다시 시도") { Task { _ = await measurement.retrySave() } }
+            }
         } else if measurement.hasUnsavedData {
             ProgressView("측정 기록을 저장하고 있어요")
         } else {
@@ -442,7 +498,7 @@ struct ContentView: View {
         session.observesBallStartBeforePlacement = true
         session.startHoldBeforeFixingSeconds = ReachSession.guidedHoldSeconds
         session.usesHeadFixedROM = true
-        session.checkFeedbackSeconds = 0.7
+        session.checkFeedbackSeconds = 0.9
         session.usesSpatialCheckFeedback = true
         measurement.bothHandsRecognitionHoldSeconds = 0.6
         session.demonstratesEachMovement = false
@@ -467,6 +523,10 @@ struct ContentView: View {
     // Unity owns the immersive compositor. Reuse it when already running; never open a
     // competing RealityKit/ARKit space alongside Unity's XR session.
     private func openMeasurementSpace() async -> OpenImmersiveSpaceAction.Result {
+        // A sensor packet cannot distinguish a running game from the measurement space.
+        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
+            return await openSpace(id: "ReachMeasurementSpace")
+        }
         let (data, received) = ReachUnityTransport.readSensors()
         if CACurrentMediaTime() - received < 0.25,
            let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady {

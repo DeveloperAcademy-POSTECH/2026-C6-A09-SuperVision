@@ -180,7 +180,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text(game.ending).font(.largeTitle.bold())
                     Text("플레이 시간 \(Int(max(0, 180 - game.remaining)))초").font(.title3)
                     Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
-                    Text(game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
+                    let input = UserDefaults.standard.bool(forKey: "DYNO.Development.measuredGame") ? "마비측 측정 결과 사용" : "합성 측정 코스"
+                    Text(game.simulated ? "모의 입력/종료 · " + input : input).font(.footnote).foregroundStyle(.secondary)
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
                         .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {

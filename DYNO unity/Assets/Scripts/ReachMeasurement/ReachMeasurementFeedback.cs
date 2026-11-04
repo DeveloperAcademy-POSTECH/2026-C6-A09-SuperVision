@@ -33,7 +33,7 @@ public sealed class ReachMeasurementFeedback : IDisposable {
     static readonly ReachFeedbackGate gate = new ReachFeedbackGate();
     GameObject emitter;
     AudioSource source;
-    AudioClip checkClip,completeClip;
+    AudioClip recognitionClip,checkClip,completeClip;
     public void Present(ReachSpatialProgressState state,Vector3 position,bool enabled,float volume) {
         if(state==null)return;
         bool play=gate.Observe(state.stream,state.attempt,state.sequence,state.generatedAt,
@@ -43,22 +43,28 @@ public sealed class ReachMeasurementFeedback : IDisposable {
             emitter=new GameObject("Reach check feedback (presentation only)");
             source=emitter.AddComponent<AudioSource>();source.playOnAwake=false;
             source.spatialBlend=1;source.dopplerLevel=0;source.rolloffMode=AudioRolloffMode.Linear;
-            source.minDistance=.5f;source.maxDistance=5;
-            checkClip=Create(false);completeClip=Create(true);
+            source.minDistance=1;source.maxDistance=5;
+            recognitionClip=Create("recognition");checkClip=Create("startRecognized");completeClip=Create("movementCompleted");
         }
         emitter.transform.position=position;
-        source.PlayOneShot(state.feedbackKind=="movementCompleted"?completeClip:checkClip,Mathf.Clamp01(volume));
+        AudioClip clip=state.feedbackKind=="recognition" ? recognitionClip :
+            state.feedbackKind=="movementCompleted" ? completeClip : checkClip;
+        source.PlayOneShot(clip,Mathf.Clamp01(volume));
     }
     public void Move(Vector3 position) {if(emitter!=null)emitter.transform.position=position;}
-    static AudioClip Create(bool complete) {
+    static AudioClip Create(string kind) {
+        bool recognition=kind=="recognition", complete=kind=="movementCompleted";
         const int rate=48000;
-        const float duration=.28f;
+        float duration=recognition ? .20f : complete ? .47f : .30f;
         var samples=new float[(int)(rate*duration)];
         for(int i=0;i<samples.Length;i++) {
             float t=i/(float)rate;
-            samples[i]=Tone(t,0,complete?659.25f:523.25f)+Tone(t,.09f,complete?987.77f:783.99f);
+            // A single bright confirmation; rising departure cue; descending completion cue.
+            samples[i] = recognition ? Tone(t,0,880f) + .35f*Tone(t,0,1760f) : complete
+                ? Tone(t,0,783.99f) + Tone(t,.12f,659.25f) + Tone(t,.24f,523.25f)
+                : Tone(t,0,659.25f) + Tone(t,.085f,987.77f);
         }
-        var clip=AudioClip.Create(complete?"Reach movement complete":"Reach start recognized",samples.Length,1,rate,false);
+        var clip=AudioClip.Create(recognition?"Reach palm confirmed":complete?"Reach movement complete":"Reach movement begins",samples.Length,1,rate,false);
         clip.SetData(samples,0);return clip;
     }
     static float Tone(float time,float onset,float frequency) {
@@ -66,7 +72,7 @@ public sealed class ReachMeasurementFeedback : IDisposable {
         float envelope=Mathf.Min(1,t/.008f)*Mathf.Exp(-t*24)*(1-Mathf.Clamp01((t-.15f)/.03f));
         return Mathf.Sin(2*Mathf.PI*frequency*t)*envelope*.35f;
     }
-    public void Dispose() {Release(emitter);Release(checkClip);Release(completeClip);emitter=null;source=null;}
+    public void Dispose() {Release(emitter);Release(recognitionClip);Release(checkClip);Release(completeClip);emitter=null;source=null;}
     static void Release(UnityEngine.Object value) {if(value==null)return;if(Application.isPlaying)UnityEngine.Object.Destroy(value);else UnityEngine.Object.DestroyImmediate(value);}
 }
 #endif

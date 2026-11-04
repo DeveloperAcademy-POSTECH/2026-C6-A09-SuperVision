@@ -18,8 +18,8 @@ public static class ReachBallRenderingChecks {
             var start=new GameObject("start");var region=new GameObject("return region");
             Set(bridge,"target",target);Set(bridge,"palm",palm);Set(bridge,"start",start);Set(bridge,"region",region);
             var material=new Material(Shader.Find("Hidden/Internal-Colored"));
-            using(var dots=new ReachDottedTrail(root.transform,material)) {
-                Set(bridge,"dottedTrail",dots);
+            using(var stroke=new ReachObservedTrail(root.transform,material)) {
+                Set(bridge,"observedTrail",stroke);
                 var frame=JsonUtility.FromJson<ReachUnityPlatformBridge.Display>(File.ReadAllText(Environment.GetEnvironmentVariable("REACH_BALL_DISPLAY")));
                 Check(frame.hasGuidanceBall&&frame.hasPalm&&frame.guidanceState!=null,"actual Swift display decodes separate ball and hand");
                 bridge.Render(frame);
@@ -30,15 +30,16 @@ public static class ReachBallRenderingChecks {
                 Check(target.transform.position==ball,"unchanged paused packet cannot drift via smoothing");
                 frame.trailKey="segments";frame.showTrail=true;frame.demo=false;
                 frame.trail=new[]{new ReachUnityPlatformBridge.Point(Vector3.zero),new ReachUnityPlatformBridge.Point(Vector3.right*.1f),new ReachUnityPlatformBridge.Point(Vector3.right*10),new ReachUnityPlatformBridge.Point(Vector3.right*10.1f)};
-                frame.trailSegments=new[]{0,0,1,1};dots.Apply(frame,Matrix4x4.identity);
-                Check(dots.DashCount>0&&dots.DashCount<30,"dashes do not bridge 9.9m tracking gap");
-                var oldCount=dots.DashCount;dots.Apply(frame,Matrix4x4.identity,.05f,.5f,.004f,Color.cyan);
-                Check(dots.DashCount<oldCount,"adjustable spacing changes mesh even with identical points");
-                frame.trailKey="";dots.Apply(frame,Matrix4x4.identity);Check(dots.DashCount==0,"empty attempt key clears mesh");
+                frame.trailSegments=new[]{0,0,1,1};stroke.Apply(frame,Matrix4x4.identity);
+                Check(stroke.SegmentCount==2,"solid segments do not bridge 9.9m tracking gap");
+                frame.trailSegments=new[]{0,0,0,0};
+                stroke.Apply(frame,Matrix4x4.identity,.004f,Color.cyan);
+                Check(stroke.SegmentCount==3,"a changed segment map updates the continuous stroke");
+                frame.trailKey="";stroke.Apply(frame,Matrix4x4.identity);Check(stroke.SegmentCount==0,"empty attempt key clears mesh");
                 frame.trailKey="new movement";frame.trail=Array.Empty<ReachUnityPlatformBridge.Point>();frame.trailSegments=Array.Empty<int>();
-                bridge.Render(frame);Check(dots.DashCount==0,"movement reset clears immediately despite refresh throttle");
+                bridge.Render(frame);Check(stroke.SegmentCount==0,"movement reset clears immediately despite refresh throttle");
                 frame.hasGuidanceBall=false;frame.hasPalm=false;frame.showTrail=false;bridge.Render(frame);
-                Check(!target.activeSelf&&!palm.activeSelf&&dots.DashCount==0,"stop hides guide, hand and trail");
+                Check(!target.activeSelf&&!palm.activeSelf&&stroke.SegmentCount==0,"stop hides guide, hand and trail");
             }
             UnityEngine.Object.DestroyImmediate(material);UnityEngine.Object.DestroyImmediate(root);
             UnityEngine.Object.DestroyImmediate(target);UnityEngine.Object.DestroyImmediate(palm);UnityEngine.Object.DestroyImmediate(start);UnityEngine.Object.DestroyImmediate(region);

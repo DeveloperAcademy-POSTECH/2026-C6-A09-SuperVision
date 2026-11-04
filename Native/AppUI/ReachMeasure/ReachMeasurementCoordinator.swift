@@ -51,6 +51,7 @@ final class ReachMeasurementCoordinator {
     private var latestSaveError: Error?
     private var completedRequests = Set<String>()
     private var worldEpochID = UUID().uuidString
+    var currentWorldEpochID: String { worldEpochID }
     var canRetrySave: Bool { !failed.isEmpty && worker == nil }
     var hasUnsavedData: Bool { worker != nil || !pending.isEmpty || !failed.isEmpty }
 

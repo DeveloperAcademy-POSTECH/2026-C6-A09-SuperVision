@@ -3,15 +3,12 @@ import simd
 
 enum ReachGuidanceCopy {
     static let opening = "몸을 고정한 채 고개를 돌려 눈으로 공을 따라가 주세요."
-    static let returning = "시작점으로 돌아와 주세요."
-    static let completion = "측정이 완료되었습니다. 마비측 팔의 현재 가동 범위입니다. ‘다음’ 버튼을 눌러 튜토리얼을 시작해 주세요."
+    static let completion = "측정을 마쳤습니다. 현재 마비측 팔의 가동범위를 확인해 주세요."
+    static let nextPosition = "다음 공을 눈으로 따라가 주세요."
 
     static func prepare(_ route: ReachRoute) -> String {
-        switch route {
-        case .frontalArc: return "다시 한 번 공을 향해 팔을 뻗고 2초 동안 유지해 주세요."
-        case .sagittalArc: return "마지막으로 아래쪽 공을 향해 손을 뻗어 주세요."
-        default: return "공을 향해 팔을 뻗고 2초 동안 유지해 주세요."
-        }
+        let target = route == .sagittalArc ? "아래쪽 공" : "공"
+        return "\(target)을 향해 손을 뻗고 1초간 유지해 주세요.\n출발음이 나면 공을 따라 손을 움직여 주세요."
     }
 
     static func movement(_ route: ReachRoute) -> String {
@@ -64,39 +61,33 @@ struct UnityDisplayFrame: Encodable {
         result.showStartMarker = session.usesHeadFixedROM && result.hasStart && result.hasGuidanceBall && includeSpatialProgress
         result.guidanceBall=result.hasGuidanceBall ? ReachDisplayPoint(session.ballPosition) : nil
         result.guidanceProgress=session.displayedBallGuidance.progress; result.guidanceState=session.displayedBallGuidance.state.rawValue
-        result.radius=session.movementReturnRadius; result.route=session.routeIndex; result.demo=session.isDemo
+        result.radius=session.usesHeadFixedROM ? ReachSession.startMarkerRadius : session.movementReturnRadius; result.route=session.routeIndex; result.demo=session.isDemo
         guard measuring else { key=""; count = -1; points=[]; segments=[]; return result }
         let observations=session.rawObservations
         let currentKey="\(session.hand.rawValue)/\(session.currentRoute.rawValue)/\(observations.first?.frameID ?? "")"
         result.trailKey=currentKey
         if key != currentKey || count != observations.count {
-            let trace=Self.trajectory(observations, hand:session.hand, route:session.currentRoute, world:session.worldPosition)
+            let trace=Self.trajectory(observations, hand:session.hand, route:session.currentRoute, events:session.recordedEvents, world:session.worldPosition)
             points=trace.0; segments=trace.1; key=currentKey; count=observations.count
         }
         result.showTrail=true; result.trail=points; result.trailSegments=segments
         return result
     }
     static func trajectory(_ raw: [ReachRawObservation], hand: AffectedHand, route: ReachRoute,
-                           world: (SIMD3<Float>)->SIMD3<Float>) -> ([ReachDisplayPoint],[Int]) {
-        func valid(_ sample: ReachRawObservation) -> Bool {
-            sample.hand == hand && sample.route == route && sample.phase == "measuring" &&
-            sample.inclusion == "observed" && sample.position?.vector.allFinite == true
-        }
-        let total=raw.reduce(0) { $0 + (valid($1) ? 1 : 0) }
+                           events: [SessionEvent] = [], world: (SIMD3<Float>)->SIMD3<Float>) -> ([ReachDisplayPoint],[Int]) {
+        let total = raw.reduce(0) { $0 + ($1.hand == hand && $1.route == route && $1.isPalmPathPoint ? 1 : 0) }
         let limit=min(total,maximumPoints)
         guard limit>0 else { return ([],[]) }
         var points: [ReachDisplayPoint]=[], segments: [Int]=[]
-        points.reserveCapacity(limit);segments.reserveCapacity(limit)
-        var previous: ReachRawObservation?;var stroke=0, index=0, selected=0
-        for sample in raw where sample.hand == hand && sample.route == route {
-            guard valid(sample), let p=sample.position else { previous=nil;stroke+=1;continue }
-            if let last=previous, last.segmentID != sample.segmentID || last.frameID != sample.frameID ||
-                sample.sequence != last.sequence+1 || sample.time-last.time > 0.15 { stroke+=1 }
-            let target=limit==1 ? 0 : selected*(total-1)/(limit-1)
-            if selected<limit && index==target {
-                points.append(ReachDisplayPoint(world(p.vector)));segments.append(stroke);selected+=1
+        points.reserveCapacity(limit); segments.reserveCapacity(limit)
+        var index = 0
+        ReachPalmPath.forEachPoint(in: raw, hand: hand, route: route, events: events) { _, position, stroke in
+            let nextIndex = limit == 1 ? 0 : points.count * (total - 1) / (limit - 1)
+            if points.count < limit && index == nextIndex {
+                points.append(ReachDisplayPoint(world(position)))
+                segments.append(stroke)
             }
-            index+=1;previous=sample
+            index += 1
         }
         return (points,segments)
     }
@@ -140,22 +131,23 @@ extension ReachVisualizationState {
         else if s.isUserPaused || s.phase == .posturePaused { state="paused";instruction="잠시 쉬는 중이에요";status="2D 창에서 측정을 이어갈 수 있어요";tracking="paused" }
         else if s.isObservingBallStart || (s.usesHeadFixedROM && [.checking, .spaceChecking].contains(s.phase)) {
             if s.usesHeadFixedROM && s.routeIndex > 0 {
-                state = "preparing"
-                instruction = ReachGuidanceCopy.prepare(s.currentRoute)
+                state = "approaching"
+                instruction = ReachGuidanceCopy.nextPosition
             } else {
                 state = "observingStart"
                 instruction = s.usesHeadFixedROM ? ReachGuidanceCopy.opening : "공을 눈으로 따라가세요."
             }
+            if !s.canConfirmSeat { instruction = "공간 추적을 위해 고개를 들고 주변을 천천히 둘러봐 주세요." }
             status = "공의 시작 위치를 확인해주세요"
             tracking = "unknown"
         }
         else if s.isShowingDemonstration { state="demonstrating";instruction="공을 눈으로 따라가세요.";status="시범 이동 · 측정 기록 제외";tracking="unknown" }
         else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status="손 인식·출발점 준비 완료" }
         else if s.isAnnouncingMovement {
-            state="movementInstruction"; instruction=ReachGuidanceCopy.movement(s.currentRoute); status="안내가 끝나면 공이 움직여요"
+            state="movementInstruction";instruction=s.pendingMovementTrackingHint ?? ReachGuidanceCopy.movement(s.currentRoute);status="안내 음성 후 공이 출발해요"
         }
         else if s.isGuidingReturn {
-            state="returning";instruction=ReachGuidanceCopy.returning;status="출발점에서 실제 손의 복귀를 확인하고 있어요"
+            state="returning";instruction=ReachGuidanceCopy.movement(s.currentRoute);status="손의 복귀를 확인하고 있어요"
         }
         else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction="환측 손을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }
         else if s.phase == .measuring {
@@ -164,7 +156,7 @@ extension ReachVisualizationState {
         } else if s.canStartFirstMovement { status="준비 완료 · 2D 창에서 측정 시작을 눌러주세요" }
         else if s.phase == .movementPreview { status=s.preparationNeedsReturn ? "출발 영역에서 준비해주세요":"준비 중 · 조건이 충족되면 시작해요" }
         if state == "preparing" {
-            if s.usesHeadFixedROM { instruction=ReachGuidanceCopy.prepare(s.currentRoute) }
+            if s.usesHeadFixedROM { instruction=s.visiblePreparationHint ?? ReachGuidanceCopy.prepare(s.currentRoute) }
             else if s.routeIndex > 0 { instruction="한 번 더 공을 향해 팔을 뻗어주세요" }
         }
         let bars = done.map { Float($0 ? 1 : 0) }

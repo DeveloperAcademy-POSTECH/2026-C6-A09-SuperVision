@@ -48,6 +48,14 @@ enum ReachWorkspaceIO {
                         throw ReachDataError.invalid("tracked palm evidence")
                     }
                 }
+                if p.jointMethod == "wristReferencedPalm" || p.tracking.positionSource == "wristReferencedPalm" ||
+                    p.reason == "wristReferencedPalm" {
+                    guard raw.measurementProtocol == .affectedThreePlaneV1, p.inclusion == "excluded",
+                          p.jointMethod == p.tracking.positionSource, p.tracking.positionEstimated == true,
+                          p.reason != "wristReferencedPalm" || p.isWristReferencedPathPoint else {
+                        throw ReachDataError.invalid("wrist-referenced estimate provenance")
+                    }
+                }
                 if let context=p.boundaryContext {
                     guard context.startPosition.vector.allFinite, context.returnRadius.isFinite,context.returnRadius>0 else { throw ReachDataError.invalid("boundary context") }
                 }

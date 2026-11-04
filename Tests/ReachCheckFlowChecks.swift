@@ -63,7 +63,7 @@ import simd
    s.prepare(demo:false)
    check(s.feedbackID.isEmpty && s.motionProgress==0 && !s.showsMovementCompletionCheck,"retake clears checks and progress")
   }
-  // The product uses actual observations for both holds and a separate guide clock.
+  // A single observed qualifying palm fixes each start; the guide uses its own clock.
   let rom = ReachSession()
   rom.usesBallGuidance = true
   rom.usesHeadFixedROM = true
@@ -71,7 +71,7 @@ import simd
   rom.observesBallStartBeforePlacement = true
   rom.startHoldBeforeFixingSeconds = ReachSession.guidedHoldSeconds
   rom.usesSpatialCheckFeedback = true
-  rom.checkFeedbackSeconds = 0.7
+  rom.checkFeedbackSeconds = 0.9
   rom.prepare(demo: false)
   rom.spaceIsOpen = true
   rom.confirmRecognitionReference(head)
@@ -91,25 +91,55 @@ import simd
                sourceTime: source ?? time)
     }
   }
-  observe(home, count: 300)
+  func observeWristReference(_ point: SIMD3<Float>) {
+    let direct = centered
+    centered.positionSource = "wristReferencedPalm"
+    centered.positionEstimated = true
+    centered.wristTracked = true
+    centered.trackedKnuckleCount = 0
+    observe(point)
+    centered = direct
+  }
+  observe(nil, count: 30, environment: EnvironmentSnapshot(isRunning: false, surfaces: []))
+  check(rom.phase == .checking, "test cold start has a frozen frame without a second palm/space scan")
   var completedCue = -1
   rom.narrationFinished = { $0 <= completedCue }
   rom.requestSpatialGuidance()
+  check(rom.phase == .calibrating, "initial following prompt progresses on speech and head tracking without a hand")
   var previousGuideEndpoint: SIMD3<Float>?
   var lowRateIDs = Set<String>()
   for route in ReachRoute.allCases {
     check(rom.currentRoute == route, "production order")
     let stage = rom.routeIndex
     let waitingPosition = rom.ballPosition
-    if let previousGuideEndpoint { check(waitingPosition == previousGuideEndpoint, "no position jump during the next spoken approach") }
-    observe(nil, count: 90)
-    check(rom.ballPosition == waitingPosition && rom.ballStartObservationElapsed == 0,
-          "approach stays still throughout its spoken cue")
-    completedCue = ReachCueIndex.approach(stage)
-    observe(nil, count: 72)
-    check(rom.isObservingBallStart && rom.ballPosition != waitingPosition, "0.8x approach is still moving after 2.4s")
-    observe(nil, count: 5)
-    check(!rom.isObservingBallStart, "approach has finished at 2.5s")
+    if let previousGuideEndpoint { check(simd_distance(waitingPosition, previousGuideEndpoint) < 0.01, "next approach begins smoothly at the previous endpoint") }
+    if stage == 0 {
+      observe(nil, count: 90)
+      check(rom.ballPosition == waitingPosition && rom.ballStartObservationElapsed == 0, "opening narration precedes first approach")
+      completedCue = ReachCueIndex.opening
+    }
+    let beforeEnd = Int((2.3 - rom.ballStartObservationElapsed) * 30)
+    observe(nil, count: beforeEnd)
+    check(rom.isObservingBallStart && rom.ballPosition != waitingPosition, "next guide reaches its start without waiting on the next hand prompt")
+    while rom.isObservingBallStart { observe(home) }
+    check(rom.movementStartWorld == nil, "a visible hand during the approach cannot fix a start")
+    let heldOverPacket = time
+    observe(home, source: heldOverPacket)
+    check(rom.movementStartWorld == nil, "a fresh but replayed approach frame cannot auto-start this plane")
+    observe(home, count: 115)
+    check(rom.movementStartWorld == nil && !rom.showsStartRecognitionCheck,
+          "holding an eligible palm for several seconds during preparation speech cannot advance")
+    let duringSpeech = time
+    completedCue = ReachCueIndex.preparation(stage)
+    observe(home, source: duringSpeech)
+    observe(home, count: 29)
+    check(rom.movementStartWorld == nil, "speech-time frames carry no credit into the one-second post-speech hold")
+    observe(nil, count: 47)
+    check(ReachVisualizationState.shared.frame(session:rom).spatialProgress?.instruction == ReachGuidanceCopy.prepare(route),
+          "missing palm retains the original hand instruction on all three planes")
+    var blockedSurface = matrix_identity_float4x4
+    blockedSurface.columns.3 = SIMD4(home.x,home.y - 0.04,home.z,1)
+    let blockedStart = EnvironmentSnapshot(isRunning:true, surfaces:[DetectedSurface(kind:"table",worldFromSurface:blockedSurface,width:1,depth:1)])
     for _ in 0..<60 {
       time += 1.0/30
       rom.tick(now:time,dt:1.0/30,palm:home,device:head,environment:.demoClear,trackingState:good,sourceTime:time)
@@ -124,47 +154,82 @@ import simd
       time += 1.0/30
       rom.tick(now: time, dt: 1.0/30, palm: nil, device: facing, environment: .demoClear, sourceTime: time)
       let reaching = isLowCue ? SIMD3<Float>(side.sign * 0.17, 1.05, -0.36) : [side.sign * 0.50, 1.15, -0.09]
+      if route == .frontalArc {
+        let elevated = SIMD3<Float>(side.sign * 0.39, 1.35, -0.12)
+        check(rom.isHandPlacedTowardsBall(elevated, head: [0,1.35,0]), "elevated frontal reach counts real height as well as horizontal extension on both sides")
+      }
       check(rom.isHandPlacedTowardsBall(reaching, head: [0, 1.35, 0]), "a limited reach towards the low or lateral cue qualifies on either side")
     }
     rom.hand = selectedHand
     observe([0.15, 1.24, -0.18], count: 75)
-    observe([0.15, 0.91, -0.50], count: 75)
-    check(rom.movementStartWorld == nil && rom.progressForSpatialBackdrop == 0, "visible folded arms and low resting palms cannot fill the start hold")
-    observe([0.65, 1.3, -0.08], count: 60)
-    check(rom.movementStartWorld == nil, "outside head view cannot set the start")
+    observe([0.15, 0.85, -0.10], count: 75)
+    check(rom.movementStartWorld == nil && rom.progressForSpatialBackdrop == 0, "visible folded arms and low resting palms cannot set the start")
+    let lateral = SIMD3<Float>(0.65, 1.3, -0.08)
+    if route != .sagittalArc {
+      check(!ReachSession.isHandVisible(lateral, from: head) &&
+            rom.isHandPlacedTowardsBall(lateral, head: [0,1.35,0]),
+            "a genuine side reach remains eligible beyond the front-facing camera cone")
+    }
+    observe([-0.45, 1.24, 0.04])
+    check(rom.movementStartWorld == nil, "a hand reaching away from the ball cannot set the start")
+    if route == .sagittalArc {
+      observe([0.18, 1.75, -0.08])
+      check(rom.movementStartWorld == nil, "an upward-only gesture does not point toward the low sagittal ball")
+    }
     observe(nil, count: 12)
-    observe(home, count: 6)
-    for t in 0..<90 { observe(home + [0.16 * sin(Float(t) * 0.22), 0, 0]) }
-    check(rom.movementStartWorld == nil, "a repeated fast swing inside the 18cm radius cannot set the start")
-    observe(nil, count: 12)
-    // Small successive steps separate ordinary drift from a sudden sensor jump.
-    observe(home, count: 12)
-    for step in 1...34 { observe(home + [Float(step) * 0.005, 0, 0]) }
-    check(rom.progressForSpatialBackdrop > 0.70, "17cm of gradual start drift preserves the hold")
-    observe(home + [0.185, 0, 0])
-    check(rom.progressForSpatialBackdrop == 0, "start drift beyond 18cm starts a new hold")
-    observe(nil, count: 12)
-    observe(home, count: 25)
-    let held = rom.progressForSpatialBackdrop
-    observe(nil, count: 4)
-    check(held > 0.3 && abs(rom.progressForSpatialBackdrop - held) < 0.001, "short loss freezes the start gauge")
-    observe(home, count: 12)
-    check(rom.phase == .calibrating, "missing start time is not counted")
-    observe(home, count: 24)
-    check(rom.phase == .calibrating && rom.progressForSpatialBackdrop > 0.95, "start stays pending just before two observed seconds")
-    observe(home, count: 3)
-    check(rom.showsStartRecognitionCheck, "two observed seconds lock the start")
-    observe(home, count: 22)
-    let preparedPosition = rom.ballPosition
-    let samplesBeforeSpeech = rom.rawObservations.count
-    observe(home, count: 300)
-    check(rom.isAnnouncingMovement && rom.ballPosition == preparedPosition &&
-          rom.rawObservations.count == samplesBeforeSpeech &&
-          ReachVisualizationState.shared.frame(session: rom).spatialProgress?.state == "movementInstruction",
-          "long or queued narration leaves the red guide still and starts no recording")
+    observe(home, source: time - 0.16)
+    check(rom.movementStartWorld == nil, "a stale palm cannot start a plane")
+    let recognized: SIMD3<Float>
+    if stage == 0 {
+      let beforeCrossing = SIMD3<Float>(0.23, 1.13, -0.27)
+      let crossing = SIMD3<Float>(0.23, 1.13, -0.305)
+      recognized = [0.30, 1.13, -0.27]
+      observe(beforeCrossing)
+      observe(crossing)
+      check(rom.isHandPlacedTowardsBall(crossing, head: [0, 1.35, 0]) && rom.movementStartWorld == nil,
+            "a rapid transverse swipe through an otherwise eligible pose cannot fix the start")
+      observe(nil)
+      observe(beforeCrossing)
+    } else { recognized = home }
+    observeWristReference(recognized)
+    check(rom.movementStartWorld == nil, "an estimated wrist-based palm at the correct target cannot set the start")
+    let unmapped = EnvironmentSnapshot(isRunning: false, surfaces: [])
+    let startEnvironment = stage == 0 ? blockedStart : unmapped
+    observe(recognized, count: 17, environment: startEnvironment)
+    check(rom.movementStartWorld == nil, "a partial hold never fixes the start")
+    observeWristReference(recognized)
+    observe(recognized, count: 16, environment: startEnvironment)
+    check(rom.movementStartWorld == nil, "wrist-only evidence interrupts the optical hold")
+    observe(nil)
+    observe(recognized, environment: startEnvironment)
+    let frozenSource = time
+    observe(recognized, count: 38, source: frozenSource, environment: startEnvironment)
+    check(rom.movementStartWorld == nil, "polling one old hand packet cannot complete the hold")
+    observe(recognized, count: 30, environment: startEnvironment)
+    check(rom.movementStartWorld == nil, "less than a second of fresh reach after a gap does not advance")
+    observe(recognized, count: 2, environment: startEnvironment)
+    check(rom.movementStartWorld == recognized && rom.showsStartRecognitionCheck && completedCue == ReachCueIndex.preparation(stage),
+          "a full second of fresh directional palms fixes the start only after the complete preparation cue")
+    let checked = ReachVisualizationState.shared.frame(session: rom).spatialProgress
+    check(checked?.state == "startRecognized" && checked?.feedbackKind == "recognition" && checked?.feedbackID.isEmpty == false,
+          "the check and confirmation chime are published in the same snapshot")
+    let positionBeforeSpeech = rom.ballPosition
+    let observationsBeforeSpeech = rom.rawObservations.count
+    observe(nil, count: 120)
+    check(rom.phase == .movementPreview && rom.movementStartWorld == recognized && rom.ballPosition == positionBeforeSpeech,
+          "a hand that disappears after the recognition check retains its recognized start")
+    check(ReachCueIndex.forPresentation("startRecognized", stage: stage) == [ReachCueIndex.preparation(stage)] &&
+          ReachCueIndex.forPresentation("movementInstruction", stage: stage) == [ReachCueIndex.preparation(stage), ReachCueIndex.movement(stage)],
+          "sampling only the check or later direction state never skips the preparation speech")
+    observe(nil, count: 120)
+    let spoken = ReachVisualizationState.shared.frame(session: rom).spatialProgress
+    check(rom.phase == .movementPreview && rom.ballPosition == positionBeforeSpeech && rom.rawObservations.count == observationsBeforeSpeech &&
+          spoken?.state == "movementInstruction" && spoken?.instruction == ReachGuidanceCopy.movement(route),
+          "each plane speaks its direction before either guide travel or recording")
     completedCue = ReachCueIndex.movement(stage)
-    observe(home, count: 2)
-    check(rom.phase == .measuring, "finished movement cue releases recording without another button")
+    observe(recognized, count: 3, environment: unmapped)
+    check(rom.phase == .measuring && rom.feedbackKind == "startRecognized" && rom.feedbackID != checked?.feedbackID,
+          "finished movement narration releases the ball without waiting for a plane scan")
     let fixed = rom.movementStartWorld!
     var tableTransform = matrix_identity_float4x4
     tableTransform.columns.3 = SIMD4(fixed.x, fixed.y - 0.05, fixed.z, 1)
@@ -173,16 +238,41 @@ import simd
     ])
     let beforeTable = rom.ballGuidance.progress
     observe(fixed, count: 15, environment: nearTable)
-    check(rom.ballGuidance.progress > beforeTable && rom.rawObservations.last?.reason == "environmentConflict" &&
-          rom.rawObservations.last?.inclusion == "excluded", "guide moves while palm samples 5cm above a table are excluded")
+    let nearSurfacePoints = rom.rawObservations.suffix(15).filter { $0.inclusion == "observed" }
+    check(rom.ballGuidance.progress > beforeTable && nearSurfacePoints.count >= 14 &&
+          rom.samples.last?.environmentConflict == false, "tracked palm positions beside a table contribute to ROM")
+    let nearTrail = ReachVisualizationState.shared.frame(session:rom).trail
+    check(nearTrail.count >= nearSurfacePoints.count, "accepted surface positions are visible in the trail")
     let beforeLoss = rom.ballGuidance.progress
     observe(nil, count: 15, environment: nearTable)
     check(rom.ballGuidance.progress > beforeLoss && rom.rawObservations.last?.position == nil &&
           rom.rawObservations.last?.inclusion == "excluded", "losing the hand during a plane conflict cannot strand the guide or add observed data")
     let beforePlaneLoss = rom.ballGuidance.progress
     observe(fixed, count: 15, environment: EnvironmentSnapshot(isRunning: true, surfaces: []))
-    check(rom.ballGuidance.progress == beforePlaneLoss && rom.rawObservations.last?.inclusion == "excluded",
-          "losing all surrounding surfaces still pauses the guide and excludes the samples")
+    check(rom.ballGuidance.progress > beforePlaneLoss && rom.rawObservations.last?.inclusion == "observed",
+          "a missing plane map cannot hide a real tracked palm or freeze the moving guide")
+    if stage == 0 {
+      for step in 1...24 { observeWristReference(fixed + [Float(step) * 0.01, 0, 0]) }
+      check(rom.rawObservations.last?.reason == "wristReferencedPalm" &&
+            rom.rawObservations.last?.inclusion == "excluded" &&
+            rom.rawObservations.last?.boundaryContext?.excursionConfirmed == false,
+            "a real wrist can describe the in-motion path without establishing an actual palm excursion")
+      for step in (0..<24).reversed() { observeWristReference(fixed + [Float(step) * 0.01, 0, 0]) }
+      observe(fixed)
+    }
+    let observationsBeforeInvalid = rom.rawObservations.count
+    let confirmedState = centered
+    observe(fixed, source: time, environment: nearTable) // repeat the last native packet
+    observe(fixed, source: time - 0.5, environment: nearTable)
+    centered.trackedKnuckleCount = 1
+    observe(fixed, environment: nearTable)
+    centered = confirmedState; centered.positionEstimated = true
+    observe(fixed, environment: nearTable)
+    centered = confirmedState; centered.providerRunning = nil
+    observe(fixed, environment: nearTable)
+    centered = confirmedState
+    check(rom.rawObservations.dropFirst(observationsBeforeInvalid).allSatisfy { $0.inclusion == "excluded" },
+          "unconfirmed joints, estimated poses, unknown provider, stale and duplicate packets never enter the surface trace")
     if stage == 0 {
       // A participant can swing out and back too early, then sit at the start.
       for step in 0...30 { observe(fixed + [Float(step) / 30 * 0.24, 0, 0]) }
@@ -192,8 +282,8 @@ import simd
     let guideWait = stage == 2 ? rom.ballConfiguration.duration : ReachBallPathConfiguration.guidedReturnStart
     observe(fixed, count: Int(ceil((guideWait - rom.ballGuidance.elapsed) * 30)) + 4)
     check(rom.isGuidingReturn && !rom.showsMovementCompletionCheck, "a stationary hand never completes when the guide turns or finishes")
-    check(ReachVisualizationState.shared.frame(session: rom).spatialProgress?.instruction == ReachGuidanceCopy.returning,
-          "the inbound guide prompts a return without a dwell")
+    check(ReachVisualizationState.shared.frame(session: rom).spatialProgress?.instruction == ReachGuidanceCopy.movement(route),
+          "the inbound guide keeps the same movement instruction")
     let startIndex = rom.rawObservations.count
     let qualityIndex = rom.trackingFrames.count
     let lost = rom.missingTrackingSeconds
@@ -209,8 +299,11 @@ import simd
           "fresh duplicates do not report false loss")
     lowRateIDs.formUnion(segment.map(\.id))
     let radius = rom.movementReturnRadius
-    let outside = fixed + [radius + 0.025, 0, 0]
-    let inside = fixed + [radius - 0.01, 0, 0]
+    let marker = ReachVisualizationState.shared.frame(session: rom)
+    check(marker.showStartMarker && abs(marker.radius - 0.045) < 0.00001 && abs(radius - 0.08) < 0.00001,
+          "visible nine-centimetre sphere retains its size with an independent eight-centimetre completion radius")
+    let outside = fixed + [radius + 0.002, 0, 0]
+    let inside = fixed + [radius - 0.002, 0, 0]
     for step in 1...10 { observe(fixed + [(0.24 * Float(10-step) + (radius + 0.025) * Float(step)) / 10, 0, 0]) }
     check(!rom.showsMovementCompletionCheck, "an actual excursion still outside the return region waits")
     let newest = time
@@ -220,18 +313,23 @@ import simd
     check(rom.rawObservations.count == beforeStale + 1 && rom.rawObservations.last?.inclusion == "excluded" && !rom.showsMovementCompletionCheck,
           "reordered packets and duplicate polls cannot confirm re-entry")
     observe(outside)
-    observe(inside, environment: nearTable)
-    check(rom.rawObservations.last?.reason == "environmentConflict" && !rom.showsMovementCompletionCheck,
-          "a return near a detected surface cannot mark the plane complete")
     observe(nil, count: 12)
     check(!rom.showsMovementCompletionCheck, "loss after a supported excursion is not evidence of return")
     if stage < 2 { check(rom.ballGuidance.progress < 1, "the real hand can return before the guide finishes") }
     else { check(rom.ballGuidance.progress == 1, "a guide already at its endpoint still waits for the real hand") }
-    observe(inside)
+    observeWristReference(inside)
+    check(!rom.showsMovementCompletionCheck && rom.rawObservations.last?.reason == "wristReferencedPalm",
+          "wrist-based estimates inside the return sphere cannot finish a plane")
+    var lookingUp = simd_float4x4(simd_quatf(angle: .pi / 2, axis: [1, 0, 0]))
+    lookingUp.columns.3 = head.columns.3
+    check(!ReachSession.isHandVisible(inside, from: lookingUp), "fixture looks upward and the measured return is outside the old camera cone")
+    time += 1.0 / 30
+    rom.tick(now: time, dt: 1.0/30, palm: inside, device: lookingUp, environment: nearTable,
+             trackingState: centered, sourceTime: time)
     check(rom.showsMovementCompletionCheck && rom.rawObservations.last?.inclusion == "observed" &&
           rom.rawObservations.last?.boundaryContext?.returnObserved == true, "first eligible observed return completes immediately")
     previousGuideEndpoint = rom.ballPosition
-    observe(nil, count: 23)
+    observe(nil, count: Int(ceil(rom.checkFeedbackSeconds * 30)) + 2)
   }
   check(rom.phase == .completed && rom.report?.completed == true, "all three planes advance to saved results")
   let raw = ReachRawRecord(schemaVersion:2,measurementProtocol:.affectedThreePlaneV1,
@@ -244,6 +342,77 @@ import simd
   let result = try! ReachWorkspaceBuilder.build(raw)
   let links = result.arms.first { $0.hand == .right }!.workspace!.links
   check(links.contains { $0.supportIDs.allSatisfy { lowRateIDs.contains($0) } }, "lower-rate sensor evidence supports derived workspace links")
+  // The persisted workspace supplies the allowed endpoint IDs. Only a brief hand-only gap
+  // contributes its endpoint chord to the final result; long gaps have no path or duration credit.
+  var sparse = raw
+  func sample(_ seq: Int, _ timestamp: Double, _ x: Float?) -> ReachRawObservation {
+    var row = rom.rawObservations.first { $0.inclusion == "observed" }!
+    row.id = "right-\(seq)"; row.sequence = seq; row.segmentID = seq; row.time = timestamp
+    row.sourceTime = timestamp; row.route = .horizontalSweep; row.position = x.map { Position3D([$0, 0.2, -0.5]) }
+    row.inclusion = x == nil ? "excluded" : "observed"; row.reason = x == nil ? "knuckleNotTracked" : "valid"
+    return row
+  }
+  sparse.arms[0].observations = [sample(0,0,0), sample(1,0.04,nil), sample(2,0.30,0.1),
+                                 sample(3,0.34,nil), sample(4,1.00,0.2)]
+  let sparseWorkspace = try! ReachWorkspaceBuilder.build(sparse)
+  let sparseResult = ROMCalibrationResult.from(record:sparse, result:sparseWorkspace)!.captures[0]
+  check(sparseResult.samples.map(\.startsNewSegment) == [true,false,true] &&
+        abs(sparseResult.summary.duration - 0.30) < 0.0001 &&
+        abs(sparseResult.summary.pathLengthMeters - 0.10) < 0.0001,
+        "final ROM credits the bounded endpoint chord without adding samples or spanning long omissions")
+  var wristRow = sample(1,0.1,0.06)
+  wristRow.inclusion = "excluded"; wristRow.reason = "wristReferencedPalm"; wristRow.jointMethod = wristRow.reason
+  wristRow.tracking.positionSource = wristRow.jointMethod; wristRow.tracking.positionEstimated = true
+  wristRow.tracking.trackedKnuckleCount = 0; wristRow.tracking.wristTracked = true
+  sparse.arms[0].observations[1] = wristRow
+  try! ReachWorkspaceIO.validate(sparse)
+  let withWrist = try! ReachWorkspaceBuilder.build(sparse)
+  let wristCapture = ROMCalibrationResult.from(record:sparse, result:withWrist)!.captures[0]
+  check(withWrist.affectedArm?.workspace?.points.count == 3 && wristCapture.samples.count == 4 &&
+        !wristCapture.samples[1].startsNewSegment && abs(wristCapture.samples[1].localPalmCenter.x-0.06) < 0.001,
+        "calibrated tracked wrist enters final ROM while direct optical evidence stays separate")
+  check(ReachPalmPathResult(record: sparse, result: withWrist)?.paths[0].points.count == 4,
+        "world result includes the same calibrated wrist evidence as ROM")
+  var measured = raw
+  let starts: [SIMD3<Float>] = [[-0.19,-0.19,-0.4],[0.26,-0.24,-0.43],[0.16,-0.31,-0.50]]
+  let ends: [SIMD3<Float>] = [[0.33,-0.11,-0.52],[-0.08,0.14,-0.37],[0.2,-0.02,-0.18]]
+  var pathRows: [ReachRawObservation] = []
+  for (index, route) in ReachRoute.allCases.enumerated() {
+    for k in 0...24 {
+        var row = sample(index * 25 + k, Double(index * 25 + k)/30, 0)
+        row.route = route; row.segmentID = index
+        var point = starts[index] + (ends[index] - starts[index]) * Float(k)/24
+        let fraction = Float(k)/24
+        if index == 0 { point.y -= 0.055 * sin(.pi * fraction) }
+        if index == 1 {
+            point.x = 0.26 * cos(.pi * fraction)
+            point.y = starts[index].y + 0.38 * sin(.pi * fraction)
+        }
+        // The first captured movement sample need not equal the fixed start after narration.
+        if index > 0 && k == 0 { point.y += 0.04 }
+        row.position = Position3D(point)
+        row.boundaryContext?.startPosition = Position3D(starts[index])
+        pathRows.append(row)
+    }
+  }
+  measured.arms[0].observations = pathRows
+  let measuredWorkspace = try! ReachWorkspaceBuilder.build(measured)
+  let review = ReachPalmPathResult(record:measured, result:measuredWorkspace)!
+  check(review.paths.map(\.centimeters) == [52,38,29], "width is the x extent and heights start at each captured palm, not 3D endpoint distances")
+  check(review.paths[0].firstMark?.vector == starts[0] && review.paths[1].firstMark?.vector == starts[1] &&
+        review.paths.allSatisfy { $0.hasDimension && $0.points.count == $0.strokes.count }, "ruler endpoints and continuity belong to the selected plane")
+  let missing = ReachPalmPathResult(record:sparse, result:withWrist)!
+  check(missing.paths[1].centimeters == nil && !missing.paths[1].hasDimension, "no evidence leaves the measurement unavailable")
+  var otherEpoch = measuredWorkspace
+  otherEpoch.frame?.worldEpochID = "different"
+  check(ReachPalmPathResult(record:measured, result:otherEpoch) == nil, "a mismatched world frame cannot be displayed")
+  if let output = ProcessInfo.processInfo.environment["REACH_RESULT_QA_JSON"] {
+      try! JSONEncoder().encode(review).write(to: URL(fileURLWithPath:output))
+  }
+  sparse.arms[0].observations[1].tracking.wristTracked = false
+  check((try? ReachWorkspaceIO.validate(sparse)) == nil &&
+        ROMCalibrationResult.from(record:sparse,result:withWrist)!.captures[0].samples.count == 3,
+        "a wrist estimate without a tracked wrist cannot enter stored or final ROM")
   print("CHECK FLOW PASS:",checks)
  }
 }

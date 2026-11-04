@@ -22,10 +22,13 @@ def main():
     src=repo/'Native/AppUI/ReachMeasure'; build=output/'Sources';build.mkdir()
     app=output/'ReachFlowPreview.app';app.mkdir()
     names=['ReachVisualization.swift','ReachDeviceDiagnostics.swift','ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachRegionView.swift','TrackingGapSummary.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
+    names += ['ReachBoundaryModel.swift']
+    def source_path(name):
+        return 'Native/SwiftCore/ReachAmplification/'+name if name == 'ReachBoundaryModel.swift' else 'Native/AppUI/ReachMeasure/'+name
     resolved=subprocess.check_output(['git','rev-parse',args.ref+'^{commit}'],cwd=repo,text=True).strip() if args.ref else None
     hashes={}
     for name in names:
-        data=subprocess.check_output(['git','show',resolved+':Native/AppUI/ReachMeasure/'+name],cwd=repo) if resolved else (src/name).read_bytes()
+        data=subprocess.check_output(['git','show',resolved+':'+source_path(name)],cwd=repo) if resolved else (repo/source_path(name)).read_bytes()
         code=data.decode(); hashes[name]=hashlib.sha256(data).hexdigest()
         if name=='ReachMeasurementCoordinator.swift' and 'movementSaveRequestCount' not in code:
             raise RuntimeError('Issue #30 policy is missing from selected sources. Use --ref <policy commit>; no branch is changed by this tool.')

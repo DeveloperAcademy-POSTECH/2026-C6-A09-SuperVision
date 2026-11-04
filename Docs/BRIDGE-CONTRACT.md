@@ -2,6 +2,8 @@
 
 > 범위: 현재 코드에 구현된 함수는 **Current**, 앞으로 사용할 이름은 **Proposed**로 구분합니다. 제안한 API를 현재 호출 가능한 것처럼 사용하지 마세요.
 
+> **레거시 POC 기록:** 아래 `HandPoseFollower`, `SwiftReachCourse`, `NativeGestureBridge`, `RehabBridgeProbe` 및 Fade/Scroll/Sphere 관련 내용은 제거된 POC의 역사적 계약입니다. 현재 구현의 새 연동 기준으로 사용하지 마세요. 현재 측정 경로는 `ReachUnityPlatformBridge` ↔ `ReachMeasurementPlugin.swift`, 현재 코스 경로는 `DevelopmentCourseController`와 Forest additive 씬입니다.
+
 ## 1. 책임과 좌표계
 
 - **Unity (`HandPoseFollower`)**: XR Hands 관절에서 손 좌표와 유효성을 수집합니다. 기본은 오른손 `SingleJoint`/`IndexTip`이며, 선택형 `PalmMidpoint`는 Wrist와 MiddleProximal의 중간점을 사용합니다. 두 관절이 모두 유효하고 입력이 신선할 때만 사용하며, Editor에서는 키보드로 가상 손을 움직입니다.

@@ -232,6 +232,7 @@ namespace SuperVision.Climbing
             if (state == next)
                 return;
 
+            bool wasHolding = state == HoldFeedbackState.Holding;
             state = next;
             ApplyStateColor();
 
@@ -243,11 +244,10 @@ namespace SuperVision.Climbing
             }
 
             if (next == HoldFeedbackState.Completed)
-            {
                 completedAt = silent ? -100f : Time.time;
-                if (!silent)
-                    PlayCompletionSound();
-            }
+
+            if (wasHolding && next != HoldFeedbackState.Holding && !silent)
+                PlayReleaseSound();
         }
 
         private void PlayGripSound()
@@ -255,8 +255,8 @@ namespace SuperVision.Climbing
             if (audioSource == null)
                 return;
 
-            AudioClip clip = contactClip;
-            if (useProceduralGripSound)
+            AudioClip clip = Resources.Load<AudioClip>("ClimbingAudio/GB2_Grunt") ?? contactClip;
+            if (clip == null && useProceduralGripSound)
             {
                 if (proceduralGripClip == null)
                     proceduralGripClip = CreateGripSound();
@@ -272,13 +272,13 @@ namespace SuperVision.Climbing
             audioSource.PlayOneShot(clip, contactVolume);
         }
 
-        private void PlayCompletionSound()
+        private void PlayReleaseSound()
         {
             if (audioSource == null)
                 return;
 
-            AudioClip clip = successClip;
-            if (useProceduralCompletionSound)
+            AudioClip clip = Resources.Load<AudioClip>("ClimbingAudio/GB1") ?? successClip;
+            if (clip == null && useProceduralCompletionSound)
             {
                 if (proceduralCompletionClip == null)
                     proceduralCompletionClip = CreateCompletionClatter();

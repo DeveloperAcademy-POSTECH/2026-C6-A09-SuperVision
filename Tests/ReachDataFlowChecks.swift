@@ -87,12 +87,12 @@ final class DiskFault: @unchecked Sendable {
         precondition(s.rawObservations.count == stopStart, "Next introduction cannot create raw observations")
         print("PASS: preparation/rest raw stays flat; stationary measurement, tracking loss/recovery and segment boundaries retained")
 
-        // Await each boundary to prove one request/write per movement, with no derived work until six.
+        // Await each boundary to prove one request/write per movement, with no derived work until three.
         let store = ReachWorkspaceStore(root: temp.appendingPathComponent("boundaries"))
         let session = ReachSession(), flow = ReachMeasurementCoordinator(session: session, store: store)
         flow.affectedSide = .right; flow.begin(demo: false); session.spaceIsOpen = true
         var completed = 0
-        for hand in AffectedHand.allCases {
+        for hand in [session.hand] {
             precondition(session.hand == hand)
             for _ in ReachRoute.allCases {
                 finishMovement(session); completed += 1
@@ -101,17 +101,17 @@ final class DiskFault: @unchecked Sendable {
                 precondition(flow.movementSaveRequestCount == completed)
                 try success(await flow.flush())
                 let writes = await store.writeCount, builds = await store.workspaceBuildCount
-                precondition(writes == completed && builds == (completed == 6 ? 1 : 0))
+                precondition(writes == completed && builds == (completed == 3 ? 1 : 0))
                 let folder = store.root.appendingPathComponent(flow.record!.attemptID)
                 let loaded = try await store.loadSnapshot(folder)
-                if completed < 6 {
+                if completed < 3 {
                     precondition(loaded.mode == .checkpoint && loaded.result == nil)
                     if completed == 1 { try export(loaded.raw, ReachWorkspaceStore.deferredResult(loaded.raw), name: "checkpoint") }
                     precondition(ReachWorkspaceStore.deferredResult(loaded.raw).arms.allSatisfy { $0.workspace == nil && $0.assumedRegion == nil })
                 } else { precondition(loaded.mode == .final && loaded.result?.workflowStatus == "completed") }
             }
             let next = try await flow.completeArmOrSession().get()
-            precondition(next == (hand == .left))
+            precondition(!next && session.phase == .completed)
         }
         precondition(flow.result != nil && flow.storageState == .saved && flow.record?.affectedSide == .right)
         let finalRaw = flow.record!, finalFolder = store.root.appendingPathComponent(finalRaw.attemptID)
@@ -121,7 +121,7 @@ final class DiskFault: @unchecked Sendable {
         precondition(expectedJSON == actualJSON)
         let revisions = try FileManager.default.contentsOfDirectory(at: finalFolder, includingPropertiesForKeys: nil).filter { UUID(uuidString: $0.lastPathComponent) != nil }
         precondition(revisions.count == 2)
-        print("PASS: six boundary requests/writes, one final workspace build, final JSON equivalence, latest/previous retention")
+        print("PASS: three affected boundary requests/writes, one final workspace build, final JSON equivalence, latest/previous retention")
 
         // Simulate a crash: mutate the live second route without saving it, then load into a fresh coordinator.
         let recoveryStore = ReachWorkspaceStore(root: temp.appendingPathComponent("recovery"))
@@ -166,15 +166,15 @@ final class DiskFault: @unchecked Sendable {
         let overlapStore = ReachWorkspaceStore(root: temp.appendingPathComponent("overlap"), beforeWrite: { Thread.sleep(forTimeInterval: 0.02) })
         let burst = ReachSession(), burstFlow = ReachMeasurementCoordinator(session: burst, store: overlapStore)
         burstFlow.begin(demo: false); burst.spaceIsOpen = true
-        for hand in AffectedHand.allCases {
+        for hand in [burst.hand] {
             for _ in ReachRoute.allCases { finishMovement(burst) }
             _ = try await burstFlow.completeArmOrSession().get()
-            if hand == .left { precondition(burst.hand == .right) }
+            precondition(burst.hand == hand)
         }
         try success(await burstFlow.flush())
         let newest = try await overlapStore.loadSnapshot(overlapStore.root.appendingPathComponent(burstFlow.record!.attemptID))
         let overlapWrites = await overlapStore.writeCount, overlapBuilds = await overlapStore.workspaceBuildCount
-        precondition(burstFlow.movementSaveRequestCount == 6 && overlapWrites <= 6 && overlapBuilds == 1)
+        precondition(burstFlow.movementSaveRequestCount == 3 && overlapWrites <= 3 && overlapBuilds == 1)
         precondition(newest.raw.workflowStatus == "completed" && pointCount(newest.raw) == pointCount(burstFlow.record!))
         print("PASS: overlapping boundary requests preserve newest cumulative final snapshot without stale overwrite")
 
@@ -183,8 +183,6 @@ final class DiskFault: @unchecked Sendable {
         let failureStore = ReachWorkspaceStore(root: temp.appendingPathComponent("failure"), beforeWrite: { try disk.write() })
         let failing = ReachSession(), failingFlow = ReachMeasurementCoordinator(session: failing, store: failureStore)
         failingFlow.begin(demo: false); failing.spaceIsOpen = true
-        for _ in ReachRoute.allCases { finishMovement(failing); try success(await failingFlow.flush()) }
-        _ = try await failingFlow.completeArmOrSession().get()
         for i in 0..<3 {
             if i == 2 { disk.set(true) }
             finishMovement(failing)
@@ -227,12 +225,12 @@ final class DiskFault: @unchecked Sendable {
         closedSession.spaceClosed()
         switch await closedFlow.completeArmOrSession() { case .success: preconditionFailure("Closed checkpoint failure swallowed"); case .failure: break }
         let closedRaw = closedFlow.record!, closedCount = pointCount(closedRaw)
-        precondition(closedSession.hand == .left && closedRaw.workflowStatus == "interrupted" && closedRaw.arms[1].workflowStatus == "notStarted")
+        precondition(closedSession.hand == .left && closedRaw.workflowStatus == "completed" && closedRaw.arms[1].workflowStatus == "notStarted")
         closedFlow.reset(); precondition(closedFlow.record?.attemptID == closedRaw.attemptID && closedFlow.hasUnsavedData)
         closedFault.set(false); try success(await closedFlow.retrySave())
         let closedSaved = try await closedStore.loadSnapshot(closedStore.root.appendingPathComponent(closedRaw.attemptID))
         precondition(pointCount(closedSaved.raw) == closedCount && closedFlow.storageState == .saved)
-        print("PASS: space-close checkpoint failure keeps all left raw, blocks reset and retries without starting right arm")
+        print("PASS: space-close final failure keeps all affected raw, blocks reset and retries without starting right arm")
 
         // Explicit cancellation keeps the legacy interrupted status, and only completed routes resume.
         let stoppedStore = ReachWorkspaceStore(root: temp.appendingPathComponent("explicit-stop"))
@@ -250,13 +248,16 @@ final class DiskFault: @unchecked Sendable {
 
         // Existing v1 files without state.json retain their original load/validation path.
         let legacyStore = ReachWorkspaceStore(root: temp.appendingPathComponent("legacy"))
-        let legacyReceipt = try await legacyStore.save(finalRaw)
-        let legacyFolder = legacyStore.root.appendingPathComponent(finalRaw.attemptID)
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Docs/ReachWorkspaceExamples/bilateral/raw.json")
+        let legacyRaw = try ReachWorkspaceIO.decodeRaw(Data(contentsOf: fixture))
+        precondition(legacyRaw.measurementProtocol == nil && legacyRaw.requiredHands.count == 2 && legacyRaw.requiredArmsCompleted)
+        let legacyReceipt = try await legacyStore.save(legacyRaw)
+        let legacyFolder = legacyStore.root.appendingPathComponent(legacyRaw.attemptID)
         try FileManager.default.removeItem(at: legacyFolder.appendingPathComponent(legacyReceipt.revision).appendingPathComponent("state.json"))
         let oldPointer = try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "revision": legacyReceipt.revision])
         try oldPointer.write(to: legacyFolder.appendingPathComponent("current.json"))
         let legacy = try await legacyStore.loadSnapshot(legacyFolder)
         precondition(legacy.mode == .derived && legacy.result != nil && legacy.raw.schemaVersion == 1)
-        print("PASS: old v1 pointer/raw/workspace load unchanged; final raw schema 1/report schema 16 remain readable")
+        print("PASS: old v1 pointer/raw/workspace load unchanged; legacy bilateral raw schema 1/report schema 16 remain readable")
     }
 }

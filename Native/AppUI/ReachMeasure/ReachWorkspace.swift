@@ -8,6 +8,17 @@ import UnityFramework
 
 // Pure data API. No SwiftUI, ReachSession or scene dependency.
 enum ReachAffectedSide: String, Codable, CaseIterable { case left, right }
+// Missing identifier + schema 1 is the historical bilateral protocol.
+// New protocols must opt in explicitly; never infer completion from empty arm slots.
+enum ReachMeasurementProtocol: String, Codable {
+    case affectedThreePlaneV1 = "affected-three-plane-v1"
+    static func validate(version: Int, identifier: Self?) throws {
+        guard version == 1 || version == 2 else { throw ReachDataError.unsupportedVersion(version) }
+        guard (version == 1 && identifier == nil) || (version == 2 && identifier == .affectedThreePlaneV1) else {
+            throw ReachDataError.invalid("schema / measurement protocol")
+        }
+    }
+}
 struct ReachFrame: Codable {
     var id: String
     var worldEpochID: String
@@ -84,6 +95,7 @@ struct ReachRawArm: Codable {
 }
 struct ReachRawRecord: Codable {
     var schemaVersion = 1
+    var measurementProtocol: ReachMeasurementProtocol? = nil
     var sessionID: String
     var attemptID: String
     var affectedSide: ReachAffectedSide
@@ -93,6 +105,15 @@ struct ReachRawRecord: Codable {
     var workflowStatus: String
     var frame: ReachFrame?
     var arms: [ReachRawArm]
+    var requiredHands: [AffectedHand] {
+        measurementProtocol == .affectedThreePlaneV1 ? [affectedSide == .left ? .left : .right] : AffectedHand.allCases
+    }
+    var requiredArmsCompleted: Bool {
+        requiredHands.allSatisfy { hand in
+            guard let arm = arms.first(where: { $0.hand == hand }) else { return false }
+            return arm.workflowStatus == "completed" && arm.report?.completed == true && arm.report?.routes.map(\.route) == ReachRoute.allCases
+        }
+    }
 }
 struct ReachWorkspaceParameters: Codable {
     var cellSize: Float = 0.04
@@ -176,6 +197,7 @@ struct ReachWorkspaceArm: Codable {
 }
 struct ReachWorkspaceResult: Codable {
     var schemaVersion = 1
+    var measurementProtocol: ReachMeasurementProtocol? = nil
     var sessionID: String; var attemptID: String; var affectedSide: ReachAffectedSide
     var createdAt: String; var generatedAt: String; var isSynthetic: Bool; var workflowStatus: String
     var rawRecordRef = "raw.json"
@@ -195,12 +217,13 @@ enum ReachDataError: Error, LocalizedError {
 enum ReachWorkspaceBuilder {
     static func build(_ raw: ReachRawRecord, parameters: ReachWorkspaceParameters = .init(), assumedParameters: AssumedReachParameters = .init()) throws -> ReachWorkspaceResult {
         try parameters.validate()
-        var result = ReachWorkspaceResult(sessionID:raw.sessionID,attemptID:raw.attemptID,affectedSide:raw.affectedSide,
+        try ReachMeasurementProtocol.validate(version: raw.schemaVersion, identifier: raw.measurementProtocol)
+        var result = ReachWorkspaceResult(schemaVersion:raw.schemaVersion,measurementProtocol:raw.measurementProtocol,sessionID:raw.sessionID,attemptID:raw.attemptID,affectedSide:raw.affectedSide,
             createdAt:raw.createdAt,generatedAt:raw.updatedAt,isSynthetic:raw.isSynthetic,workflowStatus:raw.workflowStatus,frame:raw.frame,arms:[])
         for hand in AffectedHand.allCases {
             let arm = raw.arms.first { $0.hand == hand }
             var workspace: ReachWorkspace?
-            if let arm, let frame = raw.frame {
+            if let arm, let frame = raw.frame, raw.requiredHands.contains(hand) {
                 try frame.validate()
                 let ordered = arm.observations.sorted { $0.sequence < $1.sequence }
                 var points: [ReachWorkspacePoint] = [], excluded: [ReachExcludedObservation] = []

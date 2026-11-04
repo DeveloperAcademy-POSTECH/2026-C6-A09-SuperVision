@@ -4,6 +4,8 @@ Desktop integration note: identical runtime code and scene were transferred to t
 
 # Step 1 verification
 
+> **Historical record:** this file preserves verification evidence for the removed POC, including `Level_Fade` and `HandPoseFollower`. It is not a current runtime or regression-test specification.
+
 Verified in Unity 6000.3.27f1, macOS Editor, batch mode.
 
 Passed:

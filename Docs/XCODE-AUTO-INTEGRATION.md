@@ -55,7 +55,7 @@ repository-root/
 
 1. Unity Hub로 **저장소 안의 `DYNO unity`**를 엽니다 (Unity `6000.3.27f1`).
 2. `File > Build Profiles > visionOS`에서 대상 SDK(Simulator/Device)를 확인합니다.
-3. Scene List가 `Level_Fade`, `Level_Scroll`, `Level_Sphere` 순서인지 확인합니다. **일반 EditorBuildSettings에는 SampleScene만 있으므로 Build Profile 활성화 여부가 중요합니다.**
+3. 용도에 맞는 Scene List를 확인합니다. 측정 전용 profile은 `ReachMeasurement_Preview` 하나이며, Forest 포함 개발 export는 `ReachMeasurement_Preview`, `Lv_Forest_ClimbEnvironment`를 포함합니다.
 4. `Build`를 눌러 `.xcodeproj`가 들어갈 **새 출력 폴더**를 선택합니다. 생성된 Xcode 프로젝트는 Git에서 제외합니다.
 5. Unity Console에서 다음 형식의 로그를 확인합니다.
 
@@ -67,7 +67,7 @@ newReferences=1; WindowGroups are present; output=...
 위 숫자는 예시입니다. 팀원이 Swift 파일을 추가하면 변경됩니다. **OK는 소스 등록과 WindowGroup 삽입 단계의 성공을 뜻하며 Xcode 컴파일 성공까지 보장하지 않습니다.**
 
 6. Xcode를 열어 `TARGETS > Unity-VisionOS > Build Phases > Compile Sources`에 AppUI Swift 파일이, `TARGETS > UnityFramework > Build Phases > Compile Sources`에 SwiftCore/플러그인이 각각 들어 있는지 확인합니다.
-7. Xcode에서 Build (`⌘B`) 및 Run (`⌘R`)한 뒤 `RC_Ping`, 설정창, Scene 선택을 검증합니다.
+7. Xcode에서 Build (`⌘B`) 및 Run (`⌘R`)한 뒤 측정 제어 창과 선택한 Scene 구성을 검증합니다.
 
 ## 4. Swift 파일 변경 후 기존 Export에 다시 적용
 
@@ -113,8 +113,7 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 - `ReachMeasurementPlugin.swift`는 `DYNO unity/Assets/Plugins/Native/`에 있으므로 Unity 네이티브 플러그인 경로로 UnityFramework에 포함되어야 합니다. `Native/SwiftCore`로 복사하지 마세요.
 - **새 네이티브 플러그인/C# 코드/Scene/재질 추가는 Unity 새 Build로 반영**합니다. 수동 Apply는 `Native/AppUI`와 `Native/SwiftCore`를 갱신하는 기능이므로 이 플러그인까지 자동 갱신한다고 가정하면 안 됩니다.
 - 기기 테스트에서 앱 타깃의 `RehabBridgeProbeViews.swift`, Framework 타깃의 `ReachMeasurementPlugin.swift`와 `RC_Measurement*` 심볼을 확인합니다.
-- 1번 측정 테스트는 `ReachMeasurement_Preview`만 포함하는 별도 Profile을 사용합니다. 위 3절의 Fade/Scroll/Sphere 목록은 기존 클라이밍 테스트용입니다.
-- 2번 PalmMidpoint 모드는 Inspector 설정을 저장한 기존 Scene을 빌드합니다. 기존 Scene의 모드는 자동 변경하지 않았습니다.
+- 측정 테스트는 `ReachMeasurement_Preview`만 포함하는 `ReachMeasure-visionOS` profile을 사용합니다. Forest 포함 개발 export는 `ForestEnvironmentSceneSetup.MainAndForestScenes`를 사용합니다.
 - 전체 절차와 실제 기기 미검증 범위는 [측정 실행 안내](MEASUREMENT-STEP1-KO.md), [테스트 가이드](TESTING.md)를 참고합니다.
 
 

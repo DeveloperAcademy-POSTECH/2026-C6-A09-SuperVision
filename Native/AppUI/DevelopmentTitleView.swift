@@ -39,12 +39,12 @@ struct DevelopmentTitleView: View {
                     switch phase {
                     case 0:
                         Text("개발용 시작 화면").foregroundStyle(.secondary)
-                        Button("측정하러 가기") { measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
+                        Button("측정하러 가기") { AppAudio.shared.playButton(); measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
                             Text("터치로 잡기").tag(0)
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
-                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { Task { await startGame() } }.disabled(pending || opening)
+                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
@@ -56,12 +56,12 @@ struct DevelopmentTitleView: View {
                         EmptyView()
                     case 3:
                         Text("모의 데이터 · 임시 코스").foregroundStyle(.orange)
-                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
-                        Button("창 닫기") { dismissWindow(id: "rehab-settings") }
+                        Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
+                        Button("창 닫기") { AppAudio.shared.playButton(); dismissWindow(id: "rehab-settings") }
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
                         Text("편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
-                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
+                        Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
                     }
                 }
                 .padding(30)

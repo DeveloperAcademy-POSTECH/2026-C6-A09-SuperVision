@@ -63,3 +63,11 @@ xcrun swiftc Native/AppUI/DevelopmentSessionPolicy.swift Native/SwiftCore/Develo
 /tmp/dyno-session-checks
 python3 Tests/check_session_recovery_export.py
 ```
+
+## 2026-11-05 Vision Pro 설치
+
+사용자 설치 요청으로 `fix/#97-device-validation` / 로컬 `76f0c94`에서 #97과 #96 손 전환 수정(`58bb47e`,런타임 f815576)을 통합했다. 원격 develop/기존 작업 브랜치는 변경하지 않았다. #96의 완성된 Device export와 기기용 archive를 별도 사본으로 재사용했다. 통합 원본의 게임 C#·Scene·리소스는 #96과 동일하며 변경된 Swift와 실제 후처리를 모두 다시 반영했다. 원본 일치/후처리 반복 안정성·기존 142 assertions 및 통합 후처리 검사, xros Debug/Release 전체 빌드와 설치 앱 개발 서명 검증 통과. 새 Unity 전체 export를 수행한 것으로 기록하지 않는다.
+
+**DYNO Recovery 97** / `dev.supervision.recovery97` / build `20261105.9701`을 POS Vision Pro27.2에 별도 앱으로 설치했다. 최초 RSD 연결 오류 뒤 재연결한 설치는 exit0이며, 기기 앱 목록에서 이름·ID·동일 버전을 확인했다. 기존 DYNO/Hands96 앱은 대체하지 않았다. 설치/조회는 명령 기반이며 사용자 Mac 마우스·키보드 조작은 없었다. 앱을 자동 실행하지 않았고 실제 착용의 홈/크라운·HUD/결과 X·현실 손 전환은 사용자 검증 전이다.
+
+설치용 manifest와 앱 경로: `.local-work/recovery97-device-ready.json`. 근거: `recovery97-device-{Debug,Release}.log`, `recovery97-device-install-retry.json`, `recovery97-device-installed-app.json`, `recovery97-device-archive-hashes.json`.

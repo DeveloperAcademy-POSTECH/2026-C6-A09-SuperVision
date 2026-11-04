@@ -18,6 +18,9 @@ namespace SuperVision.ExperimentalClimb
         public ReachDirection Direction;
         public Vector3 ReferenceCenter, PreparationEnd, Target;
         public float MinimumExtra, PlannedExtra, SurfaceExtra;
+        public float ExitPull;
+        public int[] Recovery=new int[0];
+        public Vector3[] RecoveryStarts=new Vector3[0];
         public string DirectionLabel => Direction==ReachDirection.Up ? "UP" : Direction==ReachDirection.UpForward ? "UP+FWD" : "FWD";
         public float Cap;
         public bool Completed;
@@ -54,9 +57,10 @@ namespace SuperVision.ExperimentalClimb
         public const float ContactAllowance=.11f; // Conservative diagonal of fitted XY half-widths plus contact padding.
         public static Vector3 DirectionAxis(ReachDirection d) => d==ReachDirection.Up ? Vector3.up : d==ReachDirection.UpForward ? new Vector3(0,1,1).normalized : Vector3.forward;
         public static bool MatchesDirection(Vector3 delta,ReachDirection d) => delta.sqrMagnitude>.000001f&&Vector3.Angle(delta,DirectionAxis(d))<=22f;
-        sealed class TargetOption { public Vector3 Target,Preparation; public float MinimumExtra; }
+        sealed class TargetOption { public Vector3 Target,Preparation; public float MinimumExtra,ExitPull; }
 
-        static float ExitPull(ReachDirection direction)=>direction==ReachDirection.Forward?.12f:.24f;
+        public const float RecoveryPull=.12f, RecoveryReach=.26f, MinimumChallengePull=.24f;
+        public bool IsAvailable(int hold) => !Pairs.Any(p=>!p.Completed&&p.Recovery.Contains(hold));
         static Vector3 Flip(Vector3 p)=>new Vector3(p.x,p.y,-p.z);
         public PersonalizedCourse(Result input,int seed,float endHeight) {
             if(input?.schemaVersion==2)
@@ -66,15 +70,16 @@ namespace SuperVision.ExperimentalClimb
                 throw new InvalidOperationException("양손 측정 자료가 부족합니다. 측정을 짧게 재확인해 주세요.");
             if(float.IsNaN(endHeight)||endHeight>-.15f||endHeight<-.65f)throw new ArgumentException("명치 기준 높이를 다시 맞춰 주세요.");
             Input=input;Seed=seed;EndHeight=endHeight;random=new System.Random(seed);
-            var easy=new List<Vector3>[2];
+            var easy=new List<Vector3>[2];var recovery=new List<Vector3>[2];
             for(int h=0;h<2;h++) {
                 easy[h]=Candidates(h,OrdinaryFraction,.12f);
+                recovery[h]=new List<Vector3>();
+                foreach(float fraction in new[]{.35f,.45f,.55f})recovery[h].AddRange(Candidates(h,fraction,RecoveryPull,.12f));
                 if(easy[h].Count==0)throw new InvalidOperationException("연결 가능한 일반 홀드가 부족합니다. 양손 측정과 명치 높이를 재확인해 주세요.");
             }
             float height=0;var pairs=new List<ChallengePair>();
             // Balanced comparison course: each hand × each direction exactly once.
-            var directions=new[]{ReachDirection.Up,ReachDirection.UpForward,ReachDirection.Forward,
-                ReachDirection.Up,ReachDirection.UpForward,ReachDirection.Forward};
+            var directions=new[]{ReachDirection.Up,ReachDirection.UpForward,ReachDirection.UpForward,ReachDirection.Up};
             for(int set=0;set<directions.Length;set++) {
                 int bHand=set%2,aHand=1-bHand;var direction=directions[set];
                 var options=DirectionalTargets(bHand,direction);
@@ -84,7 +89,7 @@ namespace SuperVision.ExperimentalClimb
                 var transition=easy[bHand].Where(p=>PullSupported(bHand,p,.24f)).ToList();
                 if(transition.Count==0)throw new InvalidOperationException("도전 사이를 연결할 일반 홀드가 부족합니다. 측정을 재확인해 주세요.");
                 bool added=false;int count=Count;
-                for(int attempt=0;attempt<160&&!added;attempt++) {
+                for(int attempt=0;attempt<400&&!added;attempt++) {
                     Truncate(count);
                     try {
                         Add(transition,bHand,height);
@@ -95,11 +100,25 @@ namespace SuperVision.ExperimentalClimb
                         float cap=height+.48f+LocalTargets[a].y-EndHeight;
                         int b=Add(new List<Vector3>{option.Target},bHand,cap);
                         var start=option.Preparation-Vector3.up*.12f;
+                        // Plan recovery from each hand's last endpoint, after the B pull moves the wall.
+                        var endpoints=new Vector3[2];endpoints[bHand]=option.Target-Vector3.up*option.ExitPull;
+                        endpoints[aHand]=LocalTargets[a]-Vector3.up*(LocalTargets[a].y-EndHeight);
+                        var recoveryIds=new int[3];var recoveryStarts=new Vector3[3];
+                        float recoveryHeight=cap+option.ExitPull;
+                        for(int row=0;row<3;row++) {
+                            int hand=row%2==0?bHand:aHand;var origin=endpoints[hand];
+                            var nearby=recovery[hand].Where(p=>Vector3.Distance(p,origin)<=RecoveryReach&&PathSupported(hand,origin,p)).ToList();
+                            if(nearby.Count==0)throw new InvalidOperationException("가까운 회복 홀드 후보가 없습니다.");
+                            recoveryStarts[row]=origin;recoveryIds[row]=Add(nearby,hand,recoveryHeight);
+                            endpoints[hand]=LocalTargets[recoveryIds[row]]-Vector3.up*RecoveryPull;
+                            recoveryHeight+=RecoveryPull;
+                        }
                         pairs.Add(new ChallengePair {A=a,B=b,Preparation=preparation,Cap=cap,RecommendedHand=bHand,
                             Direction=direction,ReferenceCenter=Flip(Input.GetArm(bHand==0?"left":"right").assumedRegion.center.Vector),
-                            PreparationEnd=start,Target=option.Target,MinimumExtra=option.MinimumExtra,
+                            PreparationEnd=start,Target=option.Target,MinimumExtra=option.MinimumExtra,ExitPull=option.ExitPull,
+                            Recovery=recoveryIds,RecoveryStarts=recoveryStarts,
                             PlannedExtra=Vector3.Distance(start,option.Target)-ContactAllowance});
-                        height=cap+ExitPull(direction);added=true;
+                        height=recoveryHeight;added=true;
                     }catch(InvalidOperationException){ /* Retry this block without changing earlier valid placements. */ }
                 }
                 if(!added)throw new InvalidOperationException("도전 홀드의 간격을 확보할 수 없습니다. 측정과 명치 높이를 재확인해 주세요.");
@@ -111,7 +130,7 @@ namespace SuperVision.ExperimentalClimb
             var oldPositions=positions.ToArray();var oldHands=RecommendedHands.ToArray();var oldTargets=LocalTargets.ToArray();var oldHeights=ArrivalHeights.ToArray();
             var remap=new int[Count];
             for(int i=0;i<Count;i++){int old=order[i];remap[old]=i;positions[i]=oldPositions[old];RecommendedHands[i]=oldHands[old];LocalTargets[i]=oldTargets[old];ArrivalHeights[i]=oldHeights[old];}
-            foreach(var p in Pairs){p.A=remap[p.A];p.B=remap[p.B];p.Preparation=remap[p.Preparation];}
+            foreach(var p in Pairs){p.A=remap[p.A];p.B=remap[p.B];p.Preparation=remap[p.Preparation];p.Recovery=p.Recovery.Select(i=>remap[i]).ToArray();}
             var bounds=new Bounds(positions[0],Vector3.zero);
             for(int i=0;i<Count;i++){bounds.Encapsulate(positions[i]);Facets.Add(new CliffFacet(i,1,positions[i]+Vector3.forward*.08f,Vector2.zero,positions[i].y-.06f,positions[i].y+.06f));}
             Bounds=bounds;
@@ -136,17 +155,21 @@ namespace SuperVision.ExperimentalClimb
                 var center=Flip(region.center.Vector);var target=center+axis*radius*ChallengeFraction;
 
                 float minimum=Mathf.Max(.06f,radius*.18f);
-                if(target.z<.12f||target.y<EndHeight+.13f||Mathf.Abs(target.x)>.65f||!PullSupported(hand,target,ExitPull(direction)))continue;
+                float exitPull=0;
+                for(float pull=MinimumChallengePull;pull<=Mathf.Min(.48f,target.y-EndHeight)+.0001f;pull+=.02f) {
+                    if(!PullSupported(hand,target,pull))break;exitPull=pull;
+                }
+                if(target.z<.12f||target.y<EndHeight+.13f||Mathf.Abs(target.x)>.65f||exitPull<MinimumChallengePull||!PullSupported(hand,target,exitPull))continue;
                 int accepted=0;
                 foreach(var preparation in preparations) {
                     var start=preparation-Vector3.up*.12f;var delta=target-start;
-                    if(!MatchesDirection(delta,direction)||delta.magnitude-ContactAllowance<minimum)continue;
+                    if(!MatchesDirection(delta,direction)||delta.y<.18f||delta.magnitude-ContactAllowance<minimum)continue;
                     var startEvidence=AssumedReachRegionReader.Query(region,Flip(start),Input.frame.id);
                     if(!startEvidence.RadialLimit.HasValue||startEvidence.RadiusFromCenter.Value>startEvidence.RadialLimit.Value*.72f)continue;
                     bool supported=true;int samples=Mathf.CeilToInt(delta.magnitude/.02f);
                     for(int k=0;k<=samples&&supported;k++)supported=AssumedReachRegionReader.Query(region,Flip(Vector3.Lerp(start,target,k/(float)samples)),Input.frame.id).State=="assumedReachable";
                     if(!supported)continue;
-                    result.Add(new TargetOption{Target=target,Preparation=preparation,MinimumExtra=minimum});
+                    result.Add(new TargetOption{Target=target,Preparation=preparation,MinimumExtra=minimum,ExitPull=exitPull});
                     if(++accepted>=5)break;
                 }
             }
@@ -169,6 +192,12 @@ namespace SuperVision.ExperimentalClimb
                 result.Add(p);
             }
             return result;
+        }
+        bool PathSupported(int hand,Vector3 from,Vector3 to) {
+            var region=Input.GetArm(hand==0?"left":"right").assumedRegion;
+            int samples=Mathf.Max(1,Mathf.CeilToInt(Vector3.Distance(from,to)/.02f));
+            for(int i=0;i<=samples;i++)if(AssumedReachRegionReader.Query(region,Flip(Vector3.Lerp(from,to,i/(float)samples)),Input.frame.id).State!="assumedReachable")return false;
+            return true;
         }
         bool PullSupported(int hand,Vector3 p,float distance) {
             if(distance<0)return false;

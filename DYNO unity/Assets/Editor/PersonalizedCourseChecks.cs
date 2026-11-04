@@ -13,13 +13,27 @@ public static class PersonalizedCourseChecks {
         var root=Path.GetFullPath(Path.Combine(Application.dataPath,"../.."));
         var data=ReachWorkspaceReader.ReadFile(Path.Combine(root,"DYNO unity/Assets/Scenes/PersonalizedSyntheticWorkspace.json"));
         var plan=new PersonalizedCourse(data,20261031,-.4f);
-        Check(plan.Pairs.Length==6&&plan.Count==32,"Six challenges and twenty ordinary holds");
+        Check(plan.Pairs.Length==4&&plan.Count==34,"Four upward challenges with recovery holds");
         Check(!PersonalizedCourse.MatchesDirection(Vector3.zero,ReachDirection.Up),"No movement has no direction");
         var duplicate=new PersonalizedCourse(data,20261031,-.4f);
         for(int i=0;i<plan.Count;i++)Check(plan[i].position==duplicate[i].position,"Reproducible course");
-        foreach(ReachDirection direction in Enum.GetValues(typeof(ReachDirection)))for(int hand=0;hand<2;hand++)
+        foreach(ReachDirection direction in new[]{ReachDirection.Up,ReachDirection.UpForward})for(int hand=0;hand<2;hand++)
             Check(plan.Pairs.Count(p=>p.Direction==direction&&p.RecommendedHand==hand)==1,"Balanced hand × direction");
         foreach(var pair in plan.Pairs) {
+            Check(pair.Direction!=ReachDirection.Forward&&pair.Target.y-pair.PreparationEnd.y>=.18f,"Meaningful upward reach");
+            Check(pair.ExitPull>=PersonalizedCourse.MinimumChallengePull&&pair.ExitPull<=.48f,"Long supported B pull");
+            Check(pair.Recovery.Length==3,"Three recovery holds per challenge");
+            for(int row=0;row<pair.Recovery.Length;row++) {
+                int id=pair.Recovery[row];
+                Check(!plan.IsAvailable(id),"Recovery locked before B");
+                Check(Vector3.Distance(pair.RecoveryStarts[row],plan.LocalTargets[id])<=PersonalizedCourse.RecoveryReach,"Recovery near that hand's prior endpoint");
+                Check(Mathf.Abs(plan.ArrivalHeights[id]-(pair.Cap+pair.ExitPull+row*PersonalizedCourse.RecoveryPull))<.0001f,"Recovery after long pull");
+                var recoveryRegion=data.GetArm(plan.RecommendedHands[id]==0?"left":"right").assumedRegion;
+                for(int sample=0;sample<=20;sample++) {
+                    var q=Vector3.Lerp(pair.RecoveryStarts[row],plan.LocalTargets[id],sample/20f);q.z=-q.z;
+                    Check(AssumedReachRegionReader.Query(recoveryRegion,q,data.frame.id).State=="assumedReachable","Supported recovery reach");
+                }
+            }
             Check(PersonalizedCourse.MatchesDirection(pair.Target-pair.ReferenceCenter,pair.Direction),"Target direction in measurement frame");
             Check(PersonalizedCourse.MatchesDirection(pair.Target-pair.PreparationEnd,pair.Direction),"Preparation-to-B movement direction");
             Check(pair.PlannedExtra>=pair.MinimumExtra&&pair.MinimumExtra>=.06f,"Additional reach after conservative contact allowance");
@@ -29,13 +43,19 @@ public static class PersonalizedCourseChecks {
             for(int sample=0;sample<=30;sample++) {
                 var point=Vector3.Lerp(pair.PreparationEnd,pair.Target,sample/30f);point.z=-point.z;
                 Check(AssumedReachRegionReader.Query(region,point,data.frame.id).State=="assumedReachable","Supported directional reach path");
+                var pulled=pair.Target-Vector3.up*pair.ExitPull*(sample/30f);pulled.z=-pulled.z;
+                Check(AssumedReachRegionReader.Query(region,pulled,data.frame.id).State=="assumedReachable","Long B pull remains supported");
             }
             Check(Mathf.Abs(plan[pair.A].position.y-pair.Cap-plan.EndHeight)<.0001f,"A contact ends at reference plane");
             Check(plan.RecommendedHands[pair.A]!=plan.RecommendedHands[pair.B],"Opposite recommendations");
             Check(Vector3.Distance(plan[pair.B].position-Vector3.up*pair.Cap,plan.LocalTargets[pair.B])<.0001f,"B is evaluated after A pull");
         }
+        var recoveryGate=new ChallengeGate(plan.Pairs);
+        recoveryGate.Acquire(plan.Pairs[0].B,1-plan.Pairs[0].RecommendedHand);
+        Check(plan.Pairs[0].Recovery.All(plan.IsAvailable),"Either-hand B unlocks its recovery");
+        Check(plan.Pairs.Skip(1).SelectMany(p=>p.Recovery).All(i=>!plan.IsAvailable(i)),"Other recovery blocks stay locked");
         for(int i=0;i<plan.Count;i++)for(int j=i+1;j<plan.Count;j++)Check(Vector3.Distance(plan[i].position,plan[j].position)>=.125f,"No overlapping holds");
-        foreach(int seed in new[]{7,42,20261104}) {var other=new PersonalizedCourse(data,seed,-.4f);Check(other.Pairs.Length==6,"Six directions across seeds");}
+        foreach(int seed in new[]{7,42,20261104}) {var other=new PersonalizedCourse(data,seed,-.4f);Check(other.Pairs.Length==4,"Four upward challenges across seeds");}
         data.schemaVersion=2;
         bool singleArmRejected=false;try{new PersonalizedCourse(data,1,-.4f);}catch(InvalidOperationException e){singleArmRejected=e.Message.Contains("환측 한쪽");}
         Check(singleArmRejected,"New affected-only protocol explains bilateral experiment requirement");data.schemaVersion=1;

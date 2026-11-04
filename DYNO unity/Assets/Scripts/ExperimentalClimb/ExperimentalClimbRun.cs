@@ -42,7 +42,7 @@ namespace SuperVision.ExperimentalClimb
         public int Count=>Holds.Count;
         public int UsedHoldCount=>usedHolds.Count;
         public float Height(int hold)=>Layout[hold].position.y;
-        public float Distance(int hold,Vector3 contact)=>contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
+        public float Distance(int hold,Vector3 contact)=>contacts.Count==Holds.Count&&(!(Layout is PersonalizedCourse personal)||personal.IsAvailable(hold))?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
@@ -119,6 +119,7 @@ namespace SuperVision.ExperimentalClimb
             }
             Physics.SyncTransforms();
             VisualsFitted = true;
+            RefreshFeedback();
         }
         void LateUpdate()
         {
@@ -156,8 +157,10 @@ namespace SuperVision.ExperimentalClimb
             if(Motor==null)return;
             for(int i=0;i<feedback.Count;i++)
             {
+                bool available=!(Layout is PersonalizedCourse personal)||personal.IsAvailable(i);
+                if(VisualsFitted&&Holds[i].gameObject.activeSelf!=available)Holds[i].gameObject.SetActive(available);
                 bool held=Motor.Grips.Held(0)==i||Motor.Grips.Held(1)==i;
-                feedback[i].SetHandAvailability(true);
+                feedback[i].SetHandAvailability(available);
                 feedback[i].SetState(Motor.Completed&&i==Motor.FinalHold?HoldFeedbackState.Completed:held?HoldFeedbackState.Holding:usedHolds.Contains(i)?HoldFeedbackState.Completed:HoldFeedbackState.Target);
             }
         }

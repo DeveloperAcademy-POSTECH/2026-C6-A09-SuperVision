@@ -161,11 +161,13 @@ namespace SuperVision.ExperimentalClimb {
             for(int i=0;i<labels.Length;i++) {
                 string text=plan.RecommendedHands[i]==0?"L":"R";Color color=Color.white;
                 foreach(var p in plan.Pairs) {
+                    if(Array.IndexOf(p.Recovery,i)>=0){text="EASY · "+text;color=new Color(.8f,.9f,1f);}
                     if(p.Preparation==i){text="READY · "+text;color=new Color(.8f,.9f,1f);}
                     if(p.A==i){text="A · "+text;color=Color.cyan;}
                     if(p.B==i){text=(p.Completed?"OK": "B")+" · "+text;color=p.Completed?Color.green:Color.cyan;
                         if(!p.Completed&&run.Motor.Height>=p.Cap-.005f){text="> "+text+" <";color=Color.Lerp(Color.cyan,Color.white,.5f+.5f*Mathf.Sin(Time.unscaledTime*4));}
-                        text+="\n"+p.DirectionLabel;}
+                        text+="\n"+(p.Completed&&run.Motor.Height<p.Cap+p.ExitPull-.005f?
+                            "PULL "+Mathf.RoundToInt(Mathf.Max(0,run.Motor.Height-p.Cap)*100)+"/"+Mathf.RoundToInt(p.ExitPull*100)+"cm":p.DirectionLabel);}
                 }
                 labels[i].text=text;labels[i].color=color;
                 labels[i].transform.position=run.Holds[i].transform.parent.TransformPoint(plan.positions[i])+Vector3.up*.08f;

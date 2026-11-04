@@ -33,7 +33,10 @@ public static class PersonalizedPlayChecks {
         var run=view.ClimbRun;var plan=(PersonalizedCourse)run.Layout;
         if(stage==1){
             if(!run.VisualsFitted||!view.Backdrop.IsBuilt)return;
-            for(int i=0;i<run.Count;i++)Check(run.Distance(i,plan.positions[i])<.001f,"Fitted contact must coincide with evaluated target "+i);
+            for(int i=0;i<run.Count;i++){
+                Check(run.Holds[i].GetComponent<OrientedHoldContact>().Distance(run.transform.TransformPoint(plan.positions[i]))<.001f,"Fitted contact "+i);
+                Check(plan.IsAvailable(i)||float.IsPositiveInfinity(run.Distance(i,plan.positions[i])),"Locked recovery cannot be grabbed");
+            }
             foreach(var pair in plan.Pairs)Check(pair.SurfaceExtra>=pair.MinimumExtra,"Actual fitted B surface keeps extra reach");
             CheckChallengeColors(run,plan);
             order=Enumerable.Range(0,plan.Count).OrderBy(i=>plan.ArrivalHeights[i]).ToArray();
@@ -49,7 +52,7 @@ public static class PersonalizedPlayChecks {
                 var approach=p;if(!aligned)approach.z=.08f;
                 hand=Vector3.MoveTowards(hand,approach,.5f*dt);
                 if(Vector3.Distance(hand,approach)<.001f)aligned=true;
-                if(run.Motor.Grips.Held(h)==target){grabbed=true;wait=0;}
+                if(run.Motor.Grips.Held(h)==target){Check(plan.IsAvailable(target),"Recovery activates through real B acquisition");grabbed=true;wait=0;}
             }
             else {
                 wait+=dt;
@@ -102,6 +105,6 @@ public static class PersonalizedPlayChecks {
         UnityEngine.Object.Destroy(capture);UnityEngine.Object.Destroy(texture);
         camera.transform.SetPositionAndRotation(position,rotation);
     }
-    static void Finish(int code){if(code==0)Debug.Log("PERSONALIZED_PLAY_CHECKS_PASSED fitted contacts, wall build, labels, six B grips, pause/reacquisition, full motor completion");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
+    static void Finish(int code){if(code==0)Debug.Log("PERSONALIZED_PLAY_CHECKS_PASSED fitted contacts, wall build, labels, four B grips, long pulls, twelve recovery grips, pause/reacquisition, full motor completion");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
 }
 #endif

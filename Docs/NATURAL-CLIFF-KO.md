@@ -1,5 +1,9 @@
 # 자연스러운 절벽 산체 (#51)
 
+## 2026-11-05 #107 별도 구현
+
+파트5·9·12–13 변경: 최종 홀드 좌표·방향·실제 footprint를 보존하며 넓은 암반 구역을 만드는 새 생성기를 별도 `feat/#107-hold-driven-rock`에 구현했다. [#107 구현/시험값/예외](HOLD-DRIVEN-ROCK-KO.md)와 [검증 기록](../Tests/HOLD-DRIVEN-ROCK-VERIFICATION.md)을 따른다. 아래9개 고정 암반 형태는 기존 이력이며 새 브랜치의 현재 생성 방식은 아니다. 전체 앱/기기 통합은 별도 검증 범위다.
+
 ## 현재 적용 형태 (2026-11-04)
 
 팀의 산·지면 외형 검토를 수용해 큰 암반 9개와 국소 부착 패치로 만든 3차 형태를 유지한다. 기본 `mountainShoulderWidth=2.2`, `mountainRelief=.35`이며, 이전 곡면의 사용하지 않는 설정과 빈 굴곡선 출력을 제거했다. 홀드 배치·판정은 유지하고 정상은 `MinimumSummitHeight` 하한을 반영한다. 시작 지면은 [#62 문서](CLIMB-GROUND-KO.md), develop 통합 및 최종 PR 검증은 [통합 검증 기록](../Tests/GROUND-DEVELOP-DEVICE-VERIFICATION.md)을 따른다. 아래 후보·계획은 구현 과정의 이력이며 현재 요구를 대체하지 않는다.

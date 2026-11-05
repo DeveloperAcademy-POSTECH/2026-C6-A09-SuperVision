@@ -62,9 +62,11 @@ public static class GloveVisibilityChecks
             VirtualGloveChecks.Verify(view);
             var rigs = view.Gloves.GetComponentsInChildren<VirtualGloveRig>();
             Check(rigs.Length == 2, "Exactly two game gloves");
+            var poses = new GlovePose[2];
             for (int h = 0; h < rigs.Length; h++)
             {
                 var pose = new GlovePose();
+                poses[h] = pose;
                 pose.Reset(true, Time.realtimeSinceStartupAsDouble);
                 foreach (var bone in rigs[h].GetComponentInChildren<XRHandSkeletonDriver>().jointTransformReferences)
                     if (bone.jointTransform != null && bone.xrHandJointID != XRHandJointID.Palm)
@@ -72,6 +74,22 @@ public static class GloveVisibilityChecks
                 view.Gloves.SubmitSimulatedPose(h, pose);
                 Check(rigs[h].Visible && rigs[h].GetComponentsInChildren<Renderer>().All(r => r.enabled && !r.forceRenderingOff), "Both game gloves remain renderable");
             }
+            view.Gloves.SetPresentationEnabled(false);
+            for (int h = 0; h < 2; h++) view.Gloves.SubmitSimulatedPose(h, poses[h]);
+            view.Gloves.SendMessage("LateUpdate");
+            Check(rigs.All(r => !r.Visible), "Menu hides both gloves across tracking/render updates");
+            Check(sampleRenderer.forceRenderingOff && view.Gloves.enabled && view.Gloves.GetComponent<GloveTrackingSource>().enabled,
+                "Menu retains tracking source and scene sample suppression");
+            view.Gloves.SetPresentationEnabled(true);
+            Check(rigs.All(r => r.Visible), "Resume restores both fresh tracked gloves");
+            view.Gloves.SetPresentationEnabled(false);
+            for (int h = 0; h < 2; h++)
+            {
+                poses[h].Reset(false, Time.realtimeSinceStartupAsDouble);
+                view.Gloves.SubmitSimulatedPose(h, poses[h]);
+            }
+            view.Gloves.SetPresentationEnabled(true);
+            Check(rigs.All(r => !r.Visible), "Resume after tracking loss cannot show stale gloves");
             // XRHandMeshController changes enabled on tracking acquired/lost; suppression must survive it.
             sampleRenderer.enabled = false;
             sampleRenderer.enabled = true;
@@ -86,7 +104,7 @@ public static class GloveVisibilityChecks
             Check(sample.enabled == sampleEnabled, "Tracking driver state preserved after exit");
             if (++visit == 3)
             {
-                Debug.Log("GLOVE_VISIBILITY_CHECKS_PASSED: real scene, bilateral poses, repeat visits, pause, tracking recovery, disable/clear restoration, inactive/unrelated preservation");
+                Debug.Log("GLOVE_VISIBILITY_CHECKS_PASSED: menu hide/update/resume/loss; real scene, bilateral poses, repeat visits, pause, tracking recovery, disable/clear restoration, inactive/unrelated preservation");
                 Finish(0);
             }
         }

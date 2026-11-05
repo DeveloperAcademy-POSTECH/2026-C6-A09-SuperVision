@@ -40,7 +40,12 @@ namespace SuperVision.ExperimentalClimb
                     frame.wrist=gameFrame.InverseTransformPoint(worldWrist);frame.contact=gameFrame.InverseTransformPoint(worldContact);frame.tracked=true;
                     if(hand.GetJoint(XRHandJointID.MiddleProximal).TryGetPose(out var knuckle))
                     {
-                        Vector3 palm=(wrist.position+knuckle.position)*.5f;float total=0;bool valid=true;
+                        Vector3 palm=(wrist.position+knuckle.position)*.5f;
+                        Vector3 worldPalm=origin!=null?origin.TransformPoint(palm):palm;
+                        frame.measurementPalm=gameFrame.InverseTransformPoint(worldPalm);
+                        var mp=frame.measurementPalm;
+                        frame.measurementPalmKnown=!(float.IsNaN(mp.x)||float.IsNaN(mp.y)||float.IsNaN(mp.z)||float.IsInfinity(mp.x)||float.IsInfinity(mp.y)||float.IsInfinity(mp.z));
+                        float total=0;bool valid=true;
                         foreach(var id in GripTips){if(hand.GetJoint(id).TryGetPose(out var tip))total+=Vector3.Distance(tip.position,palm);else valid=false;}
                         frame.gripKnown=valid;
                         // Candidate engineering threshold inherited from the local prototype; not calibrated pressure.

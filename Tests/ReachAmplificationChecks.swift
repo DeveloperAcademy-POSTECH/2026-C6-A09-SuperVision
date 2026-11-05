@@ -418,6 +418,13 @@ struct ReachAmplificationChecks {
             try ReachWorkspaceIO.validate(single)
             _ = try ReachWorkspaceIO.decodeResult(singleJSON)
             check(try ReachBoundaryStore.model(workspaceJSON: singleJSON)?.hand == side.rawValue, "v2 affected boundary reaches game consumer")
+            let arm = singleResult.affectedArm!
+            let code: Int32 = side == .right ? 1 : 0
+            try MeasuredClimbInput.select(hand: side.rawValue, frameID: singleResult.frame!.id, boundary: arm.boundaryModel)
+            check(rcReachAmpLoadSelected(code) == 1 && rcReachAmpModelHand() == code, "game uses the displayed arm boundary")
+            check(rcReachAmpLoadSelected(1-code) == -1, "game rejects a mismatched selected hand")
+            try MeasuredClimbInput.select(hand: side.rawValue, frameID: singleResult.frame!.id, boundary: nil)
+            check(rcReachAmpLoadSelected(code) == 0 && rcReachAmpModelHand() == -1, "insufficient new result starts at 1:1 without using an older model")
             check(try ReachBoundaryStore.model(workspaceJSON: singleJSON, hand: single.arms[healthyIndex].hand.rawValue) == nil, "v2 unmeasured side has no game boundary")
         }
 

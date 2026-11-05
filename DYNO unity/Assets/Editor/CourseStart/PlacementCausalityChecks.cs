@@ -33,7 +33,7 @@ public static class PlacementCausalityChecks
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         var rig=new GameObject("Controlled camera parent");
-        var camera=new GameObject("Controlled head").AddComponent<Camera>();camera.tag="MainCamera";
+        var camera=new GameObject("Controlled head").AddComponent<Camera>();camera.tag="MainCamera";camera.gameObject.AddComponent<AudioListener>();
         camera.transform.SetParent(rig.transform,false);camera.transform.localPosition=new Vector3(1,1.2f,-2);
         var root=new GameObject("Placement causality fixture");
         var view=root.AddComponent<PlaceholderCourseView>();
@@ -98,14 +98,14 @@ public static class PlacementCausalityChecks
                 var r=current.afterChange;
                 Assert(Mathf.Abs(r.motorHeight)<.0001f && Mathf.Abs(r.progress)<.0001f,"Pose change earned game progress");
                 bool recovered=scenario==4||scenario==8||scenario==14||scenario==15;
-                if(recovered)Assert(r.headInCourse.magnitude<.0001f,"Space/tracking recovery must reacquire placement");
+                if(recovered)Assert(Mathf.Abs(r.headInCourse.x)<.0001f&&Mathf.Abs(r.headInCourse.z)<.0001f,"Space/tracking recovery must reacquire the head's horizontal placement");
                 else {
                     Assert(r.course.instance==current.initial.course.instance,"Ordinary head motion rebuilt course");
                     Assert(Vector3.Distance(r.course.position,placed)<.0001f && Quaternion.Angle(r.course.rotation,placedRotation)<.01f,"Ordinary head motion moved world");
                     Assert(Vector3.Distance(r.minimap.position,current.initial.minimap.position)<.0001f,"Ordinary head motion moved map");
                 }
                 Assert(r.backdropBuilt && r.minimap.present,"Map must wait for geometry and use shared placement");
-                Assert(Mathf.Abs(r.minimap.position.y-r.course.position.y+.55f)<.0001f,"Map uses same captured height");
+                Assert(Mathf.Abs(r.minimap.position.y-r.head.position.y+.55f)<.0001f,"Map uses the captured head height while the cliff uses the floor height");
                 if(scenario==11) {
                     var world=controller.courseView.ClimbRun.transform.position;
                     var map=controller.GetComponent<MountainMapPublisher>().MapRoot.position;
@@ -119,7 +119,7 @@ public static class PlacementCausalityChecks
                 controller.HandleCommand(4);controller.HandleCommand(6);stage=4;
             } else if(stage==4 && controller.CurrentPhase==DevelopmentCourseController.Phase.Playing) {
                 current.afterRestart=PlacementDiagnostics.Capture("fixture-after-restart");
-                Assert(current.afterRestart.headInCourse.magnitude<.0001f,"Restart did not realign to current head");
+                Assert(Mathf.Abs(current.afterRestart.headInCourse.x)<.0001f&&Mathf.Abs(current.afterRestart.headInCourse.z)<.0001f,"Restart did not realign to current head horizontally");
                 Assert(Mathf.Abs(current.afterRestart.minimap.position.y-head.position.y+.55f)<.0001f,"Restart map baseline");
                 results.cases.Add(current);Debug.Log("PLACEMENT_FIXED_CASE_PASSED "+current.scenario);
                 controller.ReturnToTitle();scenario++;stage=0;

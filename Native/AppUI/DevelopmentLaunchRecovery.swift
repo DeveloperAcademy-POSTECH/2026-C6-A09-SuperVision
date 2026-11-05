@@ -13,6 +13,9 @@ final class DevelopmentLaunchRecoveryState {
     func recover(defaults: UserDefaults) -> Bool {
         guard !recovered else { return false }
         recovered = true
+        if Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true {
+            defaults.set(true, forKey: "DYNO.Personalized.amplification")
+        }
         for suffix in ["phase", "countdown", "updatedAt", "command", "remaining", "reason",
                        "completed", "total", "simulatedEnd", "menuPresent",
                        "titleReturnRequest", "titleReturnAcknowledged"] {
@@ -30,18 +33,37 @@ import UnityFramework
 
 struct DevelopmentLaunchRecovery: ViewModifier {
     var isTitle = false
+    var windowID: String = "rehab-settings"
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    @Environment(\.scenePhase) private var scenePhase
     func body(content: Content) -> some View {
         content.task {
+            DevelopmentSessionRecovery.shared.start(open: { id in
+                openWindow(id: id, value: id)
+            },
+                close: { dismissWindow(id: $0) }, dismissSpace: { await dismissSpace() })
+            DevelopmentSessionRecovery.shared.window(windowID, phase: scenePhase)
+            if !isTitle && UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
+                openWindow(id: "rehab-settings", value: "rehab-settings"); dismissWindow(id: windowID)
+            }
             guard launchRecovery.recover(defaults: .standard) else { return }
+            DevelopmentSessionRecovery.shared.gameEnded()
             ReachUnityTransport.configure(right: true, running: false)
-            if !isTitle { openWindow(id: "rehab-settings") }
+            if !isTitle { openWindow(id: "rehab-settings", value: "rehab-settings") }
             for id in ["development-cue", "development-pause", "development-game-menu"] {
                 dismissWindow(id: id)
             }
             print("[DevelopmentLaunch] Restored title; transient game windows cleared")
         }
+        .onChange(of: scenePhase) { _, value in
+            DevelopmentSessionRecovery.shared.window(windowID, phase: value)
+            if value == .active && !isTitle && UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
+                openWindow(id: "rehab-settings", value: "rehab-settings"); dismissWindow(id: windowID)
+            }
+        }
+        .onDisappear { DevelopmentSessionRecovery.shared.window(windowID, phase: .background) }
     }
 }
 #endif

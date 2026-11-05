@@ -17,6 +17,8 @@ namespace SuperVision.CourseStart
         public GameObject leftGlovePrefab, rightGlovePrefab;
         public VirtualGlovePresenter Gloves { get; private set; }
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
+        public string PersonalizedWorkspaceJSON;
+        public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
@@ -28,30 +30,110 @@ namespace SuperVision.CourseStart
         public Transform EnvironmentRoot { get; private set; }
         ForestClimbEnvironment forestEnvironment;
         Scene forestEnvironmentScene;
+        AsyncOperation environmentUnloadOperation;
         int environmentLoadVersion;
         ExperimentalClimbRun climbRun;
         readonly List<GameObject> spawnedHolds = new List<GameObject>();
+        readonly Dictionary<GameObject, Vector3> holdBaseScales = new Dictionary<GameObject, Vector3>();
+        readonly List<HoldRevealGate> holdRevealGates = new List<HoldRevealGate>();
+        bool holdVisualsActivated;
         public ExperimentalClimbRun ClimbRun => climbRun;
         GameObject content;
         readonly List<(Material material, Color color)> colors = new List<(Material, Color)>();
         Camera camera;
         CameraClearFlags previousFlags;
         Color previousBackground;
+        // Layer 31 is intentionally unused by the project. During the entry sequence it is
+        // excluded from the camera rather than relying only on Renderer.enabled: hold model
+        // swaps can create a renderer for one frame before a component gets to hide it.
+        const int IntroHiddenHoldLayer = 31;
+        const float NativeSkyboxCutover = .48f;
+        int previousCameraCullingMask;
+        bool hasPreviousCameraCullingMask;
+        GameObject entryVeil;
+        Material entryVeilMaterial;
+        bool nativeSkyboxShown;
         public float RevealProgress { get; private set; }
+        float floorReveal, cliffReveal, holdReveal, environmentReveal;
         public bool IsPrepared => content != null;
+        public bool IsEnvironmentReady => forestEnvironment != null && EnvironmentRoot != null;
+        /// <summary>True only after the activated hold models have finished their one-time sizing and contact fitting.</summary>
+        public bool AreHoldVisualsReady => climbRun != null && climbRun.VisualsFitted;
+        /// <summary>Head/yaw frame captured for head-relative UI such as the minimap.</summary>
         public Pose PlacementPose { get; private set; }
-        public void Prepare(Pose placement)
+        /// <summary>World pose used by the climb, whose base is fixed to the captured floor.</summary>
+        public Pose CoursePose { get; private set; }
+        public float GroundWorldY { get; private set; }
+
+        // ClimbingHold creates its selected model beneath Visual in Start. This gate
+        // uses forceRenderingOff instead of renderer.enabled, so it never revives a
+        // placeholder renderer that the hold model-swap intentionally disabled.
+        sealed class HoldRevealGate : MonoBehaviour
+        {
+            bool visible;
+            int hiddenLayer;
+            int visibleLayer;
+            public void ConfigureLayers(int hidden, int shown)
+            {
+                hiddenLayer = hidden;
+                visibleLayer = shown;
+                Apply();
+            }
+            public void SetVisible(bool value) { visible = value; Apply(); }
+            void Awake() => Apply();
+            void OnTransformChildrenChanged() => Apply();
+            void LateUpdate() => Apply();
+            void Apply()
+            {
+                int layer = visible ? visibleLayer : hiddenLayer;
+                foreach (var child in GetComponentsInChildren<Transform>(true))
+                    child.gameObject.layer = layer;
+                foreach (var renderer in GetComponentsInChildren<Renderer>(true))
+                    if (!(renderer is ParticleSystemRenderer)) renderer.forceRenderingOff = !visible;
+            }
+        }
+
+        // Kept for editor fixtures and call sites that intentionally do not have AR floor data.
+        public void Prepare(Pose placement, int measuredHand = -1) => Prepare(new CourseHeadSample {
+            valid = true, hasHorizontalForward = true, pose = placement
+        }, measuredHand);
+
+        public void Prepare(CourseHeadSample placement, int measuredHand = -1)
         {
             Clear();
             camera = Camera.main;
             if (camera != null) {
                 previousFlags = camera.clearFlags; previousBackground = camera.backgroundColor;
-                camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = Color.black;
+                previousCameraCullingMask = camera.cullingMask;
+                hasPreviousCameraCullingMask = true;
+                camera.cullingMask &= ~(1 << IntroHiddenHoldLayer);
+                camera.clearFlags = CameraClearFlags.SolidColor;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                // The opening is deliberately mixed. Preserve the real room instead of
+                // replacing it with an abrupt opaque-black compositor frame.
+                camera.backgroundColor = Color.clear;
+                CreateEntryVeil();
+#else
+                camera.backgroundColor = Color.black;
+#endif
             }
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            var layout = new SeededClimbLayout(courseSeed, courseSettings);
+            IClimbLayout layout = PersonalizedWorkspaceJSON==null ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
+                new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
+            if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
+            // Align the generated cliff's lowest edge to the captured real floor. This keeps
+            // the starting holds coherent with the user while removing the floating gap.
+            float cliffBaseLocalY = layout.Bounds.min.y - cliffStyle.bottomMargin;
+            GroundWorldY = placement.hasFloor
+                ? placement.floorY
+                : placement.pose.position.y - Mathf.Clamp(groundStyle.eyeClearance, .8f, 1.4f);
+            var coursePosition = placement.pose.position;
+            coursePosition.y = GroundWorldY - cliffBaseLocalY;
+            PlacementPose = placement.pose;
+            CoursePose = new Pose(coursePosition, placement.pose.rotation);
+            content.transform.SetPositionAndRotation(CoursePose.position, CoursePose.rotation);
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
             var wall = new GameObject("Procedural cliff");
@@ -59,28 +141,48 @@ namespace SuperVision.CourseStart
             Backdrop = wall.AddComponent<ClimbBackdropView>();
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
-            // The forest scene is intentionally separate from this XR scene. It has no camera,
-// AR session or XR Origin, so it can be loaded safely alongside the course.
+            if(layout is PersonalizedCourse personalized)content.AddComponent<ChallengePresentation>().Initialize(climbRun,personalized,material);
+            // The additive forest has no camera, AR session or XR Origin.
             if (string.IsNullOrWhiteSpace(environmentSceneName))
                 throw new InvalidOperationException("Forest environment scene name is missing.");
             Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall, groundStyle);
             climbRun.EnableSummit(Backdrop);
-            foreach(var hold in climbRun.Holds) { spawnedHolds.Add(hold.gameObject); hold.gameObject.SetActive(false); }
+            // Do not merely hide active holds: a model swap can submit a renderer during its
+            // first lifecycle frame. Their roots stay inactive until the dedicated hold phase.
+            // The reveal phase activates them already camera-hidden, lets them fit, then shows
+            // them from bottom to top.
+            foreach(var hold in climbRun.Holds) {
+                spawnedHolds.Add(hold.gameObject);
+                SetLayerRecursively(hold.gameObject, IntroHiddenHoldLayer);
+                // The model variant is instantiated directly below Visual. Listening at
+                // that node makes the gate apply in the same hierarchy-change frame.
+                var visual = hold.transform.Find("Visual") ?? hold.transform;
+                var gate = visual.gameObject.AddComponent<HoldRevealGate>();
+                gate.ConfigureLayers(IntroHiddenHoldLayer, 0);
+                holdRevealGates.Add(gate);
+                hold.gameObject.SetActive(false);
+            }
             if (leftGlovePrefab != null && rightGlovePrefab != null)
             {
                 Gloves = content.AddComponent<VirtualGlovePresenter>();
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
                 Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
-                Amplification.Initialize(content.transform, climbRun, material);
+                Transform amplificationFrame = content.transform;
+                if (measuredHand >= 0)
+                {
+                    // The measured palm boundary is head-relative; the course root is floor-aligned.
+                    amplificationFrame = new GameObject("Measured reach frame").transform;
+                    amplificationFrame.SetParent(content.transform, false);
+                    amplificationFrame.SetPositionAndRotation(PlacementPose.position, PlacementPose.rotation);
+                }
+                Amplification.Initialize(amplificationFrame, climbRun, material, PersonalizedWorkspaceJSON, measuredHand);
                 Gloves.SetMapping(Amplification);
             }
             SetReveal(0);
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("course-before-placement");
 #endif
-            PlacementPose = placement;
-            content.transform.SetPositionAndRotation(placement.position, placement.rotation);
             if (!string.IsNullOrWhiteSpace(environmentSceneName))
                 StartCoroutine(LoadAuthoredEnvironment(++environmentLoadVersion));
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
@@ -97,29 +199,153 @@ namespace SuperVision.CourseStart
             renderer.material.color = Color.black;
             return obj;
         }
-        // Fade the game from black after the system has opened the full space.
+        // Legacy single-progress entry point retained for editor fixtures and external tools.
         public void SetReveal(float value)
         {
-            RevealProgress = Mathf.Clamp01(value);
-            // The forest profile is a skybox, so keep the pre-game black screen until the course begins.
+            SetFloorReveal(value);
+            SetCliffReveal(value);
+            SetHoldReveal(value);
+            SetEnvironmentReveal(value);
+        }
+
+        public void SetFloorReveal(float value)
+        {
+            floorReveal = Mathf.Clamp01(value);
+            forestEnvironment?.SetFloorReveal(floorReveal);
+        }
+
+        public void SetCliffReveal(float value)
+        {
+            cliffReveal = Mathf.Clamp01(value);
+            RevealProgress = cliffReveal;
+            Backdrop?.SetReveal(cliffReveal);
+            foreach (var item in colors) if (item.material != null) item.material.color = Color.Lerp(Color.black, item.color, cliffReveal);
+        }
+
+        public void SetHoldReveal(float value)
+        {
+            holdReveal = Mathf.Clamp01(value);
+            if (climbRun == null) return;
+            // This is deliberately deferred until the cliff is complete. Activating the
+            // GameObjects earlier was the remaining source of the first-frame hold flash.
+            if (holdReveal > .0001f && !holdVisualsActivated)
+                PrimeHoldReveal();
+            if (!climbRun.VisualsFitted)
+            {
+                for (int index = 0; index < spawnedHolds.Count; index++)
+                {
+                    if (spawnedHolds[index] != null) SetLayerRecursively(spawnedHolds[index], IntroHiddenHoldLayer);
+                    if (index < holdRevealGates.Count && holdRevealGates[index] != null)
+                        holdRevealGates[index].SetVisible(false);
+                }
+                return;
+            }
+            float bottom = climbRun.Layout.Bounds.min.y;
+            float top = Mathf.Max(bottom + .01f, climbRun.Layout.Bounds.max.y);
+            for (int index = 0; index < spawnedHolds.Count; index++)
+            {
+                var hold = spawnedHolds[index];
+                if (hold == null) continue;
+                if (!holdBaseScales.TryGetValue(hold, out var baseScale))
+                {
+                    baseScale = hold.transform.localScale;
+                    holdBaseScales.Add(hold, baseScale);
+                }
+                float height = climbRun.Layout == null ? 0 : climbRun.Layout[index].position.y;
+                float order = Mathf.InverseLerp(bottom, top, height);
+                // Each hold uses a short overlapping window, producing a continuous
+                // bottom-to-top wave instead of individual on/off pops.
+                float local = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(order * .64f, order * .64f + .36f, holdReveal));
+                hold.transform.localScale = baseScale * Mathf.Lerp(.28f, 1, local);
+                // This is the first place a hold is ever returned to the camera-visible
+                // layer. It makes the final hold sweep immune to transient model renders.
+                SetLayerRecursively(hold, local > .001f ? 0 : IntroHiddenHoldLayer);
+                if (index < holdRevealGates.Count && holdRevealGates[index] != null)
+                    holdRevealGates[index].SetVisible(local > .001f);
+            }
+        }
+
+        /// <summary>
+        /// Activates hold roots strictly for model fitting while keeping every renderer outside
+        /// the camera. The controller waits for <see cref="AreHoldVisualsReady"/> before
+        /// starting the visible bottom-to-top animation, so slower model variants cannot miss
+        /// their whole reveal window.
+        /// </summary>
+        public void PrimeHoldReveal()
+        {
+            if (climbRun == null || holdVisualsActivated) return;
+            holdVisualsActivated = true;
+            for (int index = 0; index < spawnedHolds.Count; index++)
+            {
+                var holdRoot = spawnedHolds[index];
+                if (holdRoot == null) continue;
+                SetLayerRecursively(holdRoot, IntroHiddenHoldLayer);
+                if (index < holdRevealGates.Count && holdRevealGates[index] != null)
+                    holdRevealGates[index].SetVisible(false);
+                holdRoot.SetActive(true);
+            }
+        }
+
+        static void SetLayerRecursively(GameObject root, int layer)
+        {
+            if (root == null) return;
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+                child.gameObject.layer = layer;
+        }
+
+        public void SetEnvironmentReveal(float value)
+        {
+            environmentReveal = Mathf.Clamp01(value);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            if (camera != null) {
+                // A transparent-camera panorama needs a custom shader and therefore cannot
+                // reproduce the EXR skybox exactly. Dim the mixed room first, switch the
+                // original Skybox/Panoramic in while it is covered, then lift only the veil.
+                // The player sees a dissolve; the final image is Unity's authored skybox.
+                nativeSkyboxShown = environmentReveal >= NativeSkyboxCutover;
+                camera.clearFlags = nativeSkyboxShown ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+                camera.backgroundColor = nativeSkyboxShown ? Color.black : Color.clear;
+            }
+            if (entryVeilMaterial != null) {
+                float veilOpacity = nativeSkyboxShown
+                    ? .72f * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(NativeSkyboxCutover, 1f, environmentReveal)))
+                    : .72f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, NativeSkyboxCutover, environmentReveal));
+                entryVeilMaterial.SetFloat("_Opacity", veilOpacity);
+            }
+#else
             if (camera != null && forestEnvironment != null)
-                camera.clearFlags = RevealProgress > .001f ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
-            forestEnvironment?.SetReveal(RevealProgress);
-            Backdrop?.SetReveal(RevealProgress);
-            foreach (var item in colors) if (item.material != null) item.material.color = Color.Lerp(Color.black, item.color, RevealProgress);
-            foreach (var hold in spawnedHolds) if (hold != null && hold.activeSelf != (RevealProgress >= 1f)) hold.SetActive(RevealProgress >= 1f);
+                camera.clearFlags = environmentReveal > .001f ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+#endif
+            forestEnvironment?.SetEnvironmentReveal(environmentReveal);
         }
         public void SetPaused(bool paused) { if (climbRun != null) climbRun.SetPaused(paused); }
         public void Clear()
         {
             if (content == null) return;
             environmentLoadVersion++;
-            if (camera != null) { camera.clearFlags = previousFlags; camera.backgroundColor = previousBackground; camera = null; }
+            if (camera != null) {
+                camera.clearFlags = previousFlags;
+                camera.backgroundColor = previousBackground;
+                if (hasPreviousCameraCullingMask) camera.cullingMask = previousCameraCullingMask;
+                camera = null;
+            }
+            hasPreviousCameraCullingMask = false;
+            if (entryVeil != null) Destroy(entryVeil);
+            if (entryVeilMaterial != null) Destroy(entryVeilMaterial);
+            entryVeil = null; entryVeilMaterial = null;
+            nativeSkyboxShown = false;
             forestEnvironment?.Restore();
             if (forestEnvironmentScene.IsValid() && forestEnvironmentScene.isLoaded)
-                SceneManager.UnloadSceneAsync(forestEnvironmentScene);
+            {
+                // Hide the previous course immediately; unloading is asynchronous and a
+                // rapid restart otherwise reuses this root at its old world position.
+                foreach (var root in forestEnvironmentScene.GetRootGameObjects()) root.SetActive(false);
+                environmentUnloadOperation = SceneManager.UnloadSceneAsync(forestEnvironmentScene);
+            }
+            forestEnvironmentScene = default;
             foreach (var item in colors) if (item.material != null) Destroy(item.material);
-            colors.Clear(); spawnedHolds.Clear(); if (climbRun != null) { climbRun.SetPaused(true); climbRun.enabled = false; climbRun = null; } RevealProgress = 0;
+            colors.Clear(); spawnedHolds.Clear(); holdBaseScales.Clear(); holdRevealGates.Clear(); holdVisualsActivated = false; if (climbRun != null) { climbRun.SetPaused(true); climbRun.enabled = false; climbRun = null; } RevealProgress = 0;
+            floorReveal = cliffReveal = holdReveal = environmentReveal = 0;
             if (Gloves != null) { Gloves.enabled = false; Gloves = null; }
             Amplification = null; // destroyed with content; OnDestroy resets the Swift amplifier
             Destroy(content); content = null; Backdrop = null; forestEnvironment=null;EnvironmentRoot=null;
@@ -127,7 +353,21 @@ namespace SuperVision.CourseStart
 
         System.Collections.IEnumerator LoadAuthoredEnvironment(int requestVersion)
         {
+            // A course can be restarted before additive-scene unloading completes. Always
+            // finish that operation and load a fresh authored root for the new placement.
+            if (environmentUnloadOperation != null)
+            {
+                while (!environmentUnloadOperation.isDone) yield return null;
+                environmentUnloadOperation = null;
+            }
             var loadedScene = SceneManager.GetSceneByName(environmentSceneName);
+            if (loadedScene.IsValid() && loadedScene.isLoaded)
+            {
+                foreach (var root in loadedScene.GetRootGameObjects()) root.SetActive(false);
+                var staleUnload = SceneManager.UnloadSceneAsync(loadedScene);
+                if (staleUnload != null) while (!staleUnload.isDone) yield return null;
+                loadedScene = default;
+            }
             if (!loadedScene.IsValid() || !loadedScene.isLoaded)
             {
                 var operation = SceneManager.LoadSceneAsync(environmentSceneName, LoadSceneMode.Additive);
@@ -142,7 +382,9 @@ namespace SuperVision.CourseStart
 
             if (requestVersion != environmentLoadVersion || content == null)
             {
-                if (loadedScene.IsValid() && loadedScene.isLoaded) SceneManager.UnloadSceneAsync(loadedScene);
+                // A newer course may already be waiting to use this scene. It will explicitly
+                // retire any stale root before loading its own environment; do not let this
+                // cancelled coroutine unload the newer course underneath it.
                 yield break;
             }
 
@@ -159,11 +401,35 @@ namespace SuperVision.CourseStart
             }
 
             forestEnvironment.PlaceAt(content.transform.position, content.transform.rotation);
+            forestEnvironment.FollowCourse(content.transform);
             EnvironmentRoot = forestEnvironment.transform;
             forestEnvironment.AnchorToCliff(Backdrop);
-            forestEnvironment.SetReveal(RevealProgress);
-            if (camera != null && RevealProgress > .001f) camera.clearFlags = CameraClearFlags.Skybox;
+            forestEnvironment.SetFloorReveal(floorReveal);
+            forestEnvironment.SetEnvironmentReveal(environmentReveal);
+#if !(UNITY_VISIONOS && !UNITY_EDITOR)
+            if (camera != null && environmentReveal > .001f) camera.clearFlags = CameraClearFlags.Skybox;
+#endif
         }
+
+        void CreateEntryVeil()
+        {
+            if (camera == null || entryVeil != null) return;
+            var shader = Resources.Load<Shader>("GameplayDim");
+            if (shader == null) return;
+            entryVeil = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            entryVeil.name = "Forest entry veil";
+            Destroy(entryVeil.GetComponent<Collider>());
+            entryVeil.transform.SetParent(camera.transform, false);
+            entryVeil.transform.localPosition = new Vector3(0, 0, Mathf.Max(.3f, camera.nearClipPlane + .1f));
+            entryVeil.transform.localScale = Vector3.one * 20;
+            entryVeilMaterial = new Material(shader);
+            // Neutral rather than forest-coloured: the veil must not alter the source
+            // photograph while it is being revealed.
+            entryVeilMaterial.SetColor("_Color", new Color(.10f, .11f, .12f, 1));
+            entryVeilMaterial.SetFloat("_Opacity", 0);
+            entryVeil.GetComponent<Renderer>().sharedMaterial = entryVeilMaterial;
+        }
+
         void OnDestroy() { Clear(); }
     }
 }

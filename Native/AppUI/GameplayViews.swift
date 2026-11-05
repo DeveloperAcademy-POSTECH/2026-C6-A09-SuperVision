@@ -72,7 +72,7 @@ struct DevelopmentPausePanel: View {
                 if game.phase == 3 { playedGameCommand(4) }
                 else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                     AppAudio.shared.playButton()
-                    openWindow(id: "development-game-menu")
+                    openWindow(id: "development-game-menu", value: "development-game-menu")
                 }
             } label: {
                 Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -83,8 +83,8 @@ struct DevelopmentPausePanel: View {
             .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
             .opacity(appeared ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
-            .persistentSystemOverlays(.hidden)
-            .modifier(DevelopmentLaunchRecovery())
+            .persistentSystemOverlays(.visible)
+            .modifier(DevelopmentLaunchRecovery(windowID: "development-pause"))
             .onReceive(gameClock) { _ in game = GameSnapshot() }
 
     }
@@ -103,7 +103,7 @@ struct DevelopmentGameMenuWindow: View {
             .persistentSystemOverlays(visible ? .visible : .hidden)
             .onAppear { UserDefaults.standard.set(true, forKey: "DYNO.Development.menuPresent"); refresh() }
             .onDisappear { UserDefaults.standard.set(false, forKey: "DYNO.Development.menuPresent") }
-            .modifier(DevelopmentLaunchRecovery())
+            .modifier(DevelopmentLaunchRecovery(windowID: "development-game-menu"))
             .onReceive(gameClock) { _ in refresh() }
     }
     private func refresh() {
@@ -120,7 +120,7 @@ struct DevelopmentGameCueWindow: View {
             .frame(width: 520, height: 180)
             .allowsHitTesting(false)
             .persistentSystemOverlays(.hidden)
-            .modifier(DevelopmentLaunchRecovery())
+            .modifier(DevelopmentLaunchRecovery(windowID: "development-cue"))
             .onReceive(gameClock) { _ in game = GameSnapshot() }
     }
 }
@@ -134,6 +134,11 @@ fileprivate struct DevelopmentGameMenu: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pending = false
     @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
+    @AppStorage("DYNO.Personalized.amplification") private var amplification = true
+    @AppStorage("DYNO.Personalized.status") private var personalizedStatus = ""
+    @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
+    @AppStorage("DYNO.Development.measuredGame") private var measuredGame = false
+    private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
     @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
@@ -160,6 +165,12 @@ fileprivate struct DevelopmentGameMenu: View {
                     action("그만하기", "stop.fill", 5)
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     Divider().padding(.vertical, 16)
+                    if personalized {
+                        if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }
+                        Toggle("움직임 증폭", isOn: $amplification)
+                        Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
+                        Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
+                    }
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
                     VStack(spacing: 5) {
@@ -185,17 +196,23 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text(game.ending).font(.largeTitle.bold())
                     Text("플레이 시간 \(Int(max(0, 180 - game.remaining)))초").font(.title3)
                     Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
-                    Text(game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
+                    let input = measuredGame ? "마비측 측정 결과 사용" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")
+                    Text(game.simulated ? "모의 입력/종료 · " + input : input).font(.footnote).foregroundStyle(.secondary)
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
                         .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {
                         AppAudio.shared.playButton()
                         Task {
+                            let recovery = DevelopmentSessionRecovery.shared
+                            guard recovery.beginTransition() else { return }
+                            defer { recovery.endTransition() }
                             await titleReturn.perform {
+                                recovery.gameEnded()
                                 for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
                                 await dismissSpace()
-                                openWindow(id: "rehab-settings")
+                                openWindow(id: "rehab-settings", value: "rehab-settings")
                             }
+                            if titleReturn.errorMessage != nil { await recovery.recoverToTitle() }
                         }
                     }.buttonStyle(.bordered).disabled(pending || titleReturn.isPending)
                     if titleReturn.isPending { ProgressView("종료 확인 중…") }

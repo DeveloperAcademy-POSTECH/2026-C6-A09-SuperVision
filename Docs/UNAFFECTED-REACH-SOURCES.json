@@ -1,0 +1,64 @@
+{
+  "source": "https://github.com/dasproject/DAS3/blob/d6f2ff0d49ada37bd6c3c1edbacc101ea8d9af92/model/das3.osim",
+  "license": "Apache-2.0",
+  "sha256": "65371c112f5a2f77aeac51cea1042f33a6ceb11b81255fb8347e5041429e1a17",
+  "coordinates": {
+    "GH_y": {
+      "range": [
+        -2.9671,
+        3.0543
+      ],
+      "default": 0.76557750628,
+      "clamped": false
+    },
+    "GH_z": {
+      "range": [
+        -0.5236,
+        1.4661
+      ],
+      "default": -0.00379958,
+      "clamped": false
+    },
+    "GH_yy": {
+      "range": [
+        -3.0892,
+        3.1241
+      ],
+      "default": -0.60490773,
+      "clamped": false
+    },
+    "EL_x": {
+      "range": [
+        0.08726646,
+        2.44346095
+      ],
+      "default": 0.08726646,
+      "clamped": false
+    },
+    "PS_y": {
+      "range": [
+        0.08726646,
+        2.7925268
+      ],
+      "default": 0.08726646,
+      "clamped": false
+    }
+  },
+  "offsets": {
+    "hu": [
+      0.0058,
+      -0.2907,
+      0.0049
+    ],
+    "ur": [
+      0.0171,
+      -0.0133,
+      -0.0163
+    ],
+    "rc": [
+      0.0169,
+      -0.2251,
+      -0.0712
+    ]
+  }
+}

@@ -11,7 +11,7 @@ namespace SuperVision.ExperimentalClimb
     [Serializable]
     public sealed class ClimbGroundStyle
     {
-        [Tooltip("Fixed initial-eye offset used as the authored environment floor reference, not a measured physical floor.")]
+        [Tooltip("Fallback eye-to-floor offset only when a tracked device floor is unavailable (for example, Editor fixtures).")]
         [Range(.8f, 1.4f)] public float eyeClearance = 1.1f;
     }
 }

@@ -9,7 +9,7 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;
-        public SeededClimbLayout Layout {get;private set;}
+        public IClimbLayout Layout {get;private set;}
         public bool VisualsFitted {get;private set;}
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
@@ -36,15 +36,17 @@ namespace SuperVision.ExperimentalClimb
         public bool UsedSimulatedInput {get;private set;}
         public event Action Completed;
         ClimbHandFrame mockLeft,mockRight;
+        ClimbHandFrame latestLeft,latestRight;
+        public ClimbHandFrame LatestHand(int hand)=>hand==0?latestLeft:latestRight;
         bool completionSent;
         public int Count=>Holds.Count;
         public int UsedHoldCount=>usedHolds.Count;
         public float Height(int hold)=>Layout[hold].position.y;
-        public float Distance(int hold,Vector3 contact)=>contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
+        public float Distance(int hold,Vector3 contact)=>contacts.Count==Holds.Count&&(!(Layout is PersonalizedCourse personal)||personal.IsAvailable(hold))?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
-        public void Initialize(GameObject prefab,Transform scenery,SeededClimbLayout layout,float overlap=.008f)
+        public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
             movingRoot=scenery;mountOverlap=overlap;
@@ -64,6 +66,7 @@ namespace SuperVision.ExperimentalClimb
 #endif
             gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
+            if(layout is PersonalizedCourse personal){Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=personal.PullLimitFor;}
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
         }
@@ -89,6 +92,9 @@ namespace SuperVision.ExperimentalClimb
                 var visual=hold.transform.Find("Visual")??hold.transform;
                 foreach(var renderer in visual.GetComponentsInChildren<Renderer>(true))
                 {
+                    // Intro presentation uses forceRenderingOff and leaves the selected
+                    // renderer enabled. Keep excluding intentionally disabled alternate
+                    // model variants so they cannot distort the fitted hold size.
                     if(!renderer.enabled || renderer is ParticleSystemRenderer)continue;
                     if(!found){bounds=renderer.bounds;found=true;}else bounds.Encapsulate(renderer.bounds);
                 }
@@ -100,7 +106,10 @@ namespace SuperVision.ExperimentalClimb
             }
             for(int i=0;i<Holds.Count;i++) {
                 var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
-                contact.Fit();contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);contacts.Add(contact);
+                contact.Fit();
+                if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,mountOverlap);
+                else contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);
+                contacts.Add(contact);
             }
             MinimumSummitHeight=Layout.Bounds.max.y;
             foreach(var contact in contacts) {
@@ -113,17 +122,27 @@ namespace SuperVision.ExperimentalClimb
             }
             Physics.SyncTransforms();
             VisualsFitted = true;
+            RefreshFeedback();
         }
         void LateUpdate()
         {
             if(Motor==null || IsPaused || completionSent)return;
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
+            latestLeft=left;latestRight=right;
             double now=Time.realtimeSinceStartupAsDouble;
             float previousHeight=Motor.Height;
             if(Summit==null) {
+                if(Layout is PersonalizedCourse generated && generated.Generated&&!Motor.Completed) {
+                    for(int h=0;h<2;h++) {
+                        int held=Motor.Grips.Held(h);var hand=h==0?left:right;
+                        if(!hand.measurementPalmKnown||(held<0&&hand.tracked&&!generated.MeasuredPalmSupported(h,hand.measurementPalm)))hand.tracked=false;
+                        if(held>=0&&hand.tracked)generated.ConstrainRealPull(held,h,Motor.Height,hand.measurementPalm);
+                        if(h==0)left=hand;else right=hand;
+                    }
+                }
                 Motor.Step(left,right,now);
                 if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
-                if(HasSummit && summitBackdrop.IsBuilt) {
+                if(HasSummit && summitBackdrop.IsBuilt && (Motor.Challenge?.Complete??true)) {
                     var a=summitBackdrop.SummitEdgeStart-Vector3.up*Motor.Height;
                     var b=summitBackdrop.SummitEdgeEnd-Vector3.up*Motor.Height;
                     // Seat-relative eye clearance; movement of scenery preserves live HMD tracking.
@@ -144,13 +163,20 @@ namespace SuperVision.ExperimentalClimb
                 completionSent=true;IsPaused=true;Debug.Log($"[ExperimentalClimb] Completed height={Motor.Height:F3} simulated={UsedSimulatedInput}");Completed?.Invoke();
             }
         }
+        float[] courseVisibility;
         void RefreshFeedback()
         {
             if(Motor==null)return;
+            bool initializeVisibility=courseVisibility==null;
+            if(initializeVisibility)courseVisibility=new float[feedback.Count];
             for(int i=0;i<feedback.Count;i++)
             {
+                bool available=!(Layout is PersonalizedCourse personal)||personal.IsAvailable(i);
+                // Preview geometry stays present. Contact eligibility remains controlled by Distance().
+                float target=available?1f:.12f;
+                courseVisibility[i]=initializeVisibility?target:Mathf.MoveTowards(courseVisibility[i],target,Time.unscaledDeltaTime/.65f);
                 bool held=Motor.Grips.Held(0)==i||Motor.Grips.Held(1)==i;
-                feedback[i].SetHandAvailability(true);
+                feedback[i].SetCourseVisibility(courseVisibility[i]);
                 feedback[i].SetState(Motor.Completed&&i==Motor.FinalHold?HoldFeedbackState.Completed:held?HoldFeedbackState.Holding:usedHolds.Contains(i)?HoldFeedbackState.Completed:HoldFeedbackState.Target);
             }
         }

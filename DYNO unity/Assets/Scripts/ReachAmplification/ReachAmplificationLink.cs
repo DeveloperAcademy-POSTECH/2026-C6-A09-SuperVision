@@ -28,6 +28,8 @@ namespace SuperVision.ReachAmplification
         public bool showDebug = true;
 
         public bool Active { get; private set; }
+        public bool RequestedEnabled {get;private set;}=true;
+        public bool Effective => Active && RequestedEnabled;
         /// 0 left, 1 right, -1 none (amplification off).
         public int PareticHand { get; private set; } = -1;
         public Vector3 WorldOffset { get; private set; }
@@ -56,6 +58,8 @@ namespace SuperVision.ReachAmplification
 
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadLatest(int hand);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadSelected(int hand);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedInstallAmplification(string json);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpModelHand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpConfigure(float maxGain, float onsetFraction, float marginBase, float marginExtra);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpSetHolds(float[] centers, float[] radii, int count);
@@ -65,12 +69,21 @@ namespace SuperVision.ReachAmplification
 #endif
 
         /// gameFrame: course root (head at game start, horizontal forward). material: base for debug markers.
-        public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material)
+        public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material, string workspaceJSON = null, int measuredHand = -1)
         {
             frame = gameFrame; run = climb;
+            RequestedEnabled = workspaceJSON == null || PersonalizedExperiment.AmplificationEnabled;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-            Active = RC_ReachAmpLoadLatest(-1) == 1;
-            PareticHand = Active ? RC_ReachAmpModelHand() : -1;
+            int loaded;
+            if (measuredHand >= 0)
+            {
+                loaded = RC_ReachAmpLoadSelected(measuredHand);
+                if (loaded < 0) throw new System.InvalidOperationException("Selected measurement unavailable");
+            }
+            else
+                loaded = workspaceJSON == null ? RC_ReachAmpLoadLatest(-1) : RC_PersonalizedInstallAmplification(workspaceJSON);
+            Active = loaded == 1;
+            PareticHand = measuredHand >= 0 ? measuredHand : (Active ? RC_ReachAmpModelHand() : -1);
             Active = Active && PareticHand >= 0;
             if (Active) { RC_ReachAmpConfigure(maxGain, onsetFraction, marginBase, marginExtra); RC_ReachAmpReset(); }
 #endif
@@ -83,7 +96,7 @@ namespace SuperVision.ReachAmplification
         }
 
         /// World offset for a hand's grab contact: the paretic glove offset, zero otherwise.
-        public Vector3 ContactOffset(int hand) => Active && !paused && hand == PareticHand ? WorldOffset : Vector3.zero;
+        public Vector3 ContactOffset(int hand) => Effective && !paused && hand == PareticHand ? WorldOffset : Vector3.zero;
 
         // Called by VirtualGlovePresenter for each tracked update (Dynamic and BeforeRender).
         public void Map(int hand, IReadOnlyGlovePose source, GlovePose destination)
@@ -97,7 +110,7 @@ namespace SuperVision.ReachAmplification
         Vector3 Amplify(IReadOnlyGlovePose source)
         {
             WorldOffset = Vector3.zero; Gain = 1;
-            if (!Active || paused || frame == null) { palmVisible = false; return Vector3.zero; }
+            if (!Effective || paused || frame == null) { palmVisible = false; return Vector3.zero; }
 #if UNITY_VISIONOS && !UNITY_EDITOR
             if (!source.Tracked || !source.TryGetJoint(WristIndex, out var wrist) || !source.TryGetJoint(KnuckleIndex, out var knuckle))
             {
@@ -117,9 +130,23 @@ namespace SuperVision.ReachAmplification
             return WorldOffset;
         }
 
+        public bool SetRequestedEnabled(bool value)
+        {
+            if(run!=null&&!run.IsPaused)return false;
+            if(RequestedEnabled==value)return true;
+            RequestedEnabled=value;WorldOffset=Vector3.zero;Gain=1;Phase=0;palmVisible=false;
+            run?.Motor?.Suspend();run?.AvailableSummit?.Suspend();
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_ReachAmpReset();lastHeld=-1;
+#endif
+            nextHoldSync=0;return true;
+        }
+
         void LateUpdate()
         {
-            if (!Active || run == null) { UpdateDebug(); return; }
+            if (run == null) { UpdateDebug(); return; }
+            if (run.Layout is PersonalizedCourse && run.IsPaused)SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
+            if (!Effective) { paused=run.IsPaused; if(run.Layout is PersonalizedCourse&&!(run.Layout is PersonalizedCourse limited&&limited.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":"증폭 사용 불가 · 측정 경계 모델 없음"); UpdateDebug(); return; }
             bool nowPaused = run.IsPaused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             // Pause/countdown/completion: drop the offset at once (no motion is rewarded then).
@@ -136,21 +163,23 @@ namespace SuperVision.ReachAmplification
             }
 #endif
             paused = nowPaused;
+            if(run.Layout is PersonalizedCourse&&!(run.Layout is PersonalizedCourse personal&&personal.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":!Active?"증폭 사용 불가 · 측정 경계 모델 없음":"환측 증폭 켜짐 · 건측 1:1");
             UpdateDebug();
         }
 
         // Holds move with the scenery while climbing; Swift ignores updates during a reach.
         void SyncHolds()
         {
-            int count = 0;
-            foreach (var hold in run.Holds) if (hold != null && hold.gameObject.activeInHierarchy) count++;
+            var eligible=new System.Collections.Generic.List<int>();
+            for(int n=0;n<run.Count;n++)if(run.Holds[n]!=null&&run.Holds[n].gameObject.activeInHierarchy&&(!(run.Layout is PersonalizedCourse p)||p.IsAvailable(n)))eligible.Add(n);
+            int count=eligible.Count;
             if (centers.Length != count * 3) { centers = new float[count * 3]; radii = new float[count]; }
-            int i = 0;
-            foreach (var hold in run.Holds)
-            {
-                if (hold == null || !hold.gameObject.activeInHierarchy) continue;
-                var p = ToMeasurement(hold.transform.position);
-                centers[i * 3] = p.x; centers[i * 3 + 1] = p.y; centers[i * 3 + 2] = p.z; radii[i] = HoldRadius; i++;
+            int i=0;
+            foreach(int n in eligible) {
+                // Use the final fitted CONTACT in the same moving course frame as acquisition.
+                var local=run.Layout[n].position-Vector3.up*run.Motor.Height+(run.Summit?.Offset??Vector3.zero);
+                var p=ToMeasurement(run.transform.TransformPoint(local));
+                centers[i*3]=p.x;centers[i*3+1]=p.y;centers[i*3+2]=p.z;radii[i]=HoldRadius;i++;
             }
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_ReachAmpSetHolds(centers, radii, count);
@@ -184,12 +213,12 @@ namespace SuperVision.ReachAmplification
         {
             if (debugRoot == null) return;
             var head = Camera.main != null ? Camera.main.transform : null;
-            bool hand = Active && palmVisible && !paused;
+            bool hand = Effective && palmVisible && !paused;
             realMarker.gameObject.SetActive(hand && WorldOffset.sqrMagnitude > 1e-6f);
             if (hand) realMarker.position = realPalm;
             // English only: the built-in font has no Hangul.
             string state = Phase == 2 ? "reaching" : Phase == 1 ? "resting" : "idle";
-            label.text = !Active ? "AMP OFF\nno completed measurement" :
+            label.text = !RequestedEnabled ? "AMP OFF · 1:1" : !Active ? "AMP OFF\nno completed measurement" :
                 $"AMP {(PareticHand == 0 ? "L" : "R")}  G {Gain:F2}  {state}\noffset {WorldOffset.magnitude * 100f:F1} cm";
             Vector3 anchor = hand ? realPalm + WorldOffset + Vector3.up * .09f
                 : frame != null ? frame.TransformPoint(new Vector3(0, -.3f, .6f)) : transform.position;

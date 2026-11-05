@@ -21,11 +21,11 @@ namespace SuperVision.ExperimentalClimb
         public Mesh SurfaceMesh { get; private set; }
         /// <summary>Lower edge of the generated cliff, retained for environment anchoring.</summary>
         public Vector3[] BaseRim { get; private set; }
-        /// <summary>Fixed authored-floor reference in the cliff's local coordinate frame.</summary>
+        /// <summary>Lowest authored cliff edge in the cliff's local coordinate frame.</summary>
         public Vector3 FloorReference { get; private set; }
         ClimbGroundStyle groundStyle;
         public float OutlineOpacity => outlineMaterial == null ? 0 : outlineMaterial.GetFloat("_Opacity");
-        SeededClimbLayout layout;
+        IClimbLayout layout;
         CliffStyle style;
         Material surfaceMaterial, outlineMaterial;
         MeshRenderer face;
@@ -42,17 +42,32 @@ namespace SuperVision.ExperimentalClimb
         }
         IEnumerator BuildWhenReady(ExperimentalClimbRun run)
         {
-            while (run != null && !run.VisualsFitted) yield return null;
             if (run == null) yield break;
             layout=run.Layout;
+            if (layout == null) yield break;
             Mounts=new Vector3[run.Count];
             for(int i=0;i<Mounts.Length;i++) {
                 var p=layout[i].position;
                 Mounts[i]=new Vector3(p.x,p.y,layout.FacetFor(i).Depth(p.x,p.y));
             }
-            Build(run.Layout,run.MinimumSummitHeight);
+            var footprints=new RockMountFootprint[run.Count];
+            for(int i=0;i<footprints.Length;i++) {
+                var contact=run.Holds[i].GetComponent<OrientedHoldContact>();
+                if(contact==null)throw new System.InvalidOperationException("Fitted hold contact missing");
+                var bounds=contact.LocalBounds;Vector2 min=Vector2.positiveInfinity,max=Vector2.negativeInfinity;
+                for(int corner=0;corner<4;corner++) {
+                    var back=new Vector3((corner&1)==0?bounds.min.x:bounds.max.x,(corner&2)==0?bounds.min.y:bounds.max.y,bounds.max.z);
+                    var p=transform.InverseTransformPoint(contact.transform.TransformPoint(back));
+                    var xy=new Vector2(p.x,p.y);min=Vector2.Min(min,xy);max=Vector2.Max(max,xy);
+                }
+                footprints[i]=new RockMountFootprint((min+max)*.5f,(max-min)*.5f+Vector2.one*.005f);
+            }
+            // Reserve summit clearance before the reveal begins while retaining the fitted
+            // hold footprints used by personalized terrain generation.
+            float safeSummitHeight = layout.Bounds.max.y + Mathf.Max(style.summitRise, .45f);
+            Build(layout,Mathf.Max(safeSummitHeight, run.MinimumSummitHeight),footprints);
         }
-        void Build(SeededClimbLayout layout,float minimumSummitHeight)
+        void Build(IClimbLayout layout,float minimumSummitHeight,RockMountFootprint[] footprints)
         {
             var shader = Resources.Load<Shader>("CliffSurface");
             if (shader == null) throw new System.InvalidOperationException("Resources/CliffSurface shader missing");
@@ -63,14 +78,23 @@ namespace SuperVision.ExperimentalClimb
             outlineMaterial.SetFloat("_Unlit", 1); outlineMaterial.SetFloat("_ZWrite", 0);
             outlineMaterial.renderQueue = 3100;
             SummitHeight=Mathf.Max(layout.Bounds.max.y+style.summitRise,minimumSummitHeight);
-            var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight);
+            surfaceMaterial.SetFloat("_RevealBottomY", layout.Bounds.min.y - style.bottomMargin);
+            surfaceMaterial.SetFloat("_RevealTopY", SummitHeight);
+            surfaceMaterial.SetFloat("_RevealFeather", .075f);
+            outlineMaterial.SetFloat("_RevealBottomY", layout.Bounds.min.y - style.bottomMargin);
+            outlineMaterial.SetFloat("_RevealTopY", SummitHeight);
+            outlineMaterial.SetFloat("_RevealFeather", .075f);
+            var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight,footprints);
             SurfaceMesh=geometry.Mesh;
             BaseRim=geometry.BaseRim;
             var baseCenter=Vector3.zero;
             foreach(var point in BaseRim) baseCenter+=point;
             if(BaseRim.Length>0) baseCenter/=BaseRim.Length;
             else baseCenter=SurfaceMesh.bounds.center;
-            FloorReference=new Vector3(baseCenter.x,-Mathf.Clamp(groundStyle.eyeClearance,.8f,1.4f),baseCenter.z);
+            // The forest Terrain and the generated cliff must share the very same ground
+            // height. The old eye-clearance reference sat below this edge and left a visible
+            // air gap beneath the cliff on device.
+            FloorReference=new Vector3(baseCenter.x,layout.Bounds.min.y-style.bottomMargin,baseCenter.z);
             gameObject.AddComponent<MeshFilter>().sharedMesh=SurfaceMesh;
             face=gameObject.AddComponent<MeshRenderer>();face.sharedMaterial=surfaceMaterial;
             face.shadowCastingMode=ShadowCastingMode.Off;face.receiveShadows=false;
@@ -149,9 +173,14 @@ namespace SuperVision.ExperimentalClimb
             if(surfaceMaterial==null)return;
             chalk?.SetReveal(reveal);
             surfaceMaterial.SetFloat("_Reveal",reveal);surfaceMaterial.SetFloat("_Opacity",Opacity);
-            surfaceMaterial.SetFloat("_ZWrite",Opacity>=.999f?1:0);surfaceMaterial.renderQueue=Opacity>=.999f?2000:3000;
+            // Until the reveal finishes this must remain genuinely transparent. Writing
+            // depth while invisible would cut a black hole into the mixed-space view.
+            bool opaque = Opacity >= .999f && reveal >= .995f;
+            surfaceMaterial.SetFloat("_ZWrite",opaque ? 1 : 0);surfaceMaterial.renderQueue=opaque ? 2000 : 3000;
             face.enabled=Opacity>.001f && reveal>.001f;
-            foreach(var r in decorations)r.enabled=face.enabled;
+            // Summit props have unrelated local coordinates; show them only once the
+            // height-based cliff sweep has reached its final edge.
+            foreach(var r in decorations)r.enabled=face.enabled && reveal >= .995f;
             // Keep the same thin contour at 0–50%, fade it out towards full immersion.
             outlineMaterial.SetFloat("_Opacity",Mathf.Min(1,(1-Opacity)*2)*.65f*reveal);
         }

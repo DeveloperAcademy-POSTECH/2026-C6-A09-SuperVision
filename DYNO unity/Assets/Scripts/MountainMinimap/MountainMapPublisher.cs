@@ -25,7 +25,7 @@ namespace SuperVision.MountainMinimap
             if(run!=null && view==null && controller.courseView.Backdrop!=null && controller.courseView.Backdrop.IsBuilt) {
                 var cliff=controller.courseView.Backdrop;
                 float front=float.PositiveInfinity;
-                foreach(float x in new[]{.16f,.52f})foreach(float y in new[]{-.59f,-.24f})front=Mathf.Min(front,cliff.DepthAt(x,y));
+                foreach(float x in new[]{.15f,.43f})foreach(float y in new[]{-.29f,.02f})front=Mathf.Min(front,cliff.DepthAt(x,y));
                 view=new GameObject("Spatial mountain minimap").AddComponent<MountainMapSceneView>();
                 view.Initialize(controller.courseView.PlacementPose,front,controller.courseView.material);
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS

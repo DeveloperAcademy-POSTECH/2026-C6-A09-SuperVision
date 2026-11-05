@@ -8,6 +8,7 @@ public enum ReachUnityTransport {
     nonisolated(unsafe) private static var sensor = Data()
     nonisolated(unsafe) private static var received = 0.0
     nonisolated(unsafe) private static var display = Data()
+    nonisolated(unsafe) private static var displayVersion: UInt64 = 0
     nonisolated(unsafe) private static var controls: Int32 = 0
     public static func readSensors() -> (Data, Double) {
         lock.lock(); defer { lock.unlock() }; return (sensor, received)
@@ -16,13 +17,14 @@ public enum ReachUnityTransport {
         lock.lock(); defer { lock.unlock() }; controls = running ? (1 | (right ? 2 : 0)) : 0
     }
     public static func render(_ data: Data) {
-        lock.lock(); defer { lock.unlock() }; display = data
+        lock.lock(); defer { lock.unlock() }; display = data; displayVersion &+= 1
     }
     static func publish(_ pointer: UnsafePointer<CChar>?) {
         guard let pointer else { return }
         let data = Data(bytes: pointer, count: strlen(pointer))
         lock.lock(); defer { lock.unlock() }; sensor = data; received = CACurrentMediaTime()
     }
+    static func renderVersion() -> UInt64 { lock.withLock { displayVersion } }
     static func control() -> Int32 { lock.lock(); defer { lock.unlock() }; return controls }
     static func copyRender(_ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
         lock.lock(); defer { lock.unlock() }
@@ -32,6 +34,7 @@ public enum ReachUnityTransport {
 }
 @_cdecl("RC_ReachPublishSensors") public func rcReachPublishSensors(_ json: UnsafePointer<CChar>?) { ReachUnityTransport.publish(json) }
 @_cdecl("RC_ReachReadControl") public func rcReachReadControl() -> Int32 { ReachUnityTransport.control() }
+@_cdecl("RC_ReachRenderVersion") public func rcReachRenderVersion() -> UInt64 { ReachUnityTransport.renderVersion() }
 @_cdecl("RC_ReachCopyRender") public func rcReachCopyRender(_ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
     ReachUnityTransport.copyRender(output, capacity)
 }

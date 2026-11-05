@@ -14,6 +14,19 @@ namespace SuperVision.VirtualGloves
         IGlovePoseMapping mapping = new IdentityGlovePoseMapping();
         GloveTrackingSource source;
         public bool UsesSimulatedInput { get; private set; }
+        bool presentationEnabled = true;
+        public void SetPresentationEnabled(bool value)
+        {
+            if (presentationEnabled == value) return;
+            presentationEnabled = value;
+            for (int h = 0; h < 2; h++) ApplyDisplay(h);
+        }
+        void ApplyDisplay(int hand)
+        {
+            if (rigs[hand] == null) return;
+            if (presentationEnabled) rigs[hand].Apply(display[hand], Time.realtimeSinceStartupAsDouble);
+            else rigs[hand].SetVisible(false);
+        }
         public bool IsVisible(int hand) => rigs[hand] != null && rigs[hand].Visible;
         public void Initialize(GameObject left, GameObject right, Material material)
         {
@@ -52,7 +65,7 @@ namespace SuperVision.VirtualGloves
         void Present(int hand, IReadOnlyGlovePose pose)
         {
             mapping.Map(hand, pose, display[hand]);
-            rigs[hand].Apply(display[hand], Time.realtimeSinceStartupAsDouble);
+            ApplyDisplay(hand);
         }
         // Explicit fixture path only. Ordinary game entry never enables this.
         public void SubmitSimulatedPose(int hand, IReadOnlyGlovePose pose)
@@ -62,7 +75,7 @@ namespace SuperVision.VirtualGloves
         void LateUpdate()
         {
             for (int h = 0; h < 2; h++)
-                if (rigs[h] != null) rigs[h].Apply(display[h], Time.realtimeSinceStartupAsDouble);
+                ApplyDisplay(h);
         }
         void OnDisable()
         {

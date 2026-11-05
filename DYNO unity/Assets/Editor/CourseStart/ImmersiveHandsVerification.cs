@@ -16,17 +16,34 @@ public static class ImmersiveHandsVerification
         try
         {
             const string visibility = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
-            const string hidden = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string previous = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string menu = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : ([6, 8].contains(gamePhase) ? .visible : .hidden))";
+            const string phase = "    @AppStorage(\"DYNO.Development.phase\") private var gamePhase = 0\n";
+            const string hidden = ".upperLimbVisibility([6, 8].contains(gamePhase) ? .visible : hands)";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.xr.visionos/package.json");
             string template = File.ReadAllText(Path.Combine(package.resolvedPath, "Runtime/Plugins/visionos/UnityCompositorSpace.swift"));
             string legacy = SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(template, false);
             string fresh = SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(template, true);
             Check(legacy.Contains(visibility) && !legacy.Contains(hidden), "Legacy POC keeps configured visibility");
-            Check(fresh.Contains(hidden) && !fresh.Contains(visibility), "Title profile scopes hiding to full");
+            Check(fresh.Contains(hidden) && !fresh.Contains(visibility), "Game profile shows physical hands during menus");
             Check(SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(legacy, true) == fresh,
                 "Previously integrated output migrates to the fresh policy");
             Check(SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(fresh, true) == fresh,
                 "Repeated integration is stable");
+            string beforeMenus = legacy.Replace(visibility, previous);
+            string withMenus = beforeMenus.Replace(previous, menu).Replace("    @SceneBuilder var body:", phase + "    @SceneBuilder var body:");
+            Check(SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(beforeMenus, true) == fresh &&
+                SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(withMenus, true) == fresh,
+                "Previous single-scene hand policies migrate to fixed roles");
+            const string game = "spaceID: \"CompositorSpace\", style: .mixed, hands: .hidden";
+            Check(fresh.Contains(game) && fresh.Contains("spaceID: \"ReachMeasurementSpace\", style: .mixed, hands: .visible"),
+                "Separate mixed spaces preserve the game reveal and visible measurement hands");
+            string fixedFull = fresh.Replace(game, game.Replace(".mixed", ".full")).Replace(phase, "")
+                .Replace(hidden, ".upperLimbVisibility(hands)");
+            Check(SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(fixedFull, true) == fresh,
+                "Previous fixed full game migrates to mixed game with menu hands");
+            Check(fresh.Split(new[] { "private var gamePhase" }, StringSplitOptions.None).Length == 2,
+                "Menu phase state inserted exactly once");
             bool rejected = false;
             try { SuperVisionVisionOSPostprocessor.ConfigureMeasurementImmersionCode(template.Replace(visibility, ""), true); }
             catch (InvalidOperationException) { rejected = true; }

@@ -15,7 +15,7 @@ using UnityEngine.XR.Management;
 public sealed class ReachUnityPlatformBridge : MonoBehaviour
 {
     [Serializable] public class Point { public float x,y,z; public Point(Vector3 p) { x=p.x; y=p.y; z=-p.z; } }
-    [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
+    [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public double sourceTime; public int trackedKnuckleCount; public Point trackedPalmCenter,wristReferencedPalmCenter; public bool wristReferencedPalmValid; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
     [Serializable] public class Surface { public string id,kind; public float[] matrix; public float width,depth; }
     [Serializable] public class Sensors {
         public bool immersiveReady,providerRunning,headValid,planesRunning;
@@ -23,7 +23,12 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         public Surface[] planes=Array.Empty<Surface>(); public int handPermission,worldPermission; public string error="";
     }
     [Serializable] public class Display {
-        public bool hasTarget,hasPalm,hasStart;
+        public ReachSpatialProgressState spatialProgress;
+        public bool hasResultReview;
+        public ReachResultWorldView.Data resultReview;
+        public int resultSelection;
+        public bool hasTarget,hasPalm,hasStart,hasGuidanceBall,showStartMarker;
+        public Point guidanceBall; public double guidanceProgress; public string guidanceState;
         public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
     }
     readonly List<XRHandSubsystem> handSystems=new List<XRHandSubsystem>();
@@ -31,16 +36,33 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     XRHandSubsystem hands; Camera headCamera; Transform trackingSpace; ARPlaneManager planes;
     double handsAt=double.NegativeInfinity; Hand left=new Hand(),right=new Hand();
     int handPermission,worldPermission; float publishAt,planeAt; float diagnosticAt; Surface[] surfaces=Array.Empty<Surface>();
+    [Header("Display-only hand trail")]
+    [Min(.0001f)] public float trailThickness=.005f;
+    [Range(1,90)] public float trailRefreshHz=20;
+    [Header("Directional guide ball (not a contact target)")]
+    public Color guidanceBallColor=new Color(1f,.12f,.10f,1f);
+    [Min(.01f)] public float guidanceBallDiameter=.12f;
+    public Color trailColor=new Color(1f,1f,1f,.94f);
+    double nextTrailUpdate; string shownTrailKey;
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
-    ReachDottedTrail dottedTrail;
+    ReachObservedTrail observedTrail;
+    ReachResultWorldView resultView;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+    ulong lastRenderVersion = ulong.MaxValue;
+    [DllImport("__Internal")] static extern ulong RC_ReachRenderVersion();
+#endif
+    public ReachSpatialProgressStyle progressStyle=new ReachSpatialProgressStyle();
+    ReachSpatialProgress spatialProgress;
+    readonly ReachSpatialProgressInbox progressInbox=new ReachSpatialProgressInbox();
     Material markerMaterial,transparentMaterial; int route=-1;
     IntPtr diagnosticStatePointer,diagnosticReadPointer; int diagnosticNativeState=-2,diagnosticReadResult=-2;
     bool previousBackground,demoInitialized,reportedPlaneSnapshot; Matrix4x4 demoAnchor;
 #if UNITY_VISIONOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void RC_ReachPublishSensors([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
     [DllImport("__Internal")] static extern int RC_ReachReadControl();
-    [DllImport("__Internal")] static extern int RC_ReachReadHands(IntPtr provider,[Out] int[] flags,[Out] float[] positions);
+    [DllImport("__Internal")] static extern int RC_ReachReadPalmsWithWristReference(IntPtr provider,[Out] int[] flags,[Out] float[] positions,[Out] double[] sourceTimes,[Out] int[] fallbackValid);
+    [DllImport("__Internal")] static extern void RC_ReachResetWristReferences();
     [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
     [DllImport("__Internal")] static extern int RC_ReachCopyPlaneExtent(IntPtr provider,ulong idLow,ulong idHigh,[Out] float[] matrix,out float width,out float height);
     [DllImport("__Internal")] static extern int RC_ReachCopyRender([Out] byte[] bytes,int capacity);
@@ -68,12 +90,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         var shader=markerMaterial!=null ? markerMaterial.shader : Shader.Find("Universal Render Pipeline/Unlit");
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
-        dottedTrail=new ReachDottedTrail(transform,markerMaterial);
-        target=Dot("Reach target",0.024f,new Color(.514f,.89f,.804f));
-        palm=Dot("Observed palm",0.016f,new Color(.514f,.89f,.804f));
+        observedTrail=new ReachObservedTrail(transform,markerMaterial);
+        target=Dot("Automatic guidance ball (not measured hand)",guidanceBallDiameter,guidanceBallColor,Shader.Find("Universal Render Pipeline/Lit"));
+        palm=Dot("Observed palm (blue, measured)",0.016f,new Color(.12f,.5f,1f));
         start=Dot("Movement start",0.024f,Color.blue);
-        region=Dot("Return region",1, new Color(0,.3f,1,.14f));
+        region=Dot("Saved palm start position",.09f,new Color(1f,1f,1f,.5f));
         transparentMaterial=region.GetComponent<Renderer>().material;
+        transparentMaterial.SetOverrideTag("RenderType","Transparent");
         transparentMaterial.SetFloat("_Surface",1); transparentMaterial.SetFloat("_ZWrite",0);
         transparentMaterial.SetFloat("_SrcBlend",(float)UnityEngine.Rendering.BlendMode.SrcAlpha);
         transparentMaterial.SetFloat("_DstBlend",(float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -137,6 +160,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #if UNITY_VISIONOS && !UNITY_EDITOR
         int control=RC_ReachReadControl();
         if(control!=lastControl && loader!=null) {
+            RC_ReachResetWristReferences();
             if((control&1)!=0) {
                 if(loader.handSubsystem==null) loader.CreateHandSubsystem();
                 loader.StartHandSubsystem();
@@ -183,21 +207,32 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
                     " planes="+snapshot.planesRunning+"/"+snapshot.planes.Length+
                     " left="+JsonUtility.ToJson(snapshot.left)+" right="+JsonUtility.ToJson(snapshot.right));
             }
-            int size=RC_ReachCopyRender(displayBytes,displayBytes.Length);
-            if(size<0) { displayBytes=new byte[Math.Max(displayBytes.Length*2,-size)]; size=RC_ReachCopyRender(displayBytes,displayBytes.Length); }
-            if(size>0) {
-                string json=Encoding.UTF8.GetString(displayBytes,0,size);
-                if(json!=lastDisplay) { lastDisplay=json; display=JsonUtility.FromJson<Display>(json); }
+            ulong version = RC_ReachRenderVersion();
+            if (version != lastRenderVersion) {
+                int size=RC_ReachCopyRender(displayBytes,displayBytes.Length);
+                if(size<0) { displayBytes=new byte[Math.Max(displayBytes.Length*2,-size)]; size=RC_ReachCopyRender(displayBytes,displayBytes.Length); }
+                if(size>0) {
+                    string json=Encoding.UTF8.GetString(displayBytes,0,size);
+                    if(json!=lastDisplay) { lastDisplay=json; display=JsonUtility.FromJson<Display>(json); }
+                    lastRenderVersion = version;
+                }
             }
         }
 #endif
         if(display!=null) Render(display);
     }
-    Hand NativeHand(int[] flags,float[] positions,int hand) {
+    Hand NativeHand(int[] flags,float[] positions,double[] sourceTimes,int[] fallbackValid,int hand) {
         int f=hand*4,p=hand*6;
         var result=new Hand { tracked=flags[f]!=0,skeletonKnown=true,skeletonAvailable=flags[f+1]!=0,
-            wristValid=flags[f+2]!=0,knuckleValid=flags[f+3]!=0,sourceAge=positions[12+hand] };
+            wristValid=flags[f+2]!=0,knuckleValid=flags[f+3]!=0,sourceAge=positions[12+hand],sourceTime=sourceTimes[hand] };
         if(trackingSpace==null) { result.wristValid=false;result.knuckleValid=false;return result; }
+        result.trackedKnuckleCount=flags[8+hand];
+        int palm=14+3*hand;
+        if(result.trackedKnuckleCount>=2 || fallbackValid[hand]!=0) {
+            var center=new Point(trackingSpace.TransformPoint(new Vector3(positions[palm],positions[palm+1],-positions[palm+2])));
+            if(result.trackedKnuckleCount>=2) result.trackedPalmCenter=center;
+            else { result.wristReferencedPalmCenter=center; result.wristReferencedPalmValid=true; }
+        }
         result.wrist=new Point(trackingSpace.TransformPoint(new Vector3(positions[p],positions[p+1],-positions[p+2])));
         result.knuckle=new Point(trackingSpace.TransformPoint(new Vector3(positions[p+3],positions[p+4],-positions[p+5])));
         return result;
@@ -211,20 +246,23 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if((RC_ReachReadControl()&1)!=0) {
             foreach(var provider in ReachVisionOSNativeAccess.ActiveProviders())
                 if(RC_ReachProviderState(provider)==3) nativeError="공간 추적이 중단됐어요. 측정을 종료하고 다시 시작해주세요.";
-            var flags=new int[8];var positions=new float[14];
+            var flags=new int[10];var positions=new float[20];var sourceTimes=new double[2];var fallbackValid=new int[2];
             diagnosticStatePointer=ReachVisionOSNativeAccess.HandProvider;
             diagnosticNativeState=RC_ReachProviderState(diagnosticStatePointer);
             nativeHandsRunning=diagnosticNativeState==1;
             diagnosticReadPointer=ReachVisionOSNativeAccess.HandProvider;
-            diagnosticReadResult=RC_ReachReadHands(diagnosticReadPointer,flags,positions);
+            diagnosticReadResult=RC_ReachReadPalmsWithWristReference(diagnosticReadPointer,flags,positions,sourceTimes,fallbackValid);
             if(diagnosticReadResult!=0) {
-                left=NativeHand(flags,positions,0);right=NativeHand(flags,positions,1);handsAt=Time.realtimeSinceStartupAsDouble;
+                left=NativeHand(flags,positions,sourceTimes,fallbackValid,0);right=NativeHand(flags,positions,sourceTimes,fallbackValid,1);handsAt=Time.realtimeSinceStartupAsDouble;
             } else { left=new Hand();right=new Hand(); }
         }
 #endif
         bool headTracked=false;
         var headDevice=InputDevices.GetDeviceAtXRNode(XRNode.Head);
         headDevice.TryGetFeatureValue(CommonUsages.isTracked,out headTracked);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        if(!headTracked || trackingSpace==null) RC_ReachResetWristReferences();
+#endif
         if(Time.unscaledTime>=planeAt) {
             planeAt=Time.unscaledTime+.2f; var list=new List<Surface>();
             if(planes!=null && planes.enabled) foreach(var plane in planes.trackables) {
@@ -259,20 +297,21 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             planes=surfaces,handPermission=handPermission,worldPermission=worldPermission,
             error=!string.IsNullOrEmpty(nativeError) ? nativeError : ARSession.state==ARSessionState.Unsupported ? "이 기기에서 공간 추적을 사용할 수 없어요" : "" };
     }
-    GameObject Dot(string title,float diameter,Color color) {
+    GameObject Dot(string title,float diameter,Color color,Shader litShader=null) {
         var obj=GameObject.CreatePrimitive(PrimitiveType.Sphere); obj.name=title; obj.transform.SetParent(transform,false);
         obj.transform.localScale=Vector3.one*diameter; Destroy(obj.GetComponent<Collider>());
-        var mat=new Material(markerMaterial); mat.color=color; obj.GetComponent<Renderer>().sharedMaterial=mat;
+        var mat=litShader!=null ? new Material(litShader) : new Material(markerMaterial);
+        if(litShader!=null) mat.SetFloat("_Smoothness",.8f);
+        mat.color=color; obj.GetComponent<Renderer>().sharedMaterial=mat;
         obj.SetActive(false); return obj;
     }
     void Place(GameObject obj,Point point,bool visible,float diameter) {
-        visible=visible && point!=null; bool appeared=visible && !obj.activeSelf; obj.SetActive(visible);
+        visible=visible && point!=null; obj.SetActive(visible);
         if(!visible) return;
         var desired=UnityPoint(point);
         if(display.demo && demoInitialized) desired=demoAnchor.MultiplyPoint3x4(desired);
-        // Match the original display-only 45ms smoothing; raw samples are untouched.
-        obj.transform.position=obj==target && !appeared && route==display.route ?
-            Vector3.Lerp(obj.transform.position,desired,1-Mathf.Exp(-Time.unscaledDeltaTime/.045f)) : desired;
+        // Keep freezes exact; raw samples are untouched.
+        obj.transform.position=desired; // Native monotonic clock owns guide progress, including freezes.
         obj.transform.localScale=Vector3.one*diameter;
     }
     void Pool(List<GameObject> objects,Point[] points,float size,Color color,string title) {
@@ -286,21 +325,53 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             demoAnchor=Matrix4x4.TRS(headCamera.transform.position,headCamera.transform.rotation,Vector3.one)*Matrix4x4.Translate(Vector3.down*1.35f); demoInitialized=true;
         }
         if(!frame.demo) demoInitialized=false;
+        if (frame.hasResultReview && frame.resultReview != null) {
+            if (resultView == null) resultView = new ReachResultWorldView(markerMaterial);
+            resultView.Show(frame.resultReview, frame.resultSelection, frame.demo ? demoAnchor : Matrix4x4.identity,
+                            headCamera != null ? headCamera.transform : null);
+        } else if (resultView != null) { resultView.Dispose(); resultView = null; }
+        var now=ReachSpatialProgressInbox.Now;
+        progressInbox.Receive(frame.spatialProgress,now);
+        if(spatialProgress==null)spatialProgress=new ReachSpatialProgress(transform,progressStyle);
+        spatialProgress.Apply(progressInbox.Current(now),frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity);
+        var currentProgress=progressInbox.Current(now);
+        spatialProgress.PresentAboveBall(currentProgress,frame.hasGuidanceBall?frame.guidanceBall:null,frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity,headCamera!=null?headCamera.transform:null);
+        if(!frame.hasGuidanceBall && headCamera!=null) {
+            if(frame.hasPalm)AvoidPanelOcclusion(frame.palm,frame.demo);
+            if(frame.showTrail&&frame.trail!=null)foreach(var point in frame.trail)AvoidPanelOcclusion(point,frame.demo);
+        }
         // Keep sensor packets and reference transforms intact; this is visibility only.
-        // The target duplicates the actual palm in three-plane measurement.
-        Place(target,frame.target,false,.024f); Place(palm,frame.palm,frame.hasPalm,.016f);
-        Place(start,frame.start,frame.hasStart,.024f); Place(region,frame.start,frame.hasStart,frame.radius*2);
-        dottedTrail?.Apply(frame,demoAnchor);
+        // The translucent marker is the captured palm position, independent of the moving guide.
+        Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter); Place(palm,frame.palm,false,.016f);
+        Place(start,frame.start,false,.024f); Place(region,frame.start,frame.showStartMarker && frame.radius>0 && currentProgress!=null && currentProgress.visible,2*frame.radius);
+        // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.
+        if(shownTrailKey!=frame.trailKey) { observedTrail?.Dispose(); nextTrailUpdate=0; shownTrailKey=frame.trailKey; }
+        if(!frame.showTrail || string.IsNullOrEmpty(frame.trailKey)) { observedTrail?.Dispose(); nextTrailUpdate=0; }
+        else if(Time.realtimeSinceStartupAsDouble>=nextTrailUpdate) {
+            observedTrail?.Apply(frame,demoAnchor,trailThickness,trailColor);
+            nextTrailUpdate=Time.realtimeSinceStartupAsDouble+1.0/Mathf.Max(1,trailRefreshHz);
+        }
         Pool(trail,null,.005f,Color.white,"Observed trail");
         Pool(guides,null,.009f,new Color(.514f,.89f,.804f,.35f),"Guide"); route=frame.route;
     }
+    void AvoidPanelOcclusion(Point point,bool demo) {
+        if(point==null)return;var world=UnityPoint(point);
+        if(demo&&demoInitialized)world=demoAnchor.MultiplyPoint3x4(world);
+        spatialProgress.AvoidOccluding(headCamera.transform.position,world);
+    }
+    void OnDisable() {spatialProgress?.Hide();resultView?.Dispose();resultView=null;}
     void OnApplicationPause(bool paused) {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if(paused) RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
 #endif
     }
     void OnDestroy() {
-        dottedTrail?.Dispose();
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        RC_ReachResetWristReferences();
+#endif
+        resultView?.Dispose();
+        spatialProgress?.Dispose();
+        observedTrail?.Dispose();
         Application.runInBackground=previousBackground;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if(originalHandsRunning && loader!=null) loader.StartHandSubsystem();

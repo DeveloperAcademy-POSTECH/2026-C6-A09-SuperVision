@@ -33,7 +33,7 @@ public static class PlacementCausalityChecks
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         var rig=new GameObject("Controlled camera parent");
-        var camera=new GameObject("Controlled head").AddComponent<Camera>();camera.tag="MainCamera";
+        var camera=new GameObject("Controlled head").AddComponent<Camera>();camera.tag="MainCamera";camera.gameObject.AddComponent<AudioListener>();
         camera.transform.SetParent(rig.transform,false);camera.transform.localPosition=new Vector3(1,1.2f,-2);
         var root=new GameObject("Placement causality fixture");
         var view=root.AddComponent<PlaceholderCourseView>();

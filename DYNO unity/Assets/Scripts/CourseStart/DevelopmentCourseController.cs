@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using SuperVision.ReachData;
+using SuperVision.ExperimentalClimb;
 using UnityEngine;
 namespace SuperVision.CourseStart
 {
@@ -9,7 +10,7 @@ namespace SuperVision.CourseStart
     [DefaultExecutionOrder(100)]
     public sealed class DevelopmentCourseController : MonoBehaviour
     {
-        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused, Ending, Results, Starting }
+        public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused, Ending, Results, Starting, Calibrating }
         public Phase CurrentPhase { get; private set; }
         public int Countdown { get; private set; }
         public float RemainingSeconds { get; private set; } = 180;
@@ -22,6 +23,8 @@ namespace SuperVision.CourseStart
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
         Coroutine preparation;
+        bool referenceConfigured;
+        string workspaceSnapshot;
         CourseHeadSample placement;
 #if UNITY_EDITOR
         public Func<CourseHeadSample> PlacementSampleOverride;
@@ -40,6 +43,7 @@ namespace SuperVision.CourseStart
         }
         void PreparationFailed(string reason) {
             ClearPreparationAttempt();CurrentPhase=Phase.Error;preparation=null;
+            PersonalizedExperiment.Status(reason);
             Debug.LogWarning("[DevelopmentCourse] "+reason);
         }
         SpatialGameControls controls;
@@ -100,9 +104,9 @@ namespace SuperVision.CourseStart
         public void HandleCommand(int command)
         {
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
-            PlacementDiagnostics.Mark("command", command);
+            if(command!=0)PlacementDiagnostics.Mark("command", command);
 #endif
-            if (command == 1) { ReturnToTitle(); Begin(); }
+            if (command == 1) { workspaceSnapshot=null; referenceConfigured=false; ReturnToTitle(); Begin(); }
             else if (command == 2) ReturnToTitle();
             else if (command == 3) Resume();
             else if (command == 4) Pause();
@@ -133,7 +137,7 @@ namespace SuperVision.CourseStart
         {
             if (CurrentPhase != Phase.Playing && CurrentPhase != Phase.Paused) return;
             if (reason < 1 || reason > 3) return;
-            EndReason = reason; SimulatedEnd = simulated || (courseView?.ClimbRun?.UsedSimulatedInput ?? false); endingSeconds = 0;
+            EndReason = reason; SimulatedEnd = simulated || (courseView?.ClimbRun?.UsedSimulatedInput ?? false) || (courseView?.ClimbRun?.Layout is PersonalizedCourse plan && plan.Input.isSynthetic); endingSeconds = 0;
             courseAudio?.StopClimb();
             courseAudio?.PlayOutcome(reason == 3);
             courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Ending;
@@ -142,6 +146,7 @@ namespace SuperVision.CourseStart
         public void Begin()
         {
             if (CurrentPhase != Phase.Title) return;
+            if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             RemainingSeconds = 180; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             preparation = StartCoroutine(Prepare());
@@ -156,16 +161,18 @@ namespace SuperVision.CourseStart
             try
             {
                 if (syntheticInput == null || courseView == null) throw new InvalidOperationException("Development input/view missing");
-                var result = ReachWorkspaceReader.Read(syntheticInput.text);
-                if (!result.isSynthetic || result.workflowStatus != "completed") throw new InvalidOperationException("Completed synthetic result required");
-                if (result.arms == null || result.arms.Length != 2 || Array.Exists(result.arms,
-                    arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
-                    throw new InvalidOperationException("Bilateral observation data required for this development fixture");
+                if(PersonalizedExperiment.Enabled && workspaceSnapshot==null)workspaceSnapshot=PersonalizedExperiment.UseSyntheticExample ? PersonalizedExperiment.ReadSyntheticFixture() : PersonalizedExperiment.ReadWorkspace();
+                var result = ReachWorkspaceReader.Read(PersonalizedExperiment.Enabled?workspaceSnapshot:syntheticInput.text);
+                if ((!PersonalizedExperiment.Enabled && !result.isSynthetic) || result.workflowStatus != "completed") throw new InvalidOperationException(PersonalizedExperiment.Enabled?"측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.":"Completed synthetic result required");
+                if (!PersonalizedExperiment.Enabled && (result.arms == null || result.arms.Length != 2 || Array.Exists(result.arms,
+                    arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0)))
+                    throw new InvalidOperationException(PersonalizedExperiment.Enabled?"양손 관찰 자료가 부족합니다. 측정을 재확인해 주세요.":"Bilateral observation data required for this development fixture");
 
             }
             catch (Exception error)
             {
                 Debug.LogWarning("[DevelopmentCourse] " + error.Message);
+                PersonalizedExperiment.Status(error.Message);
                 courseView?.Clear(); CurrentPhase = Phase.Error; preparation = null; yield break;
             }
             double deadline=Time.realtimeSinceStartupAsDouble+20;
@@ -175,9 +182,21 @@ namespace SuperVision.CourseStart
                 bool ready=false;
                 while(Time.realtimeSinceStartupAsDouble<deadline) {
                     if(gate.Observe(ReadPlacementSample(),out placement)){ready=true;break;}
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+                    var driver=Camera.main!=null?Camera.main.GetComponent<CoursePoseReadiness>():null;
+                    string reason=driver!=null?driver.CaptureEvidence().reason:"no-pose-driver";
+                    if(reason!=lastPlacementWaitReason){PlacementDiagnostics.Mark("placement-wait:"+reason);lastPlacementWaitReason=reason;}
+#endif
                     yield return null;
                 }
                 if(!ready)break;
+                if(PersonalizedExperiment.Enabled && !referenceConfigured) {
+                    courseView.PersonalizedWorkspaceJSON=workspaceSnapshot;
+                    courseView.generatedSettings.upper=PersonalizedExperiment.UpperDifficulty;
+                    courseView.courseSeed=PersonalizedExperiment.CourseSeed;
+                    referenceConfigured=true;
+                    deadline=Time.realtimeSinceStartupAsDouble+20;
+                }
                 bool built=false;
                 try { courseView.Prepare(placement);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed(error.Message);}
@@ -254,6 +273,7 @@ namespace SuperVision.CourseStart
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                if(PersonalizedExperiment.Enabled&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("홀드 접점 준비를 완료하지 못했습니다. 다시 시작해 주세요.");yield break;}
                 Countdown=0;
                 courseAudio?.BeginClimb();
                 controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
@@ -261,6 +281,9 @@ namespace SuperVision.CourseStart
             }
             PreparationFailed("정면을 바라보고 공간 추적이 준비된 뒤 다시 시작해 주세요.");
         }
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+        string lastPlacementWaitReason;
+#endif
 
         void RefreshHandPresentation()
         {
@@ -276,7 +299,7 @@ namespace SuperVision.CourseStart
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
-        public void Resume() { if (CurrentPhase == Phase.Paused) { courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
+        public void Resume() { if (CurrentPhase == Phase.Paused) { if(PersonalizedExperiment.Enabled)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
         public void RequestReturnToTitle(Action acknowledgment)
         {
             titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls };

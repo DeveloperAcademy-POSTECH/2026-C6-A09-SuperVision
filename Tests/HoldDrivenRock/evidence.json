@@ -1,0 +1,108 @@
+{
+  "date": "2026-11-05",
+  "sourceCoreCommit": "8615fcf",
+  "sourceAdapterCommit": "db1f774",
+  "unityVersion": "6000.3.27f1",
+  "unityEnvironment": "isolated minimal project, actual Unity Mesh and Quaternion, batchmode -nographics; not full app or Simulator",
+  "hostEnvironment": "Unity bundled Mono/Roslyn; array-backed Mesh; seeded pose rotation identity, facet normals and terrain arithmetic unchanged",
+  "fixtures": [
+    {
+      "file": "asymmetric-long.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 58,
+      "sha256": "9bcee5c970a5014e1e6215a6ee3f48aa89ac9a1ab9871d30242a2530ecb61a3d",
+      "committed": false
+    },
+    {
+      "file": "asymmetric-short.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 29,
+      "sha256": "7134088ea31db8aacc79b4eda8ed4d508c6230085157b70d6486f6ffeb25bfc8",
+      "committed": false
+    },
+    {
+      "file": "long-fitted.json",
+      "schema": "dyno-game-terrain-fixture/2",
+      "status": "Unity final fitted contacts",
+      "holds": 58,
+      "sha256": "485874003eb3d449d5a9a7aa81b707ba0c278b6ce8e5c1c2c87f0ed8fb8b92dc",
+      "committed": true
+    },
+    {
+      "file": "long.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 58,
+      "sha256": "69dfba8d2c08009a7e9905dc1be362f0a55e4f555b3ba6b502502b85189d81a8",
+      "committed": false
+    },
+    {
+      "file": "narrow-long.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 60,
+      "sha256": "7c9684c8a8bfa22c223cc852290a80036c604c4e45fd64bb89a136d93045feae",
+      "committed": false
+    },
+    {
+      "file": "narrow-short.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 30,
+      "sha256": "855fa8e3dff4fce21192f618190071267762340b7251b65b5c737c193f97eb0f",
+      "committed": false
+    },
+    {
+      "file": "short-fitted.json",
+      "schema": "dyno-game-terrain-fixture/2",
+      "status": "Unity final fitted contacts",
+      "holds": 29,
+      "sha256": "1c939ecd4d7a24ec47be310d97cd0832780c66ea8d1e5ddafdf113af8195a381",
+      "committed": true
+    },
+    {
+      "file": "short.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 29,
+      "sha256": "0fbf86168ccc02cb04823dc69aedbf224dd922f26a4d756166193c1ed8028d00",
+      "committed": false
+    },
+    {
+      "file": "wide-long.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 58,
+      "sha256": "69dfba8d2c08009a7e9905dc1be362f0a55e4f555b3ba6b502502b85189d81a8",
+      "committed": false
+    },
+    {
+      "file": "wide-short.json",
+      "schema": "dyno-game-terrain-fixture/1",
+      "status": "runtime_host_unfitted",
+      "holds": 29,
+      "sha256": "0fbf86168ccc02cb04823dc69aedbf224dd922f26a4d756166193c1ed8028d00",
+      "committed": false
+    }
+  ],
+  "unityLog": "local .local-work/terrain-unity.log; shared output/dyno-integration-20261105/terrain-unity.log",
+  "nativeReport": "unity-results.json",
+  "hostReport": "host-results.json",
+  "sourceIntegration": "Game output metadata: sourceIntegration=0d0ea8b; exported from ongoing game work, exact source snapshot not committed when delivered. Input hashes below identify the tested geometry.",
+  "knownLimits": [
+    "Runtime host v1 fixtures use conservative 0.13x0.10x0.12m bounds; v2 fitted short/long are checked separately.",
+    "Full app Debug/Release and device/Simulator behavior belong to the game integration. Terrain performed no full app build or Simulator screen inspection.",
+    "Single-valued front depth surface cannot support incompatible overlapping projected back planes; rejects these inputs without moving holds.",
+    "6000 triangles is a soft initial target; test allowance max(6000,150*holdCount).",
+    "Actual Unity 202-hold stress case: 17010 triangles, 1558.0204ms, exceeding provisional 1500ms host target; not a device benchmark."
+  ],
+  "nativeUnityExitCode": 0,
+  "nativeUnityLayouts": 37,
+  "nativeUnityAssertions": 552624,
+  "hostExitCode": 0,
+  "hostLayouts": 37,
+  "hostAssertions": 552607,
+  "benchmarkScope": "One local Mac generation sample per fixture, not mean/p95/device timing"
+}

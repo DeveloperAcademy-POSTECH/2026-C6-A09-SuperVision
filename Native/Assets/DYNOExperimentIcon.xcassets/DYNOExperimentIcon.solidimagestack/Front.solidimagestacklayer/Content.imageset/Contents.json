@@ -1,0 +1,13 @@
+{
+  "info" : {
+    "author" : "DYNO-blueprint",
+    "version" : 1
+  },
+  "images" : [
+    {
+      "idiom" : "vision",
+      "filename" : "Front.png",
+      "scale" : "2x"
+    }
+  ]
+}

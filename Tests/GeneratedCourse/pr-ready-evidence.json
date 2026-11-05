@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-05",
+  "baseCommit": "ad7fe9a167a386e3a10feeef2653543d26f4399d",
+  "scope": "Long random course and hidden debug hold markers; local PR preparation",
+  "sourceSHA256": {
+    "DYNO unity/Assets/Scripts/ExperimentalClimb/GeneratedCourse.cs": "d6beb7828c9c6a4d997817d9a24549d4b3ca3c01aecdd6139d8c088af13cbb66",
+    "DYNO unity/Assets/Scripts/ExperimentalClimb/PersonalizedExperiment.cs": "c831aa1b91ce422e613017f3674bb00ce727eb7db63613a60859ca5d39005f96",
+    "Native/AppUI/DevelopmentTitleView.swift": "0d6ee956ae49ba2b50fee1f6bc3801abccf3695f0522f166da9bcd5958555486",
+    "Native/SwiftCore/PersonalizedCourseBridge.swift": "857bce3826aae2bce6ecf6b7e7b543d8a614686e98033fa47b3dde8e286fb777"
+  },
+  "Unity": "6000.3.27f1",
+  "Xcode": "27.1",
+  "SDK": "visionOS Simulator27.0",
+  "plannerAssertions": 195755,
+  "nativeAssertions": [
+    32603,
+    32623
+  ],
+  "unityPlay": {
+    "defaultLongClean": "passed",
+    "codeOnlyShortMarkers": "passed",
+    "actualCompletionHeights": [
+      10.584,
+      5.292
+    ],
+    "retryPreservesSeedAndFinalContacts": true,
+    "newGameCapturesNextSelection": true,
+    "markerAllocationOffAndOn": "passed",
+    "input": "public mock hands; no actual hand/device claim",
+    "logCorrection": "Short run completed at5.292; its final upper=True label was printed after flags reset. Log ordering corrected afterward without gameplay changes."
+  },
+  "builds": {
+    "ordinaryExport": "passed",
+    "Debug": "BUILD SUCCEEDED",
+    "Release": "BUILD SUCCEEDED"
+  },
+  "screenReview": {
+    "ordinaryTitle": "directly inspected; difficulty/pattern pickers absent; start button and explicit dummy toggle retained",
+    "recording": "title-ui.mp4",
+    "wholeDecode": "passed",
+    "simulatorManualHandPlay": false
+  },
+  "userVideo": {
+    "file": "vision-pro-play-pr.mp4",
+    "durationSeconds": 64.033333,
+    "bytes": 7094752,
+    "wholeDecode": "passed",
+    "version": "pre-cleanup user-provided Vision Pro footage",
+    "uploaded": false
+  },
+  "currentChangeDeviceInstall": false,
+  "remotePublish": false,
+  "logs": {
+    "long-clean.log": {
+      "sha256": "218433fca2afb62a6e07ce8938e4004672571011b0b320be8e7a73cdec364317",
+      "bytes": 67474
+    },
+    "short-markers.log": {
+      "sha256": "c13787211555bcc5471694584a69972416201032e52768828ae3182d88c982d1",
+      "bytes": 54596
+    },
+    "native.log": {
+      "sha256": "dd358493e37b5b6290d9b7b791a747a20a3e52d3c0dcbe65a6877d9e881d24bc",
+      "bytes": 2596
+    },
+    "export.log": {
+      "sha256": "8921c1cf70c29502f4c573e255e4aff610be530d9df97b049bb91426deed4a34",
+      "bytes": 1484811
+    },
+    "debug.log": {
+      "sha256": "83b871ded9674e2c4f2d9ce2cc342736f355836f02693c3fe99402d648b04133",
+      "bytes": 1775271
+    },
+    "release.log": {
+      "sha256": "e2c1498fc8fce7a44cfd1a906efd6528ebfd2e8970efe5047e677f1b07cc55ee",
+      "bytes": 1770993
+    },
+    "title-record.log": {
+      "sha256": "c295432cb8596cdf699ccb7e23f90873a03de441fdfc4305acfaef0d76ae97f5",
+      "bytes": 291
+    }
+  },
+  "artifactLocation": "local .local-work/pr-ready-20261105; binaries, original user footage, logs and drafts excluded from Git"
+}

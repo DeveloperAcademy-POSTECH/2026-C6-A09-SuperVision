@@ -7,6 +7,7 @@
 
 import Foundation
 import SwiftUI
+import UIKit
 
 // Title/game capability set by measurement-profile exports, including non-development builds.
 private var developmentLauncherEnabled: Bool {
@@ -37,6 +38,11 @@ private var developmentOpenWindows = Set<String>()
 @_cdecl("RC_DevelopmentPublish")
 public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     guard developmentLauncherEnabled else { return }
+    if UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
+        // A late player frame must not reopen the abandoned game's controls.
+        if phase == 0 { developmentPreviousPhase = 0 }
+        return
+    }
     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "DYNO.Development.updatedAt")
     UserDefaults.standard.set(Int(phase), forKey: "DYNO.Development.phase")
     UserDefaults.standard.set(Int(countdown), forKey: "DYNO.Development.countdown")
@@ -44,13 +50,18 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     if phase == 0 && developmentTitleMailbox.ownsWindows { return }
     if phase != 0 { developmentTitleMailbox.beganGame() }
     if phase != developmentPreviousPhase {
+        let previous = developmentPreviousPhase
         developmentPreviousPhase = phase
         DispatchQueue.main.async {
             // Keep scene sessions (and their placements) for the whole game visit.
             // Preparing/Dissolving are also visited by Restart; they are not exits.
-            let inGame = [1, 2, 3, 5, 6, 7, 8, 9].contains(phase)
+            let inGame = [1, 2, 3, 5, 6, 7, 8, 9, 10].contains(phase)
             func openOnce(_ id: String) {
-                if developmentOpenWindows.insert(id).inserted { EnvironmentValues().openWindow(id: id) }
+                let key = "DYNO.Development.windowPresent." + id
+                if let present = UserDefaults.standard.object(forKey: key) as? Bool, !present {
+                    developmentOpenWindows.remove(id)
+                }
+                if developmentOpenWindows.insert(id).inserted { EnvironmentValues().openWindow(id: id, value: id) }
             }
             if inGame {
                 openOnce("development-cue")
@@ -63,9 +74,12 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
                     openOnce("development-game-menu")
                 }
             } else {
+                if UIApplication.shared.applicationState == .active &&
+                    (phase == 4 || (phase == 0 && [1, 2, 3, 5, 6, 7, 8, 9].contains(previous))) {
+                    EnvironmentValues().openWindow(id: "rehab-settings", value: "rehab-settings")
+                }
                 for id in developmentOpenWindows { EnvironmentValues().dismissWindow(id: id) }
                 developmentOpenWindows.removeAll()
-                if phase == 4 { EnvironmentValues().openWindow(id: "rehab-settings") }
             }
         }
     }

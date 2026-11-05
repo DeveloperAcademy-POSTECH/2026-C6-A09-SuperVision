@@ -24,6 +24,7 @@ public static class TitleEntryBuildVerification
             if (!Application.isBatchMode || EditorUserBuildSettings.activeBuildTarget != BuildTarget.VisionOS ||
                 string.IsNullOrEmpty(output) || Directory.Exists(output))
                 throw new InvalidOperationException("Batch VisionOS and a fresh DYNO_TITLE_EXPORT directory required");
+            if(Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1")GeneratedCourseChecks.Verify();
             var scene = EditorSceneManager.OpenScene(ReachMeasurementSetup.ScenePath);
             TitleSceneBuildProcessor.Configure(scene);
             TitleSceneBuildProcessor.Configure(scene);
@@ -49,7 +50,7 @@ public static class TitleEntryBuildVerification
             if (File.ReadAllText(entry) != original || original.Contains("ReachUnityRootView()"))
                 throw new InvalidOperationException("Repeated integration changed the title entry");
             foreach (string id in new[] { "rehab-settings", "development-cue", "development-pause", "development-game-menu" })
-                if (original.Split(new[] { "WindowGroup(id: \"" + id + "\")" }, StringSplitOptions.None).Length != 2)
+                if (original.Split(new[] { id == "rehab-settings" ? "WindowGroup(id: \"" + id + "\", for: String.self)" : "DevelopmentGameControlScene(id: \"" + id + "\")" }, StringSplitOptions.None).Length != 2)
                     throw new InvalidOperationException("Missing or duplicate window: " + id);
             Debug.Log("TITLE_ENTRY_ORDINARY_EXPORT_PASSED: non-development measurement scene, game dependencies, idempotent integration");
             exit = 0;

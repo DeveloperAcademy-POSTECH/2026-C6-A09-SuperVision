@@ -69,13 +69,30 @@ namespace SuperVision.ReachData
             if(r.fitDiagnostics!=null) Require(r.fitDiagnostics.supportedDirections>=0&&r.fitDiagnostics.unknownDirections>=0&&r.fitDiagnostics.supportedDirections+r.fitDiagnostics.unknownDirections==r.boundarySamples.Length&&Finite(r.fitDiagnostics.maximumAbsoluteRadialDifference)&&Finite(r.fitDiagnostics.meanAbsoluteRadialDifference),"Invalid boundary fit diagnostics");
             Require(r.status!="partialCandidate"||(Valid(r.center)&&r.triangles.Length>0),"Candidate without angular support");
         }
-        public static RegionEvidence RadialLimit(AssumedRegion r,Vector3 direction,bool contracted=true) {
+        // Reuse topology for a fixed planning input. No global cache and no inferred geometry.
+        // Create a new query object if triangle indices change.
+        public sealed class PreparedQueries {
+            readonly AssumedRegion region;
+            readonly Dictionary<ulong,int> edges;
+            public PreparedQueries(AssumedRegion value) { region=value;edges=BuildEdges(value); }
+            public RegionEvidence RadialLimit(Vector3 direction,bool contracted=true)=>AssumedReachRegionReader.RadialLimit(region,direction,contracted,edges);
+            public RegionEvidence Query(Vector3 position,string frameID,bool contracted=true)=>AssumedReachRegionReader.Query(region,position,frameID,contracted,edges);
+        }
+        static ulong EdgeKey(int a,int b)=>((ulong)(uint)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
+        static Dictionary<ulong,int> BuildEdges(AssumedRegion r) {
+            var edges=new Dictionary<ulong,int>();
+            if(r?.triangles!=null)foreach(var f in r.triangles)for(int i=0;i<3;i++) {
+                ulong key=EdgeKey(f.indices[i],f.indices[(i+1)%3]);
+                edges.TryGetValue(key,out int count);edges[key]=count+1;
+            }
+            return edges;
+        }
+        public static RegionEvidence RadialLimit(AssumedRegion r,Vector3 direction,bool contracted=true)=>RadialLimit(r,direction,contracted,null);
+        static RegionEvidence RadialLimit(AssumedRegion r,Vector3 direction,bool contracted,Dictionary<ulong,int> edges) {
             Require(Finite(direction.x)&&Finite(direction.y)&&Finite(direction.z)&&direction.sqrMagnitude>0,"Invalid direction");
             if(r==null||r.status!="partialCandidate"||r.center==null) return new RegionEvidence {State="unknown",Relation="unknown",ObservationIDs=Array.Empty<string>()};
             var d=direction.normalized; float? best=null; string[] ids=Array.Empty<string>();bool angularBoundary=false;
-            var edges=new Dictionary<string,int>();
-            Func<int,int,string> key=(a,b)=>Math.Min(a,b)+":"+Math.Max(a,b);
-            foreach(var f in r.triangles) for(int i=0;i<3;i++) {string k=key(f.indices[i],f.indices[(i+1)%3]);int count;edges.TryGetValue(k,out count);edges[k]=count+1;}
+            if(edges==null)edges=BuildEdges(r);
             foreach(var face in r.triangles) {
                 var a=r.nodes[face.indices[0]].position.Vector-r.center.Vector;
                 var b=r.nodes[face.indices[1]].position.Vector-r.center.Vector;
@@ -85,7 +102,7 @@ namespace SuperVision.ReachData
                 float sum=coeff.x+coeff.y+coeff.z;
                 if(Mathf.Min(coeff.x,Mathf.Min(coeff.y,coeff.z))<-.00001f||sum<=0) continue;
                 float radius=1/sum-(contracted?r.parameters.inwardMargin:0); if(radius<=0) continue;
-                bool onEdge=false;for(int i=0;i<3;i++) if(Mathf.Abs(coeff[i]/sum)<=.00001f&&edges[key(face.indices[(i+1)%3],face.indices[(i+2)%3])]==1) onEdge=true;
+                bool onEdge=false;for(int i=0;i<3;i++) if(Mathf.Abs(coeff[i]/sum)<=.00001f&&edges[EdgeKey(face.indices[(i+1)%3],face.indices[(i+2)%3])]==1) onEdge=true;
                 if(!best.HasValue||radius>best.Value) {
                     best=radius;angularBoundary=onEdge;var support=new HashSet<string>();foreach(int i in face.indices) foreach(string id in r.nodes[i].supportIDs) support.Add(id);
                     var sorted=new List<string>(support);sorted.Sort(StringComparer.Ordinal);ids=sorted.ToArray();
@@ -93,7 +110,8 @@ namespace SuperVision.ReachData
             }
             return new RegionEvidence {State=best.HasValue?"assumedReachable":"unknown",Relation=best.HasValue?"boundary":"unknown",RadialLimit=best,AngularBoundary=angularBoundary,ObservationIDs=ids};
         }
-        public static RegionEvidence Query(AssumedRegion r,Vector3 position,string frameID,bool contracted=true) {
+        public static RegionEvidence Query(AssumedRegion r,Vector3 position,string frameID,bool contracted=true)=>Query(r,position,frameID,contracted,null);
+        static RegionEvidence Query(AssumedRegion r,Vector3 position,string frameID,bool contracted,Dictionary<ulong,int> edges) {
             Require(Finite(position.x)&&Finite(position.y)&&Finite(position.z),"Invalid point");
             if(r==null) return new RegionEvidence {State="unknown",Relation="unknown",ObservationIDs=Array.Empty<string>()};
             Require(r.frameID==frameID,"Assumed-region frame mismatch");
@@ -105,7 +123,7 @@ namespace SuperVision.ReachData
                 foreach(int i in indices) if(r.nodes[i].radius>(contracted?r.parameters.inwardMargin:0)) {node=r.nodes[i];break;}
                 return new RegionEvidence {State=node!=null?"assumedReachable":"unknown",Relation=node!=null?"boundary":"unknown",RadiusFromCenter=length,ObservationIDs=node!=null?node.supportIDs:Array.Empty<string>()};
             }
-            var result=RadialLimit(r,delta,contracted);result.RadiusFromCenter=length;
+            var result=RadialLimit(r,delta,contracted,edges);result.RadiusFromCenter=length;
             if(!result.RadialLimit.HasValue) return result;
             float limit=result.RadialLimit.Value;
             result.Relation=length>limit+r.parameters.boundaryTolerance?"outside":(Mathf.Abs(length-limit)<=r.parameters.boundaryTolerance||result.AngularBoundary?"boundary":"inside");

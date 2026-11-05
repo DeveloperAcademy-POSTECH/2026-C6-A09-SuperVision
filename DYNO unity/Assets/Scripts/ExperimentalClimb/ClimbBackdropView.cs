@@ -25,7 +25,7 @@ namespace SuperVision.ExperimentalClimb
         public Vector3 FloorReference { get; private set; }
         ClimbGroundStyle groundStyle;
         public float OutlineOpacity => outlineMaterial == null ? 0 : outlineMaterial.GetFloat("_Opacity");
-        SeededClimbLayout layout;
+        IClimbLayout layout;
         CliffStyle style;
         Material surfaceMaterial, outlineMaterial;
         MeshRenderer face;
@@ -50,14 +50,24 @@ namespace SuperVision.ExperimentalClimb
                 var p=layout[i].position;
                 Mounts[i]=new Vector3(p.x,p.y,layout.FacetFor(i).Depth(p.x,p.y));
             }
-            // The cliff is a layout-owned surface, not a hold-model-owned surface. Waiting
-            // for hold fitting made it miss its reveal interval whenever holds were kept
-            // inactive for the opening choreography. Reserve enough summit clearance now;
-            // contact fitting can continue independently while the cliff sweeps upward.
+            var footprints=new RockMountFootprint[run.Count];
+            for(int i=0;i<footprints.Length;i++) {
+                var contact=run.Holds[i].GetComponent<OrientedHoldContact>();
+                if(contact==null)throw new System.InvalidOperationException("Fitted hold contact missing");
+                var bounds=contact.LocalBounds;Vector2 min=Vector2.positiveInfinity,max=Vector2.negativeInfinity;
+                for(int corner=0;corner<4;corner++) {
+                    var back=new Vector3((corner&1)==0?bounds.min.x:bounds.max.x,(corner&2)==0?bounds.min.y:bounds.max.y,bounds.max.z);
+                    var p=transform.InverseTransformPoint(contact.transform.TransformPoint(back));
+                    var xy=new Vector2(p.x,p.y);min=Vector2.Min(min,xy);max=Vector2.Max(max,xy);
+                }
+                footprints[i]=new RockMountFootprint((min+max)*.5f,(max-min)*.5f+Vector2.one*.005f);
+            }
+            // Reserve summit clearance before the reveal begins while retaining the fitted
+            // hold footprints used by personalized terrain generation.
             float safeSummitHeight = layout.Bounds.max.y + Mathf.Max(style.summitRise, .45f);
-            Build(layout,Mathf.Max(safeSummitHeight, run.MinimumSummitHeight));
+            Build(layout,Mathf.Max(safeSummitHeight, run.MinimumSummitHeight),footprints);
         }
-        void Build(SeededClimbLayout layout,float minimumSummitHeight)
+        void Build(IClimbLayout layout,float minimumSummitHeight,RockMountFootprint[] footprints)
         {
             var shader = Resources.Load<Shader>("CliffSurface");
             if (shader == null) throw new System.InvalidOperationException("Resources/CliffSurface shader missing");
@@ -74,7 +84,7 @@ namespace SuperVision.ExperimentalClimb
             outlineMaterial.SetFloat("_RevealBottomY", layout.Bounds.min.y - style.bottomMargin);
             outlineMaterial.SetFloat("_RevealTopY", SummitHeight);
             outlineMaterial.SetFloat("_RevealFeather", .075f);
-            var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight);
+            var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight,footprints);
             SurfaceMesh=geometry.Mesh;
             BaseRim=geometry.BaseRim;
             var baseCenter=Vector3.zero;

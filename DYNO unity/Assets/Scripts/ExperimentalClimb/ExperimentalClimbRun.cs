@@ -92,6 +92,9 @@ namespace SuperVision.ExperimentalClimb
                 var visual=hold.transform.Find("Visual")??hold.transform;
                 foreach(var renderer in visual.GetComponentsInChildren<Renderer>(true))
                 {
+                    // Intro presentation uses forceRenderingOff and leaves the selected
+                    // renderer enabled. Keep excluding intentionally disabled alternate
+                    // model variants so they cannot distort the fitted hold size.
                     if(!renderer.enabled || renderer is ParticleSystemRenderer)continue;
                     if(!found){bounds=renderer.bounds;found=true;}else bounds.Encapsulate(renderer.bounds);
                 }

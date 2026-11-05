@@ -112,7 +112,10 @@ struct DevelopmentTitleView: View {
         // Always perform a deliberate space transition, including after measurement or re-entry.
         await prepareDevelopmentReturnToTitle()
         await dismissSpace()
-        ReachMeasurementImmersion.setMeasuring(false)
+        // Keep the climbing entry mixed. Switching to full is a discrete compositor
+        // transition, whereas the Unity cliff and forest can fade over the real room.
+        // Do not use visionOS progressive style: Unity's Metal drawable cannot present through it.
+        ReachMeasurementImmersion.setMeasuring(true)
         switch await openSpace(id: "CompositorSpace") {
         case .opened:
             let openedAt = CACurrentMediaTime()
@@ -131,9 +134,16 @@ struct DevelopmentTitleView: View {
             }
             launchError = "게임 공간 준비가 늦어지고 있어요. 다시 시도해 주세요."
             await dismissSpace()
-        case .userCancelled: launchError = "공간 열기를 취소했어요. 다시 시도할 수 있어요."
-        case .error: launchError = "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
-        @unknown default: launchError = "게임 공간 상태를 확인하지 못했어요."
+            ReachMeasurementImmersion.setMeasuring(false)
+        case .userCancelled:
+            ReachMeasurementImmersion.setMeasuring(false)
+            launchError = "공간 열기를 취소했어요. 다시 시도할 수 있어요."
+        case .error:
+            ReachMeasurementImmersion.setMeasuring(false)
+            launchError = "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
+        @unknown default:
+            ReachMeasurementImmersion.setMeasuring(false)
+            launchError = "게임 공간 상태를 확인하지 못했어요."
         }
     }
     @MainActor private func returnToTitle() async {
@@ -144,6 +154,7 @@ struct DevelopmentTitleView: View {
         opening = true
         await prepareDevelopmentReturnToTitle()
         await dismissSpace()
+        ReachMeasurementImmersion.setMeasuring(false)
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.command")
         phase = 0; pending = false; opening = false
         recovery.gameEnded()

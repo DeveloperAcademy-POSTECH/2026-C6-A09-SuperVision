@@ -198,19 +198,70 @@ namespace SuperVision.CourseStart
                     deadline=Time.realtimeSinceStartupAsDouble+20;
                 }
                 bool built=false;
-                try { courseView.Prepare(placement.pose);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                try { courseView.Prepare(placement);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed(error.Message);}
                 if(!built)yield break;
+                // Start the reveal clock only after both independent visual systems exist.
+                // This prevents a slow additive load from receiving an already-finished
+                // reveal value and popping in at a different moment on each launch.
+                double visualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
+                while (Time.realtimeSinceStartupAsDouble < visualReadyDeadline &&
+                    (!courseView.IsEnvironmentReady || courseView.Backdrop == null || !courseView.Backdrop.IsBuilt))
+                    yield return null;
+                if (!courseView.IsEnvironmentReady || courseView.Backdrop == null || !courseView.Backdrop.IsBuilt)
+                {
+                    PreparationFailed("클라이밍 환경을 준비하지 못했어요. 잠시 후 다시 시작해 주세요.");
+                    yield break;
+                }
                 CurrentPhase=Phase.Dissolving;
+                controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);controls.SetDimmed(true);
                 float elapsed=0;
-                while(elapsed<.8f && PlacementStillValid()) {
+                // 1. Ground establishes the user's footing before any vertical object.
+                courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(0);
+                while(elapsed<2.4f && PlacementStillValid()) {
                     elapsed+=Time.unscaledDeltaTime;
-                    courseView.SetReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/.8f)));
+                    courseView.SetFloorReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/2.4f)));
+                    courseView.SetHoldReveal(0);
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
-                courseView.SetReveal(1);
-                controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);
+
+                // 2. The forest/sky may begin after the ground, but is independent from
+                // the vertical climbing reveal so it never forces a black handoff.
+                elapsed=0;
+                while(elapsed<4.2f && PlacementStillValid()) {
+                    elapsed+=Time.unscaledDeltaTime;
+                    courseView.SetEnvironmentReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/3.8f)));
+                    // 3. Sweep the cliff from its floor edge to the summit.
+                    courseView.SetCliffReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/4.2f)));
+                    courseView.SetHoldReveal(0);
+                    yield return null;
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                courseView.SetFloorReveal(1); courseView.SetCliffReveal(1); courseView.SetEnvironmentReveal(1);
+
+                // 4. Only after the complete cliff is visible, reveal holds in a separate
+                // overlapping wave from the starting holds toward the summit. Hold models
+                // are allowed to fit while camera-hidden first; starting the wave before
+                // that completes caused launch-to-launch timing differences on device.
+                courseView.PrimeHoldReveal();
+                double holdVisualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
+                while (Time.realtimeSinceStartupAsDouble < holdVisualReadyDeadline &&
+                    !courseView.AreHoldVisualsReady)
+                    yield return null;
+                if (!courseView.AreHoldVisualsReady)
+                {
+                    PreparationFailed("홀드 모델을 준비하지 못했어요. 잠시 후 다시 시작해 주세요.");
+                    yield break;
+                }
+                elapsed=0;
+                while(elapsed<2.4f && PlacementStillValid()) {
+                    elapsed+=Time.unscaledDeltaTime;
+                    courseView.SetHoldReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/2.4f)));
+                    yield return null;
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                courseView.SetHoldReveal(1);
                 elapsed=0;
                 while(elapsed<3.6f && PlacementStillValid()) {
                     if(elapsed<3){

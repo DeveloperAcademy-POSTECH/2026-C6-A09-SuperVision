@@ -38,8 +38,8 @@ namespace SuperVision.CourseStart
             public uint trackingState;
             public Vector3 devicePosition;
             public Quaternion deviceRotation;
-            public bool immersiveReady, backdropBuilt, visualsFitted;
-            public float cameraYOffset, wallDepth, motorHeight, progress;
+            public bool immersiveReady, backdropBuilt, visualsFitted, floorTracked;
+            public float cameraYOffset, wallDepth, motorHeight, progress, trackedFloorY, courseGroundY, cliffFloorY;
             public PoseRecord head, cameraParent, xrOrigin, course, scenery, environment, minimap;
             public Vector3 headInCourse, firstHoldInHead;
             public bool hasFirstHold;
@@ -93,6 +93,7 @@ namespace SuperVision.CourseStart
             var head=Camera.main != null ? Camera.main.transform : null;
             var origin=head != null ? head.GetComponentInParent<XROrigin>() : null;
             var map=c != null ? c.GetComponent<MountainMapPublisher>() : null;
+            var floor=CourseHeadSample.Read();
             var device=InputDevices.GetDeviceAtXRNode(XRNode.Head);
             var r=new Record { frame=Time.frameCount, time=Time.realtimeSinceStartupAsDouble,
                 utc=DateTime.UtcNow.ToString("O"), reason=reason, visit=visit, command=command,
@@ -105,6 +106,10 @@ namespace SuperVision.CourseStart
                 environment=PoseRecord.Read(view != null ? view.EnvironmentRoot : null), minimap=PoseRecord.Read(map != null ? map.MapRoot : null),
                 backdropBuilt=view != null && view.Backdrop != null && view.Backdrop.IsBuilt,
                 wallDepth=view != null && view.Backdrop != null ? view.Backdrop.FrontDepth : 0,
+                floorTracked=floor.hasFloor, trackedFloorY=floor.floorY,
+                courseGroundY=view != null ? view.GroundWorldY : 0,
+                cliffFloorY=view != null && view.Backdrop != null && view.Backdrop.IsBuilt
+                    ? view.Backdrop.transform.TransformPoint(view.Backdrop.FloorReference).y : 0,
                 visualsFitted=run != null && run.VisualsFitted, simulatedInput=run != null && run.UsedSimulatedInput,
                 motorHeight=run != null && run.Motor != null ? run.Motor.Height : 0,
                 progress=run != null && run.Motor != null ? run.ProgressFraction : 0

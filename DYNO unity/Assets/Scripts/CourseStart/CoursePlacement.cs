@@ -8,6 +8,10 @@ namespace SuperVision.CourseStart
     {
         public bool valid;
         public bool hasHorizontalForward;
+        // A device floor is intentionally independent from head validity. It is captured
+        // with the accepted placement and never used as a live movement input.
+        public bool hasFloor;
+        public float floorY;
         public bool requiresFreshPose, freshPose;
         public Pose pose;
         public int cameraId, parentId;
@@ -32,8 +36,9 @@ namespace SuperVision.CourseStart
             for(int i=0;i<16;i++)finite &= !float.IsNaN(matrix[i])&&!float.IsInfinity(matrix[i]);
             bool valid=tracked&&finite;
             bool horizontal=forward.sqrMagnitude>.01f;
+            bool hasFloor=CourseFloorTracker.TryGetFloor(head,out float floorY);
             var sample=new CourseHeadSample { valid=valid, hasHorizontalForward=horizontal, pose=new Pose(head.position,valid&&horizontal?Quaternion.LookRotation(forward):Quaternion.identity),
-                cameraId=camera.GetInstanceID(),parentId=head.parent!=null?head.parent.GetInstanceID():0,parentMatrix=matrix };
+                hasFloor=CourseFloorTracker.TryGetFloor(head,out float floorY),floorY=floorY,cameraId=camera.GetInstanceID(),parentId=head.parent!=null?head.parent.GetInstanceID():0,parentMatrix=matrix };
 #if UNITY_VISIONOS && !UNITY_EDITOR
             sample.ApplyReadiness(camera.GetComponent<CoursePoseReadiness>());
 #endif
@@ -70,6 +75,9 @@ namespace SuperVision.CourseStart
         public bool Observe(CourseHeadSample sample,out CourseHeadSample ready)
         {
             ready=sample;
+            // Floor classification can arrive late (and is absent in Simulator). Use it when
+            // available, but never prevent a playable course solely because it is unavailable;
+            // PlaceholderCourseView then uses its documented eye-height fallback.
             return sample.valid&&sample.hasHorizontalForward&&(!sample.requiresFreshPose||sample.freshPose);
         }
     }

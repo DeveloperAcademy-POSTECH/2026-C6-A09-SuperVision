@@ -1,6 +1,6 @@
 Shader "DYNO/GameplayDim"
 {
-    Properties { _Opacity ("Opacity", Range(0, 1)) = 0 }
+    Properties { _Opacity ("Opacity", Range(0, 1)) = 0 _Color ("Color", Color) = (0, 0, 0, 1) }
     SubShader {
         Tags { "Queue"="Overlay" "RenderType"="Transparent" }
         Pass {
@@ -21,8 +21,8 @@ Shader "DYNO/GameplayDim"
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 return output;
             }
-            float _Opacity;
-            half4 frag(Varyings input) : SV_Target { return half4(0, 0, 0, _Opacity); }
+            float _Opacity; float4 _Color;
+            half4 frag(Varyings input) : SV_Target { return half4(_Color.rgb, _Opacity); }
             ENDHLSL
         }
     }

@@ -43,6 +43,11 @@ namespace SuperVision.ExperimentalClimb
         IEnumerator BuildWhenReady(ExperimentalClimbRun run)
         {
             if (run == null) yield break;
+            // The rock mesh follows the actual fitted hold footprints.  Those
+            // contacts are created by ExperimentalClimbRun.Start after the
+            // hidden hold visuals are activated, so never race that lifecycle.
+            while (run != null && !run.VisualsFitted) yield return null;
+            if (run == null) yield break;
             layout=run.Layout;
             if (layout == null) yield break;
             Mounts=new Vector3[run.Count];

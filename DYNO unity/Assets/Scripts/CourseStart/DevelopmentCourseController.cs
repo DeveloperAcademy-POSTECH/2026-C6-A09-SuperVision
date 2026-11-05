@@ -23,7 +23,11 @@ namespace SuperVision.CourseStart
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
         int measuredHand = -1; // 0 left, 1 right; -1 uses the direct-game fixture.
-        bool UsePersonalizedCourse => measuredHand < 0 && PersonalizedExperiment.Enabled;
+        // Capture the mode at the start of a run. Native settings can finish
+        // initializing after the title command, so reading them again midway
+        // through preparation could mix a direct game with stale workspace data.
+        bool usePersonalizedSession;
+        bool UsePersonalizedCourse => measuredHand < 0 && usePersonalizedSession;
         Coroutine preparation;
         bool referenceConfigured;
         string workspaceSnapshot;
@@ -163,6 +167,7 @@ namespace SuperVision.CourseStart
         IEnumerator Prepare()
         {
             CurrentPhase = Phase.Preparing;
+            usePersonalizedSession = measuredHand < 0 && PersonalizedExperiment.Enabled;
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("prepare-begin");
 #endif
@@ -181,11 +186,10 @@ namespace SuperVision.CourseStart
                 else if (measuredHand < 0)
                 {
                     if (syntheticInput == null) throw new InvalidOperationException("Development input missing");
-                    var result = ReachWorkspaceReader.Read(syntheticInput.text);
-                    if (!result.isSynthetic || result.workflowStatus != "completed" || result.arms == null ||
-                        result.arms.Length != 2 || Array.Exists(result.arms, arm => arm.workflowStatus != "completed" ||
-                        arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
-                        throw new InvalidOperationException("Completed bilateral development fixture required");
+                    // Direct game uses a seeded development course and does not
+                    // consume fixture geometry. Do not let stale parser data
+                    // block a normal launch or leak a previous personalized run.
+                    courseView.PersonalizedWorkspaceJSON = null;
                 }
 
             }
@@ -218,7 +222,7 @@ namespace SuperVision.CourseStart
                     deadline=Time.realtimeSinceStartupAsDouble+20;
                 }
                 bool built=false;
-                try { courseView.Prepare(placement, measuredHand);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                try { courseView.Prepare(placement, measuredHand);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed(error.Message);}
                 if(!built)yield break;
                 // Start the reveal clock only after both independent visual systems exist.

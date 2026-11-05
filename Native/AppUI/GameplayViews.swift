@@ -137,7 +137,8 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Personalized.amplification") private var amplification = true
     @AppStorage("DYNO.Personalized.status") private var personalizedStatus = ""
     @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
-    private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
+    @AppStorage("DYNO.Development.measuredGame") private var measuredGame = false
+    private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
     @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
@@ -195,7 +196,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text(game.ending).font(.largeTitle.bold())
                     Text("플레이 시간 \(Int(max(0, 180 - game.remaining)))초").font(.title3)
                     Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
-                    Text(personalized ? (game.simulated ? "모의 입력/종료 · 개인화 실험" : "개인화 A/B 실험") : (game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스")).font(.footnote).foregroundStyle(.secondary)
+                    let input = measuredGame ? "마비측 측정 결과 사용" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")
+                    Text(game.simulated ? "모의 입력/종료 · " + input : input).font(.footnote).foregroundStyle(.secondary)
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
                         .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {

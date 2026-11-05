@@ -94,11 +94,11 @@ namespace SuperVision.CourseStart
         }
 
         // Kept for editor fixtures and call sites that intentionally do not have AR floor data.
-        public void Prepare(Pose placement) => Prepare(new CourseHeadSample {
+        public void Prepare(Pose placement, int measuredHand = -1) => Prepare(new CourseHeadSample {
             valid = true, hasHorizontalForward = true, pose = placement
-        });
+        }, measuredHand);
 
-        public void Prepare(CourseHeadSample placement)
+        public void Prepare(CourseHeadSample placement, int measuredHand = -1)
         {
             Clear();
             camera = Camera.main;
@@ -168,7 +168,15 @@ namespace SuperVision.CourseStart
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
                 Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
-                Amplification.Initialize(content.transform, climbRun, material, PersonalizedWorkspaceJSON);
+                Transform amplificationFrame = content.transform;
+                if (measuredHand >= 0)
+                {
+                    // The measured palm boundary is head-relative; the course root is floor-aligned.
+                    amplificationFrame = new GameObject("Measured reach frame").transform;
+                    amplificationFrame.SetParent(content.transform, false);
+                    amplificationFrame.SetPositionAndRotation(PlacementPose.position, PlacementPose.rotation);
+                }
+                Amplification.Initialize(amplificationFrame, climbRun, material, PersonalizedWorkspaceJSON, measuredHand);
                 Gloves.SetMapping(Amplification);
             }
             SetReveal(0);

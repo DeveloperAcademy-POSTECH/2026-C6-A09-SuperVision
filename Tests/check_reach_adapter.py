@@ -6,6 +6,9 @@ import tempfile
 repo = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="ReachAdapter-") as folder:
     root = Path(folder)
+    wrist_check = root / "wrist-reference"
+    subprocess.run(["xcrun", "clang++", "-std=c++17", str(repo/"Tests/ReachWristReferenceChecks.mm"), "-o", str(wrist_check)], check=True)
+    subprocess.run([str(wrist_check)], check=True)
     inputs = [repo/"Native/AppUI/ReachMeasure"/name for name in
               ["ReachGeometry.swift", "ReachEnvironment.swift", "ReachWorkspace.swift",
                "AssumedReachRegion.swift", "HandTrackingService.swift"]]

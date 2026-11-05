@@ -8,7 +8,7 @@ import simd
     var latest: PalmObservation?; var deviceTransform: simd_float4x4?; var errorMessage: String?
     func start(hand: AffectedHand) async throws {}
     func stop() {}
-    func refreshDevice(at time: Double) {}
+    func refreshDevice(at time: Double, allowWristReference: Bool = false) {}
 }
 
 // Lock protects fault injection shared by the main actor and the storage actor.

@@ -231,6 +231,30 @@ struct HandTrackingState: Codable, Equatable {
     var skeletonAvailable: Bool? = nil
     var wristTracked: Bool? = nil
     var middleFingerKnuckleTracked: Bool? = nil
+    // Optional additive metadata: nil preserves pre-existing midpoint records.
+    var positionSource: String? = nil
+    var positionEstimated: Bool? = nil
+    var trackedKnuckleCount: Int? = nil
+    var hasKnownMeasurementPosition: Bool {
+        guard positionEstimated != true else { return false }
+        switch positionSource {
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
+        case "wrist": return wristTracked == true
+        case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
+        case nil: return wristTracked == true && middleFingerKnuckleTracked == true
+        default: return false
+        }
+    }
+    var hasMeasurementPosition: Bool {
+        guard positionEstimated != true else { return false }
+        switch positionSource {
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
+        case "wrist": return wristTracked == true
+        case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
+        case nil: return wristTracked != false && middleFingerKnuckleTracked != false
+        default: return false
+        }
+    }
 }
 enum TrackingLossReason: String, Codable {
     case valid, handUnavailable, providerUnavailable, handNotTracked, skeletonUnavailable
@@ -621,5 +645,250 @@ struct RoundTripDetector {
         if returnTravel >= min(0.025,peak*0.3), distance < peak*0.7 { returnObserved = true }
         if returnObserved && distances.max()! <= returnRadius { dwell += step } else { dwell = 0 }
         return time-began >= 3 && dwell >= 0.6
+    }
+}
+
+// A provider observation for one hand. Validity is evaluated independently per source timestamp.
+struct ReachHandObservation {
+    var position: SIMD3<Float>?
+    var time: Double?
+    var tracking: HandTrackingState
+    func isValid(now: Double, maximumAge: Double) -> Bool {
+        guard let position, position.allFinite, let time else { return false }
+        return tracking.providerRunning == true && tracking.handTracked == true && tracking.skeletonAvailable == true &&
+            (tracking.positionSource == "trackedPalmCenter" ? tracking.hasKnownMeasurementPosition : tracking.wristTracked == true && tracking.middleFingerKnuckleTracked == true && tracking.positionEstimated != true) &&
+            ReachGeometry.isFresh(now: now, timestamp: time, maximumAge: maximumAge)
+    }
+}
+
+// One recognition pose, never a movement trajectory. Head-relative distances are not arm lengths.
+struct ReachRecognizedHand: Codable {
+    var hand: AffectedHand
+    var position: Position3D
+    var sourceTime: Double
+    var tracking: HandTrackingState
+}
+struct ReachForwardReachMeasurement: Codable {
+    var id = UUID().uuidString
+    var hand: AffectedHand
+    var position: Position3D
+    var forwardDistance: Float
+    var headToHandDistance: Float
+    var frame: ReachFrame
+    var capturedAt: String
+    var monotonicTime: Double
+    var maximumSourceAge: Double
+    var recognitionHands: [ReachRecognizedHand]
+    var maximumExtensionVerified = false
+    var interpretation = "User instructed to extend both arms forward maximally; elbow/shoulder extension is not observed. Distances are relative to initial head, not anatomical arm length."
+    func validate() throws {
+        try frame.validate()
+        guard UUID(uuidString:id) != nil, ISO8601DateFormatter().date(from:capturedAt) != nil,
+              position.vector.allFinite, forwardDistance.isFinite, forwardDistance > 0,
+              abs(forwardDistance + position.z) < 0.00001,
+              headToHandDistance.isFinite, abs(headToHandDistance - simd_length(position.vector)) < 0.00001,
+              monotonicTime.isFinite, maximumSourceAge.isFinite, maximumSourceAge > 0, maximumSourceAge <= 1,
+              !maximumExtensionVerified, recognitionHands.count == 2, Set(recognitionHands.map(\.hand)).count == 2 else {
+            throw ReachDataError.invalid("forward reach measurement")
+        }
+        for value in recognitionHands {
+            guard value.position.z < 0,
+                  ReachHandObservation(position:value.position.vector,time:value.sourceTime,tracking:value.tracking).isValid(now:monotonicTime,maximumAge:maximumSourceAge) else {
+                throw ReachDataError.invalid("simultaneous hand recognition")
+            }
+        }
+        guard let left = recognitionHands.first(where: { $0.hand == .left }),
+              let right = recognitionHands.first(where: { $0.hand == .right }), left.position.x < right.position.x else {
+            throw ReachDataError.invalid("parallel forward recognition pose")
+        }
+        guard let selected = recognitionHands.first(where: { $0.hand == hand }), simd_distance(selected.position.vector, position.vector) < 0.00001 else {
+            throw ReachDataError.invalid("forward reach hand")
+        }
+    }
+}
+
+// Display-only body reference in the frozen initial-head frame, metres.
+// Head/device tracking does not provide a measured shoulder. Optional externally
+// calibrated shoulder input is accepted, but never required or inferred from #73's model.
+struct ReachGuidanceBodyReference {
+    var shoulder: SIMD3<Float>
+    var source: String
+    var radius: Float
+    var forwardOffset: Float
+    static func make(hand: AffectedHand, shoulder: SIMD3<Float>? = nil,
+                     halfShoulderWidth: Float = 0.18, headToShoulderDrop: Float = 0.22,
+                     radius: Float = 0.50, forwardOffset: Float = 0.75) -> Self {
+        let provided = shoulder.flatMap { $0.allFinite && $0.x * hand.sign > 0 && $0.y < 0 ? $0 : nil }
+        return .init(shoulder: provided ?? [hand.sign * halfShoulderWidth, -headToShoulderDrop, 0],
+                     source: provided == nil ? "estimated relative to initial head; not measured anatomy" : "externally calibrated shoulder in initial-head frame",
+                     radius: radius, forwardOffset: forwardOffset)
+    }
+    func path(for route: ReachRoute, hand: AffectedHand) -> ReachBallPathConfiguration {
+        var path = ReachBallPathConfiguration.defaults(for: route)
+        // A forward-shifted teaching arc prevents the cue from passing through the
+        // inferred torso. Its size is an adjustable visual prior, not arm length/ROM.
+        path.center = [shoulder.x * hand.sign, shoulder.y, shoulder.z - forwardOffset]
+        path.radius = radius
+        path.speed *= radius / 0.16 // preserve the previous per-movement cycle time
+        return path
+    }
+}
+
+enum ReachCueIndex {
+    static let opening = 0
+    static func preparation(_ stage: Int) -> Int { 2 * stage + 1 }
+    static func movement(_ stage: Int) -> Int { preparation(stage) + 1 }
+
+    // A palm can qualify between two published UI frames. A later state still
+    // enqueues its own preparation prompt before its movement direction.
+    static func forPresentation(_ state: String, stage: Int) -> [Int] {
+        switch state {
+        case "observingStart", "demonstrating": [opening]
+        case "preparing", "startRecognized": [preparation(stage)]
+        case "movementInstruction": [preparation(stage), movement(stage)]
+        default: []
+        }
+    }
+}
+
+// #75 display-only scaffold. Never a measurement target, reach estimate or detector input.
+struct ReachBallPathConfiguration {
+    var radius: Float = 0.16
+    var speed: Float = 0.07 // metres/second, constant along each circular arc
+    var startDelay: Double = 0.5
+    var center = SIMD3<Float>(0.10, -0.25, -0.40) // frozen head frame; x mirrored for left
+    private(set) var usesHeadFixedPath = false
+    static let guidedSpeedScale: Double = 0.8
+    private static let legSeconds: Double = 6 / guidedSpeedScale
+    private static let dwellSeconds: Double = 1
+    static var guidedReturnStart: Double { legSeconds + dwellSeconds }
+    static var headFixed: Self {
+        var path = Self()
+        path.usesHeadFixedPath = true
+        path.radius = 0.8
+        path.startDelay = 0
+        path.center = [0, -0.10, -path.radius]
+        return path
+    }
+    static func defaults(for route: ReachRoute) -> Self {
+        var value = Self()
+        if route == .frontalArc { value.speed = 0.06 }
+        if route == .sagittalArc { value.speed = 0.06; value.center = [0.16,-0.20,-0.40] }
+        return value
+    }
+    var isValid: Bool { radius.isFinite && radius > 0 && speed.isFinite && speed > 0 && startDelay.isFinite && startDelay >= 0 && center.allFinite }
+    var duration: Double {
+        usesHeadFixedPath ? 2 * Self.legSeconds + Self.dwellSeconds : Double(2 * Float.pi * radius / speed)
+    }
+    func position(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
+        if usesHeadFixedPath {
+            let time = Self.clampProgress(progress) * duration
+            // Ease both legs at the same speed with one stationary second at the endpoint.
+            let phase = min(time, duration - time) / Self.legSeconds
+            let travel = Self.ease(phase)
+            switch route {
+            case .horizontalSweep:
+                let angle = hand.sign * (70 * Float.pi / 180) * (1 - 2 * travel)
+                return [radius * sin(angle), -0.10, -radius * cos(angle)]
+            case .frontalArc:
+                let angle = Float.pi * travel
+                return [hand.sign * radius * cos(angle), -0.10 + radius * sin(angle), -0.20]
+            case .sagittalArc:
+                // Metres forward and up from the initial head, viewed from the side.
+                let start = SIMD2<Float>(0.65, -0.30)
+                let lowAngle = atan2(start.y, start.x)
+                let highAngle: Float = 75 * .pi / 180
+                let lowRadius = simd_length(start)
+                let highRadius: Float = 0.72 / sin(highAngle)
+                let angle = lowAngle + (highAngle - lowAngle) * travel
+                let reach = lowRadius + (highRadius - lowRadius) * travel
+                return [hand.sign * 0.20, reach * sin(angle), -reach * cos(angle)]
+            default:
+                return center // Legacy report routes never receive a guided measurement.
+            }
+        }
+        var origin = center; origin.x *= hand.sign
+        return origin + route.roundTripPoint(Float(progress),hand:hand) * radius
+    }
+
+    /// Each new cue begins where the previous guide stopped so there is no
+    /// jump while the next instruction is being spoken.
+    func approachPosition(route: ReachRoute, hand: AffectedHand, progress: Double, from previousPosition: SIMD3<Float>? = nil) -> SIMD3<Float> {
+        var origin = previousPosition ?? center
+        if previousPosition == nil, let index = ReachRoute.allCases.firstIndex(of: route), index > 0 {
+            origin = position(route: ReachRoute.allCases[index - 1], hand: hand, progress: 1)
+        }
+        let start = position(route: route, hand: hand, progress: 0)
+        let t = Self.ease(progress)
+        if t == 0 { return origin }
+        if t == 1 { return start }
+        let originYaw = atan2(origin.x, -origin.z)
+        let yaw = originYaw + (atan2(start.x, -start.z) - originYaw) * t
+        let originRadius = simd_length(SIMD2(origin.x, origin.z))
+        let horizontal = originRadius + (simd_length(SIMD2(start.x, start.z)) - originRadius) * t
+        return [sin(yaw) * horizontal, origin.y + (start.y - origin.y) * t, -cos(yaw) * horizontal]
+    }
+    private static func clampProgress(_ progress: Double) -> Double {
+        progress.isNaN ? 0 : min(1, max(0, progress))
+    }
+    private static func ease(_ progress: Double) -> Float {
+        let t = Float(clampProgress(progress))
+        return t * t * (3 - 2 * t)
+    }
+}
+struct ReachBallGuidance {
+    enum State: String { case waiting, delaying, outbound, returning, finished, paused }
+    private(set) var elapsed = 0.0
+    private(set) var state: State = .waiting
+    private(set) var progress = 0.0
+    private var previousTime: Double?
+    private var wasAdvancing = false
+    mutating func reset() { self = Self() }
+    mutating func update(now: Double, advancing: Bool, configuration: ReachBallPathConfiguration) {
+        guard now.isFinite, configuration.isValid else { previousTime = nil; wasAdvancing = false; return }
+        if let previousTime, now >= previousTime, now-previousTime <= 0.25, advancing && wasAdvancing {
+            elapsed += now-previousTime
+        }
+        previousTime = now; wasAdvancing = advancing
+        progress = min(1,max(0,(elapsed-configuration.startDelay)/configuration.duration))
+        if progress >= 1 { state = .finished }
+        else if !advancing { state = elapsed == 0 ? .waiting : .paused }
+        else if elapsed < configuration.startDelay { state = .delaying }
+        else { state = progress < 0.5 ? .outbound : .returning }
+    }
+}
+
+// Affected measurement only. Healthy recognition continues using the strict midpoint.
+// Lock one REAL tracked joint per run. A recent two-joint offset can bridge brief
+// primary-joint occlusion for DISPLAY ONLY; the positionEstimated flag excludes it
+// from actual observations, workspace boundaries, start capture and completion.
+struct ReachMeasurementHandResolver {
+    enum Reference: String { case wrist, middleFingerKnuckle }
+    private(set) var reference: Reference?
+    private var offset: SIMD3<Float>?
+    private var calibratedAt: Double?
+    static let maximumEstimateAge: Double = 0.25
+    mutating func reset() { self = Self() }
+    mutating func resolve(wrist: SIMD3<Float>?, knuckle: SIMD3<Float>?, time: Double) -> (position: SIMD3<Float>, source: String, estimated: Bool)? {
+        guard time.isFinite else { return nil }
+        let wrist = wrist.flatMap { $0.allFinite ? $0 : nil }
+        let knuckle = knuckle.flatMap { $0.allFinite ? $0 : nil }
+        if reference == nil {
+            if wrist != nil { reference = .wrist }
+            else if knuckle != nil { reference = .middleFingerKnuckle }
+        }
+        if let wrist, let knuckle {
+            let value = wrist - knuckle
+            if simd_length(value) >= 0.01 && simd_length(value) <= 0.25 {
+                offset = value; calibratedAt = time
+            } else { offset = nil; calibratedAt = nil }
+        }
+        let point = reference == .wrist ? wrist : knuckle
+        guard let reference else { return nil }
+        if let point { return (point, reference.rawValue, false) }
+        guard let offset, let calibratedAt, time >= calibratedAt,
+              time-calibratedAt <= Self.maximumEstimateAge else { return nil }
+        let alternate = reference == .wrist ? knuckle.map { $0 + offset } : wrist.map { $0 - offset }
+        return alternate.map { ($0, reference.rawValue, true) }
     }
 }

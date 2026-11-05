@@ -21,6 +21,207 @@ final class ReachSession {
     }
     var hand: AffectedHand = .right
     var configuration = ReachConfiguration()
+    // UI policy only. Isolated #69 callers retain their original self-paced start.
+    var usesBallGuidance = false
+    var usesHeadFixedROM = false
+    static let guidedHoldSeconds: Double = 1
+    static let startMarkerRadius: Float = 0.045
+    private var guidedHold: (since: Double, anchor: SIMD3<Float>)?
+    static let lowestReadyPalmHeight: Float = -0.38 // relative to the seated head, in metres
+    // A packet observed before the current placement cue cannot fix the next start.
+    private var lastGuidedPreparationTime = -Double.infinity
+    private var awaitingPreparationSpeech = false
+    private var handWasOutsideStart = false
+    var isGuidingReturn: Bool {
+        usesHeadFixedROM && phase == .measuring && ballGuidance.elapsed >= ReachBallPathConfiguration.guidedReturnStart
+    }
+    var progressForSpatialBackdrop: Double {
+        if showsStartRecognitionCheck || showsMovementCompletionCheck { return 1 }
+        return phase == .measuring ? ballGuidance.progress : 0
+    }
+
+    // Bilateral readiness specifically asks for both hands in front of the wearer.
+    static func isHandVisible(_ point: SIMD3<Float>, from device: simd_float4x4) -> Bool {
+        let local = device.inverse * SIMD4(point, 1)
+        let depth = -local.z
+        guard depth > 0 else { return false }
+        let yaw = abs(atan2(local.x, depth))
+        let pitch = abs(atan2(local.y, hypot(local.x, depth)))
+        return yaw <= 55 * .pi / 180 && pitch <= 45 * .pi / 180
+    }
+    // Figma 690:1241: recognize a hand towards the guide; no video or contact gate.
+    var usesHandPlacementPreparation = false
+    // Product preparation: follow the cue from initial head-front to the route start.
+    // Presentation only; this position is never an observed hand sample.
+    // Opt-in preserves the isolated legacy measurement API.
+    var observesBallStartBeforePlacement = false
+    var ballStartObservationSeconds: Double = 2
+    private var approachDuration: Double {
+        usesHeadFixedROM ? ballStartObservationSeconds / ReachBallPathConfiguration.guidedSpeedScale : ballStartObservationSeconds
+    }
+    @ObservationIgnored var narrationFinished: ((Int) -> Bool)?
+    var isAnnouncingMovement: Bool {
+        usesHeadFixedROM && phase == .movementPreview && !isUserPaused && !showsStartRecognitionCheck
+    }
+    var movementTrackingHint: String? {
+        guard usesHeadFixedROM else { return nil }
+        if currentDevice == nil { return "고개를 들고 공을 다시 바라봐 주세요." }
+        return nil
+    }
+    var pendingMovementTrackingHint: String? {
+        narrationFinished?(ReachCueIndex.movement(routeIndex)) == false ? nil : movementTrackingHint
+    }
+    private var preparationHint: String?
+    private var preparationHintSince = 0.0
+    var visiblePreparationHint: String? {
+        lastTickTime - preparationHintSince >= 1.25 ? preparationHint : nil
+    }
+    private func setPreparationHint(_ hint: String?, at now: Double) {
+        if preparationHint != hint { preparationHint = hint; preparationHintSince = now }
+    }
+    // Presentation-only check intervals; no check or tone can complete a movement.
+    var usesSpatialCheckFeedback = false
+    var checkFeedbackSeconds: Double = 0.9
+    private(set) var completedMovementFeedback: ReachRoute?
+    private var completionFeedbackElapsed: Double = 0
+    private var completionBallLocalPosition: SIMD3<Float>?
+    private(set) var feedbackID = ""
+    private(set) var feedbackKind = ""
+    var showsMovementCompletionCheck: Bool { completedMovementFeedback != nil }
+    var displayedRouteIndex: Int { completedMovementFeedback.flatMap { ReachRoute.allCases.firstIndex(of:$0) } ?? routeIndex }
+    private func emitCheck(_ kind: String) {
+        feedbackID = "\(ballAttempt)/\(hand.rawValue)/\(currentRoute.rawValue)/\(kind)"; feedbackKind = kind
+    }
+    // Product policy: dwell is observed BEFORE fixing a start, then record immediately.
+    // Zero retains the original isolated protocol's short start + introduction delay.
+    var startHoldBeforeFixingSeconds: Double = 0
+    private var holdsBeforeFixingStart: Bool { usesHandPlacementPreparation && startHoldBeforeFixingSeconds > 0 }
+    private(set) var ballStartObservationElapsed: Double = 0
+    var isObservingBallStart: Bool {
+        observesBallStartBeforePlacement && spatialGuidanceRequested &&
+        [.checking,.spaceChecking,.calibrating].contains(phase) &&
+        ballStartObservationElapsed < max(0,approachDuration)
+    }
+    var spatialPresentationAllowed: Bool { !observesBallStartBeforePlacement || spatialGuidanceRequested }
+    var demonstratesEachMovement = false
+    private(set) var demonstration = ReachBallGuidance()
+    private var demonstrationFinished = false
+    var isShowingDemonstration: Bool { demonstratesEachMovement && phase == .calibrating && !demonstrationFinished }
+    var showsStartRecognitionCheck: Bool {
+        guard usesHandPlacementPreparation, phase == .movementPreview, !isUserPaused else { return false }
+        if usesHeadFixedROM { return routeElapsed < checkFeedbackSeconds }
+        return routeElapsed < (usesSpatialCheckFeedback ? checkFeedbackSeconds : 1) && !preparationNeedsReturn && palmWorld != nil && !showHandRecovery
+    }
+    var displayedBallGuidance: ReachBallGuidance { isShowingDemonstration ? demonstration : ballGuidance }
+
+    var ballPreparationDirectionToleranceDegrees: Float = 35
+    var ballPreparationDepthTolerance: Float = 0.10
+    func isHandPlacedTowardsBall(_ palm: SIMD3<Float>, head: SIMD3<Float>) -> Bool {
+        if usesHeadFixedROM {
+            // Use the actual 3D direction of this plane's ball in the frozen body
+            // frame. The shoulder proxy distinguishes a reach from a folded hand.
+            let shoulder = headLocalPosition(head) +
+                (guidanceBodyReference?.shoulder ?? ReachGuidanceBodyReference.make(hand: hand).shoulder)
+            let reach = headLocalPosition(palm) - shoulder
+            let towardBall = ballConfiguration.position(route: currentRoute, hand: hand, progress: 0) - shoulder
+            let length = simd_length(reach)
+            let guideLength = simd_length(towardBall)
+            guard length >= 0.22, guideLength > 0.01 else { return false }
+            return simd_dot(reach, towardBall / guideLength) >= max(0.15, length * 0.40)
+        }
+        // A wide cue's lateral endpoint is not a required patient reach target.
+        var cue = ballConfiguration.position(route: currentRoute, hand: hand, progress: 0)
+        if usesBodyReferencedGuidance {
+            cue = ballConfiguration.center; cue.x *= hand.sign
+        }
+        let guide = worldPosition(cue) - head
+        let observed = palm - head
+        let distance = simd_length(guide), reach = simd_length(observed)
+        guard guide.allFinite, observed.allFinite, distance > 0.01, reach > 0.01 else { return false }
+        let along = simd_dot(observed, guide / distance)
+        return along > 0 && along <= distance + ballPreparationDepthTolerance &&
+            along / reach >= cos(ballPreparationDirectionToleranceDegrees * .pi / 180)
+    }
+    // Only reject a rapid transverse or retreating sample when the sensor has
+    // already observed its direction. A first observation has no velocity condition.
+    private func isSweepingPastGuide(from previous: SIMD3<Float>?, to palm: SIMD3<Float>, interval: Double) -> Bool {
+        guard let previous, interval > 0, interval <= 0.15 else { return false }
+        let displacement = palm - previous
+        let distance = simd_length(displacement)
+        guard distance > 0.015, distance > 0.65 * Float(interval) else { return false }
+        let towardGuide = ballPosition - previous
+        let guideDistance = simd_length(towardGuide)
+        guard guideDistance > 0.02 else { return false }
+        return simd_dot(displacement, towardGuide) < 0.25 * distance * guideDistance
+    }
+
+    private var handPlacementReady: Bool {
+        guard let palm = palmWorld, let device = currentDevice else { return false }
+        return isHandPlacedTowardsBall(palm, head: [device.columns.3.x, device.columns.3.y, device.columns.3.z])
+    }
+    var usesBodyReferencedGuidance = false
+    private(set) var guidanceBodyReference: ReachGuidanceBodyReference?
+    // Optional calibrated shoulder is supplied in the INITIAL frozen head frame.
+    func configureBodyGuidance(shoulder: SIMD3<Float>? = nil) {
+        guard usesBodyReferencedGuidance else { return }
+        let reference = ReachGuidanceBodyReference.make(hand: hand, shoulder: shoulder)
+        guidanceBodyReference = reference
+        ballPaths = Dictionary(uniqueKeysWithValues: ReachRoute.allCases.map { ($0, reference.path(for: $0, hand: hand)) })
+    }
+    var ballPaths: [ReachRoute: ReachBallPathConfiguration] = [:]
+    private(set) var ballGuidance = ReachBallGuidance()
+    private var ballKey = ""
+    private var ballAttempt = UUID()
+    private var firstMovementRequested = false
+    private(set) var firstMovementReady = false
+    var ballConfiguration: ReachBallPathConfiguration {
+        usesHeadFixedROM ? .headFixed : (ballPaths[currentRoute] ?? .defaults(for:currentRoute))
+    }
+    var ballPosition: SIMD3<Float> {
+        if showsMovementCompletionCheck, let position = completionBallLocalPosition { return worldPosition(position) }
+        let start = ballConfiguration.position(route:currentRoute,hand:hand,progress:0)
+        if isObservingBallStart {
+            let center = SIMD3<Float>(0, ballConfiguration.center.y, ballConfiguration.center.z)
+            let t = Float(min(1, max(0, ballStartObservationElapsed / max(0.001, approachDuration))))
+            if usesHeadFixedROM { return worldPosition(ballConfiguration.approachPosition(route: currentRoute, hand: hand, progress: Double(t), from: completionBallLocalPosition)) }
+            return worldPosition(center + (start - center) * t)
+        }
+        return worldPosition(ballConfiguration.position(route:currentRoute,hand:hand,progress:displayedBallGuidance.progress))
+    }
+    private(set) var spatialGuidanceRequested = false
+    var canRequestSpatialGuidance: Bool {
+        usesBallGuidance && spaceIsOpen && !waitingForBothHands && frameID != nil && routeIndex == 0 &&
+        !isUserPaused && !spatialGuidanceRequested && [.checking,.spaceChecking,.calibrating,.movementPreview].contains(phase)
+    }
+    // User intent opens the spatial flow, not a shortcut through measurement gates.
+    func requestSpatialGuidance() {
+        guard canRequestSpatialGuidance else { return }
+        spatialGuidanceRequested = true
+        firstMovementRequested = true
+        // The product already captured both hands and locked its head reference. During the
+        // eye-following cue, a second palm acquisition would silently block hand instructions.
+        // Placement still checks fresh joints and the reach direction.
+        if usesHeadFixedROM && (phase == .checking || phase == .spaceChecking) { phase = .calibrating }
+        if canStartFirstMovement { beginMovement() }
+    }
+    var canStartFirstMovement: Bool { usesBallGuidance && spaceIsOpen && !waitingForBothHands && routeIndex == 0 && firstMovementReady && canConfirmMovementStart && !preparationNeedsReturn }
+    func startFirstMovement() {
+        guard canStartFirstMovement else { return }
+        spatialGuidanceRequested = true; firstMovementRequested = true; beginMovement()
+    }
+    private func updateBallGuidance(now: Double, valid: Bool) {
+        let visible = spatialPresentationAllowed && usesBallGuidance && spaceIsOpen && !waitingForBothHands && ([.calibrating,.movementPreview,.measuring].contains(phase) || (spatialGuidanceRequested && [.checking,.spaceChecking].contains(phase)))
+        let key = visible ? "\(ballAttempt)/\(hand.rawValue)/\(currentRoute.rawValue)" : ""
+        if key != ballKey { ballGuidance.reset(); ballKey = key }
+        guard visible else { return }
+        if isShowingDemonstration {
+            demonstration.update(now: now, advancing: currentDevice != nil && !isUserPaused, configuration: ballConfiguration)
+            if demonstration.state == .finished { demonstrationFinished = true; interruptPreparation() }
+        }
+        // The timed ROM guide continues through excluded palm samples and surface proximity.
+        let guideCanMove = usesHeadFixedROM ? currentDevice != nil : valid
+        ballGuidance.update(now:now,advancing:phase == .measuring && guideCanMove && !isUserPaused,configuration:ballConfiguration)
+    }
     var isDemo = false
     var spaceIsOpen = false
     var isOpening = false
@@ -42,6 +243,7 @@ final class ReachSession {
     var canConfirmSeat: Bool { currentDevice != nil }
     private(set) var routeIndex = 0
     private(set) var routeProgress: Double = 0
+    private(set) var motionProgress: Float = 0 // actual excursion/return evidence, never guide time
     private(set) var samples: [ReachSample] = []
     private(set) var report: ReachReport?
     private(set) var checkProgress: Double = 0
@@ -62,6 +264,9 @@ final class ReachSession {
     private var scanClearTime: Double = 0
     private var lastEnvironmentKey = ""
     private(set) var guideObstructed = false
+    // An environmental plane is advisory in the three-plane ROM protocol. Hand and head tracking
+    // are independent of whether a table, wall or ceiling is currently visible to plane detection.
+    private var environmentBlocksMeasurement: Bool { !usesHeadFixedROM && guideObstructed }
     private(set) var environmentWarning = ""
     private(set) var trackingFrames: [TrackingFrame] = []
     private(set) var trackingGaps: [TrackingGap] = []
@@ -116,13 +321,15 @@ final class ReachSession {
         handleInstructionPlayback(unavailable ? .failed(playback) : .completed(playback), id:id)
     }
     private func resetInstruction() {
+        demonstration.reset(); demonstrationFinished = false
         instructionID = UUID(); instructionReady = false; textInstruction = false; textInstructionElapsed = 0
         instructionPlaybackID = nil; instructionPlaying = false
         interruptPreparation()
     }
     private func interruptPreparation() {
+        setPreparationHint(nil, at: lastTickTime)
         preparationPositions.removeAll(keepingCapacity: true); startCandidate.reset()
-        preparationSource = nil; preparationValidSince = nil
+        preparationSource = nil; preparationValidSince = nil; guidedHold = nil
     }
     private func fixMovementStart(_ start: SIMD3<Float>, automatic: Bool) {
         guard !instructionPlaying else { return }
@@ -131,6 +338,8 @@ final class ReachSession {
         stableTime = 0; checkProgress = 0; routeElapsed = 0; preparationNeedsReturn = false
         phase = .movementPreview
         log(automatic ? "movement_start_fixed_automatically" : "movement_start_confirmed_by_user")
+        if usesSpatialCheckFeedback { emitCheck(usesHeadFixedROM ? "recognition" : "startRecognized") }
+        if automatic && holdsBeforeFixingStart && !usesSpatialCheckFeedback { beginMovement() }
     }
     // Opt-in, rate-limited diagnostics; not persisted as patient raw/workspace data.
     struct AutomaticCompletionDiagnostic: Encodable {
@@ -156,14 +365,17 @@ final class ReachSession {
     private var sampleStartForRoute = 0
     private var roundTripDetector = RoundTripDetector()
     private(set) var movementStartWorld: SIMD3<Float>?
-    var movementReturnRadius: Float { roundTripDetector.returnRadius }
+    var movementReturnRadius: Float {
+        usesHeadFixedROM ? 0.08 : roundTripDetector.returnRadius
+    }
     private(set) var preparationNeedsReturn = false
     var canConfirmMovementStart: Bool {
-        [.calibrating, .movementPreview].contains(phase) && !instructionPlaying && (!textInstruction || instructionReady) && !isUserPaused && palmWorld != nil && currentDevice != nil && !showHandRecovery
+        if observesBallStartBeforePlacement && (!spatialGuidanceRequested || isObservingBallStart) { return false }
+        return [.calibrating, .movementPreview].contains(phase) && !isShowingDemonstration && !instructionPlaying && (usesHandPlacementPreparation ? handPlacementReady : (!textInstruction || instructionReady)) && !isUserPaused && palmWorld != nil && currentDevice != nil && !showHandRecovery
     }
     // Explicit readiness avoids requiring a tremor-free pose while the person watches instructions.
     func confirmMovementStart() {
-        guard canConfirmMovementStart, let palm = palmWorld else { return }
+        guard !usesHeadFixedROM, !holdsBeforeFixingStart, canConfirmMovementStart, let palm = palmWorld else { return }
         let recent = preparationPositions.map(\.position)
         fixMovementStart(recent.isEmpty ? palm : AutomaticStartCandidate.median(recent), automatic: false)
     }
@@ -175,6 +387,8 @@ final class ReachSession {
         return "편안하게 움직일 수 있는 만큼 크게 쓸어보세요."
     }
     private var events: [SessionEvent] = []
+    var waitingForBothHands = false
+    var onRecognitionTick: ((Double, simd_float4x4?) -> Void)?
     var onRecalibration: (() -> Void)?
     var onMovementCompleted: ((ReachRoute) -> Void)?
     var onReferenceLocked: (() -> Void)?
@@ -191,6 +405,7 @@ final class ReachSession {
         let m = frame.canonicalWorldFromMeasurement
         frameID = frame.id; baseline = [m[12],m[13],m[14]]; baselineHead = baseline
         right = [m[0],m[1],m[2]]; forward = [-m[8],-m[9],-m[10]]
+        configureBodyGuidance()
         phase = .checking; log("shared_bilateral_reference_restored")
     }
     private var resumeRequested = false
@@ -278,7 +493,9 @@ final class ReachSession {
     func prepare(demo: Bool) {
         resetInstruction()
         startedAt = 0; lastTickTime = 0; restoredElapsed = 0; preparationPositions = []
-        rawObservations = []; frameID = nil; segmentID = 0; lastSourceTime = nil
+        motionProgress = 0
+        handWasOutsideStart = false
+        rawObservations = []; frameID = nil; segmentID = 0; lastSourceTime = nil; lastGuidedPreparationTime = -.infinity; awaitingPreparationSpeech = false
         roundTripDetector = RoundTripDetector(); movementStartWorld = nil; preparationNeedsReturn = false
         automaticCompletionDiagnostic = nil; lastAutomaticDiagnosticLog = -Double.infinity
         showHandRecovery = false; missingDisplayTime = 0; recoveryDisplayTime = 0
@@ -287,6 +504,10 @@ final class ReachSession {
         samples = []; report = nil; events = []; errorMessage = nil
         routeObservations = []; validTrackingSeconds = 0; missingTrackingSeconds = 0
         returnStartProgress = 1; routeEndReason = .pathExplored
+        ballStartObservationElapsed = 0
+        completedMovementFeedback = nil; completionFeedbackElapsed = 0; completionBallLocalPosition = nil
+        feedbackID = ""; feedbackKind = ""
+        ballAttempt = UUID(); ballKey = ""; ballGuidance.reset(); spatialGuidanceRequested = false; firstMovementRequested = false; firstMovementReady = false
         phase = .positioning; currentDevice = nil; baselineHead = .zero; routeIndex = 0; routeProgress = 0
         stableTime = 0; checkProgress = 0; stablePalm = nil; lastRaw = nil
         resumeRequested = false; sampleStartForRoute = 0
@@ -297,6 +518,12 @@ final class ReachSession {
         resetObservationProgress()
     }
 
+    // Full-flow recognition supplies the head transform from the same provider packet.
+    // Reuse the original frozen-head coordinate construction without changing #69's action.
+    func confirmRecognitionReference(_ device: simd_float4x4) {
+        guard phase == .positioning, (0..<4).allSatisfy({ column in (0..<4).allSatisfy { device[column][$0].isFinite } }) else { return }
+        currentDevice = device; confirmSeatReference()
+    }
     func confirmSeatReference() {
         guard phase == .positioning, let device = currentDevice else { return }
         baselineHead = SIMD3<Float>(device.columns.3.x, device.columns.3.y, device.columns.3.z)
@@ -304,6 +531,7 @@ final class ReachSession {
         if simd_length(f) < 0.1 { f = [0, 0, -1] }
         forward = simd_normalize(f); right = simd_normalize(simd_cross(forward, [0, 1, 0]))
         baseline = baselineHead; frameID = UUID().uuidString
+        configureBodyGuidance()
         phase = .checking; stableTime = 0; stablePalm = nil; lastRaw = nil
         log("initial_head_reference_locked")
         onReferenceLocked?()
@@ -336,7 +564,9 @@ final class ReachSession {
                 var transform = matrix_identity_float4x4
                 transform.columns.3 = SIMD4<Float>(0, 1.35, 0, 1)
                 device = transform
-                if phase == .positioning || phase == .calibrating || phase == .checking {
+                if phase == .calibrating && usesHeadFixedROM {
+                    palm = [hand.sign * 0.30, 1.23, -0.42]
+                } else if phase == .positioning || phase == .calibrating || phase == .checking {
                     palm = SIMD3<Float>(hand.sign * 0.12 + sin(Float(now) * 2) * 0.003, 1.23, -0.65)
                 } else if ProcessInfo.processInfo.arguments.contains("--demo-still") {
                     // QA only: simulate the user's explicit completion after a stationary observation.
@@ -348,7 +578,7 @@ final class ReachSession {
 
                 } else { palm = initialHandWorld ?? baseline }
             } else {
-                tracker.refreshDevice(at: now)
+                tracker.refreshDevice(at: now, allowWristReference: usesHeadFixedROM && phase == .measuring)
                 device = tracker.deviceTransform
                 if let value = tracker.latest, ReachGeometry.isFresh(now: now, timestamp: value.time, maximumAge: configuration.staleSeconds) {
                     palm = value.palm
@@ -380,11 +610,19 @@ final class ReachSession {
     }
 
     private func tick(now: Double, dt: Double, palm: SIMD3<Float>?, device: simd_float4x4?, environment: EnvironmentSnapshot? = nil, trackingState: HandTrackingState? = nil, sourceTime: Double? = nil) {
+        firstMovementReady = false
         let tickInterval = lastTickTime > 0 ? now-lastTickTime : nil
         lastTickTime = now
         observationRejection = nil
-        let state = trackingState ?? (isDemo ? HandTrackingState(providerRunning: true, handTracked: palm != nil,
+        if waitingForBothHands { onRecognitionTick?(now, device) }
+        var state = trackingState ?? (isDemo ? HandTrackingState(providerRunning: true, handTracked: palm != nil,
             skeletonAvailable: palm != nil, wristTracked: palm != nil, middleFingerKnuckleTracked: palm != nil) : tracker.trackingState)
+        if usesHeadFixedROM && isDemo && trackingState == nil {
+            state.positionSource = "trackedPalmCenter"
+            state.positionEstimated = false
+            state.trackedKnuckleCount = palm == nil ? 0 : 3
+        }
+        let supportedSource = !usesHeadFixedROM || (state.positionSource == "trackedPalmCenter" && state.hasKnownMeasurementPosition)
         currentTrackingState = state
         let preparationTime = sourceTime ?? tracker.latest?.time ?? now
         if phase == .calibrating, textInstruction, !isUserPaused {
@@ -395,38 +633,57 @@ final class ReachSession {
         let observedRoute = currentRoute
         let observedSegment = segmentID
         let observing = phase == .measuring && !isUserPaused
+        let source = sourceTime ?? (isDemo ? now : tracker.latest?.time)
+        let wristPathSource = usesHeadFixedROM && observing && state.isWristReferencedPalm
+        var acceptedWristEstimate = false
+        var repeatedSourceFrame = false
+        var evaluatedReturnRadius: Float?
         var shouldAdvance = false
         var accepted = false
         var lossReason = TrackingLossReason.handUnavailable
         defer {
+            if isObservingBallStart && !showsMovementCompletionCheck && spaceIsOpen && currentDevice != nil && !isUserPaused &&
+               (!usesHeadFixedROM || routeIndex > 0 || narrationFinished?(ReachCueIndex.opening) != false) {
+                ballStartObservationElapsed += min(max(dt,0),0.06)
+            }
             updateRecoveryPresentation(dt: dt)
-            if observing { recordTrackingQuality(now: now, dt: dt, accepted: accepted, reason: lossReason, state: state) }
+            if observing && !repeatedSourceFrame { recordTrackingQuality(now: now, dt: dt, accepted: accepted, reason: lossReason, state: state) }
             if [.calibrating, .movementPreview].contains(observedPhase), !isUserPaused,
                let palm = palmWorld, currentDevice != nil {
                 preparationPositions.append((palm, now))
                 preparationPositions.removeAll { now - $0.time > 0.7 }
                 if preparationPositions.count > 32 { preparationPositions.removeFirst(preparationPositions.count - 32) }
             } else { preparationPositions.removeAll(keepingCapacity: true) }
-            if observing, let frameID {
-                let finite = palm.flatMap { $0.allFinite ? Position3D(localPosition($0)) : nil }
-                let source = isDemo ? now : tracker.latest?.time
+            if observing, !repeatedSourceFrame, let frameID {
+                let recordPosition = state.positionSource == "wristReferencedPalm" && !acceptedWristEstimate ? nil : palm
+                let finite = recordPosition.flatMap { $0.allFinite ? Position3D(localPosition($0)) : nil }
                 let duplicate = source != nil && source == lastSourceTime
-                let include = observing && accepted && !guideObstructed && !duplicate
-                let reason = !accepted ? lossReason.rawValue : (guideObstructed ? "environmentConflict":(duplicate ? "duplicateSourceObservation":"valid"))
+                let include = observing && accepted && !environmentBlocksMeasurement && !duplicate
+                let reason: String
+                if acceptedWristEstimate { reason = "wristReferencedPalm" }
+                else if !accepted { reason = state.positionEstimated == true && !wristPathSource ? "estimatedDisplayOnly" : lossReason.rawValue }
+                else if environmentBlocksMeasurement { reason = "environmentConflict" }
+                else { reason = duplicate ? "duplicateSourceObservation" : "valid" }
                 let sequence = (rawObservations.last?.sequence ?? -1) + 1
                 rawObservations.append(.init(id:"\(hand.rawValue)-\(sequence)",sequence:sequence,
                     time:max(0,now-startedAt),sourceTimeKnown:source != nil,sourceTime:source,hand:hand,route:observedRoute,phase:String(describing:observedPhase),
-                    frameID:frameID,segmentID:observedSegment,position:finite,tracking:state,trackingFlags:ReachTrackingFlag.flags(state),inclusion:include ? "observed":"excluded",reason:reason,boundaryContext:observedPhase == .measuring ? movementStartWorld.map { start in
+                    frameID:frameID,segmentID:observedSegment,position:finite,jointMethod:state.positionSource ?? "wrist-middleFingerKnuckle midpoint",tracking:state,trackingFlags:ReachTrackingFlag.flags(state),inclusion:include ? "observed":"excluded",reason:reason,boundaryContext:observedPhase == .measuring ? movementStartWorld.map { start in
                         ReachBoundaryContext(startPosition:Position3D(localPosition(start)),excursionConfirmed:roundTripDetector.hasExcursion,
-                            returnObserved:roundTripDetector.returnObserved,returnRadius:roundTripDetector.returnRadius)
+                            returnObserved:shouldAdvance || roundTripDetector.returnObserved,returnRadius:evaluatedReturnRadius ?? movementReturnRadius)
                     }:nil))
-                lastSourceTime = source
+                if usesHeadFixedROM {
+                    // Keep the high-water mark across lost, stale, or reordered packets.
+                    if supportedSource || wristPathSource, palm?.allFinite == true, let source, source.isFinite, source <= now, source > (lastSourceTime ?? -.infinity) {
+                        lastSourceTime = source
+                    }
+                } else { lastSourceTime = source }
                 if observing && !include { segmentID += 1 }
             }
-            if observedPhase == .measuring {
+            if observedPhase == .measuring && !repeatedSourceFrame {
                 updateAutomaticDiagnostic(now:now,tickInterval:tickInterval,accepted:accepted,reason:lossReason,state:state,completed:shouldAdvance)
             }
             if shouldAdvance { completeMovement(reason: .automaticRoundTrip) }
+            updateBallGuidance(now:now,valid:(accepted || state.positionEstimated == true && palmWorld != nil) && !guideObstructed && observedRoute == currentRoute && ReachGeometry.isFresh(now:now,timestamp:preparationTime,maximumAge:configuration.staleSeconds))
         }
         latestEnvironment = environment ?? (isDemo ? .demoClear : tracker.environmentSnapshot)
         environmentHasObservation = latestEnvironment.hasObservation; detectedSurfaceCount = latestEnvironment.surfaces.count
@@ -441,41 +698,104 @@ final class ReachSession {
             if isDemo && now - startedAt > 1 { confirmSeatReference() }
             return
         }
+        if waitingForBothHands { return }
+        if showsMovementCompletionCheck {
+            // No hand samples, new start candidate, or ball clock during completion feedback.
+            if !isUserPaused && currentDevice != nil { completionFeedbackElapsed += min(max(dt,0),0.06) }
+            if completionFeedbackElapsed >= checkFeedbackSeconds {
+                completedMovementFeedback = nil
+                advanceCompletedMovement()
+            }
+            return
+        }
         if isUserPaused {
+            if usesHeadFixedROM { lastGuidedPreparationTime = now }
             interruptPreparation()
             lastRaw = nil; handSpeed = 0; palmWorld = nil
             return
         }
+        if usesHeadFixedROM && phase == .movementPreview {
+            // Start is already locked. The confirmation display cannot add hand samples.
+            if currentDevice != nil { routeElapsed += min(max(dt, 0), 0.06) }
+            if routeElapsed >= checkFeedbackSeconds { beginMovement() }
+            return
+        }
         if [.calibrating, .movementPreview].contains(phase) {
-            let valid = palm?.allFinite == true && currentDevice != nil &&
+            if observesBallStartBeforePlacement && (!spatialGuidanceRequested || isObservingBallStart) {
+                if usesHeadFixedROM { lastGuidedPreparationTime = now }
+                interruptPreparation(); palmWorld = nil; return
+            }
+            if usesHeadFixedROM, phase == .calibrating, let narrationFinished {
+                guard narrationFinished(ReachCueIndex.preparation(routeIndex)) else {
+                    awaitingPreparationSpeech = true
+                    interruptPreparation(); palmWorld = nil
+                    return
+                }
+                if awaitingPreparationSpeech {
+                    // A recently received packet can still have been captured during speech.
+                    lastGuidedPreparationTime = now
+                    awaitingPreparationSpeech = false
+                }
+            }
+            if usesHeadFixedROM, let source, source.isFinite, source <= now {
+                guard source > lastGuidedPreparationTime else { return }
+                lastGuidedPreparationTime = source
+            }
+            let actualFreshSource = !usesHeadFixedROM || source.map { ReachGeometry.isFresh(now: now, timestamp: $0, maximumAge: 0.15) } == true
+            let valid = actualFreshSource && supportedSource && palm?.allFinite == true && currentDevice != nil &&
                 state.providerRunning != false && state.handTracked != false && state.skeletonAvailable != false &&
-                state.wristTracked != false && state.middleFingerKnuckleTracked != false &&
+                state.hasMeasurementPosition &&
                 ReachGeometry.isFresh(now: now, timestamp: preparationTime, maximumAge: configuration.staleSeconds)
             guard valid, let palm, let device = currentDevice else {
-                interruptPreparation(); palmWorld = nil
+                if usesHeadFixedROM {
+                    setPreparationHint(currentDevice == nil ? "고개를 들고 공을 바라봐 주세요." : nil, at: now)
+                    preparationPositions.removeAll(keepingCapacity: true)
+                    preparationSource = nil
+                    guidedHold = nil
+                } else { interruptPreparation() }
+                palmWorld = nil
                 if !trackingGap { log("tracking_gap_stage_retained", now) }; trackingGap = true
                 return
             }
             if let previous = preparationSource, preparationTime <= previous { return }
             let interval = preparationSource.map { preparationTime - $0 } ?? 0
-            if interval > configuration.staleSeconds { interruptPreparation() }
+            if interval > (usesHeadFixedROM ? 0.30 : configuration.staleSeconds) { interruptPreparation() }
             preparationSource = preparationTime
             let head = SIMD3<Float>(device.columns.3.x,device.columns.3.y,device.columns.3.z)
-            if let previous = preparationPositions.last,
+            if !usesHeadFixedROM, let previous = preparationPositions.last,
                preparationTime - previous.time < 0.15 && simd_distance(palm, previous.position) > 0.08 {
                 interruptPreparation(); palmWorld = nil; trackingGap = true; return
             }
             if trackingGap { log("tracking_recovered_without_resume_gate", now); trackingGap = false }
+            let previousPalm = palmWorld
             palmWorld = palm; targetWorld = palm
             if phase == .calibrating {
                 // Positive joint flags are required only for automatic readiness. Explicit
                 // manual fallback retains the existing canConfirmMovementStart behavior.
-                let known = state.providerRunning == true && state.handTracked == true && state.skeletonAvailable == true && state.wristTracked == true && state.middleFingerKnuckleTracked == true
+                let known = state.providerRunning == true && state.handTracked == true && state.skeletonAvailable == true && state.hasKnownMeasurementPosition
+                if usesHeadFixedROM {
+                    setPreparationHint(nil, at: now)
+                    guard known, isHandPlacedTowardsBall(palm, head: head),
+                          !isSweepingPastGuide(from: previousPalm, to: palm, interval: interval) else {
+                        guidedHold = nil
+                        return
+                    }
+                    // Accrue distinct, recent optical frames only. The generous anchor
+                    // radius allows tremor but does not carry a hold to a different reach.
+                    if let hold = guidedHold, interval <= 0.15, simd_distance(palm, hold.anchor) <= 0.18 {
+                        if preparationTime - hold.since >= Self.guidedHoldSeconds {
+                            fixMovementStart(palm, automatic: true)
+                        }
+                    } else {
+                        guidedHold = (preparationTime, palm)
+                    }
+                    return
+                }
                 let inFront = simd_dot(palm-head, forward) > 0
                 let comfortableLow = currentRoute != .sagittalArc || palm.y < head.y
-                if instructionReady && !instructionPlaying && known && inFront && comfortableLow && !showHandRecovery,
+                if !isShowingDemonstration && (usesHandPlacementPreparation ? isHandPlacedTowardsBall(palm, head: head) : instructionReady) && !instructionPlaying && known && inFront && comfortableLow && !showHandRecovery,
                    environmentHasObservation && !latestEnvironment.surfaces.contains(where: { $0.intersects(from:palm,to:palm,margin:configuration.obstacleMargin) }) {
-                    if let start = startCandidate.observe(palm, head:head, time:preparationTime) {
+                    if let start = startCandidate.observe(palm, head:head, time:preparationTime, requiredDuration:holdsBeforeFixingStart ? startHoldBeforeFixingSeconds : 0.6) {
                         fixMovementStart(start, automatic:true)
                     }
                 } else { startCandidate.reset() }
@@ -487,20 +807,50 @@ final class ReachSession {
             // Reacquisition contributes no countdown until fresh observations are sustained.
             guard preparationTime - preparationValidSince! >= 0.35 else { return }
             routeElapsed += min(max(interval,0),0.06)
-            if routeElapsed >= 3 { beginMovement() }
+            if routeElapsed >= (usesSpatialCheckFeedback ? checkFeedbackSeconds : 3) {
+                firstMovementReady = true
+                if !usesBallGuidance || routeIndex > 0 || firstMovementRequested { beginMovement() }
+            }
             return
         }
         if phase == .completed { return }
         handSpeed = 0
-        guard let palm, let device = currentDevice, palm.x.isFinite, palm.y.isFinite, palm.z.isFinite,
+        if !usesHeadFixedROM, phase == .measuring, state.positionEstimated == true, let palm, palm.allFinite, currentDevice != nil,
+           state.providerRunning == true, state.handTracked == true {
+            palmWorld = palm; lastRaw = nil
+            missingTrackingSeconds += dt; roundTripDetector.invalidateContinuity()
+            lossReason = .handUnavailable
+            return
+        }
+        if usesHeadFixedROM && observing, let source {
+            let fresh = ReachGeometry.isFresh(now: now, timestamp: source, maximumAge: 0.15)
+            if fresh && source == lastSourceTime && (supportedSource || wristPathSource) && state.providerRunning == true &&
+                palm?.allFinite == true && currentDevice != nil {
+                // The poll outran the sensor. There is no new sample or tracking gap.
+                repeatedSourceFrame = true
+                return
+            }
+            if !fresh || lastSourceTime.map({ source < $0 }) == true {
+                lossReason = .staleObservation
+                missingTrackingSeconds += dt
+                roundTripDetector.invalidateContinuity()
+                palmWorld = nil
+                trackingGap = true
+                return
+            }
+        }
+        guard !usesHeadFixedROM || !observing || (source != nil && state.providerRunning == true),
+              supportedSource || wristPathSource, let palm, let device = currentDevice, palm.x.isFinite, palm.y.isFinite, palm.z.isFinite,
               state.providerRunning != false, state.handTracked != false, state.skeletonAvailable != false,
-              state.wristTracked != false, state.middleFingerKnuckleTracked != false else {
+              state.hasMeasurementPosition || wristPathSource else {
             if currentDevice == nil { lossReason = .headUnavailable }
             else if state.providerRunning == false { lossReason = .providerUnavailable }
             else if state.handTracked == false { lossReason = .handNotTracked }
             else if state.skeletonAvailable == false { lossReason = .skeletonUnavailable }
             else if state.wristTracked == false { lossReason = .wristNotTracked }
             else if state.middleFingerKnuckleTracked == false { lossReason = .knuckleNotTracked }
+            else if usesHeadFixedROM && observing && source == nil { lossReason = .staleObservation }
+            else if usesHeadFixedROM && observing && state.providerRunning != true { lossReason = .providerUnavailable }
             else if palm != nil { lossReason = .invalidCoordinates }
             else if let value = tracker.latest, now-value.time > configuration.staleSeconds { lossReason = .staleObservation }
             if phase == .measuring { missingTrackingSeconds += dt; roundTripDetector.invalidateContinuity() }
@@ -524,6 +874,16 @@ final class ReachSession {
         }
         if let oldRaw, now > oldRaw.time, now - oldRaw.time < 0.25 {
             handSpeed = simd_distance(palm, oldRaw.position) / Float(now - oldRaw.time)
+        }
+        if wristPathSource {
+            // Current tracked wrist + the most recent measured palm offset. It may extend the
+            // drawn path and derived ROM, but can never fix a start, excursion or return.
+            acceptedWristEstimate = true
+            lossReason = .knuckleNotTracked
+            missingTrackingSeconds += dt
+            palmWorld = palm
+            roundTripDetector.invalidateContinuity()
+            return
         }
         accepted = true; lossReason = .valid
         if phase == .measuring { validTrackingSeconds += dt }
@@ -549,7 +909,7 @@ final class ReachSession {
                 surfaces: latestEnvironment.surfaces, margin: configuration.obstacleMargin)
             guideObstructed = !environmentHasObservation || !kinds.isEmpty
             // Every blocked sensor tick breaks continuity, including ticks between legacy samples.
-            if guideObstructed { roundTripDetector.invalidateContinuity() }
+            if environmentBlocksMeasurement { roundTripDetector.invalidateContinuity() }
             environmentWarning = !environmentHasObservation ? "주변 면 인식이 갱신 중이에요. 동반자와 공간을 확인해주세요." :
                 (kinds.isEmpty ? "" : "손의 이동이 감지된 면과 가까워요. 물건을 치우거나 다른 쪽으로 움직여주세요.")
             let key = "advisory-\(routeIndex)-\(guideObstructed)-\(kinds)"
@@ -601,7 +961,20 @@ final class ReachSession {
             routeElapsed += dt
             // The marker shows the hand; the teaching animation never drives measurement.
             targetWorld = palm
-            shouldAdvance = record(palm, now)
+            let detectorCompleted = record(palm, now)
+            if usesHeadFixedROM {
+                if roundTripDetector.hasExcursion, let start = movementStartWorld {
+                    let radius = movementReturnRadius
+                    evaluatedReturnRadius = radius
+                    if simd_distance(palm, start) > radius {
+                        handWasOutsideStart = true
+                    } else {
+                        // An early outbound crossing does not become a return merely because the guide later turns.
+                        shouldAdvance = isGuidingReturn && handWasOutsideStart
+                        handWasOutsideStart = false
+                    }
+                }
+            } else { shouldAdvance = detectorCompleted }
         case .movementPreview, .returning:
             targetWorld = palm
         default: break
@@ -627,12 +1000,17 @@ final class ReachSession {
         routeElapsed = 0; returnElapsed = 0
     }
     func beginMovement() {
-        guard phase == .movementPreview, !instructionPlaying, !isUserPaused, let start = movementStartWorld else { return }
+        guard phase == .movementPreview, !instructionPlaying, !isUserPaused, let start = movementStartWorld,
+              movementTrackingHint == nil, !usesHeadFixedROM || narrationFinished?(ReachCueIndex.movement(routeIndex)) != false,
+              !usesBallGuidance || routeIndex > 0 || firstMovementRequested else { return }
         sampleStartForRoute = samples.count
+        motionProgress = 0
         resetObservationProgress()
         lastRecord = 0; lastRaw = nil; lastSourceTime = nil; preparationPositions.removeAll(keepingCapacity: true)
         roundTripDetector = RoundTripDetector(); roundTripDetector.prime(start:start)
+        handWasOutsideStart = false
         automaticCompletionDiagnostic = nil
+        if usesHeadFixedROM && usesSpatialCheckFeedback { emitCheck("startRecognized") }
         phase = .measuring
         guideHistory.append(PersonalGuideSnapshot(route: currentRoute, bounds: sweeps, sourceSampleCount: samples.count))
         log("three_plane_observation_started_\(currentRoute.rawValue)")
@@ -643,29 +1021,46 @@ final class ReachSession {
     }
     private func completeMovement(reason: RouteEndReason) {
         guard phase == .measuring, !isUserPaused else { return }
+        motionProgress = 1
         closeTrackingGap("routeEnded")
         completeRoute(reason: reason)
         log("observation_ended_\(reason.rawValue)")
         let completedRoute = currentRoute
         log("movement_completed_\(completedRoute.rawValue)")
+        completionBallLocalPosition = ballConfiguration.position(route: completedRoute, hand: hand, progress: displayedBallGuidance.progress)
+        if usesSpatialCheckFeedback {
+            completedMovementFeedback = completedRoute
+            completionFeedbackElapsed = 0; emitCheck("movementCompleted")
+            phase = .calibrating
+            // Intermediate routes checkpoint now. The last route must publish only
+            // after finish builds its completed report, preserving final-save eligibility.
+            if routeIndex < ReachRoute.allCases.count-1 { onMovementCompleted?(completedRoute) }
+            return
+        }
+        advanceCompletedMovement()
+        onMovementCompleted?(completedRoute)
+    }
+    private func advanceCompletedMovement() {
         if routeIndex == ReachRoute.allCases.count-1 {
             finish(completed: true)
-            onMovementCompleted?(completedRoute)
+            if usesSpatialCheckFeedback { onMovementCompleted?(currentRoute) }
             return
         }
         movementStartWorld = nil
-        routeIndex += 1; routeProgress = 0; phase = .calibrating; stablePalm = nil; stableTime = 0
+        ballStartObservationElapsed = 0
+        lastGuidedPreparationTime = lastTickTime
+        routeIndex += 1; routeProgress = 0; motionProgress = 0; phase = .calibrating; stablePalm = nil; stableTime = 0
         sampleStartForRoute = samples.count
         sweeps = SweepLevels.exploration(in: samples)
         guideObstructed = false; environmentWarning = ""; lastRaw = nil
-        resetObservationProgress()
+        interruptPreparation(); resetObservationProgress()
         log("next_plane_preparation_started")
-        onMovementCompleted?(completedRoute)
     }
     func toggleUserPause() {
         guard [.calibrating, .movementPreview, .measuring].contains(phase) else { return }
         if !isUserPaused { closeTrackingGap("userRest") }
         roundTripDetector.invalidateContinuity()
+        handWasOutsideStart = false
         if phase == .calibrating { stableTime = 0; stablePalm = nil; checkProgress = 0 }
         interruptPreparation()
         isUserPaused.toggle(); lastRaw = nil; handSpeed = 0; palmWorld = nil
@@ -684,9 +1079,19 @@ final class ReachSession {
         lastRecord = now
         samples.append(ReachSample(time: now - startedAt, route: currentRoute,
                                    position: Position3D(localPosition(palm)), target: Position3D(localPosition(targetWorld)),
-                                   targetDistance: simd_distance(palm, targetWorld), environmentConflict: guideObstructed, headPosition: Position3D(headLocalPosition(palm)), positionReference: "initialHead", trackingState: currentTrackingState))
-        guard !guideObstructed else { roundTripDetector.invalidateContinuity(); return false }
+                                   targetDistance: simd_distance(palm, targetWorld), environmentConflict: environmentBlocksMeasurement, headPosition: Position3D(headLocalPosition(palm)), positionReference: "initialHead", trackingState: currentTrackingState))
+        guard !environmentBlocksMeasurement else { roundTripDetector.invalidateContinuity(); return false }
         let complete = roundTripDetector.observe(palm,time: now)
+        let evidence = roundTripDetector.diagnostic(at:now)
+        var progress = min(Float(0.49), 0.5 * evidence.peak / max(0.001,evidence.returnRadius + 0.02))
+        if evidence.hasExcursion {
+            progress = 0.5
+            if evidence.returnObserved, let distance = evidence.distance {
+                progress += 0.4 * min(1,max(0,(evidence.peak-distance)/max(0.001,evidence.peak-evidence.returnRadius)))
+                progress += 0.1 * Float(min(1,max(0,evidence.dwell / 0.6)))
+            }
+        }
+        motionProgress = complete && !usesHeadFixedROM ? 1 : max(motionProgress,min(0.99,progress))
         movementStartWorld = roundTripDetector.start
         return complete
     }
@@ -696,10 +1101,11 @@ final class ReachSession {
         let blocker: String
         if isUserPaused { blocker = "userPaused" }
         else if !accepted { blocker = reason.rawValue }
-        else if !environmentHasObservation { blocker = "environmentUnobserved" }
-        else if guideObstructed { blocker = "environmentConflict" }
+        else if !usesHeadFixedROM && !environmentHasObservation { blocker = "environmentUnobserved" }
+        else if environmentBlocksMeasurement { blocker = "environmentConflict" }
         else if completed { blocker = "completed" }
         else if !detector.hasExcursion { blocker = "insufficientExcursion" }
+        else if usesHeadFixedROM { blocker = isGuidingReturn ? "awaitingObservedStartReentry" : "guideOutbound" }
         else if !detector.returnObserved { blocker = "returnNotObserved" }
         else if (detector.distance ?? .infinity) > detector.returnRadius { blocker = "outsideReturnRegion" }
         else if detector.dwell < 0.6 { blocker = "returnDwellPending" }
@@ -800,9 +1206,16 @@ final class ReachSession {
                              baselineWorld: Position3D(baseline), rightWorld: Position3D(right), forwardWorld: Position3D(forward),
                              samples: samples, events: events,
                              routes: routeObservations, validTrackingSeconds: validTrackingSeconds, missingTrackingSeconds: missingTrackingSeconds)
+        value.palmMethod = rawObservations.first(where:{$0.inclusion == "observed"})?.jointMethod ?? "wrist-middleFingerKnuckle midpoint"
         value.sessionID = UUID() // Legacy per-arm report ID; parent record owns bilateral session/attempt identity.
         value.guidePolicy = ReachRoute.measurementProtocol
-        value.completionPolicy = "one instruction playback or text fallback; robust fresh-hand automatic start with explicit manual fallback; 3-second non-recording preparation pauses on tracking loss/rest/exit; start remains fixed until explicit reset; supported excursion outside adaptive 5-8cm return region by 2cm, observed return, 0.6s dwell and minimum 3s actual measurement; rest and missing data never complete a task; manual fallback retained; unvalidated engineering interaction thresholds, not clinical reach limits"
+        let preparationPolicy = holdsBeforeFixingStart
+            ? "stable fresh-hand dwell before fixing start (\(startHoldBeforeFixingSeconds)s); start fixation begins measurement after optional non-recording check feedback; "
+            : "robust fresh-hand automatic start with explicit manual fallback; 3-second non-recording preparation after start fixation; "
+        value.completionPolicy = (usesHandPlacementPreparation ? "fresh recognized hand towards guidance ball, without video or contact gate; " : "one instruction playback or text fallback; ") + preparationPolicy + "preparation pauses on tracking loss/rest/exit; start remains fixed until explicit reset; supported excursion outside adaptive 5-8cm return region by 2cm, observed return, 0.6s dwell and minimum 3s actual measurement; rest and missing data never complete a task; manual completion fallback retained; unvalidated engineering interaction thresholds, not clinical reach limits"
+        if usesHeadFixedROM {
+            value.completionPolicy = "after the preparation cue finishes, one second of fresh directional palm observations fixes the start; head-referenced guide, supported excursion and fresh observed palm center within 8 cm of the start during the return leg; no return dwell"
+        }
         value.sweepLevels = SweepLevels.exploration(in: samples); value.environmentChecks = environmentChecks
         value.guideHistory = guideHistory
         value.trackingFrames = trackingFrames; value.trackingGaps = trackingGaps
@@ -841,15 +1254,18 @@ struct AutomaticStartCandidate {
         func axis(_ i: Int) -> Float { let v=points.map{$0[i]}.sorted(); return v[v.count/2] }
         return [axis(0),axis(1),axis(2)]
     }
-    mutating func observe(_ p: SIMD3<Float>, head: SIMD3<Float>, time: Double) -> SIMD3<Float>? {
+    mutating func observe(_ p: SIMD3<Float>, head: SIMD3<Float>, time: Double, requiredDuration: Double = 0.6) -> SIMD3<Float>? {
+        let duration = requiredDuration.isFinite ? min(10,max(0.6,requiredDuration)) : 0.6
+        let window = max(0.7,duration+0.1)
         guard p.allFinite, head.allFinite, time.isFinite else { reset(); return nil }
         if let last=observations.last {
             guard time > last.time else { return nil }
             if time-last.time > 0.25 || simd_distance(p,last.p)>0.08 || simd_distance(head,last.head)>0.08 { reset() }
         }
-        observations.append((p,head,time));observations.removeAll { time-$0.time>0.7 }
-        if observations.count>32 { observations.removeFirst(observations.count-32) }
-        guard observations.count>=8, time-observations[0].time>=0.6 else { return nil }
+        observations.append((p,head,time));observations.removeAll { time-$0.time>window }
+        let capacity=max(32,Int(ceil(window*120)))
+        if observations.count>capacity { observations.removeFirst(observations.count-capacity) }
+        guard observations.count>=8, time-observations[0].time>=duration else { return nil }
         let points=observations.map(\.p), center=Self.median(points)
         let n=max(1,points.count/3)
         guard points.allSatisfy({simd_distance($0,center)<=0.035}),

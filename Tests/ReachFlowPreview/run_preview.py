@@ -3,9 +3,9 @@ import argparse,json,os,shutil,signal,subprocess,time
 from pathlib import Path
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--app-output',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--device',required=True);p.add_argument('--record',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--app-output',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--device',required=True);p.add_argument('--record',action='store_true');p.add_argument('--native-spatial',action='store_true');a=p.parse_args()
     out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
-    app=a.app_output.resolve()/'ReachFlowPreview.app';bundle='com.supervision.ReachFlowPreviewQA'
+    app=a.app_output.resolve()/'ReachFlowPreview.app';bundle='com.supervision.ReachNativeSpatialPreviewQA' if a.native_spatial else 'com.supervision.ReachFlowPreviewQA'
     def run(*args,check=True):return subprocess.run(['xcrun','simctl',*args],capture_output=True,text=True,check=check)
     run('install',a.device,str(app));run('terminate',a.device,bundle,check=False)
     container=Path(run('get_app_container',a.device,bundle,'data').stdout.strip());documents=container/'Documents'
@@ -31,8 +31,9 @@ def main():
                 run('io',a.device,'screenshot',str(out/'final-result.png'))
                 print(json.dumps(result,ensure_ascii=False),flush=True)
                 assert result['schemaVersion']==2 and result['measurementProtocol']=='affected-three-plane-v1'
+                assert result['unaffectedSaved'] and result['unaffectedPoints']>0 and result['unaffectedAttempt']!=result['affectedAttempt']
                 assert result['leftRoutes']==0 and result['rightRoutes']==3
-                assert result['saved'] and result['requests']==3 and result['workspaceBuilds']==1
+                assert result['saved'] and result['requests']==3 and result['workspaceBuilds']==2
                 assert result['automaticReasons']==['automaticRoundTrip']*3
                 return
             time.sleep(1)

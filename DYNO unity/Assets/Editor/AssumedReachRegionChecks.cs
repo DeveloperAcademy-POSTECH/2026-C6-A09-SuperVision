@@ -34,6 +34,8 @@ public static class AssumedReachRegionChecks {
         foreach(var c in cases.cases) {
             var arm=result.GetArm(c.hand);var p=c.position.Vector;
             var region=AssumedReachRegionReader.Query(arm.assumedRegion,p,result.frame.id,c.contracted);
+            var prepared=new AssumedReachRegionReader.PreparedQueries(arm.assumedRegion).Query(p,result.frame.id,c.contracted);
+            Check(prepared.State==region.State&&prepared.Relation==region.Relation&&prepared.AngularBoundary==region.AngularBoundary&&prepared.RadialLimit==region.RadialLimit&&prepared.RadiusFromCenter==region.RadiusFromCenter&&string.Join(",",prepared.ObservationIDs)==string.Join(",",region.ObservationIDs),"Prepared/static geometry and evidence parity");
             var combined=AssumedReachRegionReader.QueryArm(arm,p,result.frame.id,c.contracted);
             Check(region.State==c.state&&region.Relation==c.relation&&combined.State==c.armState,"Swift/C# state parity: "+c.hand+" "+c.relation);
             if(region.RadialLimit.HasValue) Check(Mathf.Abs(region.RadialLimit.Value-c.radialLimit)<.0001f,"Swift/C# radial limit parity");

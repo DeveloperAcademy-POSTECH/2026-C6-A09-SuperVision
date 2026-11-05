@@ -60,48 +60,67 @@ public static class ReachUnityParityChecks
             }
             Require(handMeshes>0,"Sample hand checked");
             var native=typeof(ReachUnityPlatformBridge).GetMethod("NativeHand",BindingFlags.Instance|BindingFlags.NonPublic);
-            var rawFlags=new[]{1,1,1,1,0,0,0,0};
-            var rawPositions=new[]{.1f,1.2f,-.5f,.1f,1.28f,-.5f,0,0,0,0,0,0,.06f,0};
-            var observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,0});
+            var rawFlags=new[]{1,1,1,1,1,1,1,0,3,2};
+            var rawPositions=new[]{.1f,1.2f,-.5f,.1f,1.28f,-.5f, -.1f,1.2f,-.4f,0,0,0,
+                .06f,.025f, .1f,1.24f,-.5f, -.1f,1.24f,-.4f};
+            var sourceTimes=new[]{42.0,43.0};
+            var observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,0});
             var expected=old.source.trackingSpace.TransformPoint(new Vector3(.1f,1.2f,.5f));
             Require(observed.tracked && observed.skeletonKnown && observed.skeletonAvailable && observed.wristValid && observed.knuckleValid,"Native skeleton flags");
             Require(Vector3.Distance(new Vector3(observed.wrist.x,observed.wrist.y,observed.wrist.z),new Vector3(expected.x,expected.y,-expected.z))<.00001f,"Native raw anchor coordinates");
-            Require(Mathf.Abs(observed.sourceAge-.06f)<.00001f,"Native source age preserved");
+            Require(Mathf.Abs(observed.sourceAge-.06f)<.00001f && observed.sourceTime==sourceTimes[0],"Native sample age and timestamp preserved");
+            Require(observed.trackedKnuckleCount==3 && observed.trackedPalmCenter!=null,"Left palm presence and knuckle count");
+            var right=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,1});
+            var rightPalm=old.source.trackingSpace.TransformPoint(new Vector3(-.1f,1.24f,.4f));
+            Require(right.trackedKnuckleCount==2 && right.trackedPalmCenter!=null && !right.knuckleValid && right.sourceTime==sourceTimes[1] &&
+                Vector3.Distance(new Vector3(right.trackedPalmCenter.x,right.trackedPalmCenter.y,right.trackedPalmCenter.z),new Vector3(rightPalm.x,rightPalm.y,-rightPalm.z))<.00001f,
+                "Right palm uses its own measured centroid and timestamp even when the middle knuckle is hidden");
+            rawFlags[8]=1;
             rawFlags[2]=0;
-            observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,0});
-            Require(!observed.wristValid && observed.knuckleValid,"Occluded native joint must not become estimated valid pose");
+            observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,0});
+            Require(!observed.wristValid && observed.knuckleValid && observed.trackedPalmCenter==null,"One native knuckle cannot create a palm observation");
             var point=new ReachUnityPlatformBridge.Point(new Vector3(.2f,1.1f,.4f));
-            var packet=new ReachUnityPlatformBridge.Display { hasTarget=true,hasPalm=true,hasStart=true,target=point,palm=point,start=point,
+            var progress=new ReachSpatialProgressState {visible=true,stream="parity",attempt="arm",sequence=1,generatedAt=ReachSpatialProgressInbox.Now,
+                instructionAnchor=point,anchor=point,right=new ReachUnityPlatformBridge.Point(Vector3.right),
+                up=new ReachUnityPlatformBridge.Point(Vector3.up),forward=new ReachUnityPlatformBridge.Point(Vector3.forward)};
+            var packet=new ReachUnityPlatformBridge.Display { hasGuidanceBall=true,guidanceBall=point,spatialProgress=progress,
+                hasPalm=true,hasStart=true,showStartMarker=true,palm=point,start=point,
                 radius=.07f,trail=new[]{point},guides=new[]{point} };
             string json=JsonUtility.ToJson(packet);
             bridge.Render(JsonUtility.FromJson<ReachUnityPlatformBridge.Display>(json));
-            var start=old.transform.Find("Movement start");
-            Require(start!=null && start.gameObject.activeSelf && Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f,"Return marker mapping");
-            Require(Mathf.Abs(old.transform.Find("Return region").localScale.x-.14f)<.00001f,"Return radius");
-            Require(old.transform.Find("Observed palm").gameObject.activeSelf,"Current hand retained");
-            Require(!old.transform.Find("Reach target").gameObject.activeSelf,"Duplicate target hidden");
+            var start=old.transform.Find("Saved palm start position");
+            Require(start!=null && start.gameObject.activeSelf && Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f,"Captured palm return marker mapping");
+            var tint=start.GetComponent<Renderer>().sharedMaterial.color;
+            Require(Mathf.Abs(start.localScale.x-2*packet.radius)<.00001f && tint==new Color(1f,1f,1f,.5f),"White return sphere matches the measured radius and transparency");
+            var measuredHand=old.transform.Find("Observed palm (blue, measured)");
+            var guide=old.transform.Find("Automatic guidance ball (not measured hand)");
+            Require(measuredHand!=null && !measuredHand.gameObject.activeSelf,"Debug palm is hidden");
+            Require(guide!=null && guide.gameObject.activeSelf,"Single red guidance ball shown");
+            packet.guidanceBall=new ReachUnityPlatformBridge.Point(new Vector3(.4f,1.1f,.55f));
+            bridge.Render(packet);
+            Require(Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f && Vector3.Distance(start.position,guide.position)>.1f,"Saved start is independent of guide motion");
             Require(old.transform.Find("Observed trail")==null && old.transform.Find("Guide")==null,"Decorative pools not allocated");
             var local=old.source.trackingSpace.localToWorldMatrix;
             bridge.Render(packet); bridge.Render(packet);
             Require(old.source.trackingSpace.localToWorldMatrix==local && bridge.enabled,"Rendering preserves tracking transform and bridge");
             bridge.Render(new ReachUnityPlatformBridge.Display());
-            Require(!start.gameObject.activeSelf && !old.transform.Find("Observed palm").gameObject.activeSelf,"Loss hides visuals");
-            using(var dotted=new ReachDottedTrail(old.transform,old.markerMaterial)) {
+            Require(!start.gameObject.activeSelf && !measuredHand.gameObject.activeSelf && !guide.gameObject.activeSelf,"Loss hides visuals");
+            using(var stroke=new ReachObservedTrail(old.transform,old.markerMaterial)) {
                 var line=new ReachUnityPlatformBridge.Display { showTrail=true,trailKey="left/one",trailSegments=new[]{0,0},
                     trail=new[]{new ReachUnityPlatformBridge.Point(new Vector3(0,1,.4f)),new ReachUnityPlatformBridge.Point(new Vector3(1,1,.4f))} };
-                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"Observed dashed mesh");
-                var drawn=GameObject.Find("Reach observed dashed trail");
+                stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==1,"A continuous edge joins adjacent observations");
+                var drawn=GameObject.Find("Reach observed hand trail");
                 Require(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>.98f,"Full observed span");
                 Require(Mathf.Abs(drawn.GetComponent<MeshFilter>().sharedMesh.bounds.center.z-.4f)<.002f,"Canonical Z converted exactly once");
-                line.showTrail=false;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0 && !drawn.activeSelf,"Inactive display hides mesh");
-                line.showTrail=true;dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0,"Visible display uses existing history");
+                line.showTrail=false;stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==0 && !drawn.activeSelf,"Inactive display hides mesh");
+                line.showTrail=true;stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount>0,"Visible display uses existing history");
                 line.trailSegments=new[]{0,1};line.trail=(ReachUnityPlatformBridge.Point[])line.trail.Clone();
-                dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"No line across tracking gap");
+                stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==0,"No line across tracking gap");
                 line.trail=new[]{new ReachUnityPlatformBridge.Point(Vector3.zero),new ReachUnityPlatformBridge.Point(Vector3.right*1000)};
-                line.trailSegments=new[]{0,0};dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount>0 && dotted.DashCount<=ReachDottedTrail.MaximumDashes && drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>998,"Bounded full-span dash geometry");
-                line.trailKey="";dotted.Apply(line,Matrix4x4.identity);Require(dotted.DashCount==0,"End releases movement mesh");
+                line.trailSegments=new[]{0,0};stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount>0 && stroke.SegmentCount<=ReachObservedTrail.MaximumSegments && drawn.GetComponent<MeshFilter>().sharedMesh.bounds.max.x>998,"Bounded full-span solid geometry");
+                line.trailKey="";stroke.Apply(line,Matrix4x4.identity);Require(stroke.SegmentCount==0,"End releases movement mesh");
             }
-            Debug.Log("[ReachUnity] PARITY ADAPTER PLAY VERIFIED: scene, legacy isolation, handedness, rotation, native skeleton/joint validity, native coordinates/age, packets, return region, loss visibility. Synthetic inputs only.");
+            Debug.Log("[ReachUnity] PARITY ADAPTER PLAY VERIFIED: scene, legacy isolation, handedness, rotation, native skeleton/joint validity, native coordinates/age, packets, saved palm start sphere, loss visibility. Synthetic inputs only.");
             EditorApplication.Exit(0);
         } catch(Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }
     }
@@ -126,9 +145,9 @@ public static class ReachUnityParityChecks
             Require(!string.IsNullOrEmpty(guid),"Original session registered");
             apply.Invoke(null,new object[]{fixture});project.ReadFromFile(projectPath);
             Require(project.FindFileGuidByProjectPath("SuperVision/AppUI/ReachMeasure/ReachSession.swift")==guid,"Idempotent registration");
-            Require(File.ReadAllText(Path.Combine(fixture,"UnityMetalMainApp.swift")).Contains("ReachUnityRootView()"),"Measurement uses original SwiftUI window");
-            Require(File.ReadAllText(Path.Combine(fixture,"UnityCompositorSpace.swift")).Contains("measuring ? .mixed : VisionOSImmersionStyle"),"Existing compositor and measurement binding retained");
-            // Measurement-only settings must not leak into the Forest-only export.
+            Require(File.ReadAllText(Path.Combine(fixture,"UnityMetalMainApp.swift")).Contains("RehabSettingsBridgePOCView()"),"Measurement uses the title/measurement window router");
+            Require(File.ReadAllText(Path.Combine(fixture,"UnityCompositorSpace.swift")).Contains("spaceID: \"ReachMeasurementSpace\", style: .mixed, hands: .visible"),"Dedicated mixed space for automatic hand tracking");
+            // The measurement-only settings must not leak into a climbing export.
             File.WriteAllText(Path.Combine(fixture,"VisionOSSettings.swift"),"import SwiftUI\nvar VisionOSImmersionStyle: ImmersionStyle = .full\nvar VisionOSUpperLimbVisibility: Visibility = .hidden\n");
             foreach(var entry in configurations.values) entry.AsDict().SetString("UISceneInitialImmersionStyle","UIImmersionStyleFull");
             File.WriteAllText(Path.Combine(fixture,"Info.plist"),info.WriteToString());

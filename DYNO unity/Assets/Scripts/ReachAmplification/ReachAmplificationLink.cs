@@ -58,6 +58,7 @@ namespace SuperVision.ReachAmplification
 
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadLatest(int hand);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadSelected(int hand);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedInstallAmplification(string json);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpModelHand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpConfigure(float maxGain, float onsetFraction, float marginBase, float marginExtra);
@@ -68,13 +69,21 @@ namespace SuperVision.ReachAmplification
 #endif
 
         /// gameFrame: course root (head at game start, horizontal forward). material: base for debug markers.
-        public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material, string workspaceJSON=null)
+        public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material, string workspaceJSON = null, int measuredHand = -1)
         {
             frame = gameFrame; run = climb;
-            RequestedEnabled = !PersonalizedExperiment.Enabled || PersonalizedExperiment.AmplificationEnabled;
+            RequestedEnabled = workspaceJSON == null || PersonalizedExperiment.AmplificationEnabled;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-            Active = (workspaceJSON==null ? RC_ReachAmpLoadLatest(-1) : RC_PersonalizedInstallAmplification(workspaceJSON)) == 1;
-            PareticHand = Active ? RC_ReachAmpModelHand() : -1;
+            int loaded;
+            if (measuredHand >= 0)
+            {
+                loaded = RC_ReachAmpLoadSelected(measuredHand);
+                if (loaded < 0) throw new System.InvalidOperationException("Selected measurement unavailable");
+            }
+            else
+                loaded = workspaceJSON == null ? RC_ReachAmpLoadLatest(-1) : RC_PersonalizedInstallAmplification(workspaceJSON);
+            Active = loaded == 1;
+            PareticHand = measuredHand >= 0 ? measuredHand : (Active ? RC_ReachAmpModelHand() : -1);
             Active = Active && PareticHand >= 0;
             if (Active) { RC_ReachAmpConfigure(maxGain, onsetFraction, marginBase, marginExtra); RC_ReachAmpReset(); }
 #endif
@@ -134,8 +143,8 @@ namespace SuperVision.ReachAmplification
         void LateUpdate()
         {
             if (run == null) { UpdateDebug(); return; }
-            if (PersonalizedExperiment.Enabled && run.IsPaused)SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
-            if (!Effective) { paused=run.IsPaused; if(PersonalizedExperiment.Enabled&&!(run.Layout is PersonalizedCourse limited&&limited.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":"증폭 사용 불가 · 측정 경계 모델 없음"); UpdateDebug(); return; }
+            if (run.Layout is PersonalizedCourse && run.IsPaused)SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
+            if (!Effective) { paused=run.IsPaused; if(run.Layout is PersonalizedCourse&&!(run.Layout is PersonalizedCourse limited&&limited.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":"증폭 사용 불가 · 측정 경계 모델 없음"); UpdateDebug(); return; }
             bool nowPaused = run.IsPaused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             // Pause/countdown/completion: drop the offset at once (no motion is rewarded then).
@@ -152,7 +161,7 @@ namespace SuperVision.ReachAmplification
             }
 #endif
             paused = nowPaused;
-            if(PersonalizedExperiment.Enabled&&!(run.Layout is PersonalizedCourse personal&&personal.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":!Active?"증폭 사용 불가 · 측정 경계 모델 없음":"환측 증폭 켜짐 · 건측 1:1");
+            if(run.Layout is PersonalizedCourse&&!(run.Layout is PersonalizedCourse personal&&personal.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":!Active?"증폭 사용 불가 · 측정 경계 모델 없음":"환측 증폭 켜짐 · 건측 1:1");
             UpdateDebug();
         }
 

@@ -95,7 +95,9 @@ public static class DevelopmentCourseChecks
                 Check(Camera.main.backgroundColor == Color.magenta && controller.CurrentPhase == DevelopmentCourseController.Phase.Title && !controller.courseView.IsPrepared, "Cancel/reset");
                 Check(UnityEngine.Object.FindObjectsByType<SuperVision.VirtualGloves.VirtualGloveRig>(FindObjectsSortMode.None).Length == 0, "Title disposes gloves");
                 Check(!controller.GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>().Progress.valid, "Title clears minimap progress");
-                controller.Begin(); stage = 4;
+                // Same result-button command as the device. It must not read the bilateral fixture.
+                controller.syntheticInput = null;
+                controller.HandleCommand(9); stage = 4;
             }
             else if (stage == 4 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
             { Check(UnityEngine.Object.FindObjectsByType<SuperVision.VirtualGloves.VirtualGloveRig>(FindObjectsSortMode.None).Length == 2, "Restart recreates exactly two gloves"); countdown = Stopwatch.StartNew(); stage = 5; }

@@ -14,7 +14,13 @@ parser.add_argument('--original', type=Path, default=os.environ.get('REACHMEASUR
                     help='Optional original ReachMeasure source folder; no developer-local default')
 args = parser.parse_args()
 baseline = json.loads((repo/'Tests/ReachMeasureReference/unchanged-sources.json').read_text())
+# User-requested removal of the range-result UI is intentional. Assert removal,
+# while retaining exact hashes for all other protected original sources.
+retired_result_views = {'ReachRegionView.swift', 'TrackingGapSummary.swift'}
 for name, digest in baseline.items():
+    if name in retired_result_views:
+        assert not (source/name).exists(), 'retired range-result UI returned: ' + name
+        continue
     assert hashlib.sha256((source/name).read_bytes()).hexdigest() == digest, name
     if args.original:
         assert (source/name).read_bytes() == (Path(args.original)/name).read_bytes(), name

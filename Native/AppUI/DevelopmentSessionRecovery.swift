@@ -18,6 +18,7 @@ import UnityFramework
     private(set) var suspendedPhase = 0
     private(set) var retainedSeconds = 0
     private var retainedID: Int32 = 0
+    private var resumeRight = true
     private var generation: Int32 = 0
     private var suspensionPresented = false
     private var policy = DevelopmentSessionPolicy()
@@ -109,7 +110,7 @@ import UnityFramework
         guard generation == attempt else { return }
         let openedAt = CACurrentMediaTime()
         let d = UserDefaults.standard
-        d.set(9, forKey: "DYNO.Development.command")
+        d.set(11, forKey: "DYNO.Development.command")
         while CACurrentMediaTime() - openedAt < 10 {
             guard !Task.isCancelled, generation == attempt,
                   UIApplication.shared.applicationState != .background else { return }
@@ -121,7 +122,7 @@ import UnityFramework
                let state = DevelopmentRetainedSession.read(), state.matches(session: retainedID, generation: attempt) {
                 if state.acknowledges(session: retainedID, generation: attempt), !resumeRequested {
                     resumeRequested = true
-                    ReachUnityTransport.configure(right: true, running: true)
+                    ReachUnityTransport.configure(right: resumeRight, running: true)
                     d.set(3, forKey: "DYNO.Development.command")
                 } else if resumeRequested, !state.suspended {
                     completed = true
@@ -144,7 +145,7 @@ import UnityFramework
             }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        if d.integer(forKey: "DYNO.Development.command") == 9 { d.removeObject(forKey: "DYNO.Development.command") }
+        if d.integer(forKey: "DYNO.Development.command") == 11 { d.removeObject(forKey: "DYNO.Development.command") }
         resumeError = "공간 추적 준비가 늦어지고 있어요. 게임은 일시정지 상태로 보관 중입니다."
     }
     func beginTransition() -> Bool {
@@ -154,6 +155,7 @@ import UnityFramework
     }
     func endTransition() { transition = false }
     func gameRequested() {
+        resumeRight = rcReachReadControl() & 2 != 0
         suspended = false; retainedID = 0; resumeError = nil
         UserDefaults.standard.set(false, forKey: "DYNO.Development.systemSuspended")
         policy.begin(now: CACurrentMediaTime())

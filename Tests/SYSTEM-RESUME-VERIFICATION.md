@@ -1,6 +1,6 @@
 # 동일 프로세스 홈 복귀 이어하기 검증 (#100)
 
-기준: develop `eecd3b3`(#93 삭제·#96 손 표시·#97 복구·#95 진입 준비 및 #109/#110 컴파일 수정 포함). 브랜치 `feat/#100-resume-after-system-exit`.
+최초 구현 기준: develop `eecd3b3`(#93 삭제·#96 손 표시·#97 복구·#95 진입 준비 및 #109/#110 컴파일 수정 포함). 브랜치 `feat/#100-resume-after-system-exit`.
 
 ## 완료한 검사
 
@@ -68,3 +68,14 @@ Unity6000.3.27f1의 VisionOS Editor에서 `SystemResumeChecks.Run`을 batch 실�
 무선 설치 첫 시도는 연결 재설정으로 실패했고 기기에1001이 남은 것을 확인했다. 재시도 설치 exit0 및 기기 앱 목록 **DYNO Resume 100 / dev.supervision.resume100 /20261105.1002** 일치를 확인했다. 설치/서명 근거는 `.local-work/resume100-personalized-device-{Debug,Release,sign}.log`, `resume100-personalized-device-install-2.json`, `resume100-personalized-apps-installed.json`, `resume100-personalized-device-ready.json`이다. `resume100-device-ready.json`도 현재1002를 가리킨다.
 
 기존 Simulator OS Home/X 녹화는 개인화 OFF 일반 모드의 결과다. 개인화 ON의 실제 착용·크라운/손 홈 제스처·실손 재획득 검증은 대기다. 양손 측정 자료가 없으면 앱의 ‘더미 데이터로 테스트’를 켜서 합성 자료 기반 배치 흐름을 시험할 수 있다. 합성 자료를 자동으로 강제하지 않았다.
+
+
+## PR #111 최신 develop 통합 (2026-11-05)
+
+PR 작성 도중 #104가 develop `5d99fcf`로 병합되어 해당 변경을 통합했다. 새 측정 결과 진입/공유 `openClimbingGame`과 `UsePersonalizedCourse` 분기를 보존했다. 실측 시작 명령9/10과 충돌하지 않도록 재개 준비를 명령11로 옮기고, 이어하기에서 시작 때 선택한 왼손/오른손 transport 설정을 유지한다. 중앙 보관 패널은 측정 화면 분리 후에도 보관 상태에서 표시한다.
+
+통합본의 일반/개인화 `SystemResumeChecks`가 모두 통과했다. 재개 준비는 공개 명령11 경로를 사용해 실제 디스패치를 검증하며, 코스 인스턴스/획득 진행/시간 보존을 확인한다. Swift 보관/정책147 검사와 실제 후처리 반복 적용도 통과했다.
+
+#104에서 손 브리지 ABI가 변경되어 이전 C# payload와 새 네이티브를 섞은 검사 출력은 링크에 실패했다. 검증용 사본으로 한정하며 설치하지 않았다. 이어 통합 소스의 새 Unity Device export를 통과했고 xros Debug 빌드가 통과했다(`resume100-pr-merged-device-{export,Debug}.log`). Release 빌드도 통과했다(`resume100-pr-merged-device-Release.log`).
+
+기기에 설치된1002와 기존 OS Home/X 녹화는 #104 통합 전 소스의 결과다. 통합본을 새로 기기 설치하거나 실제 OS 왕복/실손을 재검증한 것으로 기록하지 않는다.

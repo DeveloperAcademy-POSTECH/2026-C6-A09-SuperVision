@@ -178,7 +178,7 @@ enum AssumedReachBuilder {
         func eligible(_ x: ReachRawObservation) -> Bool {
             guard x.hand == arm.hand, x.frameID == frameID, x.phase == "measuring", x.inclusion == "observed",x.position?.vector.allFinite == true,
                   x.tracking.providerRunning == true,x.tracking.handTracked == true,x.tracking.skeletonAvailable == true,
-                  x.tracking.wristTracked == true,x.tracking.middleFingerKnuckleTracked == true,
+                  x.tracking.hasKnownMeasurementPosition,
                   let context=x.boundaryContext, context.protocolID == "maximumExtensionSweep-v1", !context.maximumExtensionVerified,
                   context.excursionConfirmed, !context.returnObserved, context.returnRadius.isFinite,context.returnRadius>0,context.startPosition.vector.allFinite else { return false }
             return simd_distance(x.position!.vector,context.startPosition.vector)>context.returnRadius+p.startExclusionMargin

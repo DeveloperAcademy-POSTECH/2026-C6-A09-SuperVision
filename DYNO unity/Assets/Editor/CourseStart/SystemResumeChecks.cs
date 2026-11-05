@@ -75,7 +75,7 @@ public static class SystemResumeChecks
                 Check(controller.RemainingSeconds==remaining&&run.UsedHoldCount==count&&run.Motor.Height==height,"Time and actual earned progress freeze");
                 controller.Resume();Check(controller.SystemSuspended,"Ordinary resume cannot bypass space readiness");
                 origin.transform.SetPositionAndRotation(new Vector3(9,3,-7),Quaternion.Euler(0,100,0));
-                controller.PlacementSampleOverride=()=>default;controller.PrepareSystemResume();waitingFrames=0;stage=3;
+                controller.PlacementSampleOverride=()=>default;controller.HandleCommand(11);waitingFrames=0;stage=3;
             } else if(stage==3) {
                 Check(!controller.SystemResumeReady,"Invalid tracking cannot prepare resume");
                 if(++waitingFrames<4)return;
@@ -87,14 +87,14 @@ public static class SystemResumeChecks
                 Check(run.Holds[0].transform.position==worldHold,"World and holds are retained, not regenerated");
                 controller.ObserveSystemInterruption(true,++generation);
                 controller.Resume();Check(controller.SystemSuspended&&!controller.SystemResumeReady,"A repeated exit rejects stale readiness");
-                controller.PrepareSystemResume();stage=5;
+                controller.HandleCommand(11);stage=5;
             } else if(stage==5&&controller.SystemResumeReady) {
                 controller.Resume();
                 Check(!controller.SystemSuspended&&!run.IsPaused&&controller.CurrentPhase==DevelopmentCourseController.Phase.Playing,"Prepared resume continues playing");
                 Check(controller.RemainingSeconds==remaining&&run.UsedHoldCount==count&&run.Motor.Height==height,"Resume preserves timer and progress exactly");
                 controller.EndSession(2);controller.AdvanceSession(1.3f);
                 Check(controller.CurrentPhase==DevelopmentCourseController.Phase.Results,"Result setup");
-                controller.ObserveSystemInterruption(false,++generation);controller.PrepareSystemResume();stage=6;
+                controller.ObserveSystemInterruption(false,++generation);controller.HandleCommand(11);stage=6;
             } else if(stage==6&&controller.SystemResumeReady) {
                 controller.Resume();Check(!controller.SystemSuspended&&controller.CurrentPhase==DevelopmentCourseController.Phase.Results&&controller.EndReason==2,"Results reopen without starting gameplay");
                 controller.ReturnToTitle();Check(controller.RetainedSessionID==0&&!controller.SystemSuspended,"Explicit exit clears retained state");

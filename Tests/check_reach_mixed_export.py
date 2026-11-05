@@ -38,15 +38,27 @@ def main():
     require('mixed default', 'VisionOSImmersionStyle: ImmersionStyle = .mixed' in settings)
     require('physical hands visible', 'VisionOSUpperLimbVisibility: Visibility = .visible' in settings)
     scene = swift('UnityCompositorSpace.swift')
-    require('original Full Space ID', 'ImmersiveSpace(id: "CompositorSpace")' in scene)
-    require('mixed binding retained', 'measuring ? .mixed : VisionOSImmersionStyle' in scene)
+    if info.get('DevelopmentLauncher'):
+        require('physical hands shown in pause and results', '.upperLimbVisibility([6, 8].contains(gamePhase) ? .visible : hands)' in scene)
+        require('fixed mixed measurement with visible hands', 'spaceID: "ReachMeasurementSpace", style: .mixed, hands: .visible' in scene)
+        require('mixed game scene keeps its original ID', 'spaceID: "CompositorSpace", style: .mixed, hands: .hidden' in scene)
+        require('each compositor has an immutable style', '.immersionStyle(selection: .constant(style), in: style)' in scene and '@AppStorage("RC.Measurement.mixedSpace")' not in scene)
+        measure = swift('ContentView.swift')
+        game = swift('DevelopmentTitleView.swift')
+        require('separate measurement and game entry points', 'await openSpace(id: "ReachMeasurementSpace")' in measure and 'await openSpace(id: "CompositorSpace")' in game)
+    else:
+        require('legacy compositor ID', 'ImmersiveSpace(id: "CompositorSpace")' in scene)
+        require('legacy measurement binding', 'measuring ? .mixed : VisionOSImmersionStyle' in scene)
+    require('existing compositor and hands policy', 'CompositorLayer' in scene and '.upperLimbVisibility(' in scene)
     entry = swift('UnityMetalMainApp.swift')
     require('measurement Window keeps current entry routing', ('WindowGroup(id: "rehab-settings")' in entry or 'WindowGroup(id: "rehab-settings", for: String.self)' in entry) and ('ReachUnityRootView()' in entry or 'RehabSettingsBridgePOCView()' in entry))
     native = swift('ReachUnityPlaneExtent.mm')
     require('retained provider snapshot preserved', 'ar_plane_detection_provider_copy_all_plane_anchors(provider)' in native and 'RC_ReachCopyPlaneExtent' in native)
     require('canonical native plane reader', native == (repo/'DYNO unity/Assets/Plugins/Native/ReachUnityPlaneExtent.mm').read_text())
+    hands = swift('ReachUnityHandSnapshot.mm')
+    require('observed palm native bridge', 'RC_ReachReadPalms' in hands and hands == (repo/'DYNO unity/Assets/Plugins/Native/ReachUnityHandSnapshot.mm').read_text())
     hashes = {}
-    for name in ['ReachVisualization.swift', 'ReachSession.swift', 'ReachGeometry.swift', 'HandTrackingService.swift', 'ReachUnityRootView.swift', 'ContentView.swift', 'ReachMeasurementCoordinator.swift', 'ReachWorkspaceStore.swift']:
+    for name in ['ReachVisualization.swift', 'ReachSession.swift', 'ReachGeometry.swift', 'HandTrackingService.swift', 'ReachUnityRootView.swift', 'ContentView.swift', 'ReachMeasurementCoordinator.swift', 'ReachWorkspaceStore.swift', 'ReachROMResult.swift', 'ROMCalibration.swift', 'ROMResultRenderer.swift', 'ReachMeasuredResultView.swift']:
         source = (repo / 'Native/AppUI/ReachMeasure' / name).read_bytes()
         exported = (root / 'SuperVision/AppUI/ReachMeasure' / name).read_bytes()
         require('canonical Native copy: ' + name, source == exported)

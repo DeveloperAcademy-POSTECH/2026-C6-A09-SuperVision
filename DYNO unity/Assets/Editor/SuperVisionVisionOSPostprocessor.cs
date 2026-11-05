@@ -172,6 +172,8 @@ public static class SuperVisionVisionOSPostprocessor
             newEntry = AddTitleGameWindows(newEntry);
         }
 
+        RemoveRetiredMeasurementSources(project, exportRoot);
+
         var sources = new List<SwiftSource>();
         AddSources(project, appFolder, "SuperVision/AppUI", appTarget, sources);
         AddSources(project, coreFolder, "SuperVision/SwiftCore", frameworkTarget, sources);
@@ -265,6 +267,28 @@ public static class SuperVisionVisionOSPostprocessor
         Debug.Log("[SuperVisionPostprocess] OK: AppUI=" + appCount +
             ", SwiftCore=" + coreCount + ", newReferences=" + newReferences +
             "; WindowGroups are present; output=" + exportRoot);
+    }
+
+    // Exact previously managed result viewers only. Incremental exports otherwise retain
+    // deleted Swift sources and their PBXSourcesBuildPhase entries from the previous build.
+    internal static void RemoveRetiredMeasurementSources(PBXProject project, string exportRoot)
+    {
+        foreach (string name in new[] { "ReachRegionView.swift", "TrackingGapSummary.swift" })
+        {
+            string path = "SuperVision/AppUI/ReachMeasure/" + name;
+            string guid = project.FindFileGuidByProjectPath(path);
+            if (!string.IsNullOrEmpty(guid))
+            {
+                foreach (string targetName in new[] { AppTargetName, FrameworkTargetName })
+                {
+                    string target = project.TargetGuidByName(targetName);
+                    if (!string.IsNullOrEmpty(target)) project.RemoveFileFromBuild(target, guid);
+                }
+                project.RemoveFile(guid);
+            }
+            string output = Path.Combine(exportRoot, path.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(output)) File.Delete(output);
+        }
     }
 
     private static void AddSources(PBXProject project, string folder,
@@ -383,15 +407,15 @@ public static class SuperVisionVisionOSPostprocessor
         }
     }
 
-    private static void ConfigureMeasurementImmersionSelection(string root, bool hideFullHands)
+    private static void ConfigureMeasurementImmersionSelection(string root, bool useGameAndMeasurementSpaces)
     {
         foreach (string path in Directory.GetFiles(root, "UnityCompositorSpace.swift", SearchOption.AllDirectories))
         {
-            File.WriteAllText(path, ConfigureMeasurementImmersionCode(File.ReadAllText(path), hideFullHands));
+            File.WriteAllText(path, ConfigureMeasurementImmersionCode(File.ReadAllText(path), useGameAndMeasurementSpaces));
         }
     }
 
-    internal static string ConfigureMeasurementImmersionCode(string code, bool hideFullHands)
+    internal static string ConfigureMeasurementImmersionCode(string code, bool useGameAndMeasurementSpaces)
     {
         if (!code.Contains("// SUPERVISION MEASUREMENT IMMERSION"))
         {
@@ -411,28 +435,43 @@ public static class SuperVisionVisionOSPostprocessor
                 ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)");
             code += "\n}\n\n@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }\n";
         }
-        if (hideFullHands)
+        if (!useGameAndMeasurementSpaces) return code;
+
+        const string fixedRoles = "// SUPERVISION FIXED SPACE ROLES";
+        const string phase = "    @AppStorage(\"DYNO.Development.phase\") private var gamePhase = 0";
+        const string fixedGame = "spaceID: \"CompositorSpace\", style: .full, hands: .hidden";
+        const string mixedGame = "spaceID: \"CompositorSpace\", style: .mixed, hands: .hidden";
+        const string gameHands = ".upperLimbVisibility([6, 8].contains(gamePhase) ? .visible : hands)";
+        if (!code.Contains(fixedRoles))
         {
-            // Preserve tracking and immersion style. Only presentation follows the
-            // same phase as the native menu (Paused=6, Results=8).
-            const string measuringState = "@AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false";
-            const string menuState = "@AppStorage(\"DYNO.Development.phase\") private var gamePhase = 0";
-            if (!code.Contains(menuState))
-            {
-                if (!code.Contains(measuringState))
-                    throw new InvalidOperationException("Unity compositor state wrapper changed; review menu hands integration.");
-                code = code.Replace(measuringState, measuringState + "\n    " + menuState);
-            }
-            const string configured = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
-            const string previous = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
-            const string policy = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : ([6, 8].contains(gamePhase) ? .visible : .hidden))";
-            if (!code.Contains(policy))
-            {
-                if (code.Contains(previous)) code = code.Replace(previous, policy);
-                else if (code.Contains(configured)) code = code.Replace(configured, policy);
-                else throw new InvalidOperationException("Unity compositor hand visibility changed; review menu integration before exporting.");
-            }
+            const string storage = "    @AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false";
+            const string configuredHands = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
+            const string runtimeHands = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string menuHands = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : ([6, 8].contains(gamePhase) ? .visible : .hidden))";
+            const string runtimeStyle = ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)";
+            const string previousStyle = ".immersionStyle(selection: Binding(get: { measuring ? .mixed : .full }, set: { _ in }), in: .mixed, .full)";
+            const string singleScene = "var unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }";
+            if (!code.Contains(storage) || !code.Contains(singleScene) ||
+                (!code.Contains(runtimeStyle) && !code.Contains(previousStyle)) ||
+                (!code.Contains(configuredHands) && !code.Contains(runtimeHands) && !code.Contains(menuHands)))
+                throw new InvalidOperationException("Unrecognized Unity space declaration; cannot guarantee measurement passthrough.");
+            code = code.Replace(phase + "\n", "")
+                .Replace(storage, "    " + fixedRoles + "\n    let spaceID: String\n    let style: ImmersionStyle\n    let hands: Visibility")
+                .Replace("ImmersiveSpace(id: \"CompositorSpace\")", "ImmersiveSpace(id: spaceID)")
+                .Replace("PolySpatialWindow(UUID(), \"CompositorSpace\",", "PolySpatialWindow(UUID(), spaceID,")
+                .Replace(runtimeStyle, ".immersionStyle(selection: .constant(style), in: style)")
+                .Replace(previousStyle, ".immersionStyle(selection: .constant(style), in: style)")
+                .Replace(configuredHands, ".upperLimbVisibility(hands)")
+                .Replace(runtimeHands, ".upperLimbVisibility(hands)")
+                .Replace(menuHands, ".upperLimbVisibility(hands)")
+                .Replace(singleScene,
+                    "var unityVisionOSCompositorSpace: some Scene {\n" +
+                    "    ReachUnityCompositorScene(spaceID: \"ReachMeasurementSpace\", style: .mixed, hands: .visible)\n" +
+                    "    ReachUnityCompositorScene(" + mixedGame + ")\n}");
         }
+        // Migrate previously exported fixed-role scenes as well as fresh templates.
+        if (!code.Contains(phase)) code = code.Replace(fixedRoles, fixedRoles + "\n" + phase);
+        code = code.Replace(fixedGame, mixedGame).Replace(".upperLimbVisibility(hands)", gameHands);
         return code;
     }
 

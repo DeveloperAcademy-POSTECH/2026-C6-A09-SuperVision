@@ -302,7 +302,7 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
 | `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
 
-phase10은 과거 기준선 준비의 예약 번호다. command9는 #100의 동일 코스 재개 준비로 사용한다(아래 계약). 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`, `.difficulty`, `.seed`는 과거 저장값으로 더 이상 읽지 않는다. 짧은 코스·마커·고정 seed는 Unity의 `GeneratedCourseDevelopment` 코드 설정으로만 제어한다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+phase10은 과거 기준선 준비의 예약 번호다. command9/10은 #104의 왼손/오른손 실측 게임 시작이며, command11은 #100의 동일 코스 재개 준비로 사용한다(아래 계약). 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`, `.difficulty`, `.seed`는 과거 저장값으로 더 이상 읽지 않는다. 짧은 코스·마커·고정 seed는 Unity의 `GeneratedCourseDevelopment` 코드 설정으로만 제어한다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
 
 ### 생성 코스 증폭 경로 검사
 
@@ -331,7 +331,7 @@ Scene의 Head pose는 XRHMD 한 출처를 사용한다. 제공되지 않는 trac
 |---|---|
 | `RC_DevelopmentInterruptionGeneration() -> Int32` | 네이티브 보관 상태 동안 현재 시도 세대(1 이상), 그 외0. |
 | `RC_DevelopmentPublishRetention(Int32 session, Int32 generation, Int32 ready, Int32 suspended)` | Unity가 같은 코스/시도의 준비와 실제 재개를 게시. Bool은0/1. session은 ClimbRun instance ID이며 음수도 유효하고0은 보관 불가. |
-| command9 | 보관 코스의 추적/원점 준비만 요청. 시간·게임을 재개하지 않음. |
+| command11 | 보관 코스의 추적/원점 준비만 요청. 시간·게임을 재개하지 않음. |
 | command3 | 준비 증거가 같은 카메라/원점/방문과 최신 추적에서 유효할 때만 보관 게임 재개. 일반 일시정지의 기존 재개도 유지. |
 
 `DYNO.Development.retainedSession`은 위 네 필드의 JSON Data를 하나의 키로 원자적으로 게시한다. 이전 코스/세대의 ready를 새 시도의 응답으로 사용하지 않는다. `systemSuspended`와 `interruptionGeneration`은 네이티브 소유이며, 재개 후 Unity의 동일 코스/세대 `suspended=false` 응답을 확인할 때까지 유지한다. 보관 중 Unity의 일반 창 열기/닫기 부작용은 중지한다. `remaining/completed`는 계속 읽기 전용이다.

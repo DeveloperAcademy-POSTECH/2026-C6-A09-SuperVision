@@ -19,9 +19,14 @@ private let developmentTitleMailbox = DevelopmentTitleMailbox()
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard developmentLauncherEnabled else { return 0 }
-    return developmentTitleMailbox.popCommand {
+    let command = developmentTitleMailbox.popCommand {
         ReachUnityTransport.configure(right: true, running: false)
     }
+    // A new course starts transparent; pause/resume preserves the current menu choice.
+    if [1, 6, 9, 10].contains(command) {
+        UserDefaults.standard.set(0.0, forKey: "DYNO.Development.cliffOpacity")
+    }
+    return command
 }
 
 // Called by Unity on the frame after ReturnToTitle, after deferred Destroy has run.
@@ -112,5 +117,5 @@ public func developmentGripMode() -> Int32 {
 @_cdecl("RC_DevelopmentCliffOpacity")
 public func developmentCliffOpacity() -> Float {
     let value = UserDefaults.standard.object(forKey: "DYNO.Development.cliffOpacity") as? NSNumber
-    return min(1, max(0, value?.floatValue ?? 1))
+    return min(1, max(0, value?.floatValue ?? 0))
 }

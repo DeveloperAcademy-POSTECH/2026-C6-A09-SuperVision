@@ -9,7 +9,7 @@ namespace SuperVision.ExperimentalClimb
     {
         public Transform gameFrame;
         // #44: world-space offset added to the CONTACT point only (grab where the amplified
-        // glove is). The wrist stays real, so rise and fast-pull checks use real movement.
+        // glove is). The wrist stays real, so rise and discontinuity checks use real movement.
         public System.Func<int,Vector3> ContactOffsetWorld;
         readonly List<XRHandSubsystem> systems=new List<XRHandSubsystem>();
         readonly ClimbHandFrame[] frames=new ClimbHandFrame[2];

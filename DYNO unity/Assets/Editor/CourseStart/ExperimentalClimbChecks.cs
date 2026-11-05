@@ -45,13 +45,11 @@ public static class ExperimentalClimbChecks
         }
         float beforeFast=motor.Height;
         t+=.02;y-=.02f;motor.Step(Frame(y,t),default,t);
-        Check(motor.Grips.LastRelease(0)==ClimbRelease.FastPull && motor.Height==beforeFast,"Fast release still rejects reward");
+        Check(motor.Grips.Held(0)==0 && Mathf.Abs(motor.Height-beforeFast-.02f)<.00001f,"Fast pull remains held and earns its full movement");
+        float afterFast=motor.Height;
         motor.Suspend();t+=1;motor.Suspend();
         for(int n=0;n<8;n++){t+=.02;motor.Step(Frame(y,t),default,t);}
-        Check(motor.Grips.Held(0)==-1 && motor.Height==beforeFast,"Pause cannot clear an existing fast-pull block");
-        t+=.02;var outside=Frame(y,t);outside.contact=Vector3.up;motor.Step(outside,default,t);
-        t+=.02;motor.Step(Frame(y,t),default,t);
-        Check(motor.Grips.Held(0)==0,"Fast-pull block still clears only after surface exit");
+        Check(motor.Grips.Held(0)==0 && motor.Height==afterFast,"Fast pull leaves no blocked surface after pause");
         if(!autoGrab)
         {
             motor.Suspend();t+=1;motor.Suspend();
@@ -66,6 +64,7 @@ public static class ExperimentalClimbChecks
         try
         {
             SeededClimbLayoutChecks.Verify();
+            SummitTopOutChecks.Verify();
             VerifyPauseReacquisition(true);
             VerifyPauseReacquisition(false);
             var settings=new ClimbPrototypeSettings{stableSeconds=0};var c=new Contacts();
@@ -76,12 +75,16 @@ public static class ExperimentalClimbChecks
             float height=motor.Height;motor.Step(Frame(y+.004f,t),default,t);
             Check(Mathf.Approximately(height,motor.Height),"Stationary hand stops rise");
             height=motor.Height;t+=.02;y-=.025f;motor.Step(Frame(y,t),default,t);
-            Check(motor.Grips.Held(0)==-1 && motor.Grips.LastRelease(0)==ClimbRelease.FastPull && height==motor.Height,"Fast sample releases before reward");
+            Check(motor.Grips.Held(0)==0 && motor.Height>height+.02f,"Fast valid sample keeps grip and rewards movement");
+            height=motor.Height;
             for(int n=0;n<4;n++){t+=.02;motor.Step(Frame(y,t),default,t);}
-            Check(motor.Grips.Held(0)==-1,"No reacquire inside released surface");
+            Check(motor.Grips.Held(0)==0 && motor.Height==height,"Stationary samples after fast pull earn nothing");
             t+=.02;var outside=Frame(y,t);outside.contact=Vector3.up;motor.Step(outside,default,t);
             t+=.02;motor.Step(Frame(y,t),default,t);
-            Check(motor.Grips.Held(0)==0,"Same hand can reacquire after leaving; no alternating gate");
+            Check(motor.Grips.Held(0)==-1,"Actual contact detachment still blocks immediate reacquisition");
+            t+=.02;outside.sourceTime=t;motor.Step(outside,default,t);
+            t+=.02;motor.Step(Frame(y,t),default,t);
+            Check(motor.Grips.Held(0)==0,"Same hand reacquires after leaving; no alternating gate");
             height=motor.Height;t+=.02;motor.Step(default,default,t);
             t+=.02;y-=.09f;motor.Step(Frame(y,t),default,t);
             Check(height==motor.Height && motor.Grips.Held(0)==-1,"Missing and recovery frame cannot teleport rise");

@@ -67,7 +67,7 @@ namespace SuperVision.ExperimentalClimb
             stable[h]+=(float)dt;
             m.valid=stable[h]>=settings.stableSeconds;m.delta=delta;m.downSpeed=Mathf.Max(0,-delta.y/(float)dt);return m;
         }
-        bool Pulling(ClimbMotion m)=>m.valid&&m.delta.magnitude>0&&m.downSpeed>=settings.minimumPullSpeed&&m.downSpeed<settings.fastPullSpeed&&-m.delta.y/m.delta.magnitude>=settings.minimumDownFraction;
+        bool Pulling(ClimbMotion m)=>m.valid&&m.delta.magnitude>0&&m.downSpeed>=settings.minimumPullSpeed&&-m.delta.y/m.delta.magnitude>=settings.minimumDownFraction;
         public void Suspend()
         {
             Grips.Suspend();for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}

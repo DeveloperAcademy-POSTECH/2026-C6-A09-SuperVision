@@ -225,7 +225,7 @@ SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdow
 
 ## 11. #22 개발 진입점 게임 UI
 
-#25 환경 표시 추가: SwiftUI가 `DYNO.Development.cliffOpacity`(0–1, 기본 1)를 저장하고 Unity의 `RC_DevelopmentCliffOpacity() -> Float`가 읽는다. 메뉴에서 바꾸면 정지 중에도 약 0.25초로 보간하며 재시작/앱 재실행에도 유지한다. 0은 면 숨김+얇은 윤곽선, 0.5는 반투명+윤곽선, 1은 전체 면이다. 홀드 입력·판정·시간 상태를 변경하지 않는다. 상세: [절벽 설정](PROCEDURAL-CLIFF-KO.md).
+#25 환경 표시 추가: SwiftUI가 `DYNO.Development.cliffOpacity`(0–1, 기본 0)를 저장하고 Unity의 `RC_DevelopmentCliffOpacity() -> Float`가 읽는다. 메뉴에서 바꾸면 정지 중에도 약 0.25초로 보간하며 같은 코스의 일시정지/재개에서는 유지한다. #113부터 새 게임/재시작 명령1·6·9·10을 소비할 때0으로 초기화해 항상 투명하게 시작하며, 저장값이 없을 때도0을 반환한다. 0은 면 숨김+얇은 윤곽선, 0.5는 반투명+윤곽선, 1은 전체 면이다. 홀드 입력·판정·시간 상태를 변경하지 않는다. 상세: [절벽 설정](PROCEDURAL-CLIFF-KO.md).
 
 `DevelopmentLauncher=true`인 출력만 사용한다. 기존 명령 1=시작, 2=타이틀, 3=재개, 4=휴식과 Phase 0–6은 보존한다. 추가 명령 5=그만하기, 6=같은 합성 코스 재시작(휴식/결과에서만), 7=모의 완등, 8=모의 시간 종료다. UI의 모의 버튼은 개발 진입점 Simulator에서만 표시한다. 실제 홀드 판정/측정 데이터 경로는 변경하지 않는다.
 

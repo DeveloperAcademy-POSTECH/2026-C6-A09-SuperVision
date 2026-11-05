@@ -24,6 +24,7 @@ public static class TitleEntryBuildVerification
             if (!Application.isBatchMode || EditorUserBuildSettings.activeBuildTarget != BuildTarget.VisionOS ||
                 string.IsNullOrEmpty(output) || Directory.Exists(output))
                 throw new InvalidOperationException("Batch VisionOS and a fresh DYNO_TITLE_EXPORT directory required");
+            if(Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1")GeneratedCourseChecks.Verify();
             var scene = EditorSceneManager.OpenScene(ReachMeasurementSetup.ScenePath);
             TitleSceneBuildProcessor.Configure(scene);
             TitleSceneBuildProcessor.Configure(scene);

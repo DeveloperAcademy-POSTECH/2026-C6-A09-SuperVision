@@ -1,0 +1,32 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using UnityEngine;
+using Newtonsoft.Json;
+
+// Array-backed stand-in only. The native Mesh lifecycle/normals run in Editor verification.
+public class TerrainHostMesh
+{
+    public string name;
+    public UnityEngine.Rendering.IndexFormat indexFormat;
+    public Vector3[] vertices;
+    public int[] triangles;
+    public Bounds bounds;
+    public void SetVertices(List<Vector3> v){vertices=v.ToArray();}
+    public void SetTriangles(int[] t,int submesh){triangles=t;}
+    public void RecalculateNormals(){}
+    public void RecalculateBounds(){bounds=new Bounds(vertices[0],Vector3.zero);foreach(var p in vertices)bounds.Encapsulate(p);}
+}
+namespace UnityEditor {}
+class HostJson
+{
+    public static string Serialize(object data,bool pretty=false)
+    {
+        if(data is HoldDrivenRockChecks.Snapshot s)return JsonConvert.SerializeObject(new {
+            vertices=s.vertices.Select(v=>new[]{v.x,v.y,v.z}),holds=s.holds.Select(v=>new[]{v.x,v.y,v.z}),
+            regions=s.regions.Select(r=>new{r.holds,center=new[]{r.center.x,r.center.y},slope=new[]{r.slope.x,r.slope.y},
+                r.depth,r.maximumDeviation,r.minimumNormalDot,r.connectedPlaneArea,r.localMountExceptions})});
+        return JsonConvert.SerializeObject(data,Formatting.Indented);
+    }
+}
+class TerrainHostProgram {static void Main(){HoldDrivenRockChecks.Run();}}

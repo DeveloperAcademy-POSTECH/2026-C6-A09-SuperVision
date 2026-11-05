@@ -291,6 +291,22 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 - 스레드: 내부 `NSLock`. 고빈도 손 좌표는 이 C ABI로만 전달하고 UserDefaults는 쓰지 않아요.
 - 데이터: `workspace.json`의 `arms[].boundaryModel` (선택 필드). 이 필드가 없는 이전 파일은 그대로 읽혀요.
 
+## #18 개인화 실험 (별도 Export 플래그)
+
+`PersonalizedCourseExperiment=true`일 때만 개인화 생성 코스·증폭 비교 UI를 사용한다. 단위 m, 기존 측정 -Z 앞/게임 +Z 앞 변환을 유지한다. 유효한 시작 head/yaw를 한 번 캡처해 저장 측정 기준을 다시 맞추며, 과거 AR world나 몸통 자세의 자동 등록 검증을 뜻하지 않는다.
+
+| C ABI | 계약 |
+|---|---|
+| `RC_PersonalizedReadWorkspace(uint8_t* buffer, int32 capacity) -> int32` | 최신 비합성 current revision JSON을 한 번 복사. UTF-8 바이트 수 반환, 실패/용량 부족 0. capacity에는 종료 NUL 포함. caller 소유 버퍼를 보관하지 않는다. 완료·양손·영역 검사는 Unity reader/planner가 수행한다. |
+| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 고정 눈 아래0.4m(옛 chestDrop 무시), 3 실험 앱의 명시적 더미 선택, 4 과거 길이 슬롯(항상1, 현재 Unity는 사용하지 않음), 5 더미0넓음/1좁음/2비대칭/3자료부족, 6 과거 seed 슬롯(항상0, 예약). Unity에서 새 게임마다 긴 코스와 랜덤 seed를 캡처한다. 일반 앱의 더미 선택은0. |
+| `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
+| `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
+
+phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 게임에서 진입/사용하지 않는다. 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`, `.difficulty`, `.seed`는 과거 저장값으로 더 이상 읽지 않는다. 짧은 코스·마커·고정 seed는 Unity의 `GeneratedCourseDevelopment` 코드 설정으로만 제어한다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+
+### 생성 코스 증폭 경로 검사
+
+`RC_PersonalizedValidateGenerated(const char* workspace, const char* request, int32 enabled, float* correction) -> int32`는 live amplifier와 분리된 production 계산 재생이다. request는 frameID와 steps(hold/body/hand/target/pull/targets)를 갖고 좌표는 동일 measurement frame의 m다. caller 소유 float[5] 출력은 `[hold, absoluteMotorCap, maximumGain, amplifiedStepCount, completedStepCount]`. 반환1=지원됨, 2=고정 당김 cap 교정 후 같은 좌표의 경로를 재계산, 0=자료/좌표/지원 경로 실패다. 포인터를 보관하지 않는다. OFF/ON 및 기본/대안 경로 모두 검사하고 실패를 더미·영역 확장으로 대체하지 않는다. 손바닥 기반 경계와 손가락 접점의 근사·표본 해상도 한계는 [통합 문서](GENERATED-COURSE-INTEGRATION.md)를 따른다.
 
 ## 메뉴 손 표시 (#96)
 
@@ -303,3 +319,7 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 센서 패킷의 `headValid`와 수신 시각은 기존 계약을 유지한다. Swift 타이틀의 coarse 준비 확인 뒤 Unity가 별도로 현재 방문/원점의 새 HMD 위치·회전과 Camera Transform의 일치를 확인해 코스 공통 Pose를 확정한다. 새 C ABI·UserDefaults 고빈도 좌표 채널은 추가하지 않는다. 측정 저장 좌표계·증폭 계산은 변경하지 않는다.
 
 Scene의 Head pose는 XRHMD 한 출처를 사용한다. 제공되지 않는 trackingState 바인딩의 기본0을 유효한 추적 실패 보고와 혼동하지 않는다. 패키지 TrackedPoseDriver의 무바인딩 경로를 사용하고, 배치 허용은 HMD isTracked·신선한 양쪽 pose·원점 준비·실제 Camera 일치를 모두 요구한다. 정상 둘러보기는 재배치하지 않는다. [상세](FIRST-ENTRY-PLACEMENT.md).
+
+### 게임 내부 실측 palm 입력
+
+`ClimbHandFrame.measurementPalm/measurementPalmKnown`은 C# 내부 입력이며 C ABI layout이 아니다. 같은 XR Dynamic 표본의 Wrist–MiddleProximal 중점을 기존 origin 변환 후 고정 game frame(+Z 앞)으로 전달한다. 실제 wrist/증폭 finger contact와 구분한다. 개인화 일반 구간은 unknown/outside palm으로 새 잡기를 인정하지 않으며, held 상태의 실제 palm 지원 끝점으로 상승을 제한한다. 모의 검사는 palm을 명시적으로 제공하며 누락을 다른 손/가상 접점으로 자동 채우지 않는다. 정상은 기존 별도 계약을 유지한다.

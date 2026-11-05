@@ -56,7 +56,8 @@ namespace SuperVision.ExperimentalClimb
                 frames[h]=frame;
             }
         }
-        void Detach(){if(source!=null)source.updatedHands-=Capture;source=null;for(int h=0;h<2;h++){frames[h]=default;squeezed[h]=false;}}
+        public void ClearFrames(){for(int h=0;h<2;h++){frames[h]=default;squeezed[h]=false;}}
+        void Detach(){if(source!=null)source.updatedHands-=Capture;source=null;ClearFrames();}
         void OnDisable()=>Detach();
     }
 }

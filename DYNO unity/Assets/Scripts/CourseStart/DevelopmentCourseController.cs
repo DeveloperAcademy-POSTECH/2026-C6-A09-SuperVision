@@ -4,6 +4,7 @@ using System.Collections;
 using SuperVision.ReachData;
 using SuperVision.ExperimentalClimb;
 using UnityEngine;
+using Unity.XR.CoreUtils;
 namespace SuperVision.CourseStart
 {
     // Coordinates preparation and countdown; visuals and measurement are separate dependencies.
@@ -26,6 +27,32 @@ namespace SuperVision.CourseStart
         bool referenceConfigured;
         string workspaceSnapshot;
         CourseHeadSample placement;
+        public bool SystemSuspended { get; private set; }
+        public bool SystemResumeReady => resumeReady && ResumeEvidenceReady();
+        public int RetainedSessionID => CanRetainSession ? courseView.ClimbRun.GetInstanceID() : 0;
+        public int InterruptionGeneration => interruptionGeneration;
+        bool CanRetainSession => courseView != null && courseView.ClimbRun != null &&
+            (CurrentPhase == Phase.Playing || CurrentPhase == Phase.Paused || CurrentPhase == Phase.Ending || CurrentPhase == Phase.Results);
+        int interruptionGeneration;
+        bool resumeReady, hasResumeAnchor, cameraHidden;
+        Pose resumeAnchor;
+        CourseHeadSample resumeEvidence;
+        Coroutine resumePreparation;
+        int retainedMask;
+        CameraClearFlags retainedFlags;
+        Color retainedBackground;
+
+        // Freeze before the climb motor's Update can consume a frame from a reopened space.
+        [DefaultExecutionOrder(-10000)]
+        sealed class SystemInterruptionObserver : MonoBehaviour {
+            public DevelopmentCourseController owner;
+            void Update() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                owner.ObserveSystemInterruption(UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady(), RC_DevelopmentInterruptionGeneration());
+#endif
+            }
+        }
+
 #if UNITY_EDITOR
         public Func<CourseHeadSample> PlacementSampleOverride;
 #endif
@@ -56,11 +83,12 @@ namespace SuperVision.CourseStart
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSession(float remaining, int reason, int completed, int total, int simulated);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentInterruptionGeneration();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishRetention(int session, int generation, int ready, int suspended);
         void Start() { RC_DevelopmentPublish(0, 0); }
         void ReadNativeCommands()
         {
-            if (CurrentPhase != Phase.Title && CurrentPhase != Phase.Error && !UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady())
-                ReturnToTitle();
+            ObserveSystemInterruption(UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady(), RC_DevelopmentInterruptionGeneration());
             int command = RC_DevelopmentPopCommand();
             if (command == 2) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn);
             else HandleCommand(command);
@@ -70,6 +98,7 @@ namespace SuperVision.CourseStart
 #endif
         void Awake()
         {
+            gameObject.AddComponent<SystemInterruptionObserver>().owner = this;
             gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
             courseAudio = gameObject.AddComponent<ClimbingAudioDirector>();
         }
@@ -92,9 +121,11 @@ namespace SuperVision.CourseStart
         // Run after the climb motor so a final pull and timeout in one frame have a stable order.
         void LateUpdate()
         {
+            if (!SystemSuspended && CanRetainSession) CaptureResumeAnchor();
             AdvanceSession(Time.unscaledDeltaTime);
             RefreshHandPresentation();
 #if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
             RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.UsedHoldCount ?? 0,
                 courseView?.ClimbRun?.Count ?? 0, SimulatedEnd ? 1 : 0);
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
@@ -114,9 +145,11 @@ namespace SuperVision.CourseStart
             else if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
             else if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
             else if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
+            else if (command == 9) PrepareSystemResume();
         }
         public void AdvanceSession(float delta)
         {
+            if (SystemSuspended) return;
             if (CurrentPhase == Phase.Playing) {
                 float previousRemaining = RemainingSeconds;
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
@@ -142,7 +175,11 @@ namespace SuperVision.CourseStart
             courseAudio?.PlayOutcome(reason == 3);
             courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Ending;
         }
-        void OnApplicationPause(bool paused) { if (paused) Pause(); }
+        void OnApplicationPause(bool paused) {
+            // A focus-only interruption may pause Unity while its space remains
+            // alive. Only the early observer/native generation owns space loss.
+            if (paused) Pause();
+        }
         public void Begin()
         {
             if (CurrentPhase != Phase.Title) return;
@@ -302,7 +339,98 @@ namespace SuperVision.CourseStart
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
-        public void Resume() { if (CurrentPhase == Phase.Paused) { if(PersonalizedExperiment.Enabled)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
+        public void Resume() {
+            if (SystemSuspended) {
+                if (!SystemResumeReady) return;
+                SystemSuspended = false; resumeReady = false;
+                RestoreRetainedRendering();
+            }
+            if (CurrentPhase == Phase.Paused) { if(PersonalizedExperiment.Enabled)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
+        public void ObserveSystemInterruption(bool spaceReady, int generation)
+        {
+            if (!CanRetainSession) {
+                if (!spaceReady && CurrentPhase != Phase.Title && CurrentPhase != Phase.Error) ReturnToTitle();
+                return;
+            }
+            if (!spaceReady && !SystemSuspended || generation > 0 && generation != interruptionGeneration)
+                SuspendForSystem(generation > 0 ? generation : interruptionGeneration);
+        }
+        void CaptureResumeAnchor()
+        {
+            var sample = ReadPlacementSample();
+            if (!sample.valid || !sample.hasHorizontalForward || sample.requiresFreshPose && !sample.freshPose) return;
+            resumeAnchor = sample.pose; hasResumeAnchor = true;
+        }
+        void SuspendForSystem(int generation)
+        {
+            if (!SystemSuspended) CaptureResumeAnchor();
+            if (!SystemSuspended || interruptionGeneration != generation) {
+                if (resumePreparation != null) StopCoroutine(resumePreparation);
+                resumePreparation = null; resumeReady = false;
+            }
+            interruptionGeneration = generation;
+            Pause();
+            if (CurrentPhase == Phase.Ending) CurrentPhase = Phase.Results;
+            SystemSuspended = true;
+            var camera = Camera.main;
+            if (!cameraHidden && camera != null) {
+                retainedMask = camera.cullingMask; retainedFlags = camera.clearFlags; retainedBackground = camera.backgroundColor;
+                cameraHidden = true;
+            }
+            if (camera != null) {
+                camera.cullingMask = 0; camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = Color.clear;
+            }
+        }
+        void RestoreRetainedRendering()
+        {
+            if (cameraHidden && Camera.main != null) {
+                Camera.main.cullingMask = retainedMask; Camera.main.clearFlags = retainedFlags; Camera.main.backgroundColor = retainedBackground;
+            }
+            cameraHidden = false;
+        }
+        bool ResumeEvidenceReady()
+        {
+            if (!resumeReady || !SystemSuspended) return false;
+            var current = ReadPlacementSample();
+            return resumeEvidence.StillUsable(current) && (!current.requiresFreshPose || current.freshPose);
+        }
+        public void PrepareSystemResume()
+        {
+            if (!SystemSuspended || !CanRetainSession || !hasResumeAnchor) return;
+            if (resumePreparation != null) StopCoroutine(resumePreparation);
+            resumeReady = false;
+            resumePreparation = StartCoroutine(PrepareRetainedResume());
+        }
+        IEnumerator PrepareRetainedResume()
+        {
+            var camera = Camera.main;
+            var origin = camera != null ? camera.GetComponentInParent<XROrigin>() : null;
+            if (origin == null || origin.Camera != camera) yield break;
+            var observer = camera.GetComponent<CoursePoseReadiness>();
+            observer?.BeginPlacementVisit();
+            double deadline = Time.realtimeSinceStartupAsDouble + 8;
+            bool aligned = false;
+            while (SystemSuspended && Time.realtimeSinceStartupAsDouble < deadline) {
+                var sample = ReadPlacementSample();
+                if (sample.valid && sample.hasHorizontalForward && (!sample.requiresFreshPose || sample.freshPose)) {
+                    if (!aligned) {
+                        // Adjust the tracking origin once, preserving the retained world,
+                        // hold identities, progress and camera's package-owned pose driver.
+                        if (!origin.MatchOriginUpCameraForward(Vector3.up, resumeAnchor.rotation * Vector3.forward) ||
+                            !origin.MoveCameraToWorldLocation(resumeAnchor.position)) yield break;
+                        aligned = true;
+                        courseView.ClimbRun.ResetTrackedHands();
+                        observer?.BeginPlacementVisit();
+                        yield return null;
+                        continue;
+                    }
+                    resumeEvidence = sample; resumeReady = true; resumePreparation = null;
+                    yield break;
+                }
+                yield return null;
+            }
+            resumePreparation = null;
+        }
         public void RequestReturnToTitle(Action acknowledgment)
         {
             titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls };
@@ -312,6 +440,9 @@ namespace SuperVision.CourseStart
         }
         public void ReturnToTitle()
         {
+            if (resumePreparation != null) StopCoroutine(resumePreparation);
+            resumePreparation = null; resumeReady = false; SystemSuspended = false; hasResumeAnchor = false;
+            RestoreRetainedRendering();
             if (preparation != null) StopCoroutine(preparation);
             courseAudio?.StopClimb();
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;

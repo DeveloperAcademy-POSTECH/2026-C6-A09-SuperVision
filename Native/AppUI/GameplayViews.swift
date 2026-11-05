@@ -101,8 +101,7 @@ struct DevelopmentGameMenuWindow: View {
             .allowsHitTesting(visible)
             .animation(.easeInOut(duration: 0.25), value: visible)
             .persistentSystemOverlays(visible ? .visible : .hidden)
-            .onAppear { UserDefaults.standard.set(true, forKey: "DYNO.Development.menuPresent"); refresh() }
-            .onDisappear { UserDefaults.standard.set(false, forKey: "DYNO.Development.menuPresent") }
+            .onAppear { refresh() }
             .modifier(DevelopmentLaunchRecovery(windowID: "development-game-menu"))
             .onReceive(gameClock) { _ in refresh() }
     }

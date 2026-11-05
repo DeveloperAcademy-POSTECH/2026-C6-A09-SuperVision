@@ -18,7 +18,8 @@ final class DevelopmentLaunchRecoveryState {
         }
         for suffix in ["phase", "countdown", "updatedAt", "command", "remaining", "reason",
                        "completed", "total", "simulatedEnd", "menuPresent",
-                       "titleReturnRequest", "titleReturnAcknowledged"] {
+                       "titleReturnRequest", "titleReturnAcknowledged", "retainedSession",
+                       "systemSuspended", "interruptionGeneration"] {
             defaults.removeObject(forKey: "DYNO.Development." + suffix)
         }
         return true
@@ -34,6 +35,7 @@ import UnityFramework
 struct DevelopmentLaunchRecovery: ViewModifier {
     var isTitle = false
     var windowID: String = "rehab-settings"
+    @State private var windowOwner = UUID()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
@@ -44,7 +46,7 @@ struct DevelopmentLaunchRecovery: ViewModifier {
                 openWindow(id: id, value: id)
             },
                 close: { dismissWindow(id: $0) }, dismissSpace: { await dismissSpace() })
-            DevelopmentSessionRecovery.shared.window(windowID, phase: scenePhase)
+            DevelopmentSessionRecovery.shared.window(windowID, owner: windowOwner, phase: scenePhase, registering: true)
             if !isTitle && UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
                 openWindow(id: "rehab-settings", value: "rehab-settings"); dismissWindow(id: windowID)
             }
@@ -58,12 +60,12 @@ struct DevelopmentLaunchRecovery: ViewModifier {
             print("[DevelopmentLaunch] Restored title; transient game windows cleared")
         }
         .onChange(of: scenePhase) { _, value in
-            DevelopmentSessionRecovery.shared.window(windowID, phase: value)
+            DevelopmentSessionRecovery.shared.window(windowID, owner: windowOwner, phase: value)
             if value == .active && !isTitle && UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
                 openWindow(id: "rehab-settings", value: "rehab-settings"); dismissWindow(id: windowID)
             }
         }
-        .onDisappear { DevelopmentSessionRecovery.shared.window(windowID, phase: .background) }
+        .onDisappear { DevelopmentSessionRecovery.shared.window(windowID, owner: windowOwner, phase: .background) }
     }
 }
 #endif

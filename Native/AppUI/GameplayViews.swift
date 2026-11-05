@@ -72,7 +72,7 @@ struct DevelopmentPausePanel: View {
                 if game.phase == 3 { playedGameCommand(4) }
                 else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                     AppAudio.shared.playButton()
-                    openWindow(id: "development-game-menu")
+                    openWindow(id: "development-game-menu", value: "development-game-menu")
                 }
             } label: {
                 Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -83,8 +83,8 @@ struct DevelopmentPausePanel: View {
             .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
             .opacity(appeared ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
-            .persistentSystemOverlays(.hidden)
-            .modifier(DevelopmentLaunchRecovery())
+            .persistentSystemOverlays(.visible)
+            .modifier(DevelopmentLaunchRecovery(windowID: "development-pause"))
             .onReceive(gameClock) { _ in game = GameSnapshot() }
 
     }
@@ -103,7 +103,7 @@ struct DevelopmentGameMenuWindow: View {
             .persistentSystemOverlays(visible ? .visible : .hidden)
             .onAppear { UserDefaults.standard.set(true, forKey: "DYNO.Development.menuPresent"); refresh() }
             .onDisappear { UserDefaults.standard.set(false, forKey: "DYNO.Development.menuPresent") }
-            .modifier(DevelopmentLaunchRecovery())
+            .modifier(DevelopmentLaunchRecovery(windowID: "development-game-menu"))
             .onReceive(gameClock) { _ in refresh() }
     }
     private func refresh() {
@@ -120,7 +120,7 @@ struct DevelopmentGameCueWindow: View {
             .frame(width: 520, height: 180)
             .allowsHitTesting(false)
             .persistentSystemOverlays(.hidden)
-            .modifier(DevelopmentLaunchRecovery())
+            .modifier(DevelopmentLaunchRecovery(windowID: "development-cue"))
             .onReceive(gameClock) { _ in game = GameSnapshot() }
     }
 }
@@ -201,11 +201,16 @@ fileprivate struct DevelopmentGameMenu: View {
                     Button("타이틀로") {
                         AppAudio.shared.playButton()
                         Task {
+                            let recovery = DevelopmentSessionRecovery.shared
+                            guard recovery.beginTransition() else { return }
+                            defer { recovery.endTransition() }
                             await titleReturn.perform {
+                                recovery.gameEnded()
                                 for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
                                 await dismissSpace()
-                                openWindow(id: "rehab-settings")
+                                openWindow(id: "rehab-settings", value: "rehab-settings")
                             }
+                            if titleReturn.errorMessage != nil { await recovery.recoverToTitle() }
                         }
                     }.buttonStyle(.bordered).disabled(pending || titleReturn.isPending)
                     if titleReturn.isPending { ProgressView("종료 확인 중…") }

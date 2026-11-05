@@ -126,16 +126,16 @@ RC_EXPORT RCReachPoint RC_ReachBallPoint(int stage, float side, float radius, do
         const float angle = side * halfSweepDegrees * radians * (1 - 2*travel);
         return {radius * std::sin(angle), -0.10f, -radius * std::cos(angle)};
     }
+    constexpr float peakHeight = 0.63f, peakForward = 0.25f;
     if (stage == 1) {
         constexpr float arcDegrees = 160;
         const float angle = (90 + arcDegrees * (travel - 0.5f)) * radians;
-        return {side * radius * std::cos(angle), -0.10f + radius * std::sin(angle), -0.20f};
+        return {side * radius * std::cos(angle), peakHeight + radius * (std::sin(angle) - 1.f), -peakForward};
     }
     constexpr float startForward = 0.65f, startHeight = -0.30f;
-    constexpr float upperDegrees = 65;
-    constexpr float upperRadius = 0.745399f; // metres, independent of the selected elevation
+    const float upperRadius = std::hypot(peakHeight, peakForward);
     const float lowAngle = std::atan2(startHeight, startForward);
-    const float highAngle = upperDegrees * radians;
+    const float highAngle = std::atan2(peakHeight, peakForward);
     const float lowRadius = std::hypot(startHeight, startForward);
     const float reach = lowRadius + (upperRadius - lowRadius)*travel;
     const float angle = lowAngle + (highAngle - lowAngle)*travel;

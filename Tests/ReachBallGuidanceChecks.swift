@@ -29,20 +29,20 @@ import simd
                           "horizontal guide remains 10 cm below the head")
                 case .frontalArc:
                     func coronalAngle(_ point: SIMD3<Float>) -> Float {
-                        atan2(point.y + 0.10, point.x * hand.sign) * 180 / .pi
+                        atan2(point.y - (0.63 - headFixed.radius), point.x * hand.sign) * 180 / .pi
                     }
                     check(abs(coronalAngle(start) - 10) < 0.001 && abs(coronalAngle(end) - 170) < 0.001 &&
                           abs(coronalAngle(position(3.75)) - 90) < 0.001, "160 degree frontal arc is centered overhead on both hands")
-                    check(start.x * hand.sign > 0 && end.x * hand.sign < 0 && position(3.75).y > 0.65 &&
+                    check(start.x * hand.sign > 0 && end.x * hand.sign < 0 && simd_distance(position(3.75), [0, 0.63, -0.25]) < 0.00001 &&
                           start.z == position(3.75).z, "frontal guide passes up and across")
                 case .sagittalArc:
                     func pitch(_ point: SIMD3<Float>) -> Float { atan2(point.y, -point.z) * 180 / .pi }
-                    check(abs(start.y + 0.30) < 0.00001 && abs(end.y - 0.67556) < 0.0001,
-                          "sagittal guide rises from 30 cm below to about 67.6 cm above the initial head")
-                    check(abs(start.z + 0.65) < 0.00001 && abs(end.z + 0.31503) < 0.0001,
-                          "sagittal guide begins 65 cm forward and peaks in front of the head")
-                    check(abs(pitch(start) + 24.77514) < 0.001 && abs(pitch(end) - 65) < 0.001,
-                          "sagittal side-view pitch reaches 65 degrees")
+                    check(abs(start.y + 0.30) < 0.00001 && abs(end.y - 0.63) < 0.0001,
+                          "sagittal guide rises from 30 cm below to 63 cm above the initial head")
+                    check(abs(start.z + 0.65) < 0.00001 && abs(end.z + 0.25) < 0.0001,
+                          "sagittal guide begins 65 cm forward and peaks 25 cm in front of the head")
+                    check(abs(pitch(start) + 24.77514) < 0.001 && abs(pitch(end) - 68.35556) < 0.001,
+                          "sagittal side-view pitch reaches 68.36 degrees")
                     var previous = start
                     for i in 1...75 {
                         let seconds = Double(i) / 10

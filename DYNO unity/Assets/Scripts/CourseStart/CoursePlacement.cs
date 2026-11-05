@@ -38,7 +38,7 @@ namespace SuperVision.CourseStart
             bool horizontal=forward.sqrMagnitude>.01f;
             bool hasFloor=CourseFloorTracker.TryGetFloor(head,out float floorY);
             var sample=new CourseHeadSample { valid=valid, hasHorizontalForward=horizontal, pose=new Pose(head.position,valid&&horizontal?Quaternion.LookRotation(forward):Quaternion.identity),
-                hasFloor=CourseFloorTracker.TryGetFloor(head,out float floorY),floorY=floorY,cameraId=camera.GetInstanceID(),parentId=head.parent!=null?head.parent.GetInstanceID():0,parentMatrix=matrix };
+                hasFloor=hasFloor,floorY=floorY,cameraId=camera.GetInstanceID(),parentId=head.parent!=null?head.parent.GetInstanceID():0,parentMatrix=matrix };
 #if UNITY_VISIONOS && !UNITY_EDITOR
             sample.ApplyReadiness(camera.GetComponent<CoursePoseReadiness>());
 #endif

@@ -555,6 +555,7 @@ GameObject:
   - component: {fileID: 1222382367}
   - component: {fileID: 1222382366}
   - component: {fileID: 1222382365}
+  - component: {fileID: 1222382369}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -654,14 +655,6 @@ MonoBehaviour:
         m_Groups: 
         m_Action: Position
         m_Flags: 0
-      - m_Name: 
-        m_Id: 42a3f6ec-fcf0-4570-b00e-66f4b1ad59a4
-        m_Path: <HandheldARInputDevice>/devicePosition
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Position
-        m_Flags: 0
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 0}
@@ -683,14 +676,6 @@ MonoBehaviour:
         m_Groups: 
         m_Action: Rotation
         m_Flags: 0
-      - m_Name: 
-        m_Id: 95d69059-df49-495b-9088-9b39c98a7eac
-        m_Path: <HandheldARInputDevice>/deviceRotation
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Rotation
-        m_Flags: 0
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 0}
@@ -703,15 +688,7 @@ MonoBehaviour:
       m_Id: b36cfdad-51ab-44a3-b68c-00da25b48e77
       m_Processors: 
       m_Interactions: 
-      m_SingletonActionBindings:
-      - m_Name: 
-        m_Id: 2d05f51d-49da-44ac-a062-920ca0a19777
-        m_Path: <XRHMD>/trackingState
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Tracking State
-        m_Flags: 0
+      m_SingletonActionBindings: []
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 0}
@@ -932,3 +909,16 @@ SceneRoots:
   - {fileID: 74557004}
   - {fileID: 1802239629}
   - {fileID: 455461122}
+
+--- !u!114 &1222382369
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1222382363}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1896169647974a57b13c46bef0e322b8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SuperVision.CourseStart.CoursePoseReadiness

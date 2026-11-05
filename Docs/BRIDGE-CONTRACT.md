@@ -314,6 +314,12 @@ phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 �
 
 재개 시 현재 유효한 pose가 있는 손만 장갑을 표시한다. 휴식 중 움직임의 등반 반영을 막는 기존 Suspend/재획득 계약은 유지한다. `upperLimbVisibility`는 시스템 표시 선호 요청이며 실제 반영 시점·양안 합성은 실기기로 확인한다.
 
+## 첫 코스 배치의 머리 pose 준비 (#47 후속)
+
+센서 패킷의 `headValid`와 수신 시각은 기존 계약을 유지한다. Swift 타이틀의 coarse 준비 확인 뒤 Unity가 별도로 현재 방문/원점의 새 HMD 위치·회전과 Camera Transform의 일치를 확인해 코스 공통 Pose를 확정한다. 새 C ABI·UserDefaults 고빈도 좌표 채널은 추가하지 않는다. 측정 저장 좌표계·증폭 계산은 변경하지 않는다.
+
+Scene의 Head pose는 XRHMD 한 출처를 사용한다. 제공되지 않는 trackingState 바인딩의 기본0을 유효한 추적 실패 보고와 혼동하지 않는다. 패키지 TrackedPoseDriver의 무바인딩 경로를 사용하고, 배치 허용은 HMD isTracked·신선한 양쪽 pose·원점 준비·실제 Camera 일치를 모두 요구한다. 정상 둘러보기는 재배치하지 않는다. [상세](FIRST-ENTRY-PLACEMENT.md).
+
 ### 게임 내부 실측 palm 입력
 
 `ClimbHandFrame.measurementPalm/measurementPalmKnown`은 C# 내부 입력이며 C ABI layout이 아니다. 같은 XR Dynamic 표본의 Wrist–MiddleProximal 중점을 기존 origin 변환 후 고정 game frame(+Z 앞)으로 전달한다. 실제 wrist/증폭 finger contact와 구분한다. 개인화 일반 구간은 unknown/outside palm으로 새 잡기를 인정하지 않으며, held 상태의 실제 palm 지원 끝점으로 상승을 제한한다. 모의 검사는 palm을 명시적으로 제공하며 누락을 다른 손/가상 접점으로 자동 채우지 않는다. 정상은 기존 별도 계약을 유지한다.

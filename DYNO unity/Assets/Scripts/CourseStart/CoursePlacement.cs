@@ -8,8 +8,10 @@ namespace SuperVision.CourseStart
     {
         public bool valid;
         public bool hasHorizontalForward;
+        public bool requiresFreshPose, freshPose;
         public Pose pose;
         public int cameraId, parentId;
+        public int poseVisit, originEpoch;
         public Matrix4x4 parentMatrix;
         public static CourseHeadSample Read()
         {
@@ -30,13 +32,31 @@ namespace SuperVision.CourseStart
             for(int i=0;i<16;i++)finite &= !float.IsNaN(matrix[i])&&!float.IsInfinity(matrix[i]);
             bool valid=tracked&&finite;
             bool horizontal=forward.sqrMagnitude>.01f;
-            return new CourseHeadSample { valid=valid, hasHorizontalForward=horizontal, pose=new Pose(head.position,valid&&horizontal?Quaternion.LookRotation(forward):Quaternion.identity),
+            var sample=new CourseHeadSample { valid=valid, hasHorizontalForward=horizontal, pose=new Pose(head.position,valid&&horizontal?Quaternion.LookRotation(forward):Quaternion.identity),
                 cameraId=camera.GetInstanceID(),parentId=head.parent!=null?head.parent.GetInstanceID():0,parentMatrix=matrix };
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            sample.ApplyReadiness(camera.GetComponent<CoursePoseReadiness>());
+#endif
+            return sample;
+        }
+        public void ApplyReadiness(CoursePoseReadiness observer)
+        {
+            requiresFreshPose=true;
+            if(observer==null){valid=false;return;}
+            freshPose=observer.TryGetPlacementPose(out var applied,out originEpoch);
+            poseVisit=observer.Visit;
+            // Freshness is a capture condition. A render/scene-load stall after capture is not tracking loss.
+            valid &= observer.TrackingSpaceValid;
+            if(!freshPose)return;
+            var forward=Vector3.ProjectOnPlane(applied.rotation*Vector3.forward,Vector3.up);
+            hasHorizontalForward=forward.sqrMagnitude>.01f;
+            valid &= Finite(applied.position)&&Finite(forward);
+            pose=new Pose(applied.position,valid&&hasHorizontalForward?Quaternion.LookRotation(forward):Quaternion.identity);
         }
         static bool Finite(Vector3 p)=>!float.IsNaN(p.x)&&!float.IsInfinity(p.x)&&!float.IsNaN(p.y)&&!float.IsInfinity(p.y)&&!float.IsNaN(p.z)&&!float.IsInfinity(p.z);
         public bool SameSpace(CourseHeadSample other)
         {
-            if(cameraId!=other.cameraId||parentId!=other.parentId)return false;
+            if(cameraId!=other.cameraId||parentId!=other.parentId||poseVisit!=other.poseVisit||originEpoch!=other.originEpoch)return false;
             for(int i=0;i<16;i++)if(Mathf.Abs(parentMatrix[i]-other.parentMatrix[i])>.0001f)return false;
             return true;
         }
@@ -50,7 +70,7 @@ namespace SuperVision.CourseStart
         public bool Observe(CourseHeadSample sample,out CourseHeadSample ready)
         {
             ready=sample;
-            return sample.valid&&sample.hasHorizontalForward;
+            return sample.valid&&sample.hasHorizontalForward&&(!sample.requiresFreshPose||sample.freshPose);
         }
     }
 }

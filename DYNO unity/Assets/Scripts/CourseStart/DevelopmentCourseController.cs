@@ -201,6 +201,9 @@ namespace SuperVision.CourseStart
                 try { courseView.Prepare(placement);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed(error.Message);}
                 if(!built)yield break;
+                // Terrain footprints need fitted contacts. Prime models while camera-hidden,
+                // then reveal them later with the existing independent hold wave.
+                courseView.PrimeHoldReveal();
                 // Start the reveal clock only after both independent visual systems exist.
                 // This prevents a slow additive load from receiving an already-finished
                 // reveal value and popping in at a different moment on each launch.

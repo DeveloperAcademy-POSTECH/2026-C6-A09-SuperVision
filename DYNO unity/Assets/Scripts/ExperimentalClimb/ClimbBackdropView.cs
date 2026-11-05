@@ -43,6 +43,8 @@ namespace SuperVision.ExperimentalClimb
         IEnumerator BuildWhenReady(ExperimentalClimbRun run)
         {
             if (run == null) yield break;
+            while (run != null && !run.VisualsFitted) yield return null;
+            if (run == null) yield break;
             layout=run.Layout;
             if (layout == null) yield break;
             Mounts=new Vector3[run.Count];

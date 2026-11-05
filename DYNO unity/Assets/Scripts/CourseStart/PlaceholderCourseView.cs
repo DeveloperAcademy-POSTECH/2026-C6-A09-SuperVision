@@ -120,7 +120,7 @@ namespace SuperVision.CourseStart
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            IClimbLayout layout = PersonalizedWorkspaceJSON==null ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
+            IClimbLayout layout = string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
                 new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
             if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
             // Align the generated cliff's lowest edge to the captured real floor. This keeps

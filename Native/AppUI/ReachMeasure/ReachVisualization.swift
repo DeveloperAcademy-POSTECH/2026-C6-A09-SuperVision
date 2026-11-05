@@ -110,6 +110,7 @@ struct ReachSpatialProgressSnapshot: Encodable {
     var right: ReachDisplayPoint
     var up: ReachDisplayPoint
     var forward: ReachDisplayPoint
+    var panelRevision: Int64 = 0
     var motionProgress: Float = 0
     var narration: String = ""
     var remindsReturn = false

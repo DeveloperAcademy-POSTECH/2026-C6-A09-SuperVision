@@ -43,6 +43,7 @@ import Observation
 @MainActor private final class ReachUnityCoordinator {
     static let shared = ReachUnityCoordinator()
     let session = ReachSession()
+    private let instructionRenderer = ReachBallInstructionRenderer()
     lazy var measurement = ReachMeasurementCoordinator(session:session)
     private var lifecycle: Task<Void,Never>?
     private var runner: Task<Void,Never>?
@@ -165,7 +166,10 @@ import Observation
             return
         }
         publishedReview = nil
-        let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
+        var packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
+        if let state = packet.spatialProgress {
+            packet.spatialProgress?.panelRevision = instructionRenderer.revision(for: state)
+        }
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

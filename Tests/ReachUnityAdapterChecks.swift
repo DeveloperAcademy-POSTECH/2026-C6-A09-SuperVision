@@ -134,6 +134,14 @@ import simd
         var buffer=[UInt8](repeating:0,count:100)
         let count=buffer.withUnsafeMutableBufferPointer { rcReachCopyRender($0.baseAddress,100) }
         precondition(Data(buffer.prefix(Int(count)))==data)
+        let oldImage = ReachUnityTransport.publishInstructionImage(Data([1, 2]))
+        precondition(rcReachCopyInstructionImage(oldImage, nil, 0) == -2)
+        let newImage = ReachUnityTransport.publishInstructionImage(Data([3, 4, 5]))
+        precondition(rcReachCopyInstructionImage(oldImage, &buffer, 100) == 0)
+        precondition(rcReachCopyInstructionImage(newImage, &tiny, 1) == -3)
+        precondition(rcReachCopyInstructionImage(newImage, &buffer, 100) == 3)
+        precondition(Array(buffer.prefix(3)) == [3, 4, 5])
+        print("PASS: SwiftUI card image sizing, revision and stale image rejection")
         if ProcessInfo.processInfo.arguments.contains("--reach-device-diagnostics") {
             print("DIAGNOSTIC CHECK BEGIN")
             "".withCString { rcReachPublishSensors($0) }

@@ -25,14 +25,14 @@ public static class PlacementDiagnosticExport
             BuildProfile.SetActiveBuildProfile(null);
             EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
             PlayerSettings.VisionOS.sdkVersion=VisionOSSdkVersion.Device;
-            PlayerSettings.productName="DYNO Placement 47";
-            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.VisionOS,"dev.supervision.placement47");
+            PlayerSettings.productName="DYNO Pose 47";
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.VisionOS,"dev.supervision.pose47");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes=new[]{ReachMeasurementSetup.ScenePath,ForestEnvironmentScene.Path},target=BuildTarget.VisionOS,locationPathName=output,
                 options=BuildOptions.None,extraScriptingDefines=new[]{"DYNO_PLACEMENT_DIAGNOSTICS"}
             });
             if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Diagnostic export failed");
-            Debug.Log("PLACEMENT_DIAGNOSTIC_EXPORT_PASSED base=9877e8b recorder=v2-fixed");exit=0;
+            Debug.Log("PLACEMENT_DIAGNOSTIC_EXPORT_PASSED recorder=v5-capture-monitor-separated");exit=0;
         } catch(Exception e) { Debug.LogException(e); }
         finally {
             PlayerSettings.productName=product;

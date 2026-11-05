@@ -5,7 +5,8 @@ namespace SuperVision.ExperimentalClimb
     // Motion and contact are different points in the same fixed, metre-based game frame.
     public struct ClimbHandFrame
     {
-        public Vector3 wrist, contact;
+        public Vector3 wrist, contact, measurementPalm;
+        public bool measurementPalmKnown;
         public bool tracked, gripKnown, squeezed;
         public double sourceTime;
     }

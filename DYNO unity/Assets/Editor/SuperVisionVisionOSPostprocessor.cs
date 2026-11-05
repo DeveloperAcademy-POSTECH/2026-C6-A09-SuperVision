@@ -28,7 +28,8 @@ public static class SuperVisionVisionOSPostprocessor
     private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
     private const string AppDisplayName = "DYNO";
     private const string AppBundleIdentifier = "com.SuperVision.DYNO";
-    private const string AppIconName = "DYNOAppIcon";
+    private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
+        ? "DYNOExperimentIcon" : "DYNOAppIcon";
 
     private sealed class SwiftSource
     {
@@ -140,6 +141,8 @@ public static class SuperVisionVisionOSPostprocessor
         }
 
         ConfigureMeasurementImmersionSelection(exportRoot, measurementOnly);
+        foreach (string path in Directory.GetFiles(exportRoot, "UnitySwiftUISceneDelegate.swift", SearchOption.AllDirectories))
+            File.WriteAllText(path, ConfigureSceneActivityCode(File.ReadAllText(path)));
 
         string[] entrypoints = Directory.GetFiles(
             exportRoot, "UnityMetalMainApp.swift", SearchOption.AllDirectories);
@@ -215,8 +218,8 @@ public static class SuperVisionVisionOSPostprocessor
         }
 
         SyncAssetCatalog(project, exportRoot,
-            Path.Combine(repoRoot, "Native/Assets/DYNOAppIcon.xcassets"),
-            "SuperVision/DYNOAppIcon.xcassets", appTarget);
+            Path.Combine(repoRoot, "Native/Assets/" + AppIconName + ".xcassets"),
+            "SuperVision/" + AppIconName + ".xcassets", appTarget);
         SyncFolderReference(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/AppAudio"),
             "SuperVision/AppAudio", appTarget);
@@ -320,7 +323,8 @@ public static class SuperVisionVisionOSPostprocessor
     {
         string infoPath = Path.Combine(exportRoot, "Info.plist");
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
-        plist.root.SetString("CFBundleDisplayName", AppDisplayName);
+        bool personalized = Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1";
+        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : AppDisplayName);
         plist.root.SetString("CFBundleName", AppDisplayName);
         plist.root.values.Remove("CFBundlePrimaryIcon");
         PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")
@@ -331,7 +335,7 @@ public static class SuperVisionVisionOSPostprocessor
         File.WriteAllText(temporaryInfo, plist.WriteToString());
         File.Replace(temporaryInfo, infoPath, null);
 
-        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", AppBundleIdentifier);
+        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", personalized ? "com.dyno.personalized18" : AppBundleIdentifier);
         project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", AppIconName);
     }
 
@@ -373,6 +377,7 @@ public static class SuperVisionVisionOSPostprocessor
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
         // Shared title/native dispatch capability; independent of Development Build.
         plist.root.SetBoolean("DevelopmentLauncher", true);
+        plist.root.SetBoolean("PersonalizedCourseExperiment", Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1");
         plist.root.SetString("NSWorldSensingUsageDescription", "주변 면을 인식해 측정 경로와 홀드 후보가 물체와 겹치는지 확인합니다.");
         plist.root.SetString("NSHandsTrackingUsageDescription", "손목과 손가락 관절을 추적해 실제 손의 도달 위치를 측정합니다.");
         var manifest = plist.root["UIApplicationSceneManifest"].AsDict();
@@ -402,15 +407,15 @@ public static class SuperVisionVisionOSPostprocessor
         }
     }
 
-    private static void ConfigureMeasurementImmersionSelection(string root, bool hideFullHands)
+    private static void ConfigureMeasurementImmersionSelection(string root, bool useGameAndMeasurementSpaces)
     {
         foreach (string path in Directory.GetFiles(root, "UnityCompositorSpace.swift", SearchOption.AllDirectories))
         {
-            File.WriteAllText(path, ConfigureMeasurementImmersionCode(File.ReadAllText(path), hideFullHands));
+            File.WriteAllText(path, ConfigureMeasurementImmersionCode(File.ReadAllText(path), useGameAndMeasurementSpaces));
         }
     }
 
-    internal static string ConfigureMeasurementImmersionCode(string code, bool hideFullHands)
+    internal static string ConfigureMeasurementImmersionCode(string code, bool useGameAndMeasurementSpaces)
     {
         if (!code.Contains("// SUPERVISION MEASUREMENT IMMERSION"))
         {
@@ -424,43 +429,65 @@ public static class SuperVisionVisionOSPostprocessor
                 "    @AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false\n" +
                 "    @SceneBuilder var body: some Scene {");
             code = code.Replace(selection,
+                // Unity's Metal compositor submits its own drawable. It cannot use visionOS's
+                // progressive portal render context, so keep the system style to mixed/full
+                // and perform the gradual entry with Unity's prepared-scene reveal instead.
                 ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)");
             code += "\n}\n\n@SceneBuilder\nvar unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }\n";
         }
-        if (hideFullHands && !code.Contains("// SUPERVISION FIXED SPACE ROLES"))
+        if (!useGameAndMeasurementSpaces) return code;
+
+        const string fixedRoles = "// SUPERVISION FIXED SPACE ROLES";
+        const string phase = "    @AppStorage(\"DYNO.Development.phase\") private var gamePhase = 0";
+        const string fixedGame = "spaceID: \"CompositorSpace\", style: .full, hands: .hidden";
+        const string mixedGame = "spaceID: \"CompositorSpace\", style: .mixed, hands: .hidden";
+        const string gameHands = ".upperLimbVisibility([6, 8].contains(gamePhase) ? .visible : hands)";
+        if (!code.Contains(fixedRoles))
         {
-            // ARKit hand joints require an immersive space, but the onboarding Window
-            // stays on screen. Assign the style before requesting that particular scene.
             const string storage = "    @AppStorage(\"RC.Measurement.mixedSpace\") private var measuring = false";
             const string configuredHands = ".upperLimbVisibility(VisionOSUpperLimbVisibility)";
             const string runtimeHands = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : .hidden)";
+            const string menuHands = ".upperLimbVisibility(measuring ? VisionOSUpperLimbVisibility : ([6, 8].contains(gamePhase) ? .visible : .hidden))";
             const string runtimeStyle = ".immersionStyle(selection: Binding(get: { measuring ? .mixed : VisionOSImmersionStyle }, set: { _ in }), in: .mixed, .full)";
             const string previousStyle = ".immersionStyle(selection: Binding(get: { measuring ? .mixed : .full }, set: { _ in }), in: .mixed, .full)";
             const string singleScene = "var unityVisionOSCompositorSpace: some Scene { ReachUnityCompositorScene() }";
             if (!code.Contains(storage) || !code.Contains(singleScene) ||
                 (!code.Contains(runtimeStyle) && !code.Contains(previousStyle)) ||
-                (!code.Contains(configuredHands) && !code.Contains(runtimeHands)))
+                (!code.Contains(configuredHands) && !code.Contains(runtimeHands) && !code.Contains(menuHands)))
                 throw new InvalidOperationException("Unrecognized Unity space declaration; cannot guarantee measurement passthrough.");
-            code = code.Replace(storage, "    // SUPERVISION FIXED SPACE ROLES\n    let spaceID: String\n    let style: ImmersionStyle\n    let hands: Visibility")
+            code = code.Replace(phase + "\n", "")
+                .Replace(storage, "    " + fixedRoles + "\n    let spaceID: String\n    let style: ImmersionStyle\n    let hands: Visibility")
                 .Replace("ImmersiveSpace(id: \"CompositorSpace\")", "ImmersiveSpace(id: spaceID)")
                 .Replace("PolySpatialWindow(UUID(), \"CompositorSpace\",", "PolySpatialWindow(UUID(), spaceID,")
                 .Replace(runtimeStyle, ".immersionStyle(selection: .constant(style), in: style)")
                 .Replace(previousStyle, ".immersionStyle(selection: .constant(style), in: style)")
                 .Replace(configuredHands, ".upperLimbVisibility(hands)")
                 .Replace(runtimeHands, ".upperLimbVisibility(hands)")
+                .Replace(menuHands, ".upperLimbVisibility(hands)")
                 .Replace(singleScene,
                     "var unityVisionOSCompositorSpace: some Scene {\n" +
                     "    ReachUnityCompositorScene(spaceID: \"ReachMeasurementSpace\", style: .mixed, hands: .visible)\n" +
-                    "    ReachUnityCompositorScene(spaceID: \"CompositorSpace\", style: .full, hands: .hidden)\n}");
+                    "    ReachUnityCompositorScene(" + mixedGame + ")\n}");
         }
+        // Migrate previously exported fixed-role scenes as well as fresh templates.
+        if (!code.Contains(phase)) code = code.Replace(fixedRoles, fixedRoles + "\n" + phase);
+        code = code.Replace(fixedGame, mixedGame).Replace(".upperLimbVisibility(hands)", gameHands);
         return code;
     }
 
     internal static string AddTitleGameWindows(string entry)
     {
+        entry = Regex.Replace(entry,
+            "WindowGroup\\(id: \\\"rehab-settings\\\"\\) \\{(?<body>[\\s\\S]*?)\\n(?<indent>[ \\t]*)\\}",
+            match => "WindowGroup(id: \"rehab-settings\", for: String.self) { _ in" + match.Groups["body"].Value +
+                "\n" + match.Groups["indent"].Value + "} defaultValue: { \"rehab-settings\" }");
+        const string titleValue = "defaultValue: { \"rehab-settings\" }";
+        if (!entry.Contains(titleValue)) throw new InvalidOperationException("Title scene identity changed; review title placement integration.");
+        if (!entry.Contains(".restorationBehavior(DevelopmentWindowRestoration.behavior)"))
+            entry = entry.Replace(titleValue, titleValue + "\n        .restorationBehavior(DevelopmentWindowRestoration.behavior)");
         string[] ids = { "development-cue", "development-pause", "development-game-menu" };
-        int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")"));
-        if (present == ids.Length) return entry;
+        int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")") || entry.Contains("DevelopmentGameControlScene(id: \"" + id + "\")") || entry.Contains("Window(\"" + id + "\", id: \"" + id + "\")"));
+        if (present == ids.Length) return ConfigureUniqueGameWindows(entry);
         if (present != 0) throw new InvalidOperationException("Incomplete title game window registration; export to a fresh folder");
         const string anchor = ".defaultSize(width: 520, height: 300)";
         int sceneIndex = entry.IndexOf(anchor, StringComparison.Ordinal);
@@ -489,7 +516,80 @@ public static class SuperVisionVisionOSPostprocessor
             "            return WindowPlacement()\n" +
             "        }\n";
         entry = entry.Insert(sceneIndex + anchor.Length, pauseScene);
+        return ConfigureUniqueGameWindows(entry);
+    }
+
+    private static string ConfigureUniqueGameWindows(string entry)
+    {
+        foreach (var pair in new[] {
+            new[] { "development-cue", "DevelopmentGameCueWindow" },
+            new[] { "development-pause", "DevelopmentPausePanel" },
+            new[] { "development-game-menu", "DevelopmentGameMenuWindow" } })
+        {
+            string id = pair[0];
+            entry = entry.Replace("WindowGroup(id: \"" + id + "\")", "DevelopmentGameControlScene(id: \"" + id + "\")");
+            entry = entry.Replace("Window(\"" + id + "\", id: \"" + id + "\")", "DevelopmentGameControlScene(id: \"" + id + "\")");
+        }
+        entry = entry.Replace(".developmentSecondaryScene()", "");
+        // A system X can disconnect the HUD before placement is applied.
+        // Never return a WindowProxy relative to the window being closed.
+        entry = Regex.Replace(entry,
+            @"(DevelopmentGameControlScene\(id: ""development-game-menu""\)[\s\S]*?\.defaultWindowPlacement\s*\{)[\s\S]*?\n        \}",
+            "$1 _, _ in\n            WindowPlacement(size: CGSize(width: 520, height: 600))\n        }");
         return entry;
+    }
+
+    // A closed HUD must not send applicationDidEnterBackground while the compositor
+    // or another window is active. Keep the original Unity delegate and initialization.
+    internal static string ConfigureSceneActivityCode(string code)
+    {
+        const string marker = "// SUPERVISION AGGREGATE SCENE ACTIVITY";
+        if (code.Contains(marker))
+        {
+            int start = code.IndexOf("\n    " + marker, StringComparison.Ordinal);
+            int closing = code.LastIndexOf('}');
+            if (start < 0 || closing < start) throw new InvalidOperationException("Aggregate scene delegate changed.");
+            code = code.Remove(start, closing - start);
+        }
+        else foreach (var pair in new[] {
+            new[] { "didBecomeActive", ".active" }, new[] { "willResignActive", ".inactive" },
+            new[] { "didEnterBackground", ".background" }, new[] { "willEnterForeground", ".inactive" } })
+        {
+            string call = "unity." + pair[0] + "()";
+            if (!code.Contains(call)) throw new InvalidOperationException("Unity scene lifecycle changed: " + call);
+            code = code.Replace(call, "updateActivity(scene, " + pair[1] + ")");
+        }
+        int end = code.LastIndexOf('}');
+        if (end < 0) throw new InvalidOperationException("Unity scene delegate class missing");
+        return code.Insert(end, @"
+    // SUPERVISION AGGREGATE SCENE ACTIVITY
+    private static var activity = DevelopmentSceneActivityPolicy()
+    private func updateActivity(_ scene: UIScene, _ nextActivity: DevelopmentSceneActivityPolicy.Activity?) {
+        var states = UIApplication.shared.connectedScenes.filter { $0 !== scene }.map { item -> DevelopmentSceneActivityPolicy.Activity in
+            let activity: DevelopmentSceneActivityPolicy.Activity
+            switch item.activationState {
+            case .foregroundActive: activity = .active
+            case .foregroundInactive: activity = .inactive
+            default: activity = .background
+            }
+            return DevelopmentSceneActivityPolicy.preservingImmersion(activity,
+                immersive: item.session.role.rawValue == ""CPSceneSessionRoleImmersiveSpaceApplication"")
+        }
+        if let nextActivity {
+            states.append(DevelopmentSceneActivityPolicy.preservingImmersion(nextActivity,
+                immersive: scene.session.role.rawValue == ""CPSceneSessionRoleImmersiveSpaceApplication""))
+        }
+        for event in Self.activity.update(states) {
+            switch event {
+            case .foreground: unity.willEnterForeground()
+            case .active: unity.didBecomeActive()
+            case .inactive: DevelopmentSessionRecovery.shared.applicationInterrupted(); unity.willResignActive()
+            case .background: unity.didEnterBackground()
+            }
+        }
+    }
+    func sceneDidDisconnect(_ scene: UIScene) { updateActivity(scene, nil) }
+");
     }
 
     private static string AddWindowGroups(string contents)

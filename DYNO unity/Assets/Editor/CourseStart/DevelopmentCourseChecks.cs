@@ -131,6 +131,7 @@ public static class DevelopmentCourseChecks
                 backdrop.SetVisible(true);
                 Check(backdrop.OutlineOpacity==0,"Full cliff hides outlines");
                 Check(backdrop.SummitHeight>=controller.courseView.ClimbRun.MinimumSummitHeight,"Summit clears actual normal hold contact bounds by 30cm");
+                VirtualGloveChecks.VerifyMenuTransitions(controller);
                 controller.Pause();
                 Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Paused && controller.courseView.ClimbRun.IsPaused, "Pause state");
                 controller.Resume();
@@ -310,7 +311,9 @@ public static class DevelopmentCourseChecks
         var backdrop=controller.courseView.Backdrop;var run=controller.courseView.ClimbRun;
         Check(backdrop.SummitHeight>=run.MinimumSummitHeight-.0001f,"Natural cliff preserves the latest summit hold clearance");
         Check(backdrop.BaseRim!=null && backdrop.BaseRim.Length>=2,"Cliff exposes its lower rim for authored environment anchoring");
-        Check(Mathf.Abs(backdrop.FloorReference.y+controller.courseView.groundStyle.eyeClearance)<.0001f,"Initial floor reference stays fixed through restart/head turns");
+        float expectedBase=run.Layout.Bounds.min.y-controller.courseView.cliffStyle.bottomMargin;
+        Check(Mathf.Abs(backdrop.FloorReference.y-expectedBase)<.0001f,"Floor reference is the actual lowest cliff edge, not an eye-height estimate");
+        Check(Mathf.Abs(controller.courseView.CoursePose.position.y+backdrop.FloorReference.y-controller.courseView.GroundWorldY)<.0001f,"Cliff base and captured ground share one world height");
     }
     static void CheckCliff(SuperVision.ExperimentalClimb.ClimbBackdropView cliff)
     {

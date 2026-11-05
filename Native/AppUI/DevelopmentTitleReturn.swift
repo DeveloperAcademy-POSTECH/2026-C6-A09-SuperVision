@@ -17,6 +17,8 @@ final class DevelopmentTitleReturn: ObservableObject {
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
+    func clearError() { if !isPending { errorMessage = nil } }
+
     func perform(timeout: Duration = .seconds(5), completion: @escaping @MainActor () async -> Void) async {
         guard !isPending else { return }
         isPending = true

@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using System.Collections;
+using System.Collections.Generic;
 using SuperVision.ExperimentalClimb;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -45,14 +46,46 @@ namespace SuperVision.CourseStart
         GameObject visualRoot;
         Terrain floorTerrain;
         Coroutine cliffAlignment;
+        Transform courseAnchor;
+        GameObject panoramaDome;
+        Mesh panoramaMesh;
+        Material panoramaMaterial;
+        ForestVisibilityOptimization visibilityOptimization;
+        GameObject groundOverlay;
+        Material groundOverlayMaterial;
+        Mesh groundOverlayMesh;
+        readonly List<Renderer> sceneryRenderers = new List<Renderer>();
+        readonly List<Volume> sceneryVolumes = new List<Volume>();
+        float floorReveal, environmentReveal;
 
         void OnEnable()
         {
             Apply();
             BindVisuals();
-            SetReveal(0f);
+            SetFloorReveal(0f);
+            SetEnvironmentReveal(0f);
         }
         void OnDisable() => Restore();
+        void OnDestroy()
+        {
+            if (panoramaDome != null) Destroy(panoramaDome);
+            if (panoramaMesh != null) Destroy(panoramaMesh);
+            if (panoramaMaterial != null) Destroy(panoramaMaterial);
+            if (groundOverlay != null) Destroy(groundOverlay);
+            if (groundOverlayMaterial != null) Destroy(groundOverlayMaterial);
+            if (groundOverlayMesh != null) Destroy(groundOverlayMesh);
+        }
+
+        void LateUpdate()
+        {
+            if (courseAnchor != null)
+                transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
+            if (panoramaDome == null || environmentReveal <= .001f || Camera.main == null) return;
+#if !(UNITY_VISIONOS && !UNITY_EDITOR)
+            if (environmentReveal >= .999f) return;
+#endif
+            panoramaDome.transform.position = Camera.main.transform.position;
+        }
 
         public void Apply()
         {
@@ -83,10 +116,43 @@ namespace SuperVision.CourseStart
             DynamicGI.UpdateEnvironment();
         }
 
-        /// <summary>Called by the course transition; the black pre-game screen stays free of forest geometry.</summary>
+        /// <summary>Compatibility path for old callers; new choreography uses the two stages below.</summary>
         public void SetReveal(float value)
         {
-            if (visualRoot != null) visualRoot.SetActive(value > .001f);
+            SetFloorReveal(value);
+            SetEnvironmentReveal(value);
+        }
+
+        /// <summary>Fades a Terrain_Blockout-shaped floor proxy in before exposing the real terrain.</summary>
+        public void SetFloorReveal(float value)
+        {
+            floorReveal = Mathf.Clamp01(value);
+            BindVisuals();
+            EnsureGroundOverlay();
+            UpdateVisualVisibility();
+        }
+
+        /// <summary>Fades the sky and forest only after the floor has begun to settle in.</summary>
+        public void SetEnvironmentReveal(float value)
+        {
+            environmentReveal = Mathf.Clamp01(value);
+            EnsurePanoramaDome();
+            if (panoramaMaterial != null) panoramaMaterial.SetFloat("_Reveal", Mathf.SmoothStep(0, 1, environmentReveal));
+            // At either endpoint, the normal skybox provides the same image. Leaving the
+            // transparent dome enabled at full reveal submits a second panoramic draw for
+            // every uncovered pixel, so keep it only for the actual cross-fade interval.
+            if (panoramaDome != null)
+            {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                // PlaceholderCourseView now dissolves to Unity's native Skybox/Panoramic
+                // renderer. Do not draw the transparent dome as a second, differently
+                // colour-managed copy of the EXR image.
+                panoramaDome.SetActive(false);
+#else
+                panoramaDome.SetActive(environmentReveal > .001f && environmentReveal < .999f);
+#endif
+            }
+            UpdateVisualVisibility();
         }
 
         public void Restore()
@@ -111,6 +177,14 @@ namespace SuperVision.CourseStart
         public void PlaceAt(Vector3 position, Quaternion rotation)
         {
             transform.SetPositionAndRotation(position, rotation);
+        }
+
+        /// <summary>Keeps the additive scene aligned with the currently generated course.</summary>
+        public void FollowCourse(Transform anchor)
+        {
+            courseAnchor = anchor;
+            if (courseAnchor != null)
+                transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
         }
 
         IEnumerator AlignToCliffWhenBuilt(ClimbBackdropView cliff)
@@ -142,9 +216,187 @@ namespace SuperVision.CourseStart
             floorTerrain = visualRoot.GetComponentInChildren<Terrain>(true);
             if (floorTerrain == null)
                 Debug.LogError("Forest environment scene is missing Terrain_Blockout.", this);
+
+            visibilityOptimization = GetComponent<ForestVisibilityOptimization>();
+            if (visibilityOptimization == null)
+                visibilityOptimization = gameObject.AddComponent<ForestVisibilityOptimization>();
+            visibilityOptimization.Configure(visualRoot, floorTerrain);
+            foreach (var renderer in visualRoot.GetComponentsInChildren<Renderer>(true))
+                sceneryRenderers.Add(renderer);
+            foreach (var volume in visualRoot.GetComponentsInChildren<Volume>(true))
+                sceneryVolumes.Add(volume);
         }
 
         float FloorHeightAt(Vector3 worldPosition) => floorTerrain.SampleHeight(worldPosition) + floorTerrain.transform.position.y;
+
+        void EnsurePanoramaDome()
+        {
+            if (panoramaDome != null || skybox == null) return;
+            var texture = skybox.GetTexture("_MainTex");
+            var shader = Resources.Load<Shader>("ForestPanoramaFade");
+            if (texture == null || shader == null) return;
+            panoramaDome = new GameObject("Forest panorama reveal");
+            panoramaDome.name = "Forest panorama reveal";
+            panoramaDome.transform.SetParent(transform, true);
+            panoramaDome.transform.localScale = Vector3.one * 80;
+            panoramaMesh = CreatePanoramaMesh();
+            panoramaDome.AddComponent<MeshFilter>().sharedMesh = panoramaMesh;
+            panoramaMaterial = new Material(shader);
+            panoramaMaterial.SetTexture("_MainTex", texture);
+            panoramaMaterial.SetFloat("_RotationDegrees", skybox.HasProperty("_Rotation") ? skybox.GetFloat("_Rotation") : 0);
+            // Preserve the authored Skybox/Panoramic values verbatim. This panorama is an
+            // EXR already imported in the project's display colour space; doubling the
+            // 0.5 tint here overexposes it on visionOS and shifts the forest yellow/white.
+            var tint = skybox.HasProperty("_Tint") ? skybox.GetColor("_Tint") : Color.white;
+            panoramaMaterial.SetColor("_Tint", tint);
+            panoramaMaterial.SetFloat("_Exposure", skybox.HasProperty("_Exposure") ? skybox.GetFloat("_Exposure") : 1);
+            panoramaMaterial.SetFloat("_Reveal", 0);
+            panoramaDome.AddComponent<MeshRenderer>().sharedMaterial = panoramaMaterial;
+            if (Camera.main != null) panoramaDome.transform.position = Camera.main.transform.position;
+        }
+
+        // The Unity primitive sphere has only 24×16 segments. Equirectangular sampling
+        // from its interpolated directions visibly breaks into coarse blocks in the
+        // visionOS compositor, so use a still-small but smooth 128×64 inward panorama.
+        static Mesh CreatePanoramaMesh()
+        {
+            const int longitudeSegments = 128;
+            const int latitudeSegments = 64;
+            int columns = longitudeSegments + 1;
+            var vertices = new Vector3[columns * (latitudeSegments + 1)];
+            var uvs = new Vector2[vertices.Length];
+            var triangles = new int[longitudeSegments * latitudeSegments * 6];
+
+            for (int latitude = 0; latitude <= latitudeSegments; latitude++)
+            {
+                float theta = Mathf.PI * latitude / latitudeSegments;
+                float sinTheta = Mathf.Sin(theta);
+                float cosTheta = Mathf.Cos(theta);
+                for (int longitude = 0; longitude <= longitudeSegments; longitude++)
+                {
+                    float phi = Mathf.PI * 2f * longitude / longitudeSegments;
+                    int vertex = latitude * columns + longitude;
+                    vertices[vertex] = new Vector3(
+                        sinTheta * Mathf.Cos(phi), cosTheta, sinTheta * Mathf.Sin(phi));
+                    // Match Skybox/Panoramic's longitude origin and latitude direction.
+                    uvs[vertex] = new Vector2(longitude / (float)longitudeSegments + .5f,
+                        1f - latitude / (float)latitudeSegments);
+                }
+            }
+
+            int index = 0;
+            for (int latitude = 0; latitude < latitudeSegments; latitude++)
+            for (int longitude = 0; longitude < longitudeSegments; longitude++)
+            {
+                int current = latitude * columns + longitude;
+                int next = current + columns;
+                triangles[index++] = current;
+                triangles[index++] = current + 1;
+                triangles[index++] = next;
+                triangles[index++] = current + 1;
+                triangles[index++] = next + 1;
+                triangles[index++] = next;
+            }
+
+            var mesh = new Mesh { name = "High-density forest panorama dome" };
+            mesh.vertices = vertices;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        void EnsureGroundOverlay()
+        {
+            if (groundOverlay != null || floorTerrain == null || floorTerrain.terrainData == null) return;
+            var shader = Resources.Load<Shader>("ForestGroundFade");
+            if (shader == null) return;
+            var data = floorTerrain.terrainData;
+            // Do not use a flat quad here. This mesh samples Terrain_Blockout's own heightmap,
+            // so the wave that grows out from the user's feet already has the authored hills
+            // and slopes. The actual Terrain takes over only after the two overlap.
+            groundOverlay = new GameObject("Terrain_Blockout foot reveal");
+            groundOverlay.transform.SetParent(floorTerrain.transform, false);
+            var meshFilter = groundOverlay.AddComponent<MeshFilter>();
+            var meshRenderer = groundOverlay.AddComponent<MeshRenderer>();
+            groundOverlayMesh = BuildTerrainRevealMesh(data, 97);
+            meshFilter.sharedMesh = groundOverlayMesh;
+            groundOverlayMaterial = new Material(shader);
+            if (data.terrainLayers != null && data.terrainLayers.Length > 0 && data.terrainLayers[0] != null)
+                groundOverlayMaterial.SetTexture("_BaseMap", data.terrainLayers[0].diffuseTexture);
+            groundOverlayMaterial.SetFloat("_Opacity", 0);
+            meshRenderer.sharedMaterial = groundOverlayMaterial;
+        }
+
+        static Mesh BuildTerrainRevealMesh(TerrainData data, int resolution)
+        {
+            int count = Mathf.Max(2, resolution);
+            var vertices = new Vector3[count * count];
+            var uvs = new Vector2[vertices.Length];
+            var triangles = new int[(count - 1) * (count - 1) * 6];
+            for (int z = 0; z < count; z++)
+            for (int x = 0; x < count; x++)
+            {
+                float u = x / (float)(count - 1);
+                float v = z / (float)(count - 1);
+                int index = z * count + x;
+                vertices[index] = new Vector3(u * data.size.x, data.GetInterpolatedHeight(u, v) + .025f, v * data.size.z);
+                uvs[index] = new Vector2(u, v);
+            }
+            int triangle = 0;
+            for (int z = 0; z < count - 1; z++)
+            for (int x = 0; x < count - 1; x++)
+            {
+                int a = z * count + x;
+                int b = a + 1;
+                int c = a + count;
+                triangles[triangle++] = a; triangles[triangle++] = c; triangles[triangle++] = b;
+                triangles[triangle++] = b; triangles[triangle++] = c; triangles[triangle++] = c + 1;
+            }
+            var mesh = new Mesh { name = "Terrain_Blockout_FootRevealMesh" };
+            mesh.vertices = vertices;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        void UpdateVisualVisibility()
+        {
+            if (visualRoot == null) return;
+            bool active = floorReveal > .001f || environmentReveal > .001f;
+            if (visualRoot.activeSelf != active) visualRoot.SetActive(active);
+            if (!active) return;
+
+            // The Terrain_Blockout-shaped mesh starts at the user's feet and grows outward.
+            // Once it covers the same heightmap, the authored Terrain takes over underneath.
+            float terrainReveal = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.84f, .93f, floorReveal));
+            float overlayOut = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.85f, 1, floorReveal));
+            if (groundOverlay != null) groundOverlay.SetActive(overlayOut > .001f);
+            if (groundOverlayMaterial != null)
+            {
+                groundOverlayMaterial.SetFloat("_Opacity", overlayOut);
+                groundOverlayMaterial.SetFloat("_Reveal", floorReveal);
+                var data = floorTerrain != null ? floorTerrain.terrainData : null;
+                var eyePosition = Camera.main != null ? Camera.main.transform.position : transform.position;
+                var localFoot = floorTerrain != null ? floorTerrain.transform.InverseTransformPoint(eyePosition) : Vector3.zero;
+                if (data != null)
+                    groundOverlayMaterial.SetVector("_RevealCenter", new Vector4(
+                        Mathf.Clamp01(localFoot.x / Mathf.Max(.001f, data.size.x)),
+                        Mathf.Clamp01(localFoot.z / Mathf.Max(.001f, data.size.z)), 0, 0));
+            }
+            if (floorTerrain != null)
+            {
+                floorTerrain.drawHeightmap = terrainReveal > .001f;
+                floorTerrain.drawTreesAndFoliage = environmentReveal > .72f;
+            }
+
+            bool showScenery = environmentReveal > .88f;
+            foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = showScenery;
+            // The forest profile applies a hard global grade. Keep it off during mixed-space
+            // entry so the panorama reaches its authored colour instead of ending washed out.
+            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = false;
+        }
 
         struct RenderState
         {

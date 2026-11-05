@@ -7,7 +7,9 @@ Shader "DYNO/CliffSurface"
   _TextureTiling("Texture tiling (metres)",Range(.05,8))=.75
   _TextureBlendSharpness("Projection blend sharpness",Range(1,16))=6
   _NormalStrength("Normal strength",Range(0,1))=.32
-  _Opacity("Opacity",Range(0,1))=1 _Reveal("Reveal",Range(0,1))=1 _Unlit("Unlit",Float)=0 _ZWrite("Depth write",Float)=1 _Cull("Cull mode",Float)=0
+  _Opacity("Opacity",Range(0,1))=1 _Reveal("Reveal",Range(0,1))=1
+  _RevealBottomY("Reveal bottom",Float)=0 _RevealTopY("Reveal top",Float)=1 _RevealFeather("Reveal feather",Range(.001,.3))=.08
+  _Unlit("Unlit",Float)=0 _ZWrite("Depth write",Float)=1 _Cull("Cull mode",Float)=0
  }
  SubShader {
   Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "DisableBatching"="True" }
@@ -26,7 +28,7 @@ Shader "DYNO/CliffSurface"
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
    TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
    CBUFFER_START(UnityPerMaterial)
-   float4 _BaseColor; float _Opacity, _Reveal, _Unlit, _ZWrite;
+   float4 _BaseColor; float _Opacity, _Reveal, _RevealBottomY, _RevealTopY, _RevealFeather, _Unlit, _ZWrite;
    float _TextureTiling, _TextureBlendSharpness, _NormalStrength;
    CBUFFER_END
    Varyings vert(Attributes input) {
@@ -71,7 +73,13 @@ Shader "DYNO/CliffSurface"
     // A high ambient floor preserves readable plaster detail in inward-facing cliff facets.
     float diffuse=.70+.30*saturate(dot(normalWS,lightDirection));
     float shade=lerp(diffuse,1,_Unlit);
-    return half4(albedo*shade*_Reveal,_Opacity);
+    // Sweep a soft band from the cliff base to its summit rather than fading the
+    // entire wall simultaneously.  This makes the rock feel like it grows out
+    // of the newly established ground plane.
+    float height = saturate((i.positionOS.y - _RevealBottomY) / max(.001, _RevealTopY - _RevealBottomY));
+    float sweep = 1 - smoothstep(_Reveal - _RevealFeather, _Reveal + _RevealFeather, height);
+    sweep *= smoothstep(0, .025, _Reveal);
+    return half4(albedo*shade,_Opacity*sweep);
    }
    ENDHLSL
   }

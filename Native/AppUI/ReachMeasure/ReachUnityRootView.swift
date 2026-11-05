@@ -22,7 +22,13 @@ import Observation
             .onAppear {
                 coordinator.activate(dismiss: { await dismissSpace() },
                     hideWindow: { dismissWindow(id: "rehab-settings") },
-                    showWindow: { openWindow(id: "rehab-settings") })
+                    showWindow: {
+                        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
+                            openWindow(id: "rehab-settings", value: "rehab-settings")
+                        } else {
+                            openWindow(id: "rehab-settings")
+                        }
+                    })
             }
             .safeAreaInset(edge: .top) {
                 if let onReturnToTitle, coordinator.session.phase != .welcome && coordinator.session.phase != .setup, coordinator.session.phase != .completed, !coordinator.session.spaceIsOpen && !coordinator.session.isOpening {

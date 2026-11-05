@@ -463,7 +463,7 @@ struct ContentView: View {
                     measurement.reset()
                     chosenHand = nil
                     ReachMeasurementWindowRoute.shared.resumesMeasurement = false
-                    dismissWindow(id: "rehab-settings")
+                    if !hasGame { dismissWindow(id: "rehab-settings") }
                 }
             }
             .disabled(measurement.hasUnsavedData || openingGame || (session.spaceIsOpen && !review.inOriginalSpace) || session.isOpening)

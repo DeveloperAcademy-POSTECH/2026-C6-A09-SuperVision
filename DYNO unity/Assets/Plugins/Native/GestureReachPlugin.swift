@@ -22,6 +22,6 @@ public func rcOpenRehabSettings() {
         print("[SwiftUIBridge] Open window requested")
 
         let openWindow = EnvironmentValues().openWindow
-        openWindow(id: "rehab-settings")
+        openWindow(id: "rehab-settings", value: "rehab-settings")
     }
 }

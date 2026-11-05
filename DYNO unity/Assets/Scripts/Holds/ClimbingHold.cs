@@ -188,6 +188,9 @@ namespace SuperVision.Climbing
             Bounds bounds = new Bounds();
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
+                // Intro presentation uses forceRenderingOff rather than disabling the
+                // selected model. Keep ignoring disabled alternate variants so a model
+                // swap cannot enlarge this hold's interaction bounds.
                 if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy)
                     continue;
                 if (!hasBounds)

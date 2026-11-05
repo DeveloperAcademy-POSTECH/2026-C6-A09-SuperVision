@@ -1,12 +1,14 @@
 using System;
 using System.IO;
+using System.Linq;
+using SuperVision.ReachData;
 using UnityEditor;
 using UnityEngine;
 using SuperVision.ExperimentalClimb;
 public static class NaturalCliffChecks
 {
     [Serializable] public class Snapshot { public Vector3[] vertices,holds; public int[] triangles; }
-    static void CheckTopology(Mesh mesh)
+    static void CheckTopology(Mesh mesh,int holds=32)
     {
         var v=mesh.vertices;
         var edges=new System.Collections.Generic.Dictionary<(Vector3,Vector3),int>();
@@ -20,7 +22,7 @@ public static class NaturalCliffChecks
             Edge(v[i],v[i+1]);Edge(v[i+1],v[i+2]);Edge(v[i+2],v[i]);
         }
         foreach(var edge in edges)if(edge.Value!=2)throw new Exception("Open or nonmanifold rock edge "+edge.Key+" count="+edge.Value);
-        if(v.Length/3>6000)throw new Exception("Rock exceeds 6000-triangle budget");
+        if(v.Length/3>Mathf.Max(6000,holds*150))throw new Exception("Rock exceeds hold-count triangle allowance");
     }
     public static void Run()
     {
@@ -28,11 +30,21 @@ public static class NaturalCliffChecks
             string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local-work"));
             Directory.CreateDirectory(dir);
             int maximum=0;
-            foreach(int seed in new[]{20261031,1,2,3,4,5,6,7,8,9,10}) {
-                var layout=new SeededClimbLayout(seed);var style=new CliffStyle();
+            var seeds=new[]{20261031,1,2,3,4,5,6,7,8,9,10};
+            var input=ReachWorkspaceReader.ReadFile(Path.Combine(Application.dataPath,"Scenes/PersonalizedSyntheticWorkspace.json"));
+            var layouts=seeds.Select(seed=>(IClimbLayout)new SeededClimbLayout(seed)).ToList();
+            int refused=0;
+            foreach(int seed in seeds) {
+                try {layouts.Add(new PersonalizedCourse(input,seed,-.4f));}
+                catch(InvalidOperationException e) when(e.Message.Contains("홀드가 겹쳐")) {refused++;}
+            }
+            if(layouts.Count==seeds.Length)throw new Exception("No usable personalized course");
+            foreach(var layout in layouts) {
+                int seed=layout.Seed;var style=new CliffStyle();
                 var result=NaturalCliffMesh.Build(layout,style,layout.Bounds.max.y+style.summitRise);
                 var mesh=result.Mesh;var v=mesh.vertices;maximum=Math.Max(maximum,v.Length/3);
-                try {CheckTopology(mesh);}catch(Exception e) {
+                if(layout is PersonalizedCourse)File.WriteAllText(Path.Combine(dir,"personalized-natural-mesh.json"),JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles,holds=Enumerable.Range(0,layout.Count).Select(i=>layout[i].position).ToArray()}));
+                try {CheckTopology(mesh,layout.Count);}catch(Exception e) {
                     string dump=Path.Combine(dir,"block-failed.json");
                     File.WriteAllText(dump,JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles}));
                     throw new Exception("seed="+seed+" "+e.Message);
@@ -53,9 +65,9 @@ public static class NaturalCliffChecks
                         if(z<p.z-.0002f)throw new Exception("Geometry occludes mount footprint seed="+seed+" hold="+h+" delta="+(z-p.z)+" point="+p.ToString("F5")+" triangle="+i/3);
                         if(Mathf.Abs(z-p.z)<.0002f && Vector3.Dot(Vector3.Cross(b-a,c-a).normalized,-layout.FacetFor(h).Inward)>.999f)hit=true;
                     }
-                    if(!hit)throw new Exception("Mount footprint/normal mismatch seed="+seed+" hold="+h);
+                    if(!hit)throw new Exception("Mount footprint/normal mismatch layout="+layout.GetType().Name+" seed="+seed+" hold="+h+" point="+p.ToString("F5"));
                 }
-                if(seed==20261031) {
+                if(seed==20261031 && layout is SeededClimbLayout) {
                     var holds=new Vector3[layout.Count];for(int h=0;h<holds.Length;h++)holds[h]=layout[h].position;
                     File.WriteAllText(Path.Combine(dir,"natural-mesh.json"),JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles,holds=holds}));
                 }
@@ -65,10 +77,10 @@ public static class NaturalCliffChecks
             foreach(float relief in new[]{.22f,.35f}) {
                 var layout=new SeededClimbLayout(20261031);var style=new CliffStyle{mountainRelief=relief};
                 var mesh=NaturalCliffMesh.Build(layout,style,layout.Bounds.max.y+style.summitRise).Mesh;
-                CheckTopology(mesh);
+                CheckTopology(mesh,layout.Count);
                 UnityEngine.Object.DestroyImmediate(mesh);
             }
-            Debug.Log("NATURAL_CLIFF_PASSED seeds=11 footprint=3168 normals/occlusion/depth/width maxTriangles="+maximum);
+            Debug.Log("NATURAL_CLIFF_PASSED layouts="+layouts.Count+" seeded+personalized refusedOverlappingCandidates="+refused+" normals/occlusion/depth/width maxTriangles="+maximum);
             EditorApplication.Exit(0);
         }catch(Exception e){Debug.LogException(e);EditorApplication.Exit(1);}
     }

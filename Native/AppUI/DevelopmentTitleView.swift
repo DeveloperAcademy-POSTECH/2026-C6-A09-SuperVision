@@ -15,11 +15,13 @@ import UIKit
 struct DevelopmentTitleView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
-    @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
-    @State private var measuring = false
+    @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
+    @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
+    @AppStorage("DYNO.Personalized.fixture") private var fixture = 0
+    private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @State private var phase = 0
-    @State private var countdown = 0
+    @State private var gameSessionPresent = false
     @State private var pending = false
     @State private var opening = false
     @State private var showSplash = true
@@ -28,69 +30,70 @@ struct DevelopmentTitleView: View {
 
     var body: some View {
         Group {
-            if showSplash {
+            if gameSessionPresent {
+                Color.clear.frame(width: 540, height: 380)
+            } else if showSplash {
                 DynoSplashView()
                     .transition(.opacity)
-            } else if measuring {
-                ReachUnityRootView(onReturnToTitle: { measuring = false })
             } else {
-                VStack(spacing: 20) {
+                VStack(spacing: personalized ? 14 : 20) {
                     Text(phase == 3 ? "DYNO · DEBUG" : "DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("개발용 시작 화면").foregroundStyle(.secondary)
-                        Button("측정하러 가기") { AppAudio.shared.playButton(); measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
+                        Text(personalized ? "생성 코스 · 개인화 실험" : "개발용 시작 화면").foregroundStyle(.secondary)
+                        Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }.buttonStyle(.borderedProminent).disabled(opening)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
                             Text("터치로 잡기").tag(0)
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
-                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
+                        if personalized {
+                            VStack(spacing: 12) {
+                            Toggle("더미 데이터로 테스트", isOn: $syntheticExample).disabled(opening || pending)
+                            if syntheticExample {
+                                Picker("테스트 범위", selection: $fixture) {
+                                    Text("넓음").tag(0); Text("좁음").tag(1)
+                                    Text("비대칭").tag(2); Text("자료 부족").tag(3)
+                                }.disabled(opening || pending)
+                            }
+                            }
+                        }
+                        Button(opening ? "게임 공간 준비 중…" : (personalized ? "게임 시작" : "바로 게임하러 가기")) { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
-                        Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
+                        if !recoveryMessage.isEmpty {
+                            Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
-                    case 1:
-                        ProgressView("정면을 보고 잠시 기다려 주세요")
-                    case 5:
-                        ProgressView("게임 공간으로 전환 중")
-                    case 2, 6, 7, 8, 9:
-                        EmptyView()
-                    case 3:
-                        Text(UserDefaults.standard.bool(forKey: "DYNO.Development.measuredGame") ? "마비측 측정 결과 사용" : "모의 데이터 · 임시 코스").foregroundStyle(.orange)
-                        Button("타이틀로") { Task { await returnToTitle() } }.disabled(pending)
-                        Button("창 닫기") { dismissWindow(id: "rehab-settings") }
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
-                        Text("편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
+                        Text(personalized ? UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "양손 측정 자료를 재확인해 주세요." : "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
                         Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
                     }
                 }
                 .padding(30)
-                .frame(width: 540, height: 380)
+                .frame(width: personalized ? 600 : 540, height: personalized ? 620 : 380)
                 .glassBackgroundEffect()
             }
         }
+        .allowsHitTesting(!gameSessionPresent)
+        .persistentSystemOverlays(gameSessionPresent ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
             try? await Task.sleep(for: .milliseconds(1400))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
         }
-        .onChange(of: phase) { _, value in
-            if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
-        }
-        .onDisappear {
-            // Window transitions do not resume a paused game.
-        }
         .onReceive(clock) { _ in
             guard !opening else { return }
             let defaults = UserDefaults.standard
             let published = defaults.double(forKey: "DYNO.Development.updatedAt")
             let current = defaults.integer(forKey: "DYNO.Development.phase")
+            gameSessionPresent = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && DevelopmentSessionPolicy.isGame(current)
             let spaceConnected = UIApplication.shared.connectedScenes.contains {
-                $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" && $0.activationState != .unattached
+                $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" &&
+                ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)
             }
-            phase = Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
-            countdown = defaults.integer(forKey: "DYNO.Development.countdown")
+            phase = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
     }
@@ -102,19 +105,27 @@ struct DevelopmentTitleView: View {
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
+        let recovery = DevelopmentSessionRecovery.shared
+        guard recovery.beginTransition() else { return }
+        defer { recovery.endTransition() }
         opening = true
         await prepareDevelopmentReturnToTitle()
         await dismissSpace()
+        ReachMeasurementImmersion.setMeasuring(false)
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.command")
         phase = 0; pending = false; opening = false
+        recovery.gameEnded()
     }
 
 }
 
-// Both title and measurement results enter the same Unity course in full immersion.
+// Both title and measurement results enter the same mixed Unity game space.
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
                                  dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil) async -> String? {
     let defaults = UserDefaults.standard
+    let recovery = DevelopmentSessionRecovery.shared
+    guard recovery.beginTransition() else { return "게임 공간 전환이 진행 중이에요. 잠시 후 다시 시도해 주세요." }
+    defer { recovery.endTransition() }
     let right = result?.affectedSide != .left
     if let result {
         guard result.workflowStatus == "completed", !result.isSynthetic,
@@ -147,16 +158,21 @@ struct DevelopmentTitleView: View {
         } else {
             let (data, received) = ReachUnityTransport.readSensors()
             if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
+               defaults.object(forKey: "DYNO.Development.recoveryCleanup") == nil,
                let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
                 ReachUnityTransport.configure(right: right, running: true)
+                recovery.gameRequested()
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()
                 defaults.set(result == nil ? 1 : (right ? 10 : 9), forKey: "DYNO.Development.command")
+                // The title follows Unity phases directly. Keep measured results open until Unity accepts them.
+                if result == nil { return nil }
             }
         }
         try? await Task.sleep(for: .milliseconds(50))
     }
     await prepareDevelopmentReturnToTitle()
     await dismissSpace()
+    recovery.gameEnded()
     return "게임 공간을 준비하지 못했어요. 앉은 자리에서 정면을 보고 다시 시도해 주세요."
 }

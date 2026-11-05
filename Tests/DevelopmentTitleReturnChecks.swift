@@ -65,6 +65,8 @@ struct DevelopmentTitleReturnChecks {
 
         await client.perform(timeout: .milliseconds(60)) { dismissals += 1 }
         precondition(dismissals == 2 && client.errorMessage != nil && !unity.consume(), "Unconsumed timed-out request is removed")
+        client.clearError()
+        precondition(client.errorMessage == nil, "Recovery must not disable the next game's restart")
         // The actual native command-dispatch helper must stop transport for either exit path.
         // Compile with the real ReachUnityTransport so a skipped callback leaves its running bit set.
         ReachUnityTransport.configure(right: true, running: true)

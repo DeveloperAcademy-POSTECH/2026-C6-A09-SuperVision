@@ -1,7 +1,7 @@
 import Foundation
 
 // Legacy single-scene exports use a dynamic setting. The integrated app selects
-// its fixed mixed or full scene by ID when opening it.
+// the measurement or climbing scene by ID when opening it.
 enum ReachMeasurementImmersion {
     static func setMeasuring(_ measuring: Bool) {
         guard Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool != true else { return }

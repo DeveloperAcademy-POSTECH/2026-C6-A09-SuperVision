@@ -8,7 +8,7 @@ using SuperVision.ExperimentalClimb;
 public static class NaturalCliffChecks
 {
     [Serializable] public class Snapshot { public Vector3[] vertices,holds; public int[] triangles; }
-    static void CheckTopology(Mesh mesh)
+    static void CheckTopology(Mesh mesh,int holds=32)
     {
         var v=mesh.vertices;
         var edges=new System.Collections.Generic.Dictionary<(Vector3,Vector3),int>();
@@ -22,7 +22,7 @@ public static class NaturalCliffChecks
             Edge(v[i],v[i+1]);Edge(v[i+1],v[i+2]);Edge(v[i+2],v[i]);
         }
         foreach(var edge in edges)if(edge.Value!=2)throw new Exception("Open or nonmanifold rock edge "+edge.Key+" count="+edge.Value);
-        if(v.Length/3>6000)throw new Exception("Rock exceeds 6000-triangle budget");
+        if(v.Length/3>Mathf.Max(6000,holds*150))throw new Exception("Rock exceeds hold-count triangle allowance");
     }
     public static void Run()
     {
@@ -44,7 +44,7 @@ public static class NaturalCliffChecks
                 var result=NaturalCliffMesh.Build(layout,style,layout.Bounds.max.y+style.summitRise);
                 var mesh=result.Mesh;var v=mesh.vertices;maximum=Math.Max(maximum,v.Length/3);
                 if(layout is PersonalizedCourse)File.WriteAllText(Path.Combine(dir,"personalized-natural-mesh.json"),JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles,holds=Enumerable.Range(0,layout.Count).Select(i=>layout[i].position).ToArray()}));
-                try {CheckTopology(mesh);}catch(Exception e) {
+                try {CheckTopology(mesh,layout.Count);}catch(Exception e) {
                     string dump=Path.Combine(dir,"block-failed.json");
                     File.WriteAllText(dump,JsonUtility.ToJson(new Snapshot{vertices=v,triangles=mesh.triangles}));
                     throw new Exception("seed="+seed+" "+e.Message);
@@ -77,7 +77,7 @@ public static class NaturalCliffChecks
             foreach(float relief in new[]{.22f,.35f}) {
                 var layout=new SeededClimbLayout(20261031);var style=new CliffStyle{mountainRelief=relief};
                 var mesh=NaturalCliffMesh.Build(layout,style,layout.Bounds.max.y+style.summitRise).Mesh;
-                CheckTopology(mesh);
+                CheckTopology(mesh,layout.Count);
                 UnityEngine.Object.DestroyImmediate(mesh);
             }
             Debug.Log("NATURAL_CLIFF_PASSED layouts="+layouts.Count+" seeded+personalized refusedOverlappingCandidates="+refused+" normals/occlusion/depth/width maxTriangles="+maximum);

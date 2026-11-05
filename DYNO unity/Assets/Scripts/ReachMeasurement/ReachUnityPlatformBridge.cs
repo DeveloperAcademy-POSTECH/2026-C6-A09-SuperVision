@@ -18,6 +18,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public double sourceTime; public int trackedKnuckleCount; public Point trackedPalmCenter,wristReferencedPalmCenter; public bool wristReferencedPalmValid; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
     [Serializable] public class Surface { public string id,kind; public float[] matrix; public float width,depth; }
     [Serializable] public class Sensors {
+        public string narrationAttempt; public int completedCue;
         public bool immersiveReady,providerRunning,headValid,planesRunning;
         public float[] head; public Hand left=new Hand(),right=new Hand();
         public Surface[] planes=Array.Empty<Surface>(); public int handPermission,worldPermission; public string error="";
@@ -49,6 +50,10 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     ReachObservedTrail observedTrail;
     ReachResultWorldView resultView;
 #if UNITY_VISIONOS && !UNITY_EDITOR
+    [DllImport("__Internal")] static extern void RC_ReachSpeak([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+    [DllImport("__Internal")] static extern void RC_ReachStopSpeech();
+    [DllImport("__Internal")] static extern int RC_ReachSpeechFinished();
+    readonly ReachGuidanceNarration narration = new ReachGuidanceNarration(RC_ReachSpeak, RC_ReachStopSpeech, () => RC_ReachSpeechFinished() != 0);
     ulong lastRenderVersion = ulong.MaxValue;
     [DllImport("__Internal")] static extern ulong RC_ReachRenderVersion();
 #endif
@@ -290,7 +295,11 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             surfaces=list.ToArray();
         }
         bool fresh=Time.realtimeSinceStartupAsDouble-handsAt<.25;
-        return new Sensors { immersiveReady=VisionOS.IsImmersiveSpaceReady(),providerRunning=nativeHandsRunning,
+        return new Sensors {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            narrationAttempt=narration.Attempt, completedCue=narration.CompletedCue,
+#endif
+            immersiveReady=VisionOS.IsImmersiveSpaceReady(),providerRunning=nativeHandsRunning,
             headValid=headTracked && headCamera!=null,head=CanonicalMatrix(headCamera!=null ? headCamera.transform.localToWorldMatrix : Matrix4x4.identity),
             left=fresh ? left : new Hand(),right=fresh ? right : new Hand(),
             planesRunning=planes!=null && planes.enabled && planes.subsystem!=null && planes.subsystem.running,
@@ -311,7 +320,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         var desired=UnityPoint(point);
         if(display.demo && demoInitialized) desired=demoAnchor.MultiplyPoint3x4(desired);
         // Keep freezes exact; raw samples are untouched.
-        obj.transform.position=desired; // Native monotonic clock owns guide progress, including freezes.
+        obj.transform.position=desired; // Unity guidance clock owns guide progress, including freezes.
         obj.transform.localScale=Vector3.one*diameter;
     }
     void Pool(List<GameObject> objects,Point[] points,float size,Color color,string title) {
@@ -332,6 +341,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         } else if (resultView != null) { resultView.Dispose(); resultView = null; }
         var now=ReachSpatialProgressInbox.Now;
         progressInbox.Receive(frame.spatialProgress,now);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        narration.Present(progressInbox.Current(now), Time.realtimeSinceStartupAsDouble);
+#endif
         if(spatialProgress==null)spatialProgress=new ReachSpatialProgress(transform,progressStyle);
         spatialProgress.Apply(progressInbox.Current(now),frame.demo&&demoInitialized?demoAnchor:Matrix4x4.identity);
         var currentProgress=progressInbox.Current(now);
@@ -359,7 +371,12 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(demo&&demoInitialized)world=demoAnchor.MultiplyPoint3x4(world);
         spatialProgress.AvoidOccluding(headCamera.transform.position,world);
     }
-    void OnDisable() {spatialProgress?.Hide();resultView?.Dispose();resultView=null;}
+    void OnDisable() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        narration.Suspend();
+#endif
+        spatialProgress?.Hide(); resultView?.Dispose(); resultView=null;
+    }
     void OnApplicationPause(bool paused) {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if(paused) RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));

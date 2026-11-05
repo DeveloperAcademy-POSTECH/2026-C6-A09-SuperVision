@@ -23,6 +23,7 @@ struct UnityPlaneFrame: Decodable {
     var id: String; var kind: String; var matrix: [Float]; var width: Float; var depth: Float
 }
 struct UnitySensorFrame: Decodable {
+    var narrationAttempt: String?; var completedCue: Int?
     var immersiveReady: Bool; var providerRunning: Bool; var headValid: Bool; var head: [Float]
     var left: UnityHandFrame; var right: UnityHandFrame
     var planesRunning: Bool; var planes: [UnityPlaneFrame]

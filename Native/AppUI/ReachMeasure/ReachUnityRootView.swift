@@ -49,7 +49,8 @@ import Observation
     private var dismiss: (() async -> Void)?
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
-    private let guidanceVoice = ReachGuidanceVoice.shared
+    private var spokenAttempt: String?
+    private var completedCue = -1
     private var terminalHandled = false
     private var publishedReview: (key: String, selection: Int)?
     private var sawSpace = false
@@ -60,7 +61,10 @@ import Observation
         if !session.spaceIsOpen { ReachMeasurementImmersion.setMeasuring(false) }
         if session.mainWindowHidden && session.active { hideWindow() }
         guard lifecycle == nil else { return }
-        guidanceVoice.bind(to: session, attemptID: { [weak self] in self?.measurement.record?.attemptID })
+        session.narrationFinished = { [weak self] cue in
+            guard let self, let frame = session.frameID, spokenAttempt == frame else { return false }
+            return completedCue >= cue
+        }
         lifecycle = Task {
             while !Task.isCancelled {
                 if session.active { terminalHandled = false }
@@ -74,6 +78,8 @@ import Observation
                     let now = CACurrentMediaTime()
                     measurement.observeHands(frame.map { HandTrackingService.observations(frame:$0,received:received,now:now) } ?? [:], now:now, head:frame.flatMap { $0.headValid ? unityMatrix($0.head) : nil })
                     let fresh = now-received >= 0 && now-received < 0.25
+                    spokenAttempt = fresh ? frame?.narrationAttempt : nil
+                    completedCue = fresh ? frame?.completedCue ?? -1 : -1
                     let ready = fresh && frame?.immersiveReady == true
                     if ready { sawSpace = true }
                     // Unity can stop sending frames when the system closes its space.
@@ -160,9 +166,6 @@ import Observation
         }
         publishedReview = nil
         let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
-        let interrupted = session.phase == .failed || (session.phase == .completed && session.report?.completed != true)
-        let liveAttempt = measurement.protocolStage == .affected && !measurement.isViewingSavedRecord && !interrupted
-        guidanceVoice.update(packet.spatialProgress, attemptID: liveAttempt ? measurement.record?.attemptID : nil)
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

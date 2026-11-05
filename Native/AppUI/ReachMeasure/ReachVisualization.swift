@@ -6,10 +6,8 @@ enum ReachGuidanceCopy {
     static let completion = "측정을 마쳤습니다. 현재 마비측 팔의 가동범위를 확인해 주세요."
     static let nextPosition = "다음 공을 눈으로 따라가 주세요."
 
-    static func prepare(_ route: ReachRoute) -> String {
-        let target = route == .sagittalArc ? "아래쪽 공" : "공"
-        return "\(target)을 향해 손을 뻗고 1초간 유지해 주세요.\n출발음이 나면 공을 따라 손을 움직여 주세요."
-    }
+    static let preparation = "편안하게 뻗을 수 있는 만큼 공을 향해 손을 뻗고, 그 자리에서 1초간 유지해 주세요"
+    static let returnReminder = "처음 손을 뻗었던 위치로 천천히 돌아와 주세요"
 
     static func movement(_ route: ReachRoute) -> String {
         switch route {
@@ -113,6 +111,8 @@ struct ReachSpatialProgressSnapshot: Encodable {
     var up: ReachDisplayPoint
     var forward: ReachDisplayPoint
     var motionProgress: Float = 0
+    var narration: String = ""
+    var remindsReturn = false
     var feedbackID: String = ""
     var feedbackKind: String = ""
 }
@@ -147,7 +147,7 @@ extension ReachVisualizationState {
             state="movementInstruction";instruction=s.pendingMovementTrackingHint ?? ReachGuidanceCopy.movement(s.currentRoute);status="안내 음성 후 공이 출발해요"
         }
         else if s.isGuidingReturn {
-            state="returning";instruction=ReachGuidanceCopy.movement(s.currentRoute);status="손의 복귀를 확인하고 있어요"
+            state="returning";instruction=s.showsReturnReminder ? ReachGuidanceCopy.returnReminder : ReachGuidanceCopy.movement(s.currentRoute);status="손의 복귀를 확인하고 있어요"
         }
         else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction="환측 손을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }
         else if s.phase == .measuring {
@@ -156,15 +156,23 @@ extension ReachVisualizationState {
         } else if s.canStartFirstMovement { status="준비 완료 · 2D 창에서 측정 시작을 눌러주세요" }
         else if s.phase == .movementPreview { status=s.preparationNeedsReturn ? "출발 영역에서 준비해주세요":"준비 중 · 조건이 충족되면 시작해요" }
         if state == "preparing" {
-            if s.usesHeadFixedROM { instruction=s.visiblePreparationHint ?? ReachGuidanceCopy.prepare(s.currentRoute) }
+            if s.usesHeadFixedROM { instruction=s.visiblePreparationHint ?? ReachGuidanceCopy.preparation }
             else if s.routeIndex > 0 { instruction="한 번 더 공을 향해 팔을 뻗어주세요" }
         }
         let bars = done.map { Float($0 ? 1 : 0) }
         let start=s.ballConfiguration.position(route:s.currentRoute,hand:s.hand,progress:0)
         let position=s.worldPosition(spatialPlacement.anchor(start:start,configuration:s.ballConfiguration))
+        let narration: String
+        switch state {
+        case "observingStart": narration = ReachGuidanceCopy.opening
+        case "preparing": narration = ReachGuidanceCopy.preparation
+        case "movementInstruction": narration = ReachGuidanceCopy.movement(s.currentRoute)
+        case "returning" where s.showsReturnReminder: narration = ReachGuidanceCopy.returnReminder
+        default: narration = ""
+        }
         return .init(visible:visible,stream:spatialStream,sequence:sequence,generatedAt:generatedAt,attempt:s.frameID ?? "pending",state:state,
             instruction:instruction,status:status,tracking:tracking,stage:s.displayedRouteIndex,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
-            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:s.usesHeadFixedROM ? Float(s.progressForSpatialBackdrop) : s.motionProgress,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind)
+            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:s.usesHeadFixedROM ? Float(s.progressForSpatialBackdrop) : s.motionProgress,narration:s.usesHeadFixedROM ? narration : "",remindsReturn:s.showsReturnReminder,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind)
     }
 }
 

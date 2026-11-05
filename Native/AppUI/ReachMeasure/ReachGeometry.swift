@@ -744,16 +744,7 @@ enum ReachCueIndex {
     static func preparation(_ stage: Int) -> Int { 2 * stage + 1 }
     static func movement(_ stage: Int) -> Int { preparation(stage) + 1 }
 
-    // A palm can qualify between two published UI frames. A later state still
-    // enqueues its own preparation prompt before its movement direction.
-    static func forPresentation(_ state: String, stage: Int) -> [Int] {
-        switch state {
-        case "observingStart", "demonstrating": [opening]
-        case "preparing", "startRecognized": [preparation(stage)]
-        case "movementInstruction": [preparation(stage), movement(stage)]
-        default: []
-        }
-    }
+
 }
 
 // #75 display-only scaffold. Never a measurement target, reach estimate or detector input.

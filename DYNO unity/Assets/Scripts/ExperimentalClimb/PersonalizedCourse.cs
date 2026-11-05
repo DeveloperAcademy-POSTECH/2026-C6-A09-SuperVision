@@ -14,6 +14,7 @@ namespace SuperVision.ExperimentalClimb
     [Serializable]
     public sealed class CourseStep {
         public int Hold;
+        public int Hand=-1;
         public float DepartureHeight;
         public CourseStep(int hold,float height){Hold=hold;DepartureHeight=height;}
     }
@@ -23,10 +24,11 @@ namespace SuperVision.ExperimentalClimb
         public int A, B, Preparation, RecommendedHand;
         public ReachDirection Direction;
         public Vector3 PreparationEnd, Target;
+        public Vector3 UnitDirection; public float SupportedRayLength;
         public float MinimumExtra, PlannedExtra, SurfaceExtra;
         public int[] Recovery=new int[0];
         public Vector3[] RecoveryStarts=new Vector3[0];
-        public string DirectionLabel => Direction==ReachDirection.Up ? "UP" : Direction==ReachDirection.UpForward ? "UP+FWD" : "FWD";
+        public string DirectionLabel => UnitDirection.sqrMagnitude>.5f ? (UnitDirection.x>.2f?"RIGHT + UP":UnitDirection.x<-.2f?"LEFT + UP":"UP") + (UnitDirection.z>.1f?" + FAR":UnitDirection.z<-.1f?" + NEAR":"") : Direction==ReachDirection.Up ? "UP" : Direction==ReachDirection.UpForward ? "UP+FWD" : "FWD";
         public float ReferenceHeight;
         public bool Completed;
     }
@@ -45,7 +47,7 @@ namespace SuperVision.ExperimentalClimb
     }
     // No new reach inference: candidates only use supported triangles of the existing assumed region.
     // Ratios and spacing are experimental, not clinical ROM or comfort thresholds.
-    public sealed class PersonalizedCourse : IClimbLayout {
+    public sealed partial class PersonalizedCourse : IClimbLayout {
         public int Seed {get;}
         public int Count=>positions.Count;
         public Pose this[int index]=>new Pose(positions[index],Quaternion.identity);
@@ -78,7 +80,8 @@ namespace SuperVision.ExperimentalClimb
         sealed class TargetOption { public Vector3 Target,Preparation; public float MinimumExtra; }
 
         public const float RecoveryReach=.26f, MinimumChallengePull=.24f;
-        public float PullLimitFor(int hold) => positions[hold].y-LocalEndHeights[hold];
+        public float PullLimitFor(int hold) => Mathf.Min(positions[hold].y-LocalEndHeights[hold],runtimePullCaps.TryGetValue(hold,out float cap)?cap:float.PositiveInfinity);
+        readonly Dictionary<int,float> runtimePullCaps=new Dictionary<int,float>();
         public bool IsAvailable(int hold) => Pairs.Take(RequiredChallenges[hold]).All(p=>p.Completed);
         Vector3 Endpoint(Vector3 point) => new Vector3(point.x,EndHeight,point.z);
         static Vector3 Flip(Vector3 p)=>new Vector3(p.x,p.y,-p.z);

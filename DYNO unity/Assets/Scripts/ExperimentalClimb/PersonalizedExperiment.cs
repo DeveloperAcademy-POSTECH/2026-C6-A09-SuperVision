@@ -1,6 +1,7 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using System;
 using System.Text;
+using System.Linq;
 using System.IO;
 using UnityEngine;
 namespace SuperVision.ExperimentalClimb {
@@ -10,6 +11,17 @@ namespace SuperVision.ExperimentalClimb {
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedReadWorkspace(byte[] buffer,int capacity);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_PersonalizedStatus(string text);
 #endif
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedValidateGenerated(string workspace,string request,int enabled,float[] correction);
+        public static void ValidateMapping(string workspace,PersonalizedCourse plan) {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            GeneratedMappingValidation.Validate(plan,(request,correction)=>{
+                string json=JsonUtility.ToJson(request);
+                int baseline=RC_PersonalizedValidateGenerated(workspace,json,0,correction);
+                return baseline==1?RC_PersonalizedValidateGenerated(workspace,json,1,correction):baseline;
+            });
+            Debug.Log("[GeneratedMapping] corrections="+plan.MappingCorrections+" maxGain="+plan.MaximumAuditedGain+" amplifiedSteps="+plan.AuditedAmplifiedSteps);
+#endif
+        }
         public static bool Enabled {
             get {
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -37,14 +49,29 @@ namespace SuperVision.ExperimentalClimb {
 #endif
             }
         }
-        public static float EndHeight {
+        public static float EndHeight => -.4f;
+        public static bool UpperDifficulty {
             get {
 #if UNITY_VISIONOS && !UNITY_EDITOR
-                return -RC_PersonalizedSetting(2);
+                return RC_PersonalizedSetting(4)==1;
 #else
-                return -.4f;
+                return Environment.GetEnvironmentVariable("DYNO_GENERATED_UPPER")=="1";
 #endif
             }
+        }
+        public static string FixtureName {
+            get {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                return new[]{"wide","narrow","asymmetric","insufficient"}[(int)RC_PersonalizedSetting(5)];
+#else
+                return Environment.GetEnvironmentVariable("DYNO_GENERATED_FIXTURE")??"wide";
+#endif
+            }
+        }
+        public static string ReadSyntheticFixture() {
+            var asset=Resources.Load<TextAsset>("GeneratedWorkspaces/"+FixtureName);
+            if(asset==null)throw new InvalidOperationException("선택한 테스트 자료가 없습니다.");
+            return asset.text;
         }
         public static string ReadWorkspace() {
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -61,20 +88,6 @@ namespace SuperVision.ExperimentalClimb {
 #endif
         }
     }
-    // Fixed head/yaw registration preview. User explicitly confirms the seated reference each visit.
-    public sealed class PersonalizationGuide : MonoBehaviour {
-        Transform line;
-        Material material;
-        public static PersonalizationGuide Create(Pose pose,Material source) {
-            var root=new GameObject("Personalized endpoint guide");root.transform.SetPositionAndRotation(pose.position,pose.rotation);
-            var guide=root.AddComponent<PersonalizationGuide>();
-            var marker=GameObject.CreatePrimitive(PrimitiveType.Cube);Destroy(marker.GetComponent<Collider>());
-            marker.transform.SetParent(root.transform,false);marker.transform.localScale=new Vector3(.8f,.006f,.006f);
-            guide.line=marker.transform;guide.material=new Material(source){color=Color.cyan};marker.GetComponent<Renderer>().material=guide.material;return guide;
-        }
-        void Update(){line.localPosition=new Vector3(0,PersonalizedExperiment.EndHeight,.65f);}
-        void OnDestroy(){if(material!=null)Destroy(material);}
-    }
     // Labels are separate from teammate-owned feedback/eligibility. L/R is only a recommendation.
     public sealed class ChallengePresentation : MonoBehaviour {
         ExperimentalClimbRun run;
@@ -82,9 +95,9 @@ namespace SuperVision.ExperimentalClimb {
         TextMesh[] labels;
         static readonly Color ChallengeAccent = new Color(.55f,.38f,.95f,1f);
         [Serializable] sealed class Snapshot {
-            public string sessionID,attemptID,frameID,generatedAt,registration="userConfirmedHeadYawRebase";
+            public string sessionID,attemptID,frameID,generatedAt,registration="capturedStartHeadYawRebase";
             public bool synthetic;public int seed;public float endHeight;
-            public Vector3[] contacts;public int[] recommendedHands;public float[] arrivalHeights,localEndHeights;public CourseStep[] primaryRoute,alternateRoute;public ChallengePair[] challenges;
+            public Vector3[] contacts;public float[] maxMotorHeights;public int[] recommendedHands;public float[] arrivalHeights,localEndHeights;public CourseStep[] primaryRoute,alternateRoute;public ChallengePair[] challenges;
         }
         [Serializable] sealed class Acquisition {
             public int hold,hand;public float aAcceptedPull,holdPullLimit,remainingPull;public float height;public double time;
@@ -119,7 +132,7 @@ namespace SuperVision.ExperimentalClimb {
                     int pairIndex=Array.FindIndex(plan.Pairs,p=>p.B==hold);var pair=plan.Pairs[pairIndex];
                     bool valid=hand>=0&&hand<2&&startValid[pairIndex,hand]&&frame.tracked;
                     var delta=valid?frame.wrist-reachStarts[pairIndex,hand]:Vector3.zero;
-                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{aAcceptedPull=acceptedPulls[pair.A],holdPullLimit=plan.PullLimitFor(hold),remainingPull=Mathf.Max(0,plan.PullLimitFor(hold)-run.Motor.Height),plannedDirection=pair.Direction.ToString(),recommendedHand=pair.RecommendedHand,reachStartValid=valid,realReachStart=valid?reachStarts[pairIndex,hand]:Vector3.zero,realReachDelta=delta,realReachDistance=delta.magnitude,directionMatched=valid&&PersonalizedCourse.MatchesDirection(delta,pair.Direction),plannedSurfaceExtra=pair.SurfaceExtra,hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
+                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{aAcceptedPull=acceptedPulls[pair.A],holdPullLimit=plan.PullLimitFor(hold),remainingPull=Mathf.Max(0,plan.PullLimitFor(hold)-run.Motor.Height),plannedDirection=pair.Direction.ToString(),recommendedHand=pair.RecommendedHand,reachStartValid=valid,realReachStart=valid?reachStarts[pairIndex,hand]:Vector3.zero,realReachDelta=delta,realReachDistance=delta.magnitude,directionMatched=valid&&(pair.UnitDirection.sqrMagnitude>.5f?Vector3.Angle(delta,pair.UnitDirection)<=22:PersonalizedCourse.MatchesDirection(delta,pair.Direction)),plannedSurfaceExtra=pair.SurfaceExtra,hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
                     catch(IOException error){Debug.LogWarning("Personalized event not saved: "+error.Message);}
                 };
             } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}
@@ -147,7 +160,7 @@ namespace SuperVision.ExperimentalClimb {
                 try { File.WriteAllText(planPath,JsonUtility.ToJson(new Snapshot {
                     sessionID=plan.Input.sessionID,attemptID=plan.Input.attemptID,frameID=plan.Input.frame.id,generatedAt=plan.Input.generatedAt,
                     synthetic=plan.Input.isSynthetic,seed=plan.Seed,endHeight=plan.EndHeight,contacts=plan.positions.ToArray(),
-                    recommendedHands=plan.RecommendedHands.ToArray(),arrivalHeights=plan.ArrivalHeights.ToArray(),localEndHeights=plan.LocalEndHeights.ToArray(),
+                    maxMotorHeights=System.Linq.Enumerable.Range(0,plan.Count).Select(plan.PullLimitFor).ToArray(),recommendedHands=plan.RecommendedHands.ToArray(),arrivalHeights=plan.ArrivalHeights.ToArray(),localEndHeights=plan.LocalEndHeights.ToArray(),
                     primaryRoute=plan.PrimaryRoute.ToArray(),alternateRoute=plan.AlternateRoute.ToArray(),challenges=plan.Pairs
                 },true)); } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}
             }

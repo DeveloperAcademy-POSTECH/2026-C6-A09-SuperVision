@@ -39,10 +39,12 @@ public func personalizedSetting(_ setting: Int32) -> Float {
     switch setting {
     case 0: return Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true ? 1 : 0
     case 1: return d.object(forKey: "DYNO.Personalized.amplification") == nil || d.bool(forKey: "DYNO.Personalized.amplification") ? 1 : 0
-    case 2: return min(0.65, max(0.15, (d.object(forKey: "DYNO.Personalized.chestDrop") as? NSNumber)?.floatValue ?? 0.4))
+    case 2: return 0.4 // Fixed start-eye offset; ignore legacy chestDrop.
     case 3:
         return Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true &&
             d.bool(forKey: "DYNO.Personalized.syntheticExample") ? 1 : 0
+    case 4: return d.integer(forKey: "DYNO.Personalized.difficulty") == 1 ? 1 : 0
+    case 5: return Float(min(3, max(0, d.integer(forKey: "DYNO.Personalized.fixture"))))
     default: return 0
     }
 }

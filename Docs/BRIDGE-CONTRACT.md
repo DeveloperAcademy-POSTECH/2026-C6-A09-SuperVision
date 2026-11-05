@@ -293,16 +293,20 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 
 ## #18 개인화 실험 (별도 Export 플래그)
 
-`PersonalizedCourseExperiment=true`일 때만 개인화 시작·준비선·증폭 비교 UI를 사용한다. 단위 m, 기존 측정 -Z 앞/게임 +Z 앞 변환을 유지한다. 사용자가 앉은 자세와 정면을 확인한 뒤 고정 head/yaw 기준에 다시 맞추며 자동 AR world 재등록으로 표시하지 않는다.
+`PersonalizedCourseExperiment=true`일 때만 개인화 생성 코스·증폭 비교 UI를 사용한다. 단위 m, 기존 측정 -Z 앞/게임 +Z 앞 변환을 유지한다. 유효한 시작 head/yaw를 한 번 캡처해 저장 측정 기준을 다시 맞추며, 과거 AR world나 몸통 자세의 자동 등록 검증을 뜻하지 않는다.
 
 | C ABI | 계약 |
 |---|---|
 | `RC_PersonalizedReadWorkspace(uint8_t* buffer, int32 capacity) -> int32` | 최신 비합성 current revision JSON을 한 번 복사. UTF-8 바이트 수 반환, 실패/용량 부족 0. capacity에는 종료 NUL 포함. caller 소유 버퍼를 보관하지 않는다. 완료·양손·영역 검사는 Unity reader/planner가 수행한다. |
-| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 눈 아래 기준선 거리(0.15–0.65m, 기본0.4), 3 실험 앱의 명시적 더미 선택(Simulator/기기 공통, 일반 앱은0). |
+| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 고정 눈 아래0.4m(옛 chestDrop 무시), 3 실험 앱의 명시적 더미 선택, 4 하0/상1, 5 더미0넓음/1좁음/2비대칭/3자료부족. 일반 앱의 더미 선택은0. |
 | `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
 | `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
 
-기존 개발 phase에 10=기준선 준비, command9=기준 확인을 추가한다. 준비 중에만 command9를 소비하며 game 타이머는 진행하지 않는다. `DYNO.Personalized.amplification`, `.chestDrop`, `.syntheticExample`은 저빈도 설정이며 손 좌표를 전달하지 않는다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 게임에서 진입/사용하지 않는다. 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.difficulty`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`은 읽지 않는다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+
+### 생성 코스 증폭 경로 검사
+
+`RC_PersonalizedValidateGenerated(const char* workspace, const char* request, int32 enabled, float* correction) -> int32`는 live amplifier와 분리된 production 계산 재생이다. request는 frameID와 steps(hold/body/hand/target/pull/targets)를 갖고 좌표는 동일 measurement frame의 m다. caller 소유 float[5] 출력은 `[hold, absoluteMotorCap, maximumGain, amplifiedStepCount, completedStepCount]`. 반환1=지원됨, 2=고정 당김 cap 교정 후 같은 좌표의 경로를 재계산, 0=자료/좌표/지원 경로 실패다. 포인터를 보관하지 않는다. OFF/ON 및 기본/대안 경로 모두 검사하고 실패를 더미·영역 확장으로 대체하지 않는다. 손바닥 기반 경계와 손가락 접점의 근사·표본 해상도 한계는 [통합 문서](GENERATED-COURSE-INTEGRATION.md)를 따른다.
 
 ## 메뉴 손 표시 (#96)
 

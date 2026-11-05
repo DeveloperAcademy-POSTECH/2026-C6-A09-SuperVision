@@ -152,22 +152,23 @@ namespace SuperVision.ReachAmplification
             }
 #endif
             paused = nowPaused;
-            if(PersonalizedExperiment.Enabled)PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":!Active?"증폭 사용 불가 · 측정 경계 모델 없음":"환측 증폭 켜짐 · 건측 1:1");
+            if(PersonalizedExperiment.Enabled&&!(run.Layout is PersonalizedCourse personal&&personal.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":!Active?"증폭 사용 불가 · 측정 경계 모델 없음":"환측 증폭 켜짐 · 건측 1:1");
             UpdateDebug();
         }
 
         // Holds move with the scenery while climbing; Swift ignores updates during a reach.
         void SyncHolds()
         {
-            int count = 0;
-            foreach (var hold in run.Holds) if (hold != null && hold.gameObject.activeInHierarchy) count++;
+            var eligible=new System.Collections.Generic.List<int>();
+            for(int n=0;n<run.Count;n++)if(run.Holds[n]!=null&&run.Holds[n].gameObject.activeInHierarchy&&(!(run.Layout is PersonalizedCourse p)||p.IsAvailable(n)))eligible.Add(n);
+            int count=eligible.Count;
             if (centers.Length != count * 3) { centers = new float[count * 3]; radii = new float[count]; }
-            int i = 0;
-            foreach (var hold in run.Holds)
-            {
-                if (hold == null || !hold.gameObject.activeInHierarchy) continue;
-                var p = ToMeasurement(hold.transform.position);
-                centers[i * 3] = p.x; centers[i * 3 + 1] = p.y; centers[i * 3 + 2] = p.z; radii[i] = HoldRadius; i++;
+            int i=0;
+            foreach(int n in eligible) {
+                // Use the final fitted CONTACT in the same moving course frame as acquisition.
+                var local=run.Layout[n].position-Vector3.up*run.Motor.Height+(run.Summit?.Offset??Vector3.zero);
+                var p=ToMeasurement(run.transform.TransformPoint(local));
+                centers[i*3]=p.x;centers[i*3+1]=p.y;centers[i*3+2]=p.z;radii[i]=HoldRadius;i++;
             }
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_ReachAmpSetHolds(centers, radii, count);

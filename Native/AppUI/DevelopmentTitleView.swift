@@ -17,9 +17,9 @@ struct DevelopmentTitleView: View {
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
-    @AppStorage("DYNO.Personalized.chestDrop") private var chestDrop = 0.4
     @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
-    @State private var referenceConfirmed = false
+    @AppStorage("DYNO.Personalized.difficulty") private var difficulty = 0
+    @AppStorage("DYNO.Personalized.fixture") private var fixture = 0
     private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @State private var measuring = false
     @State private var phase = 0
@@ -42,25 +42,29 @@ struct DevelopmentTitleView: View {
                     Text(phase == 3 ? "DYNO · DEBUG" : "DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text(personalized ? "개인화 A/B 실험" : "개발용 시작 화면").foregroundStyle(.secondary)
+                        Text(personalized ? "생성 코스 · 개인화 실험" : "개발용 시작 화면").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
                             Text("터치로 잡기").tag(0)
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
-                        if personalized { Toggle("더미 데이터로 테스트", isOn: $syntheticExample).disabled(opening || pending) }
+                        if personalized {
+                            Picker("난이도", selection: $difficulty) {
+                                Text("하 · 기본 산").tag(0)
+                                Text("상 · 두 배 길이").tag(1)
+                            }.pickerStyle(.segmented).disabled(opening || pending)
+                            Toggle("더미 데이터로 테스트", isOn: $syntheticExample).disabled(opening || pending)
+                            if syntheticExample {
+                                Picker("테스트 범위", selection: $fixture) {
+                                    Text("넓음").tag(0); Text("좁음").tag(1)
+                                    Text("비대칭").tag(2); Text("자료 부족").tag(3)
+                                }.disabled(opening || pending)
+                            }
+                        }
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
-                        Text(personalized ? (syntheticExample ? "예제 범위로 홀드를 배치합니다. 실제 측정 결과가 아닙니다." : "저장된 양손 측정으로 코스를 만듭니다. 자료가 부족하면 재확인합니다.") : "바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
+                        Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
-                    case 10:
-                        Text("명치 높이 맞추기").font(.title2)
-                        Text("정면을 보고 앉은 자세를 유지하며, 앞쪽의 파란 선을 명치 높이에 맞춰 주세요.").font(.callout)
-                        Slider(value: $chestDrop, in: 0.15...0.65, step: 0.01).accessibilityLabel("명치 기준선 높이")
-                        Text("눈 아래 \(Int((chestDrop * 100).rounded()))cm").monospacedDigit()
-                        Toggle(syntheticExample ? "편안히 앉아 정면을 보고 있습니다" : "측정할 때와 같은 앉은 자세와 정면 방향입니다", isOn: $referenceConfirmed)
-                        Button("이 높이로 시작") { send(9) }.disabled(!referenceConfirmed || pending)
-                        Button("취소") { Task { await returnToTitle() } }
                     case 1:
                         ProgressView("정면을 보고 잠시 기다려 주세요")
                     case 5:
@@ -73,12 +77,12 @@ struct DevelopmentTitleView: View {
                         Button("창 닫기") { AppAudio.shared.playButton(); dismissWindow(id: "rehab-settings") }
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
-                        Text(personalized ? UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "양손 측정과 기준 높이를 재확인해 주세요." : "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
+                        Text(personalized ? UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "양손 측정 자료를 재확인해 주세요." : "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
                         Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
                     }
                 }
                 .padding(30)
-                .frame(width: 540, height: phase == 10 ? 470 : 380)
+                .frame(width: 540, height: personalized ? 520 : 380)
                 .glassBackgroundEffect()
             }
         }
@@ -89,7 +93,6 @@ struct DevelopmentTitleView: View {
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
         }
         .onChange(of: phase) { _, value in
-            if value == 10 { referenceConfirmed = false }
             if value == 5 || value == 2 || value == 3 { dismissWindow(id: "rehab-settings") }
         }
         .onDisappear {

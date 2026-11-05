@@ -24,8 +24,6 @@ namespace SuperVision.CourseStart
         public TextAsset personalizedExample;
         public PlaceholderCourseView courseView;
         Coroutine preparation;
-        PersonalizationGuide guide;
-        bool calibrationConfirmed;
         bool referenceConfigured;
         string workspaceSnapshot;
         CourseHeadSample placement;
@@ -110,7 +108,6 @@ namespace SuperVision.CourseStart
             PlacementDiagnostics.Mark("command", command);
 #endif
             if (command == 1) { workspaceSnapshot=null; referenceConfigured=false; ReturnToTitle(); Begin(); }
-            else if(command==9 && CurrentPhase==Phase.Calibrating)calibrationConfirmed=true;
             else if (command == 2) ReturnToTitle();
             else if (command == 3) Resume();
             else if (command == 4) Pause();
@@ -164,11 +161,11 @@ namespace SuperVision.CourseStart
             try
             {
                 if (syntheticInput == null || courseView == null) throw new InvalidOperationException("Development input/view missing");
-                if(PersonalizedExperiment.Enabled && workspaceSnapshot==null)workspaceSnapshot=PersonalizedExperiment.UseSyntheticExample ? personalizedExample.text : PersonalizedExperiment.ReadWorkspace();
+                if(PersonalizedExperiment.Enabled && workspaceSnapshot==null)workspaceSnapshot=PersonalizedExperiment.UseSyntheticExample ? PersonalizedExperiment.ReadSyntheticFixture() : PersonalizedExperiment.ReadWorkspace();
                 var result = ReachWorkspaceReader.Read(PersonalizedExperiment.Enabled?workspaceSnapshot:syntheticInput.text);
                 if ((!PersonalizedExperiment.Enabled && !result.isSynthetic) || result.workflowStatus != "completed") throw new InvalidOperationException(PersonalizedExperiment.Enabled?"측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.":"Completed synthetic result required");
-                if (result.arms == null || result.arms.Length != 2 || Array.Exists(result.arms,
-                    arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
+                if (!PersonalizedExperiment.Enabled && (result.arms == null || result.arms.Length != 2 || Array.Exists(result.arms,
+                    arm => arm.workflowStatus != "completed" || arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0)))
                     throw new InvalidOperationException(PersonalizedExperiment.Enabled?"양손 관찰 자료가 부족합니다. 측정을 재확인해 주세요.":"Bilateral observation data required for this development fixture");
 
             }
@@ -189,13 +186,9 @@ namespace SuperVision.CourseStart
                 }
                 if(!ready)break;
                 if(PersonalizedExperiment.Enabled && !referenceConfigured) {
-                    calibrationConfirmed=false;CurrentPhase=Phase.Calibrating;
-                    guide=PersonalizationGuide.Create(placement.pose,courseView.material);
-                    while(!calibrationConfirmed && PlacementStillValid())yield return null;
-                    Destroy(guide.gameObject);guide=null;
-                    if(!PlacementStillValid()){deadline=Time.realtimeSinceStartupAsDouble+20;CurrentPhase=Phase.Preparing;continue;}
                     courseView.PersonalizedWorkspaceJSON=workspaceSnapshot;
                     courseView.PersonalizedEndHeight=PersonalizedExperiment.EndHeight;
+                    courseView.generatedSettings.upper=PersonalizedExperiment.UpperDifficulty;
                     referenceConfigured=true;
                     deadline=Time.realtimeSinceStartupAsDouble+20;
                 }
@@ -257,7 +250,6 @@ namespace SuperVision.CourseStart
         }
         public void ReturnToTitle()
         {
-            if(guide!=null){Destroy(guide.gameObject);guide=null;}
             if (preparation != null) StopCoroutine(preparation);
             courseAudio?.StopClimb();
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;

@@ -129,6 +129,12 @@ namespace SuperVision.ExperimentalClimb
             double now=Time.realtimeSinceStartupAsDouble;
             float previousHeight=Motor.Height;
             if(Summit==null) {
+                if(Layout is PersonalizedCourse generated && generated.Generated) {
+                    for(int h=0;h<2;h++) {
+                        int held=Motor.Grips.Held(h);
+                        if(held>=0)generated.ConstrainRealPull(held,h,Motor.Height,transform.InverseTransformVector(input.ContactOffsetWorld?.Invoke(h)??Vector3.zero));
+                    }
+                }
                 Motor.Step(left,right,now);
                 if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
                 if(HasSummit && summitBackdrop.IsBuilt && (Motor.Challenge?.Complete??true)) {

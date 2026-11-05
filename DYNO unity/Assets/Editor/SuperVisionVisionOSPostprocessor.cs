@@ -298,7 +298,7 @@ public static class SuperVisionVisionOSPostprocessor
         string infoPath = Path.Combine(exportRoot, "Info.plist");
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
         bool personalized = Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1";
-        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO A-B 18" : AppDisplayName);
+        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : AppDisplayName);
         plist.root.SetString("CFBundleName", AppDisplayName);
         plist.root.values.Remove("CFBundlePrimaryIcon");
         PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")

@@ -19,6 +19,7 @@ namespace SuperVision.CourseStart
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
         public string PersonalizedWorkspaceJSON;
         public float PersonalizedEndHeight;
+        public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
@@ -54,7 +55,8 @@ namespace SuperVision.CourseStart
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
             IClimbLayout layout = PersonalizedWorkspaceJSON==null ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
-                new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,PersonalizedEndHeight);
+                new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
+            if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
             var wall = new GameObject("Procedural cliff");

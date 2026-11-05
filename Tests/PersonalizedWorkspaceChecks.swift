@@ -23,6 +23,11 @@ import Foundation
         let latest = try JSONSerialization.jsonObject(with: PersonalizedWorkspaceStore.latest(root: root)) as! [String: Any]
         precondition(latest["generatedAt"] as? String == "2026-01-02", "must not silently use older completed revision or synthetic data")
         precondition(latest["workflowStatus"] as? String == "inProgress", "caller must refuse incomplete latest snapshot")
+        UserDefaults.standard.set(0.65,forKey:"DYNO.Personalized.chestDrop")
+        precondition(personalizedSetting(2) == 0.4,"legacy chest setting ignored")
+        UserDefaults.standard.set(0.15,forKey:"DYNO.Personalized.chestDrop")
+        precondition(personalizedSetting(2) == 0.4,"fixed offset at either old extreme")
+        UserDefaults.standard.removeObject(forKey:"DYNO.Personalized.chestDrop")
         precondition(personalizedReadWorkspace(nil, 0) == 0)
         let fixture = URL(fileURLWithPath: "DYNO unity/Assets/Scenes/PersonalizedSyntheticWorkspace.json")
         let json = try String(contentsOf: fixture, encoding: .utf8)

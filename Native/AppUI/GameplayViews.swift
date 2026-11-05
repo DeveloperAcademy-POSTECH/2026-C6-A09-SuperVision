@@ -140,7 +140,7 @@ fileprivate struct DevelopmentGameMenu: View {
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
-    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
+    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 0.0
     var body: some View {
         ZStack {
         Group {

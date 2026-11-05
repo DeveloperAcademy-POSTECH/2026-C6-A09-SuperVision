@@ -76,7 +76,7 @@ namespace SuperVision.ExperimentalClimb
             int other=1-Owner;
             if(grips.Held(other)>=0 && contacts.Height(grips.Held(other))<=contacts.Height(grips.Held(Owner))) {grips.Release(other,ClimbRelease.SupportChanged);observedHeld[other]=grips.Held(other);}
             var move=moves[Owner];
-            if(!move.valid || move.downSpeed<settings.minimumPullSpeed || move.downSpeed>=settings.fastPullSpeed || move.delta.magnitude<=0 || -move.delta.y/move.delta.magnitude<settings.minimumDownFraction) return;
+            if(!move.valid || move.downSpeed<settings.minimumPullSpeed || move.delta.magnitude<=0 || -move.delta.y/move.delta.magnitude<settings.minimumDownFraction) return;
             float before=Height;
             Height=Mathf.Max(before,Mathf.Min(Mathf.Min(GoalHeight,LimitFor(grips.Held(Owner))),Height-move.delta.y));
             if(Height>before)Pulled?.Invoke(grips.Held(Owner),before,Height);

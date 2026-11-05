@@ -16,7 +16,7 @@ namespace SuperVision.ExperimentalClimb
         public Vector3 SummitLanding {get;private set;}
         SummitEdgeView chalk;
         public float SummitHeight { get; private set; }
-        public float Opacity { get; private set; } = 1;
+        public float Opacity { get; private set; }
         public Vector3[] Mounts { get; private set; }
         public Mesh SurfaceMesh { get; private set; }
         /// <summary>Lower edge of the generated cliff, retained for environment anchoring.</summary>
@@ -30,7 +30,7 @@ namespace SuperVision.ExperimentalClimb
         Material surfaceMaterial, outlineMaterial;
         MeshRenderer face;
         readonly List<Renderer> decorations = new List<Renderer>();
-        float reveal, requested = 1;
+        float reveal, requested;
         bool manualOpacity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentCliffOpacity();

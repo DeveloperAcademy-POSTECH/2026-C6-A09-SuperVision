@@ -21,7 +21,7 @@ namespace SuperVision.CourseStart
         public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
-        public bool showDevelopmentWall = true;
+        public bool showDevelopmentWall;
         public CliffStyle cliffStyle = new CliffStyle();
         public ClimbGroundStyle groundStyle = new ClimbGroundStyle();
         public ClimbBackdropView Backdrop { get; private set; }

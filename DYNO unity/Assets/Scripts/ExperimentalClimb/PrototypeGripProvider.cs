@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 namespace SuperVision.ExperimentalClimb
 {
-    // Adapted from the local prototype's ClimbCore: nearest contact, fast rejection,
+    // Adapted from the local prototype's ClimbCore: nearest contact, validated input,
     // and exit-before-reacquire. Uses teammate-owned surfaces instead of point radii.
     public sealed class PrototypeGripProvider : IClimbGripProvider
     {
@@ -16,7 +16,7 @@ namespace SuperVision.ExperimentalClimb
         public void Release(int hand, ClimbRelease cause)
         {
             // Intentional pause releases ownership without requiring surface exit.
-            // Existing safety blocks (fast pull, tracking loss, etc.) remain intact.
+            // Existing tracking-loss/discontinuity blocks remain intact.
             if(held[hand]>=0 && cause!=ClimbRelease.Paused) blocked[hand].Add(held[hand]);
             held[hand]=-1; reasons[hand]=cause;
         }
@@ -27,8 +27,6 @@ namespace SuperVision.ExperimentalClimb
             if(!motion.valid) { Release(hand,ClimbRelease.Discontinuity); return; }
             foreach(int id in new List<int>(blocked[hand]))
                 if(id>=contacts.Count || contacts.Distance(id,frame.contact)>settings.contactPadding+settings.exitMargin) blocked[hand].Remove(id);
-            // The entire fast frame is rejected before it can earn movement or a new grab.
-            if(motion.downSpeed>=settings.fastPullSpeed) { Release(hand,ClimbRelease.FastPull); return; }
             if(!settings.autoGrab && (!frame.gripKnown || !frame.squeezed)) { Release(hand,ClimbRelease.Relaxed); return; }
             if(held[hand]>=0) { if(contacts.Distance(held[hand],frame.contact)>settings.maximumGripSlack) Release(hand,ClimbRelease.ExcessSlack); return; }
             int candidate=-1; float nearest=settings.contactPadding;

@@ -6,6 +6,16 @@ public static class SummitTopOutChecks
     static void Check(bool ok,string message){if(!ok)throw new Exception("Summit: "+message);}
     public static void Verify()
     {
+        foreach(bool touch in new[]{true,false}) {
+            var fastSettings=new ClimbPrototypeSettings{autoGrab=touch};
+            var fastTop=new SummitTopOut(new Vector3(-.3f,0,.5f),new Vector3(.3f,0,.5f),Vector3.down,fastSettings,new PrototypeGripProvider(fastSettings));
+            for(int n=0;n<10;n++) {
+                double time=1+n*.02;float y=n<8?0:-(n-7)*.02f;
+                ClimbHandFrame Hand(float t)=>new ClimbHandFrame{contact=fastTop.Point(t),wrist=Vector3.up*y,tracked=true,gripKnown=true,squeezed=true,sourceTime=time};
+                fastTop.Step(Hand(.2f),Hand(.8f),time,.02f);
+            }
+            Check(Mathf.Abs(fastTop.Pull-.04f)<.00001f && fastTop.Grips.Held(0)==0 && fastTop.Grips.Held(1)==0,"fast bilateral pull advances without slipping in both grip modes");
+        }
         var settings=new ClimbPrototypeSettings{autoGrab=false};
         var top=new SummitTopOut(new Vector3(-.3f,0,.5f),new Vector3(.3f,0,.6f),new Vector3(0,-1.15f,-1.1f),settings,new PrototypeGripProvider(settings));
         Check(float.IsPositiveInfinity(top.Distance(0,new Vector3(.301f,0,.6f))),"outside horizontal band");

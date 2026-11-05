@@ -34,6 +34,7 @@ public static class DevelopmentCourseChecks
     static void Attach() { stage = 0; timeout = Stopwatch.StartNew(); EditorApplication.update += Tick; }
     public static void Run()
     {
+        Environment.SetEnvironmentVariable("DYNO_PERSONALIZED","0");
         MountainMapChecks.Verify();
         SummitTopOutChecks.Verify();
         SeededClimbLayoutChecks.Verify();
@@ -70,11 +71,21 @@ public static class DevelopmentCourseChecks
                 controller.ReturnToTitle();
                 string repo = Directory.GetParent(Application.dataPath).Parent.FullName;
                 controller.syntheticInput = new TextAsset(File.ReadAllText(Path.Combine(repo, "Docs/ReachWorkspaceExamples/partial/workspace.json")));
-                controller.Begin(); stage = 6;
+                controller.courseView.PersonalizedWorkspaceJSON="{stale-personalized-json}";
+                controller.Begin();
+                // A late native setting must not turn this already-started direct run
+                // into a personalized session midway through preparation (#115).
+                Environment.SetEnvironmentVariable("DYNO_PERSONALIZED","1");stage = 6;
             }
-            else if (stage == 6 && controller.CurrentPhase == DevelopmentCourseController.Phase.Error)
+            else if (stage == 6 && controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown)
             {
-                Check(!controller.courseView.IsPrepared, "Incomplete bilateral data must not generate a course");
+                Check(controller.courseView.ClimbRun.Layout is SuperVision.ExperimentalClimb.SeededClimbLayout,
+                    "Direct run ignores partial fixture/stale JSON and retains its captured mode after a setting change");
+                Check(controller.courseView.ClimbRun.VisualsFitted && controller.courseView.Backdrop.IsBuilt,
+                    "Hold fitting completes before the cliff can finish preparation");
+                Check(controller.courseView.Backdrop.Opacity==0 && !controller.courseView.Backdrop.IsVisible,
+                    "Completed direct preparation retains the transparent start");
+                Environment.SetEnvironmentVariable("DYNO_PERSONALIZED","0");
                 controller.ReturnToTitle();
                 string repo = Directory.GetParent(Application.dataPath).Parent.FullName;
                 controller.syntheticInput = new TextAsset(File.ReadAllText(Path.Combine(repo, "Docs/ReachWorkspaceExamples/bilateral/workspace.json")));
@@ -112,6 +123,7 @@ public static class DevelopmentCourseChecks
                 for (int i = 0; i < 32; i++)
                     Check(controller.courseView.ClimbRun.Holds[i].GetComponentInChildren<Renderer>() != null, "Team hold model rendered");
                 var backdrop = controller.courseView.Backdrop;
+                Check(backdrop.Opacity==0 && !backdrop.IsVisible,"New/restarted game starts transparent before menu changes");
                 Check(backdrop.IsBuilt && backdrop.SurfaceMesh.vertexCount > 0, "Cliff generated after hold fitting");
                 CheckCliff(backdrop);
                 CheckFloorReference();
@@ -353,20 +365,27 @@ public static class DevelopmentCourseChecks
         }
         Check(silhouettes==2,"Two continuous side contours, no rear wire cage");
 
-        foreach(var center in cliff.Mounts) foreach(float offset in new[]{-.045f,0,.045f}) {
-            var mount=center+Vector3.up*offset;mount.z=cliff.DepthAt(mount.x,mount.y);
+        var run=controller.courseView.ClimbRun;
+        for(int h=0;h<run.Count;h++)foreach(float dx in new[]{-.95f,0,.95f})foreach(float dy in new[]{-.95f,0,.95f}) {
+            var contact=run.Holds[h].GetComponent<SuperVision.ExperimentalClimb.OrientedHoldContact>();
+            var bounds=contact.LocalBounds;var local=bounds.center;
+            local.x+=dx*bounds.extents.x;local.y+=dy*bounds.extents.y;local.z=bounds.max.z;
+            // Probe the actual fitted back face, not a fixed 9cm height that can
+            // extend outside a short model's footprint. Project out the mount overlap.
+            var mount=cliff.transform.InverseTransformPoint(contact.transform.TransformPoint(local));
+            var facet=run.Layout.FacetFor(h);mount.z=facet.Depth(mount.x,mount.y);
             bool onMesh=false;
-            // Intersect along Z using XY barycentrics; check the rendered mesh, not just its depth function.
             for(int i=0;i<vertices.Length;i+=3) {
                 var a=vertices[i];var b=vertices[i+1];var c=vertices[i+2];
                 float det=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
-                if(Mathf.Abs(det)<.000001f)continue;
+                if(Mathf.Abs(det)<.00000001f)continue;
                 float u=((b.y-c.y)*(mount.x-c.x)+(c.x-b.x)*(mount.y-c.y))/det;
                 float v=((c.y-a.y)*(mount.x-c.x)+(a.x-c.x)*(mount.y-c.y))/det;
                 float w=1-u-v;
-                if(u>=-.0001f && v>=-.0001f && w>=-.0001f && Mathf.Abs(u*a.z+v*b.z+w*c.z-mount.z)<.0001f){onMesh=true;break;}
+                if(u>=-.0001f && v>=-.0001f && w>=-.0001f && Mathf.Abs(u*a.z+v*b.z+w*c.z-mount.z)<.0001f &&
+                    Vector3.Dot(Vector3.Cross(b-a,c-a).normalized,-facet.Inward)>.999f){onMesh=true;break;}
             }
-            Check(onMesh,"Fitted hold back lies on an actual cliff triangle");
+            Check(onMesh,"Actual fitted back footprint/normal lies on cliff triangle hold="+h+" point="+mount.ToString("F6"));
         }
     }
     static void Check(bool condition, string reason) { if (!condition) throw new Exception(reason); }

@@ -25,6 +25,11 @@ class GeneratedCourseHost {
     }
     Console.WriteLine(fixture+" upper="+upper+" holds="+p.Count+" goal="+p.GoalHeight+" primary="+p.PrimaryRoute.Count+" alt="+p.AlternateRoute.Count+" ms="+(DateTime.UtcNow-started).TotalMilliseconds);
     Check(fixture!="insufficient","Insufficient must fail");
+    var palmProbe=new PersonalizedCourse(input,p.Seed,new GeneratedCourseSettings{upper=upper});int probeHold=palmProbe.PrimaryRoute[0].Hold,probeHand=palmProbe.PrimaryRoute[0].Hand;
+    palmProbe.ConstrainRealPull(probeHold,probeHand,0,new Vector3(2,-.1f,.4f));
+    Check(palmProbe.PullLimitFor(probeHold)==0,"Real palm outside support freezes even if virtual contact is inside");
+    palmProbe.ConstrainRealPull(probeHold,probeHand,0,palmProbe.positions[probeHold]);
+    Check(palmProbe.PullLimitFor(probeHold)==0,"Re-grip cannot renew reduced support allowance");
     Check(Math.Abs(p.GoalHeight-(upper?10.584:5.292))<.001,"Exact length");
     foreach(var pair in p.Pairs)Check(Vector3.Dot((p.positions[pair.B]-p.positions[pair.A]).normalized,pair.UnitDirection)>.9999f,"A→B direction preserved");
     foreach(var route in new[]{p.PrimaryRoute,p.AlternateRoute}) {

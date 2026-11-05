@@ -95,7 +95,7 @@ namespace SuperVision.ExperimentalClimb {
                         if(bHand<0)throw new InvalidOperationException("A 고정점에서 해당 방향의 지원 경로가 부족합니다.");
                         int bId=AddGenerated(target,"B",block,bHand);
                         var pair=new ChallengePair{A=a,B=bId,Preparation=a,RecommendedHand=bHand,ReferenceHeight=reference,
-                            Direction=ReachDirection.Up,PreparationEnd=start,Target=target-Vector3.up*reference,MinimumExtra=.06f,
+                            Direction=ReachDirection.AuthoredVector,PreparationEnd=start,Target=target-Vector3.up*reference,MinimumExtra=.06f,
                             PlannedExtra=best-ContactAllowance,UnitDirection=direction,SupportedRayLength=bestRay};
                         float recoveryStart=PullLimitFor(bId),remaining=baseHeight+blockLength-recoveryStart;
                         int recoveryCount=remaining>.28f?2:1;
@@ -219,26 +219,30 @@ namespace SuperVision.ExperimentalClimb {
             return true;
         }
         public bool RuntimeSupportLimited {get;private set;}
-        readonly int[] checkedHold={-1,-1};readonly Vector3[] checkedOffset=new Vector3[2];
-        // The live amplifier freezes its offset while held. Check the corresponding REAL
-        // contact path, not just the virtual contact column. A re-grip can only tighten it.
-        public void ConstrainRealPull(int hold,int hand,float bodyHeight,Vector3 amplificationOffset) {
+        public event Action<int,int,float,float,Vector3> RealPalmCapped;
+        readonly int[] checkedHold={-1,-1};readonly Vector3[] checkedAnchor=new Vector3[2];
+        public bool MeasuredPalmSupported(int hand,Vector3 palm)=>GeneratedSupported(hand,palm);
+        // Actual wrist–middle-proximal midpoint, in the fixed registered game frame.
+        // Never substitute an amplified finger contact for the measured real palm.
+        public void ConstrainRealPull(int hold,int hand,float bodyHeight,Vector3 realPalm) {
             if(!Generated||hold<0)return;
-            if(checkedHold[hand]==hold&&(checkedOffset[hand]-amplificationOffset).sqrMagnitude<.00000001f)return;
-            checkedHold[hand]=hold;checkedOffset[hand]=amplificationOffset;
+            var anchor=realPalm+Vector3.up*bodyHeight;
+            if(checkedHold[hand]==hold&&(checkedAnchor[hand]-anchor).sqrMagnitude<.00000001f)return;
+            checkedHold[hand]=hold;checkedAnchor[hand]=anchor;
             float fixedCap=PullLimitFor(hold),supported=bodyHeight;
-            var real=positions[hold]-Vector3.up*bodyHeight-amplificationOffset;
+            var real=realPalm;
             if(GeneratedSupported(hand,real)) {
                 int samples=Mathf.CeilToInt(Mathf.Max(0,fixedCap-bodyHeight)/SupportStep);
                 for(int n=1;n<=samples;n++) {
                     float next=Mathf.Min(fixedCap,bodyHeight+n*SupportStep);
-                    if(!GeneratedSupported(hand,positions[hold]-Vector3.up*next-amplificationOffset))break;
+                    if(!GeneratedSupported(hand,realPalm-Vector3.up*(next-bodyHeight)))break;
                     supported=next;
                 }
             }
             if(supported<fixedCap-.001f) {
                 RuntimeSupportLimited=true;
                 runtimePullCaps[hold]=Mathf.Min(fixedCap,Mathf.Max(bodyHeight,supported-BoundaryReserve));
+                RealPalmCapped?.Invoke(hold,hand,bodyHeight,runtimePullCaps[hold],realPalm);
                 PersonalizedExperiment.Status("실제 손의 측정 지원 경계에서 당김을 멈췄습니다. 연결이 닿지 않으면 측정을 재확인해 주세요.");
             }
         }

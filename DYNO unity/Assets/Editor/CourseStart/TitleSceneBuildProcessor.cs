@@ -34,7 +34,6 @@ public sealed class TitleSceneBuildProcessor : IProcessSceneWithReport
         var controller = root.AddComponent<DevelopmentCourseController>();
         controller.syntheticInput = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Scenes/LauncherSyntheticWorkspace.json");
         controller.courseView = view;
-        controller.personalizedExample = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Scenes/PersonalizedSyntheticWorkspace.json");
         if (controller.syntheticInput == null || view.cliffStyle.summitRock == null)
             throw new InvalidOperationException("Title game assets missing; cannot export a working game entry");
         SceneManager.MoveGameObjectToScene(root, scene);

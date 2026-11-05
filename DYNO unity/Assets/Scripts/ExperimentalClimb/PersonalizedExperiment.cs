@@ -59,6 +59,15 @@ namespace SuperVision.ExperimentalClimb {
 #endif
             }
         }
+        public static int CourseSeed {
+            get {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                return (int)RC_PersonalizedSetting(6);
+#else
+                return int.TryParse(Environment.GetEnvironmentVariable("DYNO_GENERATED_SEED"),out int seed)?seed:20261031;
+#endif
+            }
+        }
         public static string FixtureName {
             get {
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -96,17 +105,20 @@ namespace SuperVision.ExperimentalClimb {
         static readonly Color ChallengeAccent = new Color(.55f,.38f,.95f,1f);
         [Serializable] sealed class Snapshot {
             public string sessionID,attemptID,frameID,generatedAt,registration="capturedStartHeadYawRebase";
-            public bool synthetic;public int seed;public float endHeight;
+            public bool synthetic;public int seed;public float endHeight,goalHeight,maximumAuditedGain;public int mappingCorrections;public Vector3 registrationOrigin;public Quaternion registrationYaw;
             public Vector3[] contacts;public float[] maxMotorHeights;public int[] recommendedHands;public float[] arrivalHeights,localEndHeights;public CourseStep[] primaryRoute,alternateRoute;public ChallengePair[] challenges;
         }
         [Serializable] sealed class Acquisition {
             public int hold,hand;public float aAcceptedPull,holdPullLimit,remainingPull;public float height;public double time;
             public bool amplificationRequested,amplificationEffective,syntheticInput;
-            public Vector3 realWrist,virtualContact;
+            public Vector3 realWrist,virtualContact,realMeasurementPalm;public bool realMeasurementPalmKnown;
             public float gain;
-            public string plannedDirection,reachStartSource="lastTrackedPreparationGrip";
+            public Vector3 plannedUnitDirection;public string plannedDirection,reachStartSource="lastTrackedPreparationGrip";
             public int recommendedHand;public bool reachStartValid,directionMatched;
             public Vector3 realReachStart,realReachDelta;public float realReachDistance,plannedSurfaceExtra;
+        }
+        [Serializable] sealed class SupportCapRecord {
+            public string kind="realMeasurementPalmSupportCap";public int hold,hand;public float bodyHeight,maxMotorHeight;public Vector3 realMeasurementPalm;public bool synthetic;
         }
         string eventPath,planPath;bool snapshotSaved;
         float[] acceptedPulls;bool[] endpointReported;
@@ -132,10 +144,15 @@ namespace SuperVision.ExperimentalClimb {
                     int pairIndex=Array.FindIndex(plan.Pairs,p=>p.B==hold);var pair=plan.Pairs[pairIndex];
                     bool valid=hand>=0&&hand<2&&startValid[pairIndex,hand]&&frame.tracked;
                     var delta=valid?frame.wrist-reachStarts[pairIndex,hand]:Vector3.zero;
-                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{aAcceptedPull=acceptedPulls[pair.A],holdPullLimit=plan.PullLimitFor(hold),remainingPull=Mathf.Max(0,plan.PullLimitFor(hold)-run.Motor.Height),plannedDirection=pair.Direction.ToString(),recommendedHand=pair.RecommendedHand,reachStartValid=valid,realReachStart=valid?reachStarts[pairIndex,hand]:Vector3.zero,realReachDelta=delta,realReachDistance=delta.magnitude,directionMatched=valid&&(pair.UnitDirection.sqrMagnitude>.5f?Vector3.Angle(delta,pair.UnitDirection)<=22:PersonalizedCourse.MatchesDirection(delta,pair.Direction)),plannedSurfaceExtra=pair.SurfaceExtra,hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
+                    try{File.AppendAllText(eventPath,JsonUtility.ToJson(new Acquisition{aAcceptedPull=acceptedPulls[pair.A],holdPullLimit=plan.PullLimitFor(hold),remainingPull=Mathf.Max(0,plan.PullLimitFor(hold)-run.Motor.Height),plannedUnitDirection=pair.UnitDirection,plannedDirection=pair.DirectionLabel,recommendedHand=pair.RecommendedHand,reachStartValid=valid,realReachStart=valid?reachStarts[pairIndex,hand]:Vector3.zero,realReachDelta=delta,realReachDistance=delta.magnitude,directionMatched=valid&&(pair.UnitDirection.sqrMagnitude>.5f?Vector3.Angle(delta,pair.UnitDirection)<=22:PersonalizedCourse.MatchesDirection(delta,pair.Direction)),plannedSurfaceExtra=pair.SurfaceExtra,hold=hold,hand=hand,height=run.Motor.Height,time=Time.realtimeSinceStartupAsDouble,amplificationRequested=PersonalizedExperiment.AmplificationEnabled,amplificationEffective=amp!=null&&amp.Effective&&amp.PareticHand==hand,realWrist=frame.wrist,virtualContact=frame.contact,realMeasurementPalm=frame.measurementPalm,realMeasurementPalmKnown=frame.measurementPalmKnown,gain=amp!=null&&amp.PareticHand==hand?amp.Gain:1,syntheticInput=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
                     catch(IOException error){Debug.LogWarning("Personalized event not saved: "+error.Message);}
                 };
             } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}
+            plan.RealPalmCapped+=(hold,hand,height,cap,palm)=>{
+                if(string.IsNullOrEmpty(eventPath))return;
+                try{File.AppendAllText(eventPath,JsonUtility.ToJson(new SupportCapRecord{hold=hold,hand=hand,bodyHeight=height,maxMotorHeight=cap,realMeasurementPalm=palm,synthetic=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
+                catch(IOException error){Debug.LogWarning("Support cap record not saved: "+error.Message);}
+            };
             guideMaterial=new Material(source);
             guideMaterial.color=Color.cyan;
             guides=new LineRenderer[plan.Pairs.Length];
@@ -159,7 +176,7 @@ namespace SuperVision.ExperimentalClimb {
                 snapshotSaved=true;
                 try { File.WriteAllText(planPath,JsonUtility.ToJson(new Snapshot {
                     sessionID=plan.Input.sessionID,attemptID=plan.Input.attemptID,frameID=plan.Input.frame.id,generatedAt=plan.Input.generatedAt,
-                    synthetic=plan.Input.isSynthetic,seed=plan.Seed,endHeight=plan.EndHeight,contacts=plan.positions.ToArray(),
+                    synthetic=plan.Input.isSynthetic,seed=plan.Seed,endHeight=plan.EndHeight,goalHeight=plan.GoalHeight,maximumAuditedGain=plan.MaximumAuditedGain,mappingCorrections=plan.MappingCorrections,registrationOrigin=run.transform.position,registrationYaw=run.transform.rotation,contacts=plan.positions.ToArray(),
                     maxMotorHeights=System.Linq.Enumerable.Range(0,plan.Count).Select(plan.PullLimitFor).ToArray(),recommendedHands=plan.RecommendedHands.ToArray(),arrivalHeights=plan.ArrivalHeights.ToArray(),localEndHeights=plan.LocalEndHeights.ToArray(),
                     primaryRoute=plan.PrimaryRoute.ToArray(),alternateRoute=plan.AlternateRoute.ToArray(),challenges=plan.Pairs
                 },true)); } catch(IOException error){Debug.LogWarning("Personalized plan not saved: "+error.Message);}

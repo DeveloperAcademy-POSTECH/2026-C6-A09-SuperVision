@@ -2,7 +2,7 @@
 using System;using System.IO;using System.Linq;using UnityEngine;using UnityEditor;using UnityEditor.SceneManagement;using SuperVision.CourseStart;using SuperVision.ExperimentalClimb;
 [InitializeOnLoad] public static class GeneratedCoursePlayChecks {
  const string Key="DYNO.GeneratedCoursePlayChecks";
- static double started,lastSample,lastLog;static int stage,index,lastFrame=-1;static bool grabbed,aligned,paused,returned;static int pauseFrames;
+ static double started,lastSample,lastLog;static int stage,index,lastFrame=-1;static bool grabbed,aligned,paused,returned;static int pauseFrames,palmProbeFrames;
  static DevelopmentCourseController controller;static CourseStep[] route;static Vector3 hand;static float wait;static string fixture;
  static GeneratedCoursePlayChecks(){if(SessionState.GetBool(Key,false))Attach();}
  static void Attach(){started=EditorApplication.timeSinceStartup;EditorApplication.update+=Tick;}
@@ -36,6 +36,17 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
    foreach(int i in Enumerable.Range(0,run.Count))Check(run.Holds[i].GetComponent<OrientedHoldContact>().Distance(run.transform.TransformPoint(plan.positions[i]))<.001f,"Fitted contact");
    SaveFixture(run,plan);
    route=(Environment.GetEnvironmentVariable("DYNO_PERSONALIZED_ALT")=="1"?plan.AlternateRoute:plan.PrimaryRoute).ToArray();
+   palmProbeFrames=24;stage=7;return;
+  }
+  if(stage==7){
+   var plan=(PersonalizedCourse)run.Layout;int target=route[0].Hold,h=route[0].Hand;
+   var f=Frame(plan.positions[target],Time.realtimeSinceStartupAsDouble);
+   f.measurementPalmKnown=palmProbeFrames<=12;f.measurementPalm=new Vector3(2,-.1f,.4f);
+   run.SetSimulatedHands(h==0?f:default,h==1?f:default);
+   Check(run.Motor.Height==0&&run.Motor.Grips.Held(h)<0,"Unknown/outside real palm cannot acquire despite valid virtual contact");
+   if(--palmProbeFrames>0)return;
+   run.SetPaused(true);run.SetPaused(false);
+   Debug.Log("GENERATED_REAL_PALM_INPUT_PASS unknown and outside real palm refuse contact; no other hand/virtual substitution");
    stage=2;hand=new Vector3(0,-.5f,.1f);return;
   }
   if(stage==2){
@@ -73,7 +84,7 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
   }else if(stage==6&&returned){Check(!controller.courseView.IsPrepared&&controller.CurrentPhase==DevelopmentCourseController.Phase.Title,"Acknowledged return clears content");Finish(0);}
  }catch(Exception e){Debug.LogException(e);Finish(1);}}
  static Vector3 left=new Vector3(-.3f,-.5f,.1f),right=new Vector3(.3f,-.5f,.1f);
- static ClimbHandFrame Frame(Vector3 p,double t)=>new ClimbHandFrame{tracked=true,gripKnown=true,squeezed=true,wrist=p,contact=p,sourceTime=t};
+ static ClimbHandFrame Frame(Vector3 p,double t)=>new ClimbHandFrame{tracked=true,gripKnown=true,squeezed=true,wrist=p,contact=p,measurementPalm=p,measurementPalmKnown=true,sourceTime=t};
  [Serializable] sealed class Fitted {public string schema="dyno-game-terrain-fixture/2",status="Unity final fitted contacts";public int seed;public float goalHeight,minimumSummitHeight;public Vector3 summitEdgeStart,summitEdgeEnd,summitLanding;public Hold[] holds;}
  [Serializable] sealed class Hold {public int id;public string role;public Vector3 contact;public Quaternion orientation;public Vector3[] corners;public Vector3 mount;public float localEndHeight,maxMotorHeight;}
  static void SaveFixture(ExperimentalClimbRun run,PersonalizedCourse p){

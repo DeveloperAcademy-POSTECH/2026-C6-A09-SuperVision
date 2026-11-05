@@ -135,7 +135,7 @@ namespace SuperVision.ReachAmplification
         {
             if (run == null) { UpdateDebug(); return; }
             if (PersonalizedExperiment.Enabled && run.IsPaused)SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
-            if (!Effective) { paused=run.IsPaused; if(PersonalizedExperiment.Enabled)PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":"증폭 사용 불가 · 측정 경계 모델 없음"); UpdateDebug(); return; }
+            if (!Effective) { paused=run.IsPaused; if(PersonalizedExperiment.Enabled&&!(run.Layout is PersonalizedCourse limited&&limited.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":"증폭 사용 불가 · 측정 경계 모델 없음"); UpdateDebug(); return; }
             bool nowPaused = run.IsPaused;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             // Pause/countdown/completion: drop the offset at once (no motion is rewarded then).

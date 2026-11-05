@@ -129,10 +129,12 @@ namespace SuperVision.ExperimentalClimb
             double now=Time.realtimeSinceStartupAsDouble;
             float previousHeight=Motor.Height;
             if(Summit==null) {
-                if(Layout is PersonalizedCourse generated && generated.Generated) {
+                if(Layout is PersonalizedCourse generated && generated.Generated&&!Motor.Completed) {
                     for(int h=0;h<2;h++) {
-                        int held=Motor.Grips.Held(h);
-                        if(held>=0)generated.ConstrainRealPull(held,h,Motor.Height,transform.InverseTransformVector(input.ContactOffsetWorld?.Invoke(h)??Vector3.zero));
+                        int held=Motor.Grips.Held(h);var hand=h==0?left:right;
+                        if(!hand.measurementPalmKnown||(held<0&&hand.tracked&&!generated.MeasuredPalmSupported(h,hand.measurementPalm)))hand.tracked=false;
+                        if(held>=0&&hand.tracked)generated.ConstrainRealPull(held,h,Motor.Height,hand.measurementPalm);
+                        if(h==0)left=hand;else right=hand;
                     }
                 }
                 Motor.Step(left,right,now);

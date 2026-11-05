@@ -18,7 +18,6 @@ namespace SuperVision.CourseStart
         public VirtualGlovePresenter Gloves { get; private set; }
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
         public string PersonalizedWorkspaceJSON;
-        public float PersonalizedEndHeight;
         public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();

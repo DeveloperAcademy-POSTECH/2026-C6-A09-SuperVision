@@ -298,11 +298,11 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | C ABI | 계약 |
 |---|---|
 | `RC_PersonalizedReadWorkspace(uint8_t* buffer, int32 capacity) -> int32` | 최신 비합성 current revision JSON을 한 번 복사. UTF-8 바이트 수 반환, 실패/용량 부족 0. capacity에는 종료 NUL 포함. caller 소유 버퍼를 보관하지 않는다. 완료·양손·영역 검사는 Unity reader/planner가 수행한다. |
-| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 고정 눈 아래0.4m(옛 chestDrop 무시), 3 실험 앱의 명시적 더미 선택, 4 하0/상1, 5 더미0넓음/1좁음/2비대칭/3자료부족. 일반 앱의 더미 선택은0. |
+| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 고정 눈 아래0.4m(옛 chestDrop 무시), 3 실험 앱의 명시적 더미 선택, 4 하0/상1, 5 더미0넓음/1좁음/2비대칭/3자료부족, 6 패턴 seed(1/7/42/73/97, 기본7). 일반 앱의 더미 선택은0. |
 | `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
 | `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
 
-phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 게임에서 진입/사용하지 않는다. 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.difficulty`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`은 읽지 않는다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 게임에서 진입/사용하지 않는다. 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.difficulty`, `.fixture`, `.seed`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`은 읽지 않는다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
 
 ### 생성 코스 증폭 경로 검사
 
@@ -313,3 +313,7 @@ phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 �
 기존 `DYNO.Development.phase`의 6(Paused), 8(Results)을 같은 기준으로 사용한다. Unity는 해당 상태에서 게임 장갑 표시만 억제하고 추적/매핑 및 씬 샘플 손 숨김을 유지한다. 앱 CompositorSpace는 측정 중에는 기존 상지 표시 설정을 사용하고, 게임 메뉴에서는 `.visible`, 그 외 게임 상태에서는 기존 `.hidden`을 요청한다. 새 C ABI나 별도 메뉴 생명주기 플래그는 추가하지 않는다. 창 인스턴스의 존재/비존재와 메뉴 상태를 혼동하지 않는다.
 
 재개 시 현재 유효한 pose가 있는 손만 장갑을 표시한다. 휴식 중 움직임의 등반 반영을 막는 기존 Suspend/재획득 계약은 유지한다. `upperLimbVisibility`는 시스템 표시 선호 요청이며 실제 반영 시점·양안 합성은 실기기로 확인한다.
+
+### 게임 내부 실측 palm 입력
+
+`ClimbHandFrame.measurementPalm/measurementPalmKnown`은 C# 내부 입력이며 C ABI layout이 아니다. 같은 XR Dynamic 표본의 Wrist–MiddleProximal 중점을 기존 origin 변환 후 고정 game frame(+Z 앞)으로 전달한다. 실제 wrist/증폭 finger contact와 구분한다. 개인화 일반 구간은 unknown/outside palm으로 새 잡기를 인정하지 않으며, held 상태의 실제 palm 지원 끝점으로 상승을 제한한다. 모의 검사는 palm을 명시적으로 제공하며 누락을 다른 손/가상 접점으로 자동 채우지 않는다. 정상은 기존 별도 계약을 유지한다.

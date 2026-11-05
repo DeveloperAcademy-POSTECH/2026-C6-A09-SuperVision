@@ -18,7 +18,7 @@ namespace SuperVision.ExperimentalClimb
         public float DepartureHeight;
         public CourseStep(int hold,float height){Hold=hold;DepartureHeight=height;}
     }
-    public enum ReachDirection { Up, UpForward, Forward }
+    public enum ReachDirection { Up, UpForward, Forward, AuthoredVector }
     [Serializable]
     public sealed class ChallengePair {
         public int A, B, Preparation, RecommendedHand;
@@ -75,7 +75,7 @@ namespace SuperVision.ExperimentalClimb
         // Prototype values, not clinical thresholds. Direction refers to the fixed measurement frame.
         public const float OrdinaryFraction=.55f, ChallengeFraction=.92f;
         public const float ContactAllowance=.11f; // Conservative diagonal of fitted XY half-widths plus contact padding.
-        public static Vector3 DirectionAxis(ReachDirection d) => d==ReachDirection.Up ? Vector3.up : d==ReachDirection.UpForward ? new Vector3(0,1,1).normalized : Vector3.forward;
+        public static Vector3 DirectionAxis(ReachDirection d) => d==ReachDirection.Up ? Vector3.up : d==ReachDirection.UpForward ? new Vector3(0,1,1).normalized : d==ReachDirection.Forward ? Vector3.forward : throw new ArgumentException("Authored direction requires its stored unit vector");
         public static bool MatchesDirection(Vector3 delta,ReachDirection d) => delta.sqrMagnitude>.000001f&&Vector3.Angle(delta,DirectionAxis(d))<=22f;
         sealed class TargetOption { public Vector3 Target,Preparation; public float MinimumExtra; }
 

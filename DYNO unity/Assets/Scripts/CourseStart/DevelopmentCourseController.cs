@@ -21,7 +21,6 @@ namespace SuperVision.CourseStart
         float effectsVolume = 1;
         bool countdownCuePlayed, timeWarningPlayed;
         public TextAsset syntheticInput;
-        public TextAsset personalizedExample;
         public PlaceholderCourseView courseView;
         Coroutine preparation;
         bool referenceConfigured;
@@ -187,8 +186,8 @@ namespace SuperVision.CourseStart
                 if(!ready)break;
                 if(PersonalizedExperiment.Enabled && !referenceConfigured) {
                     courseView.PersonalizedWorkspaceJSON=workspaceSnapshot;
-                    courseView.PersonalizedEndHeight=PersonalizedExperiment.EndHeight;
                     courseView.generatedSettings.upper=PersonalizedExperiment.UpperDifficulty;
+                    courseView.courseSeed=PersonalizedExperiment.CourseSeed;
                     referenceConfigured=true;
                     deadline=Time.realtimeSinceStartupAsDouble+20;
                 }

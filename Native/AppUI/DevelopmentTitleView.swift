@@ -20,6 +20,7 @@ struct DevelopmentTitleView: View {
     @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
     @AppStorage("DYNO.Personalized.difficulty") private var difficulty = 0
     @AppStorage("DYNO.Personalized.fixture") private var fixture = 0
+    @AppStorage("DYNO.Personalized.seed") private var coursePattern = 7
     private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @State private var measuring = false
     @State private var phase = 0
@@ -38,7 +39,7 @@ struct DevelopmentTitleView: View {
             } else if measuring {
                 ReachUnityRootView(onReturnToTitle: { measuring = false })
             } else {
-                VStack(spacing: 20) {
+                VStack(spacing: personalized ? 14 : 20) {
                     Text(phase == 3 ? "DYNO · DEBUG" : "DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
@@ -49,6 +50,14 @@ struct DevelopmentTitleView: View {
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
                         if personalized {
+                            VStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("코스 패턴").font(.caption).foregroundStyle(.secondary)
+                                Picker("코스 패턴", selection: $coursePattern) {
+                                    Text("1").tag(1); Text("2").tag(7); Text("3").tag(42)
+                                    Text("4").tag(73); Text("5").tag(97)
+                                }.pickerStyle(.segmented).disabled(opening || pending)
+                            }
                             Picker("난이도", selection: $difficulty) {
                                 Text("하 · 기본 산").tag(0)
                                 Text("상 · 두 배 길이").tag(1)
@@ -60,8 +69,9 @@ struct DevelopmentTitleView: View {
                                     Text("비대칭").tag(2); Text("자료 부족").tag(3)
                                 }.disabled(opening || pending)
                             }
+                            }
                         }
-                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
+                        Button(opening ? "게임 공간 준비 중…" : (personalized ? "이 코스로 시작" : "바로 게임하러 가기")) { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
@@ -82,7 +92,7 @@ struct DevelopmentTitleView: View {
                     }
                 }
                 .padding(30)
-                .frame(width: 540, height: personalized ? 520 : 380)
+                .frame(width: personalized ? 600 : 540, height: personalized ? 620 : 380)
                 .glassBackgroundEffect()
             }
         }

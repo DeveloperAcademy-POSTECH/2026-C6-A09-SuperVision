@@ -45,7 +45,7 @@ struct DevelopmentTitleView: View {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text(personalized ? "생성 코스 · 개인화 실험" : "개발용 시작 화면").foregroundStyle(.secondary)
+                        Text(personalized ? "생성 코스 · 개인화 실험" : "긴 코스 · 약 10.6m").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }.buttonStyle(.borderedProminent).disabled(opening)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
                             Text("터치로 잡기").tag(0)
@@ -67,7 +67,7 @@ struct DevelopmentTitleView: View {
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
+                        Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "기본 합성 자료로 긴 코스를 생성합니다. 5개 패턴 중 하나를 무작위로 선택합니다.")
                             .font(.footnote).foregroundStyle(.orange)
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)

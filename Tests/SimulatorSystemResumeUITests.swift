@@ -56,6 +56,8 @@ import XCTest
         let retainedResume = app.buttons["이어서 플레이"]
         app.activate()
         XCTAssertTrue(start.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["긴 코스 · 약 10.6m"].exists,
+                      "The ordinary title must expose the long course without personalized opt-in")
         let titleID = scene(containing: "바로 게임하러 가기", app: app).identifier
         start.tap()
         XCTAssertTrue(waitEnabled(pause, timeout: 65))

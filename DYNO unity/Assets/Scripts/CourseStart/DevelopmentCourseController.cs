@@ -24,7 +24,18 @@ namespace SuperVision.CourseStart
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
         int measuredHand = -1; // 0 left, 1 right; -1 uses the direct-game fixture.
-        bool UsePersonalizedCourse => measuredHand < 0 && PersonalizedExperiment.Enabled;
+#if UNITY_EDITOR
+        // Explicit legacy fixture for the old 32-hold regression suite only.
+        public bool LegacyCourseForChecks;
+#endif
+        bool UseGeneratedCourse {
+            get {
+#if UNITY_EDITOR
+                if (LegacyCourseForChecks) return false;
+#endif
+                return measuredHand < 0;
+            }
+        }
         Coroutine preparation;
         bool referenceConfigured;
         string workspaceSnapshot;
@@ -207,11 +218,11 @@ namespace SuperVision.CourseStart
             try
             {
                 if (courseView == null) throw new InvalidOperationException("Course view missing");
-                if (UsePersonalizedCourse)
+                if (UseGeneratedCourse)
                 {
                     if (workspaceSnapshot == null)
-                        workspaceSnapshot = PersonalizedExperiment.UseSyntheticExample
-                            ? PersonalizedExperiment.ReadSyntheticFixture() : PersonalizedExperiment.ReadWorkspace();
+                        workspaceSnapshot = !PersonalizedExperiment.Enabled ? PersonalizedExperiment.ReadDefaultFixture() :
+                            PersonalizedExperiment.UseSyntheticExample ? PersonalizedExperiment.ReadSyntheticFixture() : PersonalizedExperiment.ReadWorkspace();
                     if (ReachWorkspaceReader.Read(workspaceSnapshot).workflowStatus != "completed")
                         throw new InvalidOperationException("측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.");
                 }
@@ -247,7 +258,7 @@ namespace SuperVision.CourseStart
                     yield return null;
                 }
                 if(!ready)break;
-                if(UsePersonalizedCourse && !referenceConfigured) {
+                if(UseGeneratedCourse && !referenceConfigured) {
                     courseView.PersonalizedWorkspaceJSON=workspaceSnapshot;
                     courseView.generatedSettings.upper=PersonalizedExperiment.UpperDifficulty;
                     courseView.courseSeed=PersonalizedExperiment.CourseSeed;
@@ -333,7 +344,7 @@ namespace SuperVision.CourseStart
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
-                if(UsePersonalizedCourse&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("홀드 접점 준비를 완료하지 못했습니다. 다시 시작해 주세요.");yield break;}
+                if(UseGeneratedCourse&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("홀드 접점 준비를 완료하지 못했습니다. 다시 시작해 주세요.");yield break;}
                 Countdown=0;
                 courseAudio?.BeginClimb();
                 controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
@@ -365,7 +376,7 @@ namespace SuperVision.CourseStart
                 SystemSuspended = false; resumeReady = false;
                 RestoreRetainedRendering();
             }
-            if (CurrentPhase == Phase.Paused) { if(UsePersonalizedCourse)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
+            if (CurrentPhase == Phase.Paused) { if(UseGeneratedCourse)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
         public void ObserveSystemInterruption(bool spaceReady, int generation)
         {
             if (!CanRetainSession) {

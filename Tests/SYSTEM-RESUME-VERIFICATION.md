@@ -78,4 +78,18 @@ PR 작성 도중 #104가 develop `5d99fcf`로 병합되어 해당 변경을 통�
 
 #104에서 손 브리지 ABI가 변경되어 이전 C# payload와 새 네이티브를 섞은 검사 출력은 링크에 실패했다. 검증용 사본으로 한정하며 설치하지 않았다. 이어 통합 소스의 새 Unity Device export를 통과했고 xros Debug 빌드가 통과했다(`resume100-pr-merged-device-{export,Debug}.log`). Release 빌드도 통과했다(`resume100-pr-merged-device-Release.log`).
 
-기기에 설치된1002와 기존 OS Home/X 녹화는 #104 통합 전 소스의 결과다. 통합본을 새로 기기 설치하거나 실제 OS 왕복/실손을 재검증한 것으로 기록하지 않는다.
+이 통합 단계까지 기기에 설치된1002와 OS Home/X 녹화는 #104 통합 전 소스의 결과였으며, 통합본의 기기 설치·OS 왕복·실손 재검증은 미수행이었다. 후속 일반 긴 코스 변경의 최신 Simulator 검증은 다음 절을 따른다. 기기1002는 이번에도 재설치하지 않았다.
+
+## 일반 직접 시작도 긴 코스로 통일 (2026-11-05)
+
+기존 일반 OFF 진입은 생성 코스 조건을 통과하지 않아 예전32홀드 코스를 사용했다. 직접 시작 명령1을 개인화 옵션과 관계없이 생성 경로로 연결했다. OFF는 `Resources/GeneratedWorkspaces/wide` 기본 합성 자료만 사용하고 ON은 기존 실측/명시적 더미 선택을 유지한다. 기본10.584m·seed1/7/42/73/97 무작위이며 재시작은 같은 코스, 새 게임은 새 선택이다. 측정 결과의 명령9/10은 기존 단일 손 경로를 보존한다.
+
+- `resume100-long-default-editor.log`: 개인화 환경값 없이 생성195,755조건, 실제 명령1의 생성 코스 타입/10.584m/5개 후보 검사, 진행·시간·동일 홀드 위치 보관/명령11 재개 통과.
+- `resume100-long-default-play.log`: 개인화 환경값 없이 실제 motor의10.584m 완등, 모든 B, 양손 정상/안착, 결과·재시작 시 동일 최종 접점·휴식/재개·타이틀 정리·새 게임 선택 통과. 기본 마커/방향선 생성0개도 검사했다.
+- `resume100-long-personalized-editor.log`: 개인화 ON·명시적 더미 seed1의 생성195,755조건 및 진행 후 보관/재개 통과.
+- `resume100-long-default-sim-export.log`: 개인화 OFF의 새 일반 non-Development Unity Simulator 출력·반복 후처리 통과. 출력 Info.plist와 설치 Debug 앱의 `PersonalizedCourseExperiment=false`, 타이틀 Swift 원본 일치를 확인했다.
+- `resume100-long-default-sim-Debug.log`, `resume100-long-default-sim-Release-retry.log`: 같은 새 출력의 xrsimulator Debug/Release 전체 빌드 통과. 첫 Release 실행은 중단되어 성공 기록으로 사용하지 않고, 재실행의 exit0/BUILD SUCCEEDED를 최종 근거로 사용한다.
+- `resume100-long-default-ui.log/.xcresult`: 실제 일반 시작 버튼·긴 코스 안내 확인, OS Home5초 왕복3회·원래 타이틀 창·동일 PID5969/코스−412, HUD/메뉴의 RealityChrome X와 재개 후 시계 감소 검사 통과. **1 test / 0 failures / 0 skipped,141.795초**. 게임의 게시 홀드 수58개를 확인했다.
+- 최종 화면에서 Unity 홀드·절벽·실행 중 HUD를 직접 확인했다. 원본 녹화 `resume100-long-default-ui.mp4`, 전체를2.5배속으로 줄인 보기용 `resume100-long-default-review.mp4`를 `.local-work`에 보존한다. Mac 마우스·키보드·Simulator 포인터 캡처·앱 상태 주입은 사용하지 않았다.
+
+Editor 검사는 합성 입력이며 Simulator 검사는 실제 OS Home/X와 화면 복귀를 확인한 범위다. Vision Pro의 실제 크라운/손 홈 제스처·실손/착용 검증은 미수행이다. 기존 SearchDatabase 인덱싱 예외는 로그에 남아 있으며 최종 검사 성공과 별도 이력이다. 이전 기기1002는 이 기본 진입 변경 전 설치본이다.

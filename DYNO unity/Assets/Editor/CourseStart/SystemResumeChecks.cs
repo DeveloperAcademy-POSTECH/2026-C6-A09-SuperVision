@@ -29,7 +29,7 @@ public static class SystemResumeChecks
     static void Attach() { stage=0; timeout=Stopwatch.StartNew(); EditorApplication.update+=Tick; }
     public static void Run()
     {
-        if (PersonalizedExperiment.Enabled) GeneratedCourseChecks.Verify();
+        GeneratedCourseChecks.Verify();
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var rig=new GameObject("Resume test origin");
         var offset=new GameObject("Camera Offset");offset.transform.SetParent(rig.transform,false);
@@ -56,12 +56,15 @@ public static class SystemResumeChecks
                 if(controller==null||origin==null)return;
                 var repo=Directory.GetParent(Application.dataPath).Parent.FullName;
                 controller.syntheticInput=new TextAsset(File.ReadAllText(Path.Combine(repo,"Docs/ReachWorkspaceExamples/bilateral/workspace.json")));
-                controller.Begin();stage=1;
+                controller.HandleCommand(1);stage=1;
             } else if(stage==1) {
                 Check(controller.CurrentPhase!=DevelopmentCourseController.Phase.Error,"Course preparation");
                 if(controller.CurrentPhase!=DevelopmentCourseController.Phase.Playing)return;
                 run=controller.courseView.ClimbRun;
-                if(PersonalizedExperiment.Enabled)Check(run.Layout is PersonalizedCourse,"Personalized mode must use generated placement");
+                Check(run.Layout is PersonalizedCourse,"Direct game always uses generated placement");
+                var plan=(PersonalizedCourse)run.Layout;
+                Check(Mathf.Abs(plan.GoalHeight-10.584f)<.00001f,"Direct game defaults to the long course");
+                Check(Array.IndexOf(new[]{1,7,42,73,97},plan.Seed)>=0,"Direct game selects one of the five patterns");
                 replay=new ClimbCourseReplay(run);replayTime=Time.realtimeSinceStartupAsDouble;stage=2;
             } else if(stage==2) {
                 double now=Time.realtimeSinceStartupAsDouble;replay.Tick((float)(now-replayTime),now);replayTime=now;

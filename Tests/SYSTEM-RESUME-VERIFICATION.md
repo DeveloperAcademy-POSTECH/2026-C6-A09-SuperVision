@@ -54,6 +54,17 @@ Unity6000.3.27f1의 VisionOS Editor에서 `SystemResumeChecks.Run`을 batch 실�
 
 소스 `b15e763`에서 Unity6000.3.27f1 / Device SDK / 비 Development measurement+forest 씬으로 새 export를 통과했다(`resume100-device-export.log`). Native AppUI/SwiftCore 소스와 출력 사본의 일치를 확인했다. Xcode27.1 / xros27.0 Debug·Release 빌드 모두 통과했고, 앱/UnityFramework의 `LC_BUILD_VERSION`이 실기기 `VISIONOS`임을 확인했다.
 
-**DYNO Resume 100 / dev.supervision.resume100 / version1.0 / build20261105.1001**의 설치용 Debug 앱을 개발 서명했다. 서명 전체 검증 뒤 POS Vision Pro27.2에 무선 설치 exit0 및 기기 앱 목록의 이름·번들·버전 일치를 확인했다. 기존 앱은 제거하지 않았으며 자동 실행하지 않았다.
+**DYNO Resume 100 / dev.supervision.resume100 / version1.0 / build20261105.1001**의 설치용 Debug 앱을 개발 서명했다. 이1001은 개인화 옵션이 꺼진 일반 모드였다. 서명 전체 검증 뒤 POS Vision Pro27.2에 무선 설치 exit0 및 기기 앱 목록의 이름·번들·버전 일치를 확인했다. 기존 앱은 제거하지 않았으며 자동 실행하지 않았다.
 
-로컬 근거: `.local-work/resume100-device-{Debug,Release}.log`, `resume100-device-sign-final.log`, `resume100-device-platform.txt`, `resume100-device-install.json`, `resume100-device-apps-installed.json`, `resume100-device-ready.json`. 프로필·서명·앱 산출물은 Git에 포함하지 않는다. 실제 착용의 크라운/손 홈 제스처·원점 안정성·실손 재획득은 아직 검증하지 않았다.
+로컬 근거: `.local-work/resume100-device-{Debug,Release}.log`, `resume100-device-sign-final.log`, `resume100-device-platform.txt`, `resume100-device-install.json`, `resume100-device-apps-installed.json`, `resume100-device-ready1001.json`. 프로필·서명·앱 산출물은 Git에 포함하지 않는다. 실제 착용의 크라운/손 홈 제스처·원점 안정성·실손 재획득은 아직 검증하지 않았다.
+
+
+## 개인화 옵션 활성화 및1002 업데이트 (2026-11-05)
+
+사용자 요청으로 `DYNO_PERSONALIZED=1`을 지정해 실제 후처리 Apply를 두 번 실행했다. 기존1001 Device export의 같은 런타임 C#/Scene 콘텐츠를 재사용하고 개인화 설정·EXP 아이콘을 적용해 Xcode xros Debug/Release를 재빌드했다. 앱 이름/번들은 유지하고 build를 **20261105.1002**로 올렸다. 서명된 설치 파일에서도 `PersonalizedCourseExperiment=true`를 확인했다.
+
+`SystemResumeChecks`는 개인화 모드에서 생성기 검사와 실제 `PersonalizedCourse` 사용을 확인한다. 모의 손에 측정 손바닥 메타데이터를 제공하도록 Editor 입력 어댑터를 보완했다. 첫 시도는 해당 메타데이터 누락으로 TrackingLost가 나 실패했다. 보완 후 생성195,755조건과 실제 생성 코스의 홀드1개/높이0.05008464m 진행 후 시간·홀드 위치 보존/원점 조정/재개가 통과했다(`resume100-personalized-editor-2.log`, `personalized=True`). 이는 합성 자료·Editor 대역 검증이며 실제 측정/손 입력 성공이 아니다.
+
+무선 설치 첫 시도는 연결 재설정으로 실패했고 기기에1001이 남은 것을 확인했다. 재시도 설치 exit0 및 기기 앱 목록 **DYNO Resume 100 / dev.supervision.resume100 /20261105.1002** 일치를 확인했다. 설치/서명 근거는 `.local-work/resume100-personalized-device-{Debug,Release,sign}.log`, `resume100-personalized-device-install-2.json`, `resume100-personalized-apps-installed.json`, `resume100-personalized-device-ready.json`이다. `resume100-device-ready.json`도 현재1002를 가리킨다.
+
+기존 Simulator OS Home/X 녹화는 개인화 OFF 일반 모드의 결과다. 개인화 ON의 실제 착용·크라운/손 홈 제스처·실손 재획득 검증은 대기다. 양손 측정 자료가 없으면 앱의 ‘더미 데이터로 테스트’를 켜서 합성 자료 기반 배치 흐름을 시험할 수 있다. 합성 자료를 자동으로 강제하지 않았다.

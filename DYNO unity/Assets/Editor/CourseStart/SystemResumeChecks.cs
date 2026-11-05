@@ -29,6 +29,7 @@ public static class SystemResumeChecks
     static void Attach() { stage=0; timeout=Stopwatch.StartNew(); EditorApplication.update+=Tick; }
     public static void Run()
     {
+        if (PersonalizedExperiment.Enabled) GeneratedCourseChecks.Verify();
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var rig=new GameObject("Resume test origin");
         var offset=new GameObject("Camera Offset");offset.transform.SetParent(rig.transform,false);
@@ -59,7 +60,9 @@ public static class SystemResumeChecks
             } else if(stage==1) {
                 Check(controller.CurrentPhase!=DevelopmentCourseController.Phase.Error,"Course preparation");
                 if(controller.CurrentPhase!=DevelopmentCourseController.Phase.Playing)return;
-                run=controller.courseView.ClimbRun;replay=new ClimbCourseReplay(run);replayTime=Time.realtimeSinceStartupAsDouble;stage=2;
+                run=controller.courseView.ClimbRun;
+                if(PersonalizedExperiment.Enabled)Check(run.Layout is PersonalizedCourse,"Personalized mode must use generated placement");
+                replay=new ClimbCourseReplay(run);replayTime=Time.realtimeSinceStartupAsDouble;stage=2;
             } else if(stage==2) {
                 double now=Time.realtimeSinceStartupAsDouble;replay.Tick((float)(now-replayTime),now);replayTime=now;
                 if(run.UsedHoldCount<1||run.Motor.Height<.05f)return;
@@ -97,7 +100,7 @@ public static class SystemResumeChecks
                 controller.ReturnToTitle();Check(controller.RetainedSessionID==0&&!controller.SystemSuspended,"Explicit exit clears retained state");
                 controller.Begin();controller.ObserveSystemInterruption(false,++generation);
                 Check(controller.CurrentPhase==DevelopmentCourseController.Phase.Title,"Interrupted preparation uses the existing safe title fallback");
-                Debug.Log("SYSTEM_RESUME_CHECKS_PASSED session="+session+" completed="+count+" height="+height);
+                Debug.Log("SYSTEM_RESUME_CHECKS_PASSED session="+session+" completed="+count+" height="+height+" personalized="+PersonalizedExperiment.Enabled);
                 Finish(0);
             }
         } catch(Exception error) {Debug.LogException(error);Finish(1);}

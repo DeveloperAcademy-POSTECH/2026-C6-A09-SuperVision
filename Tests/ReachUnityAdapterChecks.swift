@@ -30,7 +30,7 @@ import simd
         var changed = dualPayload; changed["left"] = hand(true,false,true,count:1)
         let missingLeft = try JSONDecoder().decode(UnitySensorFrame.self,from:JSONSerialization.data(withJSONObject:changed))
         let split = HandTrackingService.observations(frame:missingLeft,received:dualTime,now:dualTime)
-        precondition(split[.left]?.isValid(now:dualTime,maximumAge:0.25) == false && split[.right]?.isValid(now:dualTime,maximumAge:0.25) == true)
+        precondition(split[.left]?.isValid(now:dualTime,maximumAge:0.25) == true && split[.right]?.isValid(now:dualTime,maximumAge:0.25) == true)
         changed = dualPayload; changed["right"] = hand(true,true,true,age:1)
         let staleRight = try JSONDecoder().decode(UnitySensorFrame.self,from:JSONSerialization.data(withJSONObject:changed))
         let stale = HandTrackingService.observations(frame:staleRight,received:dualTime,now:dualTime)
@@ -85,41 +85,28 @@ import simd
         try publish(wrist:false,knuckle:false,count:2); tracker.refreshDevice(at:CACurrentMediaTime())
         precondition(tracker.latest != nil && tracker.trackingState.hasKnownMeasurementPosition)
         precondition(tracker.trackingState.positionSource == "trackedPalmCenter" && tracker.trackingState.positionEstimated == false)
-        // Edge-on observations use exactly the original ROM landmark set: even
-        // a visible wrist and middle MCP alone leaves a gap until a second MCP returns.
-        try publish(wrist:true,knuckle:true,count:1); tracker.refreshDevice(at:CACurrentMediaTime())
-        precondition(tracker.latest == nil && !tracker.trackingState.hasMeasurementPosition)
-        try publish(wrist:false,knuckle:false,count:2); tracker.refreshDevice(at:CACurrentMediaTime())
-        precondition(tracker.latest?.palm == SIMD3<Float>(0.1,1.24,-0.5) &&
-                     tracker.trackingState.positionSource == "trackedPalmCenter")
-        let projection = ["x":0.1,"y":1.24,"z":-0.5]
-        for count in [0,1] {
-            try publish(wrist:true,knuckle:false,count:count,reference:projection)
+        for count in [0, 1] {
+            try publish(wrist:count == 0,knuckle:false,count:count)
             tracker.refreshDevice(at:CACurrentMediaTime())
-            precondition(tracker.latest == nil && tracker.trackingState.positionEstimated == false)
-            tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
-            precondition(tracker.latest?.palm == SIMD3<Float>(0.1,1.24,-0.5))
-            precondition(tracker.trackingState.positionSource == "wristReferencedPalm" &&
-                         tracker.trackingState.positionEstimated == true && tracker.trackingState.trackedKnuckleCount == count)
-            precondition(tracker.hands[.right]?.position == nil && !tracker.trackingState.hasKnownMeasurementPosition)
+            precondition(tracker.latest?.palm == SIMD3<Float>(0.1, count == 0 ? 1.2 : 1.24, -0.5))
+            precondition(tracker.hands[.right]?.position == tracker.latest?.palm)
+            precondition(tracker.trackingState.positionSource == (count == 0 ? "wrist" : "trackedPalmCenter"))
+            precondition(tracker.trackingState.isDirectGuidancePoint)
         }
-        try publish(wrist:false,count:1,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        try publish(wrist:false,knuckle:false,count:0)
+        tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
         precondition(tracker.latest == nil)
-        try publish(skeleton:false,count:1,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        try publish(skeleton:false,count:0); tracker.refreshDevice(at:CACurrentMediaTime())
         precondition(tracker.latest == nil)
-        try publish(age:0.2,count:1,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
+        try publish(age:0.2,count:0); tracker.refreshDevice(at:CACurrentMediaTime())
         precondition(tracker.latest == nil)
-        try publish(count:1,reference:["x":0.0,"y":0.0,"z":0.0]); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
-        precondition(tracker.latest == nil)
-        try publish(count:3,reference:projection); tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
-        precondition(tracker.trackingState.positionSource == "trackedPalmCenter" && tracker.trackingState.positionEstimated == false)
         var missingPalm = dualPayload
         var oldHand = hand(true,true,true)
         oldHand.removeValue(forKey:"trackedPalmCenter")
         missingPalm["right"] = oldHand
         let oldPacket = try JSONDecoder().decode(UnitySensorFrame.self,from:JSONSerialization.data(withJSONObject:missingPalm))
         precondition(HandTrackingService.observations(frame:oldPacket,received:100,now:100)[.right]?.position == nil)
-        print("PASS: observed wrist-base/MCP center, missing palm and insufficient MCP rejection")
+        print("PASS: observed wrist-base/MCP center, missing palm and one MCP, wrist alone and no tracked joints")
         try publish(head:false); tracker.refreshDevice(at:CACurrentMediaTime())
         precondition(tracker.deviceTransform==nil)
         try publish(world:2); tracker.refreshDevice(at:CACurrentMediaTime())

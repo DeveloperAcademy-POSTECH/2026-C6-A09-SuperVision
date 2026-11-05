@@ -624,7 +624,7 @@ final class ReachSession {
             state.positionEstimated = false
             state.trackedKnuckleCount = palm == nil ? 0 : 3
         }
-        let supportedSource = !usesHeadFixedROM || (state.positionSource == "trackedPalmCenter" && state.hasKnownMeasurementPosition)
+        let supportedSource = !usesHeadFixedROM || state.isDirectGuidancePoint
         currentTrackingState = state
         let preparationTime = sourceTime ?? tracker.latest?.time ?? now
         if phase == .calibrating, textInstruction, !isUserPaused {

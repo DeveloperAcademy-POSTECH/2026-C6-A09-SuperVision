@@ -233,9 +233,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(trackingSpace==null) { result.wristValid=false;result.knuckleValid=false;return result; }
         result.trackedKnuckleCount=flags[8+hand];
         int palm=14+3*hand;
-        if(result.trackedKnuckleCount>=2 || fallbackValid[hand]!=0) {
+        if(result.trackedKnuckleCount>=1 || fallbackValid[hand]!=0) {
             var center=new Point(trackingSpace.TransformPoint(new Vector3(positions[palm],positions[palm+1],-positions[palm+2])));
-            if(result.trackedKnuckleCount>=2) result.trackedPalmCenter=center;
+            if(result.trackedKnuckleCount>=1) result.trackedPalmCenter=center;
             else { result.wristReferencedPalmCenter=center; result.wristReferencedPalmValid=true; }
         }
         result.wrist=new Point(trackingSpace.TransformPoint(new Vector3(positions[p],positions[p+1],-positions[p+2])));

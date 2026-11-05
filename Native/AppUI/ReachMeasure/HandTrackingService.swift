@@ -113,7 +113,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
             }
             else if !selected.skeletonKnown || !selected.skeletonAvailable { statusMessage = "손은 보이지만 관절 위치를 확인하고 있어요" }
             else if !selected.sourceAge.isFinite || selected.sourceAge < 0 || selected.sourceAge >= 0.15 { statusMessage = "손의 원본 관측 갱신을 기다리고 있어요" }
-            else { statusMessage = "손바닥이 보이도록 손을 돌려 주세요" }
+            else { statusMessage = "손등이나 손목이 보이도록 손을 돌려 주세요" }
         }
         if diagnosticsEnabled {
             let freshHand = latest.map { ReachGeometry.isFresh(now:time, timestamp:$0.time, maximumAge:0.25) } ?? false
@@ -137,13 +137,14 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
         let headValid = frame.headValid && unityMatrix(frame.head) != nil
         return Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map { hand in
             let source = hand == .left ? frame.left : frame.right
+            let wristOnly = source.trackedKnuckleCount == 0 && source.wristValid
             let state = HandTrackingState(providerRunning: frame.providerRunning && frame.handPermission != 2 && frame.worldPermission != 2 && frame.error.isEmpty,
                 handTracked: source.skeletonKnown ? source.tracked : nil,
                 skeletonAvailable: source.skeletonKnown ? source.skeletonAvailable : nil,
                 wristTracked: source.skeletonKnown && source.skeletonAvailable ? source.wristValid : nil,
                 middleFingerKnuckleTracked: source.skeletonKnown && source.skeletonAvailable ? source.knuckleValid : nil,
-                positionSource: "trackedPalmCenter", positionEstimated: false, trackedKnuckleCount: source.trackedKnuckleCount ?? 0)
-            let center = source.trackedPalmCenter?.value
+                positionSource: wristOnly ? "wrist" : "trackedPalmCenter", positionEstimated: false, trackedKnuckleCount: source.trackedKnuckleCount ?? 0)
+            let center = wristOnly ? source.wrist.value : source.trackedPalmCenter?.value
             let current = source.sourceAge.isFinite && source.sourceAge >= 0 && source.sourceAge < 0.15 &&
                 source.sourceTime.map { ReachGeometry.isFresh(now: now, timestamp: $0, maximumAge: 0.15) } == true
             let usable = headValid && current && state.hasKnownMeasurementPosition && center?.allFinite == true

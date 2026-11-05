@@ -240,10 +240,14 @@ struct HandTrackingState: Codable, Equatable {
     var positionSource: String? = nil
     var positionEstimated: Bool? = nil
     var trackedKnuckleCount: Int? = nil
+    var isDirectGuidancePoint: Bool {
+        let wristOnly = positionSource == "wrist" && trackedKnuckleCount == 0
+        return (positionSource == "trackedPalmCenter" || wristOnly) && hasKnownMeasurementPosition
+    }
     var hasKnownMeasurementPosition: Bool {
         guard positionEstimated != true else { return false }
         switch positionSource {
-        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (1...3).contains(trackedKnuckleCount ?? 0)
         case "wrist": return wristTracked == true
         case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
         case nil: return wristTracked == true && middleFingerKnuckleTracked == true
@@ -253,7 +257,7 @@ struct HandTrackingState: Codable, Equatable {
     var hasMeasurementPosition: Bool {
         guard positionEstimated != true else { return false }
         switch positionSource {
-        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (1...3).contains(trackedKnuckleCount ?? 0)
         case "wrist": return wristTracked == true
         case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
         case nil: return wristTracked != false && middleFingerKnuckleTracked != false
@@ -660,8 +664,10 @@ struct ReachHandObservation {
     var tracking: HandTrackingState
     func isValid(now: Double, maximumAge: Double) -> Bool {
         guard let position, position.allFinite, let time else { return false }
+        let legacyPair = tracking.positionSource != "trackedPalmCenter" && tracking.wristTracked == true &&
+            tracking.middleFingerKnuckleTracked == true && tracking.positionEstimated != true
         return tracking.providerRunning == true && tracking.handTracked == true && tracking.skeletonAvailable == true &&
-            (tracking.positionSource == "trackedPalmCenter" ? tracking.hasKnownMeasurementPosition : tracking.wristTracked == true && tracking.middleFingerKnuckleTracked == true && tracking.positionEstimated != true) &&
+            (tracking.isDirectGuidancePoint || legacyPair) &&
             ReachGeometry.isFresh(now: now, timestamp: time, maximumAge: maximumAge)
     }
 }

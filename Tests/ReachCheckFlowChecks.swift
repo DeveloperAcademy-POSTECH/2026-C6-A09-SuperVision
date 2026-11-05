@@ -124,6 +124,9 @@ import ReachGuidanceNative
   for route in ReachRoute.allCases {
     check(rom.currentRoute == route, "production order")
     let stage = rom.routeIndex
+    centered.positionSource = stage == 2 ? "wrist" : "trackedPalmCenter"
+    centered.trackedKnuckleCount = stage == 2 ? 0 : 1
+    centered.wristTracked = stage == 2
     let waitingPosition = rom.ballPosition
     if let previousGuideEndpoint { check(simd_distance(waitingPosition, previousGuideEndpoint) < 0.01, "next approach begins smoothly at the previous endpoint") }
     if stage == 0 {
@@ -271,7 +274,8 @@ import ReachGuidanceNative
     let confirmedState = centered
     observe(fixed, source: time, environment: nearTable) // repeat the last native packet
     observe(fixed, source: time - 0.5, environment: nearTable)
-    centered.trackedKnuckleCount = 1
+    centered.trackedKnuckleCount = 0
+    centered.wristTracked = false
     observe(fixed, environment: nearTable)
     centered = confirmedState; centered.positionEstimated = true
     observe(fixed, environment: nearTable)

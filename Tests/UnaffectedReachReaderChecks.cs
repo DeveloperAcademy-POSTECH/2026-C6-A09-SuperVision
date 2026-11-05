@@ -25,9 +25,10 @@ public static class UnaffectedReachReaderChecks {
                 Check(refusedLegacy,"legacy midpoint still requires both joints");
                 string palm=Regex.Replace(hiddenJoints, "\"tracking\"\\s*:\\s*\\{", "\"tracking\":{\"positionSource\":\"trackedPalmCenter\",\"positionEstimated\":false,\"trackedKnuckleCount\":2,");
                 Check(ReachWorkspaceReader.ReadRaw(palm).forwardReach.recognitionHands[0].tracking.trackedKnuckleCount==2,"tracked palm accepts index and ring with middle joint occluded");
+                Check(ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2","\"trackedKnuckleCount\":1")).forwardReach.recognitionHands[0].tracking.trackedKnuckleCount==1,"one tracked knuckle supports recognition");
                 bool refusedPalm=false;
-                try {ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2","\"trackedKnuckleCount\":1"));} catch (InvalidDataException) {refusedPalm=true;}
-                Check(refusedPalm,"one knuckle cannot validate a measured palm");
+                try {ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2","\"trackedKnuckleCount\":0"));} catch (InvalidDataException) {refusedPalm=true;}
+                Check(refusedPalm,"zero knuckles cannot validate a measured palm");
                 Check(!raw.forwardReach.maximumExtensionVerified&&raw.forwardReach.forwardDistance>0&&raw.forwardReach.recognitionHands.Length==2,"guided pose, not verified extension");
                 Check(Array.TrueForAll(raw.arms,a=>a.observations.Length==0&&a.report==null),"no healthy movement ledger");
                 Check(model!=null&&model.hand==healthy&&model.frameID==raw.frame.id&&model.measurementID==raw.forwardReach.id,"model/source identity");

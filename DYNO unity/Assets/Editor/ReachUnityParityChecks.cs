@@ -64,21 +64,21 @@ public static class ReachUnityParityChecks
             var rawPositions=new[]{.1f,1.2f,-.5f,.1f,1.28f,-.5f, -.1f,1.2f,-.4f,0,0,0,
                 .06f,.025f, .1f,1.24f,-.5f, -.1f,1.24f,-.4f};
             var sourceTimes=new[]{42.0,43.0};
-            var observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,0});
+            var observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,new int[2],0});
             var expected=old.source.trackingSpace.TransformPoint(new Vector3(.1f,1.2f,.5f));
             Require(observed.tracked && observed.skeletonKnown && observed.skeletonAvailable && observed.wristValid && observed.knuckleValid,"Native skeleton flags");
             Require(Vector3.Distance(new Vector3(observed.wrist.x,observed.wrist.y,observed.wrist.z),new Vector3(expected.x,expected.y,-expected.z))<.00001f,"Native raw anchor coordinates");
             Require(Mathf.Abs(observed.sourceAge-.06f)<.00001f && observed.sourceTime==sourceTimes[0],"Native sample age and timestamp preserved");
             Require(observed.trackedKnuckleCount==3 && observed.trackedPalmCenter!=null,"Left palm presence and knuckle count");
-            var right=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,1});
+            var right=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,new int[2],1});
             var rightPalm=old.source.trackingSpace.TransformPoint(new Vector3(-.1f,1.24f,.4f));
             Require(right.trackedKnuckleCount==2 && right.trackedPalmCenter!=null && !right.knuckleValid && right.sourceTime==sourceTimes[1] &&
                 Vector3.Distance(new Vector3(right.trackedPalmCenter.x,right.trackedPalmCenter.y,right.trackedPalmCenter.z),new Vector3(rightPalm.x,rightPalm.y,-rightPalm.z))<.00001f,
                 "Right palm uses its own measured centroid and timestamp even when the middle knuckle is hidden");
             rawFlags[8]=1;
             rawFlags[2]=0;
-            observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,0});
-            Require(!observed.wristValid && observed.knuckleValid && observed.trackedPalmCenter==null,"One native knuckle cannot create a palm observation");
+            observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,new int[2],0});
+            Require(!observed.wristValid && observed.knuckleValid && observed.trackedPalmCenter!=null,"One native knuckle provides a palm observation");
             var point=new ReachUnityPlatformBridge.Point(new Vector3(.2f,1.1f,.4f));
             var progress=new ReachSpatialProgressState {visible=true,stream="parity",attempt="arm",sequence=1,generatedAt=ReachSpatialProgressInbox.Now,
                 instructionAnchor=point,anchor=point,right=new ReachUnityPlatformBridge.Point(Vector3.right),

@@ -25,6 +25,8 @@ public static class SystemResumeChecks
     static float remaining, height;
     static Vector3 worldHold, anchor;
     static Quaternion heading;
+    static string originalPersonalizedSetting;
+    static bool changedPersonalizedSetting;
     static SystemResumeChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { stage=0; timeout=Stopwatch.StartNew(); EditorApplication.update+=Tick; }
     public static void Run()
@@ -56,10 +58,19 @@ public static class SystemResumeChecks
                 if(controller==null||origin==null)return;
                 var repo=Directory.GetParent(Application.dataPath).Parent.FullName;
                 controller.syntheticInput=new TextAsset(File.ReadAllText(Path.Combine(repo,"Docs/ReachWorkspaceExamples/bilateral/workspace.json")));
-                controller.HandleCommand(1);stage=1;
+                bool ordinary=!PersonalizedExperiment.Enabled;
+                controller.HandleCommand(1);
+                if(ordinary) {
+                    originalPersonalizedSetting=Environment.GetEnvironmentVariable("DYNO_PERSONALIZED");
+                    Environment.SetEnvironmentVariable("DYNO_PERSONALIZED","1");
+                    changedPersonalizedSetting=true;
+                }
+                stage=1;
             } else if(stage==1) {
                 Check(controller.CurrentPhase!=DevelopmentCourseController.Phase.Error,"Course preparation");
                 if(controller.CurrentPhase!=DevelopmentCourseController.Phase.Playing)return;
+                // A late mode update must not replace the captured ordinary fixture.
+                RestorePersonalizedSetting();
                 run=controller.courseView.ClimbRun;
                 Check(run.Layout is PersonalizedCourse,"Direct game always uses generated placement");
                 var plan=(PersonalizedCourse)run.Layout;
@@ -109,5 +120,6 @@ public static class SystemResumeChecks
         } catch(Exception error) {Debug.LogException(error);Finish(1);}
     }
     static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
-    static void Finish(int code){EditorApplication.update-=Tick;SessionState.EraseBool(Key);EditorApplication.isPlaying=false;EditorApplication.Exit(code);}
+    static void RestorePersonalizedSetting(){if(!changedPersonalizedSetting)return;Environment.SetEnvironmentVariable("DYNO_PERSONALIZED",originalPersonalizedSetting);changedPersonalizedSetting=false;}
+    static void Finish(int code){RestorePersonalizedSetting();EditorApplication.update-=Tick;SessionState.EraseBool(Key);EditorApplication.isPlaying=false;EditorApplication.Exit(code);}
 }

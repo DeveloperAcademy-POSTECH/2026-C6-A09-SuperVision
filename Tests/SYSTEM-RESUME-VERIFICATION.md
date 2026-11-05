@@ -93,3 +93,15 @@ PR 작성 도중 #104가 develop `5d99fcf`로 병합되어 해당 변경을 통�
 - 최종 화면에서 Unity 홀드·절벽·실행 중 HUD를 직접 확인했다. 원본 녹화 `resume100-long-default-ui.mp4`, 전체를2.5배속으로 줄인 보기용 `resume100-long-default-review.mp4`를 `.local-work`에 보존한다. Mac 마우스·키보드·Simulator 포인터 캡처·앱 상태 주입은 사용하지 않았다.
 
 Editor 검사는 합성 입력이며 Simulator 검사는 실제 OS Home/X와 화면 복귀를 확인한 범위다. Vision Pro의 실제 크라운/손 홈 제스처·실손/착용 검증은 미수행이다. 기존 SearchDatabase 인덱싱 예외는 로그에 남아 있으며 최종 검사 성공과 별도 이력이다. 이전 기기1002는 이 기본 진입 변경 전 설치본이다.
+
+
+## PR #116 병합 후 호환 통합 (2026-11-05)
+
+검토 중 #116이 develop `dabc09b`로 병합됐다. #111과 `DevelopmentCourseController`/`ClimbBackdropView` 두 파일에서 실제 merge conflict를 확인하고 통합했다. 직접 게임은 개인화 옵션과 관계없이 생성 코스를 사용하며, #116의 준비 시작 시 자료 출처 캡처는 그 안의 실측/합성 선택에 적용했다. 이전 짧은 코스 분기를 일반 진입으로 복원하지 않는다. 홀드 활성화는 준비 try 안에서 한 번 수행하고, 숨긴 모델의 접점 피팅 뒤 절벽을 생성한다. #116의 공백 JSON 처리·불필요한 meta 삭제도 유지한다.
+
+- `pr116-integrated-general.log`: 일반 명령1 직후 Editor 개인화 플래그를 OFF→ON으로 바꿔도 캡처한 기본 합성 자료로10.584m/5개 후보 코스를 준비한다. 생성195,755조건·획득 진행·정확한 시간/동일 코스 보존·명령11 재개 검사가 통과했다.
+- `pr116-integrated-personalized.log`: 개인화 ON·명시적 합성 seed1의 생성195,755조건·준비·획득 후 보존/재개 검사 통과.
+- `pr116-integrated-export.log`: 새 일반 Unity Simulator 출력 및 실제 후처리 반복 적용 통과. 새 C++ 출력의 자료 출처 캡처 필드와 생성 코스 진입을 확인했다.
+- `pr116-integrated-{Debug,Release}.log`: 새 통합 출력의 xrsimulator 전체 빌드 모두 exit0/BUILD SUCCEEDED.
+
+#116 통합본에서 OS Home/X 자동 시나리오와 실기기 검사는 다시 실행하지 않았다. 위141.795초 OS 검사·55.533초 보기 영상은 `9972621`의 통합 전 근거다. 이번 추가 검사는 Editor 모의 입력·새 통합 빌드이며 실제 손/착용 검증을 대체하지 않는다.

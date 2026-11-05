@@ -36,6 +36,8 @@ namespace SuperVision.CourseStart
                 return measuredHand < 0;
             }
         }
+        // Capture the input source; every direct game still uses the generated course.
+        bool usePersonalizedSession;
         Coroutine preparation;
         bool referenceConfigured;
         string workspaceSnapshot;
@@ -211,6 +213,7 @@ namespace SuperVision.CourseStart
         IEnumerator Prepare()
         {
             CurrentPhase = Phase.Preparing;
+            usePersonalizedSession = measuredHand < 0 && PersonalizedExperiment.Enabled;
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("prepare-begin");
 #endif
@@ -221,7 +224,7 @@ namespace SuperVision.CourseStart
                 if (UseGeneratedCourse)
                 {
                     if (workspaceSnapshot == null)
-                        workspaceSnapshot = !PersonalizedExperiment.Enabled ? PersonalizedExperiment.ReadDefaultFixture() :
+                        workspaceSnapshot = !usePersonalizedSession ? PersonalizedExperiment.ReadDefaultFixture() :
                             PersonalizedExperiment.UseSyntheticExample ? PersonalizedExperiment.ReadSyntheticFixture() : PersonalizedExperiment.ReadWorkspace();
                     if (ReachWorkspaceReader.Read(workspaceSnapshot).workflowStatus != "completed")
                         throw new InvalidOperationException("측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.");
@@ -229,11 +232,9 @@ namespace SuperVision.CourseStart
                 else if (measuredHand < 0)
                 {
                     if (syntheticInput == null) throw new InvalidOperationException("Development input missing");
-                    var result = ReachWorkspaceReader.Read(syntheticInput.text);
-                    if (!result.isSynthetic || result.workflowStatus != "completed" || result.arms == null ||
-                        result.arms.Length != 2 || Array.Exists(result.arms, arm => arm.workflowStatus != "completed" ||
-                        arm.workspace == null || arm.workspace.status == "empty" || arm.workspace.points == null || arm.workspace.points.Length == 0))
-                        throw new InvalidOperationException("Completed bilateral development fixture required");
+                    // Only the legacy Editor regression uses this seeded layout.
+                    // Do not leak data from a previous generated course.
+                    courseView.PersonalizedWorkspaceJSON = null;
                 }
 
             }
@@ -266,12 +267,11 @@ namespace SuperVision.CourseStart
                     deadline=Time.realtimeSinceStartupAsDouble+20;
                 }
                 bool built=false;
-                try { courseView.Prepare(placement, measuredHand);courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
-                catch(Exception error){PreparationFailed(error.Message);}
-                if(!built)yield break;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden,
                 // then reveal them later with the existing independent hold wave.
-                courseView.PrimeHoldReveal();
+                try { courseView.Prepare(placement, measuredHand);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                catch(Exception error){PreparationFailed(error.Message);}
+                if(!built)yield break;
                 // Start the reveal clock only after both independent visual systems exist.
                 // This prevents a slow additive load from receiving an already-finished
                 // reveal value and popping in at a different moment on each launch.

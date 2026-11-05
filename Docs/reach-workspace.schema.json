@@ -1,6 +1,42 @@
 {
   "type": "object",
   "properties": {
+    "reachRange": {
+      "type": "object",
+      "properties": {
+        "hand": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "frameID": {
+          "type": "string"
+        },
+        "units": {
+          "const": "m"
+        },
+        "source": {
+          "enum": [
+            "observedTrajectory",
+            "kinematicEstimate"
+          ]
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/position"
+          }
+        }
+      },
+      "required": [
+        "hand",
+        "frameID",
+        "units",
+        "source",
+        "positions"
+      ]
+    },
     "schemaVersion": {
       "enum": [
         1,

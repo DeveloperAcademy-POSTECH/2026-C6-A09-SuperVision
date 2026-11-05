@@ -30,7 +30,12 @@ namespace SuperVision.ReachData
     }
     [Serializable] public sealed class Completion { public string route,endReason; public int sampleCount; public float observedDistance; }
     [Serializable] public sealed class Arm { public string hand,workflowStatus; public Completion[] completionReasons; public Workspace workspace; public AssumedRegion assumedRegion; }
+    [Serializable] public sealed class ReachRange {
+        public string hand, frameID, units, source;
+        public Position[] positions;
+    }
     [Serializable] public sealed class Result {
+        public ReachRange reachRange;
         public int schemaVersion; public string measurementProtocol,sessionID,attemptID,affectedSide,createdAt,generatedAt,workflowStatus,rawRecordRef;
         public bool isSynthetic; public Frame frame; public Arm[] arms;
         public Arm GetArm(string hand) => Array.Find(arms,a=>a.hand==hand);
@@ -215,7 +220,35 @@ namespace SuperVision.ReachData
                 foreach(var cell in w.cells) Require(cell!=null&&cell.pointIndices!=null&&Array.TrueForAll(cell.pointIndices,i=>i>=0&&i<w.points.Length),"Invalid cell index");
                 Require(!w.hasBounds||(Finite(w.minimumHeight)&&Finite(w.maximumHeight)&&Finite(w.minimumDepth)&&Finite(w.maximumDepth)&&w.minimumHeight<=w.maximumHeight&&w.minimumDepth<=w.maximumDepth),"Invalid bounds");
             }
+            r.reachRange = ReadRange(r, presence);
             return r;
+        }
+
+        static ReachRange ReadRange(Result result, ReachJsonPresence json)
+        {
+            ReachRange expected = null;
+            var workspace = result.AffectedArm.workspace;
+            var model = result.modeledReach;
+            if (result.schemaVersion == 2 && workspace != null)
+                expected = new ReachRange { hand = workspace.hand, frameID = workspace.frameID, units = result.frame.units,
+                    source = "observedTrajectory", positions = Array.ConvertAll(workspace.points, point => point.position) };
+            else if (result.schemaVersion == 3 && model != null)
+                expected = new ReachRange { hand = model.hand, frameID = model.frameID, units = result.frame.units,
+                    source = "kinematicEstimate", positions = Array.ConvertAll(model.points, point => point.position) };
+
+            if (!json.HasObject("reachRange")) return expected;
+            var saved = result.reachRange;
+            Require(expected != null && saved != null && saved.source == expected.source && saved.hand == expected.hand &&
+                    saved.frameID == expected.frameID && saved.units == expected.units, "Invalid reachRange metadata");
+            var coordinates = json.Object("reachRange").Array("positions");
+            Require(saved.positions != null && coordinates.Count == expected.positions.Length &&
+                    saved.positions.Length == coordinates.Count, "Invalid reachRange point count");
+            for (int i = 0; i < coordinates.Count; i++) {
+                coordinates[i].Position();
+                Require(Valid(saved.positions[i]) && saved.positions[i].Vector.Equals(expected.positions[i].Vector),
+                        "reachRange differs from source point");
+            }
+            return saved;
         }
         public static Result ReadFile(string path) => Read(File.ReadAllText(path));
         public static RawRecord ReadRaw(string json)

@@ -131,6 +131,22 @@ import simd
             let affectedRaw = flow.record!, affected = flow.result!, totalBuilds = await store.workspaceBuildCount
             check(totalBuilds == 2 && affected.modeledReach == nil && affectedRaw.forwardReach == nil,"one model + one affected graph build without mixing")
             check(affectedRaw.arms.flatMap(\.observations).allSatisfy { $0.hand.rawValue == side.rawValue } && affected.arm(healthyHand)?.workspace == nil,"healthy never enters affected observed geometry")
+            for result in [modelResult, affected] {
+                let isModel = result.measurementProtocol == .unaffectedForwardKinematicsV1
+                guard let range = result.reachRange else { preconditionFailure("missing common range") }
+                let positions = isModel ? model.points.map(\.position) : affected.affectedArm!.workspace!.points.map(\.position)
+                check(range.hand == result.measuredHand && range.frameID == result.frame?.id && range.units == "m" &&
+                      range.source == (isModel ? .kinematicEstimate : .observedTrajectory) && range.positions == positions,
+                      "common range matches original evidence and frame")
+                var legacy = result
+                legacy.reachRange = nil
+                check(try ReachWorkspaceIO.decodeResult(ReachWorkspaceIO.encoder().encode(legacy)).reachRange == range,
+                      "legacy result projects the same common range")
+                var mismatched = result
+                mismatched.reachRange = isModel ? affected.reachRange : modelResult.reachRange
+                check((try? ReachWorkspaceIO.decodeResult(ReachWorkspaceIO.encoder().encode(mismatched))) == nil,
+                      "refuse mislabeled range")
+            }
             try export(affectedRaw,affected,side.rawValue+"-affected")
             let countBefore = model.points.count
             check(flow.unaffectedResult?.modeledReach?.points.count == countBefore,"affected recording preserves independent prior result")

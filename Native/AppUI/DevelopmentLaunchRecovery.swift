@@ -13,6 +13,9 @@ final class DevelopmentLaunchRecoveryState {
     func recover(defaults: UserDefaults) -> Bool {
         guard !recovered else { return false }
         recovered = true
+        if Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true {
+            defaults.set(true, forKey: "DYNO.Personalized.amplification")
+        }
         for suffix in ["phase", "countdown", "updatedAt", "command", "remaining", "reason",
                        "completed", "total", "simulatedEnd", "menuPresent",
                        "titleReturnRequest", "titleReturnAcknowledged"] {

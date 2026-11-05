@@ -1,0 +1,212 @@
+{
+  "date": "2026-11-05",
+  "sourceCodeCommit": "dfe34023288f5866a7befe9d9a18acdbc57e4489",
+  "environment": {
+    "Unity": "6000.3.27f1",
+    "Xcode": "27.1",
+    "SDK": "visionOS Simulator27.0",
+    "developmentBuild": false,
+    "nativeModule": "SwiftCore standalone and full UnityFramework/app target"
+  },
+  "tests": {
+    "unityJsonPlanner": {
+      "passed": true,
+      "assertions": 195653,
+      "fixtures": [
+        "wide",
+        "narrow",
+        "asymmetric"
+      ],
+      "difficulties": [
+        5.292,
+        10.584
+      ],
+      "seeds": [
+        1,
+        7,
+        42,
+        73,
+        97,
+        20261031
+      ]
+    },
+    "nativeMapping": {
+      "passed": true,
+      "assertions": [
+        32603,
+        32623
+      ],
+      "scope": "production Swift C ABI with actual Unity managed C#; primary/alternate x OFF/ON, support, cap correction, store/frame schema",
+      "seeds": [
+        7,
+        20261031
+      ],
+      "maximumGainObserved": 1.237703
+    },
+    "summitChestRegression": {
+      "passed": true,
+      "checks": 449
+    },
+    "amplificationRegression": {
+      "passed": true,
+      "scope": "paper equations, boundary/unknown, continuity, holding/release, store and C ABI"
+    },
+    "finalUnityPlay": {
+      "passed": true,
+      "fixture": "wide",
+      "difficulties": [
+        5.292,
+        10.584
+      ],
+      "guard": "24-frame unknown/outside real palm with valid virtual contact refuses acquisition/ascent",
+      "scope": "public mock input -> actual motor -> every B -> two-hand summit/landing -> results/restart/rest/resume/title acknowledgment; no height/completion/success assignments"
+    },
+    "terrain": {
+      "sourceOwnerReportedAssertions": 552624,
+      "layouts": 37,
+      "integrated": true,
+      "shortHolds": 29,
+      "longHolds": 58,
+      "longTriangles": 6834,
+      "limit": "initial6000 target exceeded; fitted per-hold engineering allowance; device performance unverified"
+    }
+  },
+  "builds": {
+    "ordinaryUnitySimulatorExport": "passed",
+    "Debug": "BUILD SUCCEEDED",
+    "Release": "BUILD SUCCEEDED",
+    "reviewDebug": "BUILD SUCCEEDED",
+    "deviceSDK": "not performed",
+    "deviceInstall": "not performed"
+  },
+  "simulatorPreview": {
+    "synthetic": true,
+    "seed": 7,
+    "endHeight": -0.4000000059604645,
+    "goalHeight": 5.291999816894531,
+    "maximumAuditedGain": 1.1712920665740967,
+    "mappingCorrections": 0,
+    "registration": "capturedStartHeadYawRebase",
+    "registrationOrigin": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "registrationYaw": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 1.0
+    },
+    "holds": 29,
+    "pairs": 3,
+    "recoveryCount": 5,
+    "sourceCodeCommit": "dfe34023288f5866a7befe9d9a18acdbc57e4489"
+  },
+  "media": {
+    "game-title.mp4": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "nb_read_frames": "723"
+        }
+      ],
+      "format": {
+        "duration": "12.365226",
+        "size": "451561"
+      }
+    },
+    "game-preview.mp4": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "nb_read_frames": "1698"
+        }
+      ],
+      "format": {
+        "duration": "28.350000",
+        "size": "3045237"
+      }
+    },
+    "reviewIsolation": {
+      "sourceCodeCommit": "dfe34023288f5866a7befe9d9a18acdbc57e4489",
+      "gameCppFilesIdentical": 469,
+      "globalMetadataIdentical": true,
+      "changes": "SwiftUI explicit synthetic settings/automatic start plus separate bundle identity only; no hand driver or height/completion assignment",
+      "normalBundle": "com.dyno.personalized18",
+      "reviewBundle": "com.dyno.generated18.review"
+    }
+  },
+  "logDigests": {
+    "final-real-palm-export.log": {
+      "sha256": "b7452a1d2440fabe0613c9a450d15ea90edfbc6a98e3f104c7c23ba850443b2c",
+      "bytes": 1457761
+    },
+    "native-real-palm-final.log": {
+      "sha256": "2257aa9d786057cb7ef3cb9328d158b5e0abbc4e9232a7d8de68e2a698dd0f3e",
+      "bytes": 2595
+    },
+    "host-real-palm-final.log": {
+      "sha256": "7263af6663743e61e0268f9139405aa110a775ee1ec9d89f8748c851e769cb63",
+      "bytes": 804
+    },
+    "final-real-palm-play.log": {
+      "sha256": "01603237c10d1b1788a5257360f63f1d3a68c6a8c73de0c1df82bd6c8582f5df",
+      "bytes": 63574
+    },
+    "final-real-palm-long-play.log": {
+      "sha256": "fc80a8d875572481ade88007079a240e3a20f6a851c228c9a006388fa48c0ccc",
+      "bytes": 64819
+    },
+    "summit-real-palm-regression.log": {
+      "sha256": "27c819b2052ba8e6e6cf1b3ce5c7a504a4f10aeb90724b7130bfd84f6306ae12",
+      "bytes": 38
+    },
+    "amplification-regression.log": {
+      "sha256": "d857c66ebf572c57f5429a49769122e58615e878b30dacb4160e018fa4d37b2f",
+      "bytes": 536
+    },
+    "final-debug.log": {
+      "sha256": "c948f4313e260ed71792fa338860926bbab98045401bf3717d05e2ed380b011f",
+      "bytes": 1746482
+    },
+    "final-release.log": {
+      "sha256": "4f73d9003541c47ee28b85f4890e0bcec692e687f4a03e691f4f9fea2ef0db46",
+      "bytes": 1748032
+    },
+    "final-review-build.log": {
+      "sha256": "20748c73c4b495c8418d8574490bca21e44d60b23839380fa29c06b4da559e04",
+      "bytes": 1690430
+    },
+    "final-scene-record.log": {
+      "sha256": "051d40d65e81be1bbe8aedf3f632badf9136203e2f41b27153dc145e30354b63",
+      "bytes": 286
+    },
+    "final-scene-runtime.log": {
+      "sha256": "8da80be648eb5988b363fe093fc787636cc780592965b31f31b775b97ce7fe77",
+      "bytes": 21823
+    },
+    "final-title-record.log": {
+      "sha256": "23c2d8815624782eac4b372bec405a7e241a22f59ecba1d5d7eedafedb01bdeb",
+      "bytes": 279
+    }
+  },
+  "logLocation": "local .local-work only; logs/app binaries excluded from Git",
+  "knownLimits": [
+    "completed bilateral schema1 only; new unilateral schema2 refused, adapter pending",
+    "plan palm/finger approximation remains; runtime real measurement palm guard limits pulls",
+    "monotone bodyY, fixed bodyXZ; sampled support is not exhaustive collision/continuous proof",
+    "Simulator preview has no hand play or summit; complete path uses Editor mock input",
+    "no real hand/worn device/stereo/comfort/clinical outcome/device performance/fatigue/fun verification",
+    "open102/103/104/106 not imported; internal title acknowledgment does not prove OS exit/recovery",
+    "experimental DYNO_PERSONALIZED flag; no default team rollout",
+    "Simulator retains existing ASTC decompression and forest partial convex hull warnings",
+    "no push/PR creation/remote merge/issue creation or closure"
+  ]
+}

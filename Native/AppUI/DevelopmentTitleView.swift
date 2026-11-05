@@ -17,6 +17,9 @@ struct DevelopmentTitleView: View {
     @Environment(\.openImmersiveSpace) private var openSpace
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
+    @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
+    @AppStorage("DYNO.Personalized.fixture") private var fixture = 0
+    private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @State private var measuring = false
     @State private var phase = 0
     @State private var gameSessionPresent = false
@@ -38,30 +41,42 @@ struct DevelopmentTitleView: View {
             } else if measuring {
                 ReachUnityRootView(onReturnToTitle: { measuring = false })
             } else {
-                VStack(spacing: 20) {
-                    Text("DYNO").font(.largeTitle.bold())
-                    if phase == 0 {
-                        Text("개발용 시작 화면").foregroundStyle(.secondary)
+                VStack(spacing: personalized ? 14 : 20) {
+                    Text(phase == 3 ? "DYNO · DEBUG" : "DYNO").font(.largeTitle.bold())
+                    switch phase {
+                    case 0:
+                        Text(personalized ? "생성 코스 · 개인화 실험" : "개발용 시작 화면").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); measuring = true }.buttonStyle(.borderedProminent).disabled(opening)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
                             Text("터치로 잡기").tag(0)
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
-                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
+                        if personalized {
+                            VStack(spacing: 12) {
+                            Toggle("더미 데이터로 테스트", isOn: $syntheticExample).disabled(opening || pending)
+                            if syntheticExample {
+                                Picker("테스트 범위", selection: $fixture) {
+                                    Text("넓음").tag(0); Text("좁음").tag(1)
+                                    Text("비대칭").tag(2); Text("자료 부족").tag(3)
+                                }.disabled(opening || pending)
+                            }
+                            }
+                        }
+                        Button(opening ? "게임 공간 준비 중…" : (personalized ? "게임 시작" : "바로 게임하러 가기")) { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text("바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
+                        Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
                             .font(.footnote).foregroundStyle(.orange)
                     } else {
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
-                        Text("편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
+                        Text(personalized ? UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "양손 측정 자료를 재확인해 주세요." : "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
                         Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
                     }
                 }
                 .padding(30)
-                .frame(width: 540, height: 380)
+                .frame(width: personalized ? 600 : 540, height: personalized ? 620 : 380)
                 .glassBackgroundEffect()
             }
         }

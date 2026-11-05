@@ -134,6 +134,10 @@ fileprivate struct DevelopmentGameMenu: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pending = false
     @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
+    @AppStorage("DYNO.Personalized.amplification") private var amplification = true
+    @AppStorage("DYNO.Personalized.status") private var personalizedStatus = ""
+    @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
+    private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
     @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 1.0
@@ -160,6 +164,12 @@ fileprivate struct DevelopmentGameMenu: View {
                     action("그만하기", "stop.fill", 5)
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     Divider().padding(.vertical, 16)
+                    if personalized {
+                        if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }
+                        Toggle("움직임 증폭", isOn: $amplification)
+                        Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
+                        Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
+                    }
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
                     VStack(spacing: 5) {
@@ -185,7 +195,7 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text(game.ending).font(.largeTitle.bold())
                     Text("플레이 시간 \(Int(max(0, 180 - game.remaining)))초").font(.title3)
                     Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
-                    Text(game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스").font(.footnote).foregroundStyle(.secondary)
+                    Text(personalized ? (game.simulated ? "모의 입력/종료 · 개인화 실험" : "개인화 A/B 실험") : (game.simulated ? "모의 입력/종료 · 합성 측정 코스" : "합성 측정 코스")).font(.footnote).foregroundStyle(.secondary)
                     action("다시하기", "arrow.trianglehead.counterclockwise", 6)
                         .disabled(titleReturn.errorMessage != nil)
                     Button("타이틀로") {

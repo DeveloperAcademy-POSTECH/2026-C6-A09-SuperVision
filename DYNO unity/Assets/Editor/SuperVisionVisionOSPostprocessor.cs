@@ -28,7 +28,8 @@ public static class SuperVisionVisionOSPostprocessor
     private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
     private const string AppDisplayName = "DYNO";
     private const string AppBundleIdentifier = "com.SuperVision.DYNO";
-    private const string AppIconName = "DYNOAppIcon";
+    private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
+        ? "DYNOExperimentIcon" : "DYNOAppIcon";
 
     private sealed class SwiftSource
     {
@@ -215,8 +216,8 @@ public static class SuperVisionVisionOSPostprocessor
         }
 
         SyncAssetCatalog(project, exportRoot,
-            Path.Combine(repoRoot, "Native/Assets/DYNOAppIcon.xcassets"),
-            "SuperVision/DYNOAppIcon.xcassets", appTarget);
+            Path.Combine(repoRoot, "Native/Assets/" + AppIconName + ".xcassets"),
+            "SuperVision/" + AppIconName + ".xcassets", appTarget);
         SyncFolderReference(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/AppAudio"),
             "SuperVision/AppAudio", appTarget);
@@ -298,7 +299,8 @@ public static class SuperVisionVisionOSPostprocessor
     {
         string infoPath = Path.Combine(exportRoot, "Info.plist");
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
-        plist.root.SetString("CFBundleDisplayName", AppDisplayName);
+        bool personalized = Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1";
+        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : AppDisplayName);
         plist.root.SetString("CFBundleName", AppDisplayName);
         plist.root.values.Remove("CFBundlePrimaryIcon");
         PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")
@@ -309,7 +311,7 @@ public static class SuperVisionVisionOSPostprocessor
         File.WriteAllText(temporaryInfo, plist.WriteToString());
         File.Replace(temporaryInfo, infoPath, null);
 
-        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", AppBundleIdentifier);
+        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", personalized ? "com.dyno.personalized18" : AppBundleIdentifier);
         project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", AppIconName);
     }
 
@@ -351,6 +353,7 @@ public static class SuperVisionVisionOSPostprocessor
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
         // Shared title/native dispatch capability; independent of Development Build.
         plist.root.SetBoolean("DevelopmentLauncher", true);
+        plist.root.SetBoolean("PersonalizedCourseExperiment", Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1");
         plist.root.SetString("NSWorldSensingUsageDescription", "주변 면을 인식해 측정 경로와 홀드 후보가 물체와 겹치는지 확인합니다.");
         plist.root.SetString("NSHandsTrackingUsageDescription", "손목과 손가락 관절을 추적해 실제 손의 도달 위치를 측정합니다.");
         var manifest = plist.root["UIApplicationSceneManifest"].AsDict();

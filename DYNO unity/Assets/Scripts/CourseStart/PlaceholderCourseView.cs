@@ -17,6 +17,8 @@ namespace SuperVision.CourseStart
         public GameObject leftGlovePrefab, rightGlovePrefab;
         public VirtualGlovePresenter Gloves { get; private set; }
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
+        public string PersonalizedWorkspaceJSON;
+        public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall = true;
@@ -51,7 +53,9 @@ namespace SuperVision.CourseStart
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            var layout = new SeededClimbLayout(courseSeed, courseSettings);
+            IClimbLayout layout = PersonalizedWorkspaceJSON==null ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
+                new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
+            if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
             var wall = new GameObject("Procedural cliff");
@@ -59,8 +63,8 @@ namespace SuperVision.CourseStart
             Backdrop = wall.AddComponent<ClimbBackdropView>();
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
-            // The forest scene is intentionally separate from this XR scene. It has no camera,
-// AR session or XR Origin, so it can be loaded safely alongside the course.
+            if(layout is PersonalizedCourse personalized)content.AddComponent<ChallengePresentation>().Initialize(climbRun,personalized,material);
+            // The additive forest has no camera, AR session or XR Origin.
             if (string.IsNullOrWhiteSpace(environmentSceneName))
                 throw new InvalidOperationException("Forest environment scene name is missing.");
             Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall, groundStyle);
@@ -72,7 +76,7 @@ namespace SuperVision.CourseStart
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
                 Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
-                Amplification.Initialize(content.transform, climbRun, material);
+                Amplification.Initialize(content.transform, climbRun, material, PersonalizedWorkspaceJSON);
                 Gloves.SetMapping(Amplification);
             }
             SetReveal(0);

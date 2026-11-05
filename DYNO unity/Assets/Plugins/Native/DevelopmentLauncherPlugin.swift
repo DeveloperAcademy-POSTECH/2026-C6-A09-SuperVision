@@ -55,7 +55,7 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
         DispatchQueue.main.async {
             // Keep scene sessions (and their placements) for the whole game visit.
             // Preparing/Dissolving are also visited by Restart; they are not exits.
-            let inGame = [1, 2, 3, 5, 6, 7, 8, 9].contains(phase)
+            let inGame = [1, 2, 3, 5, 6, 7, 8, 9, 10].contains(phase)
             func openOnce(_ id: String) {
                 let key = "DYNO.Development.windowPresent." + id
                 if let present = UserDefaults.standard.object(forKey: key) as? Bool, !present {

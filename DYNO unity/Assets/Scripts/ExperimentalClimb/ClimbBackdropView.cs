@@ -25,7 +25,7 @@ namespace SuperVision.ExperimentalClimb
         public Vector3 FloorReference { get; private set; }
         ClimbGroundStyle groundStyle;
         public float OutlineOpacity => outlineMaterial == null ? 0 : outlineMaterial.GetFloat("_Opacity");
-        SeededClimbLayout layout;
+        IClimbLayout layout;
         CliffStyle style;
         Material surfaceMaterial, outlineMaterial;
         MeshRenderer face;
@@ -50,9 +50,21 @@ namespace SuperVision.ExperimentalClimb
                 var p=layout[i].position;
                 Mounts[i]=new Vector3(p.x,p.y,layout.FacetFor(i).Depth(p.x,p.y));
             }
-            Build(run.Layout,run.MinimumSummitHeight);
+            var footprints=new RockMountFootprint[run.Count];
+            for(int i=0;i<footprints.Length;i++) {
+                var contact=run.Holds[i].GetComponent<OrientedHoldContact>();
+                if(contact==null)throw new System.InvalidOperationException("Fitted hold contact missing");
+                var bounds=contact.LocalBounds;Vector2 min=Vector2.positiveInfinity,max=Vector2.negativeInfinity;
+                for(int corner=0;corner<4;corner++) {
+                    var back=new Vector3((corner&1)==0?bounds.min.x:bounds.max.x,(corner&2)==0?bounds.min.y:bounds.max.y,bounds.max.z);
+                    var p=transform.InverseTransformPoint(contact.transform.TransformPoint(back));
+                    var xy=new Vector2(p.x,p.y);min=Vector2.Min(min,xy);max=Vector2.Max(max,xy);
+                }
+                footprints[i]=new RockMountFootprint((min+max)*.5f,(max-min)*.5f+Vector2.one*.005f);
+            }
+            Build(run.Layout,run.MinimumSummitHeight,footprints);
         }
-        void Build(SeededClimbLayout layout,float minimumSummitHeight)
+        void Build(IClimbLayout layout,float minimumSummitHeight,RockMountFootprint[] footprints)
         {
             var shader = Resources.Load<Shader>("CliffSurface");
             if (shader == null) throw new System.InvalidOperationException("Resources/CliffSurface shader missing");
@@ -63,7 +75,7 @@ namespace SuperVision.ExperimentalClimb
             outlineMaterial.SetFloat("_Unlit", 1); outlineMaterial.SetFloat("_ZWrite", 0);
             outlineMaterial.renderQueue = 3100;
             SummitHeight=Mathf.Max(layout.Bounds.max.y+style.summitRise,minimumSummitHeight);
-            var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight);
+            var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight,footprints);
             SurfaceMesh=geometry.Mesh;
             BaseRim=geometry.BaseRim;
             var baseCenter=Vector3.zero;

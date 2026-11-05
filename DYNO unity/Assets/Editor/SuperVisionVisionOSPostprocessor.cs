@@ -160,6 +160,14 @@ public static class SuperVisionVisionOSPostprocessor
                 "Expected Xcode targets '" + AppTargetName + "' and '" + FrameworkTargetName +
                 "'. Check target names in the Unity-generated Xcode project.");
 
+        // Expose the Unity native guidance API to the app's Swift measurement recorder.
+        const string guidanceHeaders = "SuperVision/ReachGuidanceNative";
+        string headers = Path.Combine(exportRoot, guidanceHeaders);
+        Directory.CreateDirectory(headers);
+        File.Copy(Path.Combine(Application.dataPath, "Plugins/Native/ReachGuidanceFlow.h"), Path.Combine(headers, "ReachGuidanceFlow.h"), true);
+        File.Copy(Path.Combine(repoRoot, "Native/Interop/ReachGuidance/module.modulemap"), Path.Combine(headers, "module.modulemap"), true);
+        project.UpdateBuildProperty(appTarget, "SWIFT_INCLUDE_PATHS", new[] { "$(SRCROOT)/" + guidanceHeaders }, null);
+
         ConfigureAppIdentity(exportRoot, project, appTarget);
 
         // Validate App entrypoint before mutating project or copying anything.

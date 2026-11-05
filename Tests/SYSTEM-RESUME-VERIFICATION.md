@@ -48,3 +48,12 @@ xcrun swiftc Native/SwiftCore/DevelopmentRetainedSession.swift Native/AppUI/Deve
 Unity6000.3.27f1의 VisionOS Editor에서 `SystemResumeChecks.Run`을 batch 실행한다. 실제 OS 검사는 새 Unity 출력 앱을 설치한 뒤 visionOS UI 테스트 타깃에서 `SimulatorSystemResumeUITests.swift`를 실행한다. 앱 ID는 `com.SuperVision.DYNO`이며 XCTest의 OS Home와 RealityChrome CloseButton을 사용한다. Mac 마우스·키보드 또는 Simulator 포인터 캡처를 사용하지 않는다.
 
 실기기의 크라운·손 홈 제스처·실손 재획득·원점 안정성은 아직 검증하지 않았다. 프로세스 종료/메모리 회수 후 이어하기는 구현 범위에 포함하지 않는다.
+
+
+## 실기기 빌드 및 무선 설치 (2026-11-05)
+
+소스 `b15e763`에서 Unity6000.3.27f1 / Device SDK / 비 Development measurement+forest 씬으로 새 export를 통과했다(`resume100-device-export.log`). Native AppUI/SwiftCore 소스와 출력 사본의 일치를 확인했다. Xcode27.1 / xros27.0 Debug·Release 빌드 모두 통과했고, 앱/UnityFramework의 `LC_BUILD_VERSION`이 실기기 `VISIONOS`임을 확인했다.
+
+**DYNO Resume 100 / dev.supervision.resume100 / version1.0 / build20261105.1001**의 설치용 Debug 앱을 개발 서명했다. 서명 전체 검증 뒤 POS Vision Pro27.2에 무선 설치 exit0 및 기기 앱 목록의 이름·번들·버전 일치를 확인했다. 기존 앱은 제거하지 않았으며 자동 실행하지 않았다.
+
+로컬 근거: `.local-work/resume100-device-{Debug,Release}.log`, `resume100-device-sign-final.log`, `resume100-device-platform.txt`, `resume100-device-install.json`, `resume100-device-apps-installed.json`, `resume100-device-ready.json`. 프로필·서명·앱 산출물은 Git에 포함하지 않는다. 실제 착용의 크라운/손 홈 제스처·원점 안정성·실손 재획득은 아직 검증하지 않았다.

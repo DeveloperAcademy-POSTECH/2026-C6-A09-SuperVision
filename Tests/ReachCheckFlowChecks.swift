@@ -408,6 +408,10 @@ import ReachGuidanceNative
             point.x = 0.26 * cos(.pi * fraction)
             point.y = starts[index].y + 0.38 * sin(.pi * fraction)
         }
+        if route == .sagittalArc {
+            // A low point after the start must remain visible below the height ruler.
+            point.y -= 0.18 * sin(.pi * fraction)
+        }
         // The first captured movement sample need not equal the fixed start after narration.
         if index > 0 && k == 0 { point.y += 0.04 }
         row.position = Position3D(point)
@@ -421,6 +425,11 @@ import ReachGuidanceNative
   check(review.paths.map(\.centimeters) == [52,38,29], "width is the x extent and heights start at each captured palm, not 3D endpoint distances")
   check(review.paths[0].firstMark?.vector == starts[0] && review.paths[1].firstMark?.vector == starts[1] &&
         review.paths.allSatisfy { $0.hasDimension && $0.points.count == $0.strokes.count }, "ruler endpoints and continuity belong to the selected plane")
+  let forward = review.paths[2]
+  let lowestY = forward.points.map(\.y).min()!
+  check(lowestY < starts[2].y - 0.04 && forward.firstMark?.vector == starts[2] &&
+        abs(forward.secondMark!.y - ends[2].y) < 0.00001 && forward.centimeters == 29,
+        "forward height uses the fixed start and peak even when a later point falls more than 4 cm below the start")
   let missing = ReachPalmPathResult(record:sparse, result:withWrist)!
   check(missing.paths[1].centimeters == nil && !missing.paths[1].hasDimension, "no evidence leaves the measurement unavailable")
   var otherEpoch = measuredWorkspace

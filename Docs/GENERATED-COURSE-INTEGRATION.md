@@ -6,7 +6,13 @@
 
 Python 원형 `output/authored-course-generator/{generator.py,config.json}`의 중앙 선택지, 일반 깊이 random walk, 세 A→B 방향, 선택 홀드를 옮겼다. 동일 seed의 Python 좌표를 그대로 재생하는 포트는 아니다. 하 코스 길이에 맞춰 구간당 일반 4개와 대안 2개를 배치한다. 구간별 깊이를 29–57cm에서 4.5cm 이내로 움직이며, A/B 방향은 원형 `(0.49,0.59,-0.23)`, `(-0.46,0.49,0.18)`, `(-0.06,0.73,-0.15)`의 정규화 벡터를 사용한다. 손 교대·권장 손·A 접촉·A 전체 당김을 강제하지 않는다. 현재 B만 필수이며 조기 B 획득도 유효하다.
 
-하 `GoalHeight=5.292m`, 상 `10.584m`. `GeneratedCourseSettings.lowerGoal/upperGoal`로 길이를 분리했다. 상은 구간 수를 3→6으로 늘리며 가동 범위 비율을 높이지 않는다. 타이머는 기존 180초다. 이 높이는 일반 motor 목표이며 정상 양손 당김과 자동 안착의 별도 이동량을 덮어쓰지 않는다.
+일반 플레이는 `GoalHeight=10.584m`의 긴 코스(6구간)만 사용한다. 새 게임 명령1에서 seed1/7/42/73/97 중 하나를 무작위로 한 번 선택하며 같은 패턴이 연속 선택될 수도 있다. 다시하기 명령6과 시작 좌표 준비 재시도는 이미 캡처한 seed·길이·입력 자료를 유지한다. 타이틀의 난이도·패턴 선택은 제거했고 과거 `.difficulty`/`.seed` 저장값은 읽지 않는다. 가동 범위 비율은 바꾸지 않는다. 타이머는 기존 180초다. 이 높이는 일반 motor 목표이며 정상 양손 당김과 자동 안착의 별도 이동량을 덮어쓰지 않는다.
+
+## 개발용 짧은 코스·마커 복구
+
+`Assets/Scripts/ExperimentalClimb/GeneratedCourse.cs`의 `GeneratedCourseDevelopment`에서 코드로 설정한다. 기본값은 `UseShortCourse=false`, `ShowHoldMarkers=false`, `FixedSeed=null`이다. 짧은 코스가 필요하면 `UseShortCourse=true`로 두어 5.292m/3구간을 사용하고, L/R·A/B·방향·EASY/LATER·PULL/END 글자와 방향선을 보려면 `ShowHoldMarkers=true`로 둔다. 재현할 패턴은 `FixedSeed=7`처럼 지정한다. 별도 게임 화면이나 저장 설정으로 노출하지 않는다. 변경은 새 코스 생성 시 적용한다.
+
+일반 플레이에서는 디버그 TextMesh/LineRenderer와 전용 재질 자체를 만들지 않는다. 도전 홀드의 보라색/진행별 색 구분, 회복 잠금/해제, 잡기·초크 피드백, 계획/획득/실제 palm 상한 기록은 유지한다. `GeneratedCourseSettings.lowerGoal/upperGoal`과 짧은 생성 경로를 삭제하지 않았다. Editor 회귀 실행에서만 기존 `DYNO_GENERATED_UPPER=0/1`, `DYNO_GENERATED_SEED`를 명시적 재현 override로 허용하며, 환경값이 없으면 실제 앱과 같은 긴 랜덤 코스를 사용한다.
 
 ## 파트 4·8 — 고정 기준·지원 경계
 
@@ -26,7 +32,7 @@ B 뒤 회복은 남은 구간 길이에 따라 1–2개로 나눈다. 손의 B �
 
 ## 파트 8·9 — 입력/UI
 
-타이틀에 패턴1–5(seed1/7/42/73/97), 하/상, 명시적인 더미 토글, 넓음/좁음/비대칭/자료 부족 선택을 제공한다. 기본은 실측이며 최신 비합성 revision 하나만 사용한다. 최신 미완료를 이전 완료 자료로 대체하지 않는다.
+타이틀에는 명시적인 더미 토글과 넓음/좁음/비대칭/자료 부족 선택을 제공한다. 패턴·난이도 선택은 없으며 게임 시작 시 긴 코스의 패턴을 무작위로 고른다. 기본은 실측이며 최신 비합성 revision 하나만 사용한다. 최신 미완료를 이전 완료 자료로 대체하지 않는다.
 
 현재 새 측정 schema 2 `affected-three-plane-v1`은 환측 한쪽만 기록한다. 이 양손 코스와 자동 연결할 수 없다고 안내하며 건측을 복제하지 않는다. 완료된 기존 양손 schema 1만 실측으로 지원한다. 더미는 `Resources/GeneratedWorkspaces`의 명시적 합성 타원체를 기존 radial-patch/boundary schema로 인코딩한 것이다. bin의 `observed`는 fixture schema의 상태명이며 사람에게서 관측한 자료가 아니다. 실측·환자 기록으로 저장하지 않는다.
 

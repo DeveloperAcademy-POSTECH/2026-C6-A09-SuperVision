@@ -52,20 +52,21 @@ namespace SuperVision.ExperimentalClimb {
         public static float EndHeight => -.4f;
         public static bool UpperDifficulty {
             get {
-#if UNITY_VISIONOS && !UNITY_EDITOR
-                return RC_PersonalizedSetting(4)==1;
-#else
-                return Environment.GetEnvironmentVariable("DYNO_GENERATED_UPPER")=="1";
+#if UNITY_EDITOR
+                // Explicit legacy harness override; absent means the same long default as the player.
+                string upper=Environment.GetEnvironmentVariable("DYNO_GENERATED_UPPER");
+                if(upper=="0"||upper=="1")return upper=="1";
 #endif
+                return !GeneratedCourseDevelopment.UseShortCourse;
             }
         }
+        // Read once for a new session; restart/placement retries keep the captured seed.
         public static int CourseSeed {
             get {
-#if UNITY_VISIONOS && !UNITY_EDITOR
-                return (int)RC_PersonalizedSetting(6);
-#else
-                return int.TryParse(Environment.GetEnvironmentVariable("DYNO_GENERATED_SEED"),out int seed)?seed:20261031;
+#if UNITY_EDITOR
+                if(int.TryParse(Environment.GetEnvironmentVariable("DYNO_GENERATED_SEED"),out int seed))return seed;
 #endif
+                return GeneratedCourseDevelopment.NextSeed();
             }
         }
         public static string FixtureName {
@@ -125,7 +126,8 @@ namespace SuperVision.ExperimentalClimb {
         Vector3[,] reachStarts;bool[,] startValid;
         LineRenderer[] guides;Material guideMaterial;
         public void Initialize(ExperimentalClimbRun value,PersonalizedCourse course,Material source) {
-            run=value;plan=course;labels=new TextMesh[run.Count];
+            run=value;plan=course;
+            labels=GeneratedCourseDevelopment.ShowHoldMarkers?new TextMesh[run.Count]:null;
             acceptedPulls=new float[plan.Count];endpointReported=new bool[plan.Count];
             run.Motor.Pulled+=(hold,before,after)=>acceptedPulls[hold]+=after-before;
             reachStarts=new Vector3[plan.Pairs.Length,2];startValid=new bool[plan.Pairs.Length,2];
@@ -153,6 +155,7 @@ namespace SuperVision.ExperimentalClimb {
                 try{File.AppendAllText(eventPath,JsonUtility.ToJson(new SupportCapRecord{hold=hold,hand=hand,bodyHeight=height,maxMotorHeight=cap,realMeasurementPalm=palm,synthetic=plan.Input.isSynthetic||run.UsedSimulatedInput})+"\n");}
                 catch(IOException error){Debug.LogWarning("Support cap record not saved: "+error.Message);}
             };
+            if(labels==null)return; // Keep gameplay accents/events above; debug objects are optional.
             guideMaterial=new Material(source);
             guideMaterial.color=Color.cyan;
             guides=new LineRenderer[plan.Pairs.Length];
@@ -189,10 +192,12 @@ namespace SuperVision.ExperimentalClimb {
                     else if(run.Motor.Grips.Held(h)==pair.Preparation){reachStarts[i,h]=frame.wrist;startValid[i,h]=true;}
                 }
                 bool active=pair==run.Motor.Challenge.Current;
-                guides[i].enabled=active;
-                if(active){guides[i].SetPosition(0,pair.PreparationEnd);guides[i].SetPosition(1,plan.positions[pair.B]-Vector3.up*run.Motor.Height);}
+                if(guides!=null) {
+                    guides[i].enabled=active;
+                    if(active){guides[i].SetPosition(0,pair.PreparationEnd);guides[i].SetPosition(1,plan.positions[pair.B]-Vector3.up*run.Motor.Height);}
+                }
             }
-            for(int i=0;i<labels.Length;i++) {
+            for(int i=0;i<plan.Count;i++) {
                 string text=plan.RecommendedHands[i]==0?"L":"R";Color color=Color.white;
                 foreach(var p in plan.Pairs) {
                     if(Array.IndexOf(p.Recovery,i)>=0){text=(p.Completed?"EASY · ":"LATER · ")+text;color=p.Completed?new Color(.8f,.9f,1f):new Color(.55f,.57f,.55f,.45f);}
@@ -219,6 +224,7 @@ namespace SuperVision.ExperimentalClimb {
                         if(!endpointReported[i]){endpointReported[i]=true;Debug.Log("[HoldEndpoint] hold="+i+" height="+run.Motor.Height+" limit="+plan.PullLimitFor(i));}
                     }
                 }
+                if(labels==null)continue;
                 labels[i].text=text;labels[i].color=color;
                 labels[i].transform.position=run.Holds[i].transform.parent.TransformPoint(plan.positions[i])+Vector3.up*.08f;
                 labels[i].transform.localScale=Vector3.one/run.Holds[i].transform.lossyScale.x;

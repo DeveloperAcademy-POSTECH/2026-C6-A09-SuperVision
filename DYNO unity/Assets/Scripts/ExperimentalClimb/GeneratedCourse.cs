@@ -5,10 +5,19 @@ using System.Linq;
 using UnityEngine;
 using SuperVision.ReachData;
 namespace SuperVision.ExperimentalClimb {
+    // Code-only development controls. Ordinary builds use a long random course without markers.
+    public static class GeneratedCourseDevelopment {
+        public static bool UseShortCourse = false;
+        public static bool ShowHoldMarkers = false;
+        public static int? FixedSeed = null;
+        static readonly int[] seeds = { 1, 7, 42, 73, 97 };
+        static readonly System.Random random = new System.Random();
+        public static int NextSeed() => FixedSeed ?? seeds[random.Next(seeds.Length)];
+    }
     [Serializable] public sealed class GeneratedCourseSettings {
         // Course length only. These are engineering defaults, independent of reach fractions/timer.
         public float lowerGoal=5.292f, upperGoal=10.584f;
-        public bool upper;
+        public bool upper = true;
         public float Goal=>upper?upperGoal:lowerGoal;
         public int Sections=>upper?6:3;
         public void Validate(){if(float.IsNaN(Goal)||float.IsInfinity(Goal)||Goal<3||Goal>20)throw new ArgumentException("코스 길이 설정을 확인해 주세요.");}

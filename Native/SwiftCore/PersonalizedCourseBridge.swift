@@ -43,11 +43,9 @@ public func personalizedSetting(_ setting: Int32) -> Float {
     case 3:
         return Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true &&
             d.bool(forKey: "DYNO.Personalized.syntheticExample") ? 1 : 0
-    case 4: return d.integer(forKey: "DYNO.Personalized.difficulty") == 1 ? 1 : 0
+    case 4: return 1 // Legacy slot; course length is now a Unity code-only development setting.
     case 5: return Float(min(3, max(0, d.integer(forKey: "DYNO.Personalized.fixture"))))
-    case 6:
-        let seed = d.object(forKey:"DYNO.Personalized.seed") as? Int ?? 7
-        return Float([1,7,42,73,97].contains(seed) ? seed : 7)
+    case 6: return 0 // Reserved. Unity chooses and captures the seed once per new game.
     default: return 0
     }
 }

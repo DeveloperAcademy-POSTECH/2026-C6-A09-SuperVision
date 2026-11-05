@@ -1,5 +1,29 @@
 # #18 생성 코스 검증 — 2026-11-05
 
+## 2026-11-05 후속 — 긴 랜덤 코스·기본 마커 숨김
+
+아래 이전 기록은 해당 소스/시점의 이력이다. 이번 변경은 새 게임에서 seed1/7/42/73/97 중 무작위 선택한 10.584m 긴 코스를 사용하고, 난이도/패턴 선택 UI와 기본 홀드 글자·방향선을 숨긴다. 다시하기는 같은 코스를 유지한다. 5.292m 짧은 코스와 마커·고정 seed는 코드 개발 설정으로 보존한다.
+
+- 실제 Unity JSON/planner 검사 **195,755개 통과**. 세 유효 더미 × 양길이 × 여섯 seed 회귀와 긴 기본값/5개 선택 후보를 확인했다.
+- `check_generated_native.py`의 실제 C#↔Swift 검사 **32,603 + 32,623개 통과**. 옛 짧은 난이도·고정 seed 저장값 무시 검사도 통과했다.
+- 기본 설정 긴 코스와 코드로 켠 짧은 코스+마커를 각각 실제 Unity Play에서 완료했다. 완료 높이는 각각10.584m/5.292m다. unknown/outside palm 거절 → 모든 B → 양손 정상/안착 → 결과 → 다시하기 → 휴식/재개 → 타이틀 정리 → 새 게임을 검사했다. 재도전 전 다음 seed를 바꿔도 기존 최종 접점을 유지하고, 새 게임은 새 seed를 캡처하는 것을 확인했다.
+- 기본 실행에서는 홀드 TextMesh/방향 LineRenderer가0개이고, 개발 설정을 켠 실행에서는 홀드 수/도전 pair 수만큼 다시 생성됨을 검사했다. 손 입력은 public 모의 입력이며 실제 손 검증과 구분한다. 짧은 검사 종료 로그의 `upper=True`는 플래그 초기화 뒤 출력한 표기 오류였고 실제5.292m 완료/길이 assertion은 통과했다. 종료 메시지를 초기화 전에 출력하도록 정정했다.
+- 일반 non-Development Simulator export 및 후처리 반복 검사를 통과했다. Xcode27.1 / visionOS Simulator27.0 **Debug·Release BUILD SUCCEEDED**. 실제 export의 변경 Swift 원본과 소스가 동일함을 확인했다. 기존 최소OS/SDK 링크 및 script output 경고는 남아 있다.
+- 일반 Debug 앱을 전용 visionOS Simulator에서 실행하고 시작 화면을 직접 확인했다. 난이도·패턴 선택이 없고 `게임 시작`, 더미 토글, 측정/잡기 방식 선택이 표시된다. 시작 화면 영상 `.local-work/pr-ready-20261105/title-ui.mp4`를 남겼다. Simulator에서 손 등반/완등을 수동 수행하지 않았다.
+- 사용자가 별도로 제공한64초 Vision Pro 플레이 영상은 **이 변경 전 설치본**이다. 플레이/완등 화면과 남아 있는 디버그 글자·방향선을 확인했다. PR 첨부용 전체 영상은 H.264/AAC·960×540·약7MB이며 전체 디코딩 검사 통과, 원본은 보존했다. 영상은 새 랜덤/마커 숨김 변경의 실기기 검증 증거가 아니다. 이번 변경본의 기기 재설치는 수행하지 않았다.
+
+로그·앱·영상은 `.local-work/pr-ready-20261105/`에 보존하고 Git에서는 제외한다. 후속 증거는 `Tests/GeneratedCourse/pr-ready-evidence.json`을 따른다. 알려진 Editor SearchDatabase 인덱싱 예외/기존 convex hull 경고는 게임 검사 통과와 구분한다.
+
+## 2026-11-05 후속 — Vision Pro용 빌드·설치 완료
+
+사용자 요청으로 최종 통합 소스 `ad7fe9a`(게임 코드 `dfe3402`, #107 산 포함)를 새 Device 출력으로 빌드했다. Unity 6000.3.27f1 / BuildOptions.None / DYNO_PERSONALIZED=1이며 자동 시작·모의 손 driver를 넣지 않았다. 생성 검사195,653개·타이틀/리소스/후처리 반복 검사 통과, Xcode27.1 xros27.0 **Debug·Release BUILD SUCCEEDED** 및 개발 서명/중첩 framework 검증을 완료했다. 첫 Release의 GenerateTAPI 파일 출력 오류는 같은 소스의 증분 재시도에서 해소됐으며 첫 실패 로그도 보존했다. 기존 최소OS2.0/SDK27.0 링크 경고는 남아 있다.
+
+**DYNO Generated 18 / com.dyno.personalized18 / build20261105.1801**을 POS Vision Pro에 설치했다(devicectl exit0/success). 첫 후속 앱 조회는 연결 끊김4000으로 실패했으나 재조회에서 이름·번들·버전 일치를 확인했다. 기존 A-B18 앱을 업데이트했으며, **DYNO Hold Maker / com.dyno.holdmaker18 / build20261105.5의 버전과 설치 URL이 전후 동일**하다. Maker 삭제·재설치·저장 맵 수정은 하지 않았다.
+
+빌드 중 Unity가 삭제한 기존 orphan M_Forest_8k.mat.meta와 알려진 ProjectSettings 참조 정리는 정확한 사전 바이트로 복원했다. Native/Assets/Packages의 사전 해시와 최종 소스 일치를 확인했다. 공간 확보는 재생성 가능한 이전 Xcode 중간 캐시에 한정했고 메이커/통합본의 보존 앱과 소스·맵·검증 로그/영상은 유지했다.
+
+증거는 `.local-work/device-20261105/`의 export.log, Debug.log, Release-attempt1.log, Release.log, ready.json, source-hashes.json, install.json, target-apps-before.json, apps-after2.json이다. 서명된 설치 앱은 같은 폴더의 `Debug-DYNO-Generated.app`이다. 새 원격 push/PR/병합·앱 자동 실행·착용 화면/실제 손·완등/기기 성능 검증은 하지 않았다. 이전 Simulator/Editor 검증과 이번 Device 빌드·설치 확인을 구분한다.
+
 ## 완료한 자동 검증
 
 - Unity 6000.3.27f1의 실제 JSON reader와 planner: 넓음/좁음/비대칭 × 하/상 × seeds 1/7/42/73/97/20261031, **195,653 assertions 통과**. 중앙 선택지·A→B 방향·회복1–2개·각 경로의 지원 표본·B 순서·정확한 일반 GoalHeight 및 자료 부족 거절.

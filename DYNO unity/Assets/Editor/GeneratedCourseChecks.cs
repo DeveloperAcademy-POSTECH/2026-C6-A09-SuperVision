@@ -3,6 +3,9 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
 public static class GeneratedCourseChecks {
  static int checks;static void Check(bool ok,string why){checks++;if(!ok)throw new Exception(why);}
  public static void Verify(){
+  Check(new GeneratedCourseSettings().upper,"Ordinary configuration defaults to long");
+  Check(!GeneratedCourseDevelopment.UseShortCourse&&!GeneratedCourseDevelopment.ShowHoldMarkers,"Shipping debug controls are disabled");
+  for(int i=0;i<100;i++)Check(new[]{1,7,42,73,97}.Contains(GeneratedCourseDevelopment.NextSeed()),"Random choice stays inside the five authored patterns");
   foreach(string fixture in new[]{"wide","narrow","asymmetric"})foreach(bool upper in new[]{false,true}) {
    var input=ReachWorkspaceReader.Read(Resources.Load<TextAsset>("GeneratedWorkspaces/"+fixture).text);
    foreach(int seed in new[]{1,7,42,73,97,20261031}) {

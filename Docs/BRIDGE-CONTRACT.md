@@ -298,11 +298,11 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | C ABI | 계약 |
 |---|---|
 | `RC_PersonalizedReadWorkspace(uint8_t* buffer, int32 capacity) -> int32` | 최신 비합성 current revision JSON을 한 번 복사. UTF-8 바이트 수 반환, 실패/용량 부족 0. capacity에는 종료 NUL 포함. caller 소유 버퍼를 보관하지 않는다. 완료·양손·영역 검사는 Unity reader/planner가 수행한다. |
-| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 고정 눈 아래0.4m(옛 chestDrop 무시), 3 실험 앱의 명시적 더미 선택, 4 하0/상1, 5 더미0넓음/1좁음/2비대칭/3자료부족, 6 패턴 seed(1/7/42/73/97, 기본7). 일반 앱의 더미 선택은0. |
+| `RC_PersonalizedSetting(int32 setting) -> float` | 0 실험 flag, 1 증폭 요청 on/off, 2 고정 눈 아래0.4m(옛 chestDrop 무시), 3 실험 앱의 명시적 더미 선택, 4 과거 길이 슬롯(항상1, 현재 Unity는 사용하지 않음), 5 더미0넓음/1좁음/2비대칭/3자료부족, 6 과거 seed 슬롯(항상0, 예약). Unity에서 새 게임마다 긴 코스와 랜덤 seed를 캡처한다. 일반 앱의 더미 선택은0. |
 | `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
 | `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
 
-phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 게임에서 진입/사용하지 않는다. 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.difficulty`, `.fixture`, `.seed`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`은 읽지 않는다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 게임에서 진입/사용하지 않는다. 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`, `.difficulty`, `.seed`는 과거 저장값으로 더 이상 읽지 않는다. 짧은 코스·마커·고정 seed는 Unity의 `GeneratedCourseDevelopment` 코드 설정으로만 제어한다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
 
 ### 생성 코스 증폭 경로 검사
 

@@ -76,6 +76,7 @@ public sealed class ClimbCourseReplay
     ClimbHandFrame Frame(int hand, double now) => new ClimbHandFrame
     {
         wrist = hands[hand] - Vector3.up * .08f, contact = hands[hand],
+        measurementPalm = hands[hand], measurementPalmKnown = true,
         tracked = true, gripKnown = true, squeezed = true, sourceTime = now
     };
 

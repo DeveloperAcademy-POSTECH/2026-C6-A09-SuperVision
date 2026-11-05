@@ -78,6 +78,9 @@ namespace SuperVision.ExperimentalClimb
             Motor?.Suspend();AvailableSummit?.Suspend();
             RefreshFeedback();
         }
+        public void ResetTrackedHands() {
+            input?.ClearFrames(); latestLeft=latestRight=default; Motor?.Suspend(); AvailableSummit?.Suspend();
+        }
         // Explicit development input adapter. Never enabled by ordinary app startup.
         public void SetSimulatedHands(ClimbHandFrame left,ClimbHandFrame right){UsedSimulatedInput=true;mockLeft=left;mockRight=right;}
         System.Collections.IEnumerator Start()

@@ -32,6 +32,27 @@ public func developmentAcknowledgeTitleReturn() {
     DispatchQueue.main.async { developmentOpenWindows.removeAll() }
 }
 
+// System pause is independent of the ordinary command slot and survives until
+// Unity resumes. It cannot be overwritten by a late pause/menu command.
+@_cdecl("RC_DevelopmentInterruptionGeneration")
+public func developmentInterruptionGeneration() -> Int32 {
+    let d = UserDefaults.standard
+    return d.bool(forKey: "DYNO.Development.systemSuspended")
+        ? Int32(clamping: d.integer(forKey: "DYNO.Development.interruptionGeneration")) : 0
+}
+
+private var developmentRetainedPublication: DevelopmentRetainedSession?
+@_cdecl("RC_DevelopmentPublishRetention")
+public func developmentPublishRetention(_ session: Int32, _ generation: Int32, _ ready: Int32, _ suspended: Int32) {
+    guard developmentLauncherEnabled else { return }
+    let value = DevelopmentRetainedSession(session: session, generation: generation, ready: ready != 0, suspended: suspended != 0)
+    guard value != developmentRetainedPublication else { return }
+    developmentRetainedPublication = value
+    if let data = try? JSONEncoder().encode(value) {
+        UserDefaults.standard.set(data, forKey: DevelopmentRetainedSession.key)
+    }
+}
+
 private var developmentPreviousPhase: Int32 = -1
 private var developmentOpenWindows = Set<String>()
 
@@ -49,6 +70,10 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
     // Keep the results window available until cleanup has been acknowledged.
     if phase == 0 && developmentTitleMailbox.ownsWindows { return }
     if phase != 0 { developmentTitleMailbox.beganGame() }
+    if UserDefaults.standard.bool(forKey: "DYNO.Development.systemSuspended") {
+        DispatchQueue.main.async { developmentOpenWindows.removeAll() }
+        return
+    }
     if phase != developmentPreviousPhase {
         let previous = developmentPreviousPhase
         developmentPreviousPhase = phase

@@ -20,6 +20,7 @@ struct DevelopmentTitleView: View {
     @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
     @AppStorage("DYNO.Personalized.fixture") private var fixture = 0
     private var personalized: Bool { Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
+    @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
     @State private var phase = 0
     @State private var gameSessionPresent = false
     @State private var pending = false
@@ -28,19 +29,23 @@ struct DevelopmentTitleView: View {
     @State private var launchError: String?
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
+    private var hiddenForGame: Bool { gameSessionPresent && !recovery.suspended }
+
     var body: some View {
         Group {
-            if gameSessionPresent {
+            if hiddenForGame {
                 Color.clear.frame(width: 540, height: 380)
+            } else if recovery.suspended {
+                retainedGamePanel
             } else if showSplash {
                 DynoSplashView()
                     .transition(.opacity)
             } else {
                 VStack(spacing: personalized ? 14 : 20) {
-                    Text(phase == 3 ? "DYNO · DEBUG" : "DYNO").font(.largeTitle.bold())
+                    Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text(personalized ? "생성 코스 · 개인화 실험" : "개발용 시작 화면").foregroundStyle(.secondary)
+                        Text(personalized ? "생성 코스 · 개인화 실험" : "긴 코스 · 약 10.6m").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }.buttonStyle(.borderedProminent).disabled(opening)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
                             Text("터치로 잡기").tag(0)
@@ -62,7 +67,7 @@ struct DevelopmentTitleView: View {
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "바로 게임은 합성 측정 결과와 임시 코스를 사용합니다.")
+                        Text(personalized ? (syntheticExample ? "선택한 더미로 생성합니다. 실제 측정이 아닙니다. 시작 눈높이 40cm 아래를 고정 기준으로 사용합니다." : "기존 양손 측정 자료를 사용합니다. 현재 환측 한쪽만 측정한 자료는 연결할 수 없습니다.") : "기본 합성 자료로 긴 코스를 생성합니다. 5개 패턴 중 하나를 무작위로 선택합니다.")
                             .font(.footnote).foregroundStyle(.orange)
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
@@ -75,8 +80,8 @@ struct DevelopmentTitleView: View {
                 .glassBackgroundEffect()
             }
         }
-        .allowsHitTesting(!gameSessionPresent)
-        .persistentSystemOverlays(gameSessionPresent ? .hidden : .visible)
+        .allowsHitTesting(!hiddenForGame)
+        .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
             try? await Task.sleep(for: .milliseconds(1400))
@@ -96,6 +101,28 @@ struct DevelopmentTitleView: View {
             phase = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
+    }
+    private var retainedGamePanel: some View {
+        VStack(spacing: 20) {
+            Text(recovery.suspendedPhase == 8 ? "게임 결과가 남아 있어요" : "게임이 일시정지되었어요").font(.title.bold())
+            Text("진행한 코스와 남은 시간을 보관하고 있어요.").foregroundStyle(.secondary)
+            if recovery.suspendedPhase != 8 {
+                Text(String(format: "남은 시간 %d:%02d", recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
+                    .monospacedDigit()
+            }
+            if recovery.resuming {
+                ProgressView("게임 공간과 추적을 준비하고 있어요…")
+            }
+            Button(recovery.suspendedPhase == 8 ? "결과로 돌아가기" : "이어서 플레이") {
+                AppAudio.shared.playButton()
+                Task { await recovery.resumeRetained { await openSpace(id: "CompositorSpace") } }
+            }.buttonStyle(.borderedProminent).disabled(recovery.resuming)
+            Button("타이틀로 돌아가기") {
+                AppAudio.shared.playButton()
+                Task { await recovery.recoverToTitle() }
+            }.disabled(recovery.resuming)
+            if let error = recovery.resumeError { Text(error).font(.footnote).foregroundStyle(.secondary) }
+        }.padding(30).frame(width: 540, height: 380).glassBackgroundEffect()
     }
     @MainActor private func startGame() async {
         guard !opening && !pending else { return }

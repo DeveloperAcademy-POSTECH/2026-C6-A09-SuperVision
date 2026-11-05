@@ -5,22 +5,33 @@
 //  Created by Minjae Kwon on 11/5/26.
 //
 import SwiftUI
+import Combine
 import UIKit
 import QuartzCore
 import UnityFramework
 
-@MainActor final class DevelopmentSessionRecovery: NSObject {
+@MainActor final class DevelopmentSessionRecovery: NSObject, ObservableObject {
     static let shared = DevelopmentSessionRecovery()
+    @Published private(set) var suspended = false
+    @Published private(set) var resuming = false
+    @Published private(set) var resumeError: String?
+    private(set) var suspendedPhase = 0
+    private(set) var retainedSeconds = 0
+    private var retainedID: Int32 = 0
+    private var resumeRight = true
+    private var generation: Int32 = 0
+    private var suspensionPresented = false
     private var policy = DevelopmentSessionPolicy()
     private var transition = false
     private var restoring = false
     private var loop: Task<Void, Never>?
     private var windows: [String: ScenePhase] = [:]
+    private var windowOwners: [String: UUID] = [:]
     private var controls = DevelopmentControlsPolicy()
     private var open: ((String) -> Void)?
     private var close: ((String) -> Void)?
     private var dismissSpace: (() async -> Void)?
-    private struct SensorReadiness: Decodable { let immersiveReady: Bool }
+    private struct SensorReadiness: Decodable { let immersiveReady: Bool; let headValid: Bool }
 
     func start(open: @escaping (String) -> Void, close: @escaping (String) -> Void,
                dismissSpace: @escaping () async -> Void) {
@@ -28,6 +39,8 @@ import UnityFramework
         guard loop == nil else { return }
         NotificationCenter.default.addObserver(self, selector: #selector(applicationInterrupted),
             name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(didEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil)
         // App-owned, deliberately independent of any individual window's .task lifetime.
         loop = Task {
             while !Task.isCancelled {
@@ -37,14 +50,103 @@ import UnityFramework
         }
     }
     @objc func applicationInterrupted() {
-        guard policy.watching, !restoring else { return }
+        guard policy.watching || suspended, !restoring else { return }
+        // Explicitly replacing the space may temporarily remove foreground
+        // focus. A real Home during that transition is handled by background.
+        if transition && UIApplication.shared.applicationState != .background { return }
         // Window focus loss can also cause this notification. Pause, but only
         // abandon the run once the space is gone or the whole app backgrounds.
         let abandon = !hasForegroundSpace || UIApplication.shared.applicationState == .background
+        if abandon, suspendRetainedSession() { return }
         if abandon { policy.applicationInterrupted() }
         let d = UserDefaults.standard
         if d.integer(forKey: "DYNO.Development.phase") == 3 { d.set(4, forKey: "DYNO.Development.command") }
         ReachUnityTransport.configure(right: true, running: false)
+    }
+    @objc private func didEnterBackground() {
+        if !restoring { _ = suspendRetainedSession() }
+    }
+    @discardableResult private func suspendRetainedSession() -> Bool {
+        let d = UserDefaults.standard
+        let phase = d.integer(forKey: "DYNO.Development.phase")
+        let id = suspended ? retainedID : DevelopmentRetainedSession.read()?.session ?? 0
+        guard id != 0, suspended || [3, 6, 7, 8].contains(phase) else { return false }
+        if !suspended {
+            retainedID = id; suspendedPhase = [7, 8].contains(phase) ? 8 : 6
+            retainedSeconds = max(0, Int(ceil(d.double(forKey: "DYNO.Development.remaining"))))
+        }
+        policy.stop()
+        nextGeneration()
+        suspended = true; suspensionPresented = false
+        d.removeObject(forKey: "DYNO.Development.command")
+        ReachUnityTransport.configure(right: true, running: false)
+        return true
+    }
+    private func nextGeneration() {
+        generation = generation == Int32.max ? 1 : generation + 1
+        let d = UserDefaults.standard
+        d.set(Int(generation), forKey: "DYNO.Development.interruptionGeneration")
+        d.set(true, forKey: "DYNO.Development.systemSuspended")
+    }
+    func resumeRetained(openSpace: () async -> OpenImmersiveSpaceAction.Result) async {
+        guard suspended, !resuming, beginTransition() else { return }
+        resuming = true; resumeError = nil
+        nextGeneration()
+        let attempt = generation
+        var resumeRequested = false
+        var completed = false
+        defer {
+            if !completed, resumeRequested, generation == attempt { _ = suspendRetainedSession() }
+        }
+        defer { resuming = false; endTransition() }
+        await dismissSpace?()
+        guard generation == attempt else { return }
+        switch await openSpace() {
+        case .opened: break
+        case .userCancelled: resumeError = "게임 공간 열기를 취소했어요. 다시 이어할 수 있어요."; return
+        case .error: resumeError = "게임 공간을 열지 못했어요. 다시 시도해 주세요."; return
+        @unknown default: resumeError = "게임 공간 상태를 확인하지 못했어요."; return
+        }
+        guard generation == attempt else { return }
+        let openedAt = CACurrentMediaTime()
+        let d = UserDefaults.standard
+        d.set(11, forKey: "DYNO.Development.command")
+        while CACurrentMediaTime() - openedAt < 10 {
+            guard !Task.isCancelled, generation == attempt,
+                  UIApplication.shared.applicationState != .background else { return }
+            let (data, received) = ReachUnityTransport.readSensors()
+            let sensor = try? JSONDecoder().decode(SensorReadiness.self, from: data)
+            let fresh = Date().timeIntervalSince1970 - d.double(forKey: "DYNO.Development.updatedAt")
+            if received > openedAt, CACurrentMediaTime() - received < 0.25,
+               sensor?.immersiveReady == true, sensor?.headValid == true, fresh >= 0, fresh < 1,
+               let state = DevelopmentRetainedSession.read(), state.matches(session: retainedID, generation: attempt) {
+                if state.acknowledges(session: retainedID, generation: attempt), !resumeRequested {
+                    resumeRequested = true
+                    ReachUnityTransport.configure(right: resumeRight, running: true)
+                    d.set(3, forKey: "DYNO.Development.command")
+                } else if resumeRequested, !state.suspended {
+                    completed = true
+                    d.set(false, forKey: "DYNO.Development.systemSuspended")
+                    suspended = false; suspensionPresented = false
+                    policy.begin(now: CACurrentMediaTime())
+                    // Reconnect the invisible cue before the HUD's relative
+                    // placement, as on initial entry. Do not create a pause
+                    // menu over the still-disappearing retained Title panel.
+                    open?("development-cue")
+                    for _ in 0..<20 {
+                        if let phase = windows["development-cue"], phase != .background { break }
+                        try? await Task.sleep(for: .milliseconds(50))
+                        guard generation == attempt else { return }
+                    }
+                    open?("development-pause")
+                    if suspendedPhase == 8 { open?("development-game-menu") }
+                    return
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        if d.integer(forKey: "DYNO.Development.command") == 11 { d.removeObject(forKey: "DYNO.Development.command") }
+        resumeError = "공간 추적 준비가 늦어지고 있어요. 게임은 일시정지 상태로 보관 중입니다."
     }
     func beginTransition() -> Bool {
         guard !transition, !restoring else { return false }
@@ -53,17 +155,27 @@ import UnityFramework
     }
     func endTransition() { transition = false }
     func gameRequested() {
+        resumeRight = rcReachReadControl() & 2 != 0
+        suspended = false; retainedID = 0; resumeError = nil
+        UserDefaults.standard.set(false, forKey: "DYNO.Development.systemSuspended")
         policy.begin(now: CACurrentMediaTime())
         if UIApplication.shared.applicationState == .background || !hasForegroundSpace { policy.applicationInterrupted() }
         DevelopmentTitleReturn.shared.clearError()
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.nativeRecovery")
         UserDefaults.standard.removeObject(forKey: "DYNO.Development.recoveryMessage")
     }
-    func gameEnded() { policy.stop() }
-    func window(_ id: String, phase: ScenePhase) {
+    func gameEnded() {
+        policy.stop(); suspended = false; retainedID = 0; resumeError = nil
+        UserDefaults.standard.set(false, forKey: "DYNO.Development.systemSuspended")
+    }
+    func window(_ id: String, owner: UUID, phase: ScenePhase, registering: Bool = false) {
+        if registering { windowOwners[id] = owner }
+        // A closed scene can disappear after its replacement has appeared.
+        // Its late callbacks must not mark the replacement as closed.
+        guard windowOwners[id] == owner else { return }
         let previous = windows[id]
         windows[id] = phase
-        if id != "rehab-settings" && phase == .active && !policy.watching && !transition && !restoring &&
+        if id != "rehab-settings" && phase == .active && !policy.watching && !suspended && !transition && !restoring &&
             !UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
             policy.begin(now: CACurrentMediaTime())
         }
@@ -81,7 +193,7 @@ import UnityFramework
         }
     }
     private func restoreControls(afterClosing id: String) {
-        guard id != "rehab-settings", policy.watching, !transition, !restoring,
+        guard id != "rehab-settings", policy.watching, !suspended, !transition, !restoring,
               UIApplication.shared.applicationState != .background, hasForegroundSpace else { return }
         let d = UserDefaults.standard
         guard DevelopmentSessionPolicy.isGame(d.integer(forKey: "DYNO.Development.phase")),
@@ -95,7 +207,7 @@ import UnityFramework
     }
     func recoverToTitle() async {
         guard !restoring else { return }
-        restoring = true; policy.stop()
+        restoring = true; gameEnded()
         defer { restoring = false }
         let d = UserDefaults.standard
         // Durable cleanup fence: consumed before any later Start command, even if Unity
@@ -122,6 +234,20 @@ import UnityFramework
         let fresh = age >= 0 && age < 1
         let active = UIApplication.shared.applicationState != .background &&
             (hasForegroundSpace || UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive })
+        // Unity may observe space loss between UIKit notifications. Adopt that
+        // pause even if the renderer has already become ready again on return.
+        if !suspended, !transition, !restoring,
+           DevelopmentRetainedSession.read()?.suspended == true {
+            _ = suspendRetainedSession()
+        }
+        if suspended {
+            if active, !resuming, !suspensionPresented {
+                suspensionPresented = true
+                for id in ["development-cue", "development-pause", "development-game-menu"] { close?(id) }
+                open?("rehab-settings")
+            }
+            return
+        }
         let (sensorData, received) = ReachUnityTransport.readSensors()
         let rendererReady = now - received < 1 &&
             (try? JSONDecoder().decode(SensorReadiness.self, from: sensorData))?.immersiveReady == true
@@ -132,9 +258,12 @@ import UnityFramework
         }
         if policy.needsRecovery(now: now, phase: phase, heartbeatFresh: fresh,
                                 appActive: active, spaceActive: spaceActive, transitioning: transition) {
-            await recoverToTitle(); return
+            if !suspendRetainedSession() { await recoverToTitle() }
+            return
         }
-        let hasControls = ["development-pause", "development-game-menu"].contains { windows[$0] == .active }
+        let hasControls = ["development-pause", "development-game-menu"].contains {
+            windows[$0] == .active || windows[$0] == .inactive
+        }
         if let id = controls.surfaceToRestore(now: now, phase: phase,
             canRestore: policy.watching && active && spaceActive && fresh && !transition && !restoring,
             hasControls: hasControls) {

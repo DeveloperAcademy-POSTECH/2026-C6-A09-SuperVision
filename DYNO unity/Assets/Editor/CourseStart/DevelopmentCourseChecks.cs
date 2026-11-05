@@ -47,7 +47,9 @@ public static class DevelopmentCourseChecks
         view.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
         view.holdPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab");
         GloveEditorAssets.Configure(view);
-        root.AddComponent<DevelopmentCourseController>().courseView = view;
+        var controller = root.AddComponent<DevelopmentCourseController>();
+        controller.courseView = view;
+        controller.LegacyCourseForChecks = true;
         SessionState.SetBool(Key, true); Attach(); EditorApplication.isPlaying = true;
     }
     static void Tick()

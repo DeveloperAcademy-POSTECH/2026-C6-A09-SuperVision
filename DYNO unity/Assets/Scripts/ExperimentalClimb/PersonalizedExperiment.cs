@@ -78,8 +78,10 @@ namespace SuperVision.ExperimentalClimb {
 #endif
             }
         }
-        public static string ReadSyntheticFixture() {
-            var asset=Resources.Load<TextAsset>("GeneratedWorkspaces/"+FixtureName);
+        public static string ReadDefaultFixture() => ReadFixture("wide");
+        public static string ReadSyntheticFixture() => ReadFixture(FixtureName);
+        static string ReadFixture(string name) {
+            var asset=Resources.Load<TextAsset>("GeneratedWorkspaces/"+name);
             if(asset==null)throw new InvalidOperationException("선택한 테스트 자료가 없습니다.");
             return asset.text;
         }

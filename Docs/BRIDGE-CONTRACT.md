@@ -302,7 +302,7 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | `RC_PersonalizedInstallAmplification(const char* json) -> int32` | 코스가 선택한 동일 JSON의 환측 모델만 설치. 모델 frameID가 envelope frame.id와 다르면 기존 모델을 제거하고0. 성공1. 기존 amplifier lock을 사용한다. |
 | `RC_PersonalizedStatus(const char* text)` | UTF-8 안내를 복사해 `DYNO.Personalized.status`에 게시. 값이 바뀔 때만 호출. |
 
-phase10/command9는 과거 기준선 준비의 예약 번호로 남고 현재 게임에서 진입/사용하지 않는다. 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`, `.difficulty`, `.seed`는 과거 저장값으로 더 이상 읽지 않는다. 짧은 코스·마커·고정 seed는 Unity의 `GeneratedCourseDevelopment` 코드 설정으로만 제어한다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
+phase10은 과거 기준선 준비의 예약 번호다. command9/10은 #104의 왼손/오른손 실측 게임 시작이며, command11은 #100의 동일 코스 재개 준비로 사용한다(아래 계약). 수동 높이 준비 없이 시작 좌표/방향 준비는 유지한다. `DYNO.Personalized.amplification`, `.syntheticExample`, `.fixture`는 저빈도 설정이며 손 좌표를 전달하지 않는다. `.chestDrop`, `.difficulty`, `.seed`는 과거 저장값으로 더 이상 읽지 않는다. 짧은 코스·마커·고정 seed는 Unity의 `GeneratedCourseDevelopment` 코드 설정으로만 제어한다. 증폭 사용 여부는 모델 가용성과 분리한다. 플레이 중 설정 변경은 적용하지 않고 일시정지 중 또는 재개 직전에 적용하며 기존 그립/증폭 이력을 정리한다.
 
 ### 생성 코스 증폭 경로 검사
 
@@ -323,3 +323,17 @@ Scene의 Head pose는 XRHMD 한 출처를 사용한다. 제공되지 않는 trac
 ### 게임 내부 실측 palm 입력
 
 `ClimbHandFrame.measurementPalm/measurementPalmKnown`은 C# 내부 입력이며 C ABI layout이 아니다. 같은 XR Dynamic 표본의 Wrist–MiddleProximal 중점을 기존 origin 변환 후 고정 game frame(+Z 앞)으로 전달한다. 실제 wrist/증폭 finger contact와 구분한다. 개인화 일반 구간은 unknown/outside palm으로 새 잡기를 인정하지 않으며, held 상태의 실제 palm 지원 끝점으로 상승을 제한한다. 모의 검사는 palm을 명시적으로 제공하며 누락을 다른 손/가상 접점으로 자동 채우지 않는다. 정상은 기존 별도 계약을 유지한다.
+
+
+## 시스템 이탈 후 동일 코스 재개 (#100)
+
+| C ABI / 명령 | 계약 |
+|---|---|
+| `RC_DevelopmentInterruptionGeneration() -> Int32` | 네이티브 보관 상태 동안 현재 시도 세대(1 이상), 그 외0. |
+| `RC_DevelopmentPublishRetention(Int32 session, Int32 generation, Int32 ready, Int32 suspended)` | Unity가 같은 코스/시도의 준비와 실제 재개를 게시. Bool은0/1. session은 ClimbRun instance ID이며 음수도 유효하고0은 보관 불가. |
+| command11 | 보관 코스의 추적/원점 준비만 요청. 시간·게임을 재개하지 않음. |
+| command3 | 준비 증거가 같은 카메라/원점/방문과 최신 추적에서 유효할 때만 보관 게임 재개. 일반 일시정지의 기존 재개도 유지. |
+
+`DYNO.Development.retainedSession`은 위 네 필드의 JSON Data를 하나의 키로 원자적으로 게시한다. 이전 코스/세대의 ready를 새 시도의 응답으로 사용하지 않는다. `systemSuspended`와 `interruptionGeneration`은 네이티브 소유이며, 재개 후 Unity의 동일 코스/세대 `suspended=false` 응답을 확인할 때까지 유지한다. 보관 중 Unity의 일반 창 열기/닫기 부작용은 중지한다. `remaining/completed`는 계속 읽기 전용이다.
+
+진행 상태는 Unity 메모리에 있으며 UserDefaults를 디스크 저장 복원으로 취급하지 않는다. 프로세스 첫 창에서 보관 스냅샷·세대·보관 플래그를 초기화한다. 준비/카운트다운 중 이탈, 명시적 타이틀 선택은 기존 UUID cleanup 계약을 사용한다. 상세: [복구 정책](IMMERSIVE-SESSION-RECOVERY.md).

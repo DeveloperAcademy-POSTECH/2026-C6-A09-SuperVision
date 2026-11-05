@@ -26,7 +26,7 @@ DevelopmentCourseController
 
 측정 플로우는 손 선택·기준 고정·세 동작 기록·자동/수동 완료와 관찰 범위 요약을 제공합니다. 클라이밍 코스는 런타임에 생성되고 Forest 환경 씬을 additive로 불러옵니다. 삭제된 Fade/Scroll/Sphere POC와 그 전용 스크립트는 현재 런타임 경로에 포함되지 않습니다.
 
-게임의 시스템 이탈·창 닫기 복구는 SwiftUI 앱 수명의 `DevelopmentSessionRecovery`가 담당합니다. Unity 갱신과 독립적으로 타이틀/조작 창을 복원하고, 늦게 실행되는 Unity에는 기존 명령2/지연 파괴 ACK로 이전 코스를 먼저 정리시킵니다. [복구 정책과 공유 키](IMMERSIVE-SESSION-RECOVERY.md).
+게임의 시스템 이탈·창 닫기 복구는 SwiftUI 앱 수명의 `DevelopmentSessionRecovery`가 담당합니다. 같은 프로세스의 진행 코스는 정지해 보관하고 명시적 이어하기에서 새 몰입 공간·추적·동일 코스/세대의 준비 및 재개 응답을 확인합니다. 보관 불가/타이틀 선택 시에는 기존 명령2/지연 파괴 ACK로 이전 코스를 정리합니다. [복구 정책과 공유 키](IMMERSIVE-SESSION-RECOVERY.md).
 
 | 구분 | 구현 상태 | 실기기 검증 |
 |---|---|---|

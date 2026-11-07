@@ -78,7 +78,15 @@ namespace SuperVision.ExperimentalClimb {
 #endif
             }
         }
-        public static string ReadDefaultFixture() => ReadFixture("wide");
+        #if UNITY_EDITOR
+        public static Func<string> EditorDefaultFixtureReader;
+#endif
+        public static string ReadDefaultFixture() {
+#if UNITY_EDITOR
+            if(EditorDefaultFixtureReader!=null)return EditorDefaultFixtureReader();
+#endif
+            return ReadFixture("wide");
+        }
         public static string ReadSyntheticFixture() => ReadFixture(FixtureName);
         static string ReadFixture(string name) {
             var asset=Resources.Load<TextAsset>("GeneratedWorkspaces/"+name);

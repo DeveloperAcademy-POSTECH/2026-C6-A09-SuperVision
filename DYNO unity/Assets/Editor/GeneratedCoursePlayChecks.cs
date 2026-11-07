@@ -18,6 +18,7 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
   SessionState.SetBool(Key,true);Attach();EditorApplication.isPlaying=true;
  }
  static void Tick(){try{
+  AudioListener.pause=true;AudioListener.volume=0;
   if(EditorApplication.timeSinceStartup-started>300)throw new Exception("Generated play timeout stage="+stage+" index="+index+" phase="+controller?.CurrentPhase);
   if(!EditorApplication.isPlaying||Time.frameCount==lastFrame)return;lastFrame=Time.frameCount;
   if(stage==0){
@@ -35,6 +36,10 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
    var plan=(PersonalizedCourse)run.Layout;
    Check(run.VisualsFitted&&controller.courseView.Backdrop.IsBuilt,"Final geometry ready");
    Check(plan.Generated&&plan.EndHeight==-.4f,"Generated fixed endpoint");
+   Check(plan.Input.isSynthetic,"Direct game uses bundled dummy with personalized settings enabled");
+   PersonalizedExperiment.EditorDefaultFixtureReader=()=>throw new Exception("Restart must retain its input snapshot");
+   Environment.SetEnvironmentVariable("DYNO_PERSONALIZED","0");
+   Debug.Log("DIRECT_DUMMY_SOURCE_PASS original personalized settings cannot require measurements");
    capturedSeed=plan.Seed;capturedContacts=plan.positions.ToArray();
    Check(Mathf.Abs(plan.GoalHeight-(PersonalizedExperiment.UpperDifficulty?10.584f:5.292f))<.00001f,"Default long / code-only short length");
    CheckMarkers(run,plan);
@@ -62,6 +67,11 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
    if(!paused&&run.Motor.Height>.1f){controller.Pause();paused=true;pauseFrames=12;wait=run.Motor.Height;return;}
    if(pauseFrames>0){Check(run.Motor.Height==wait,"Pause freezes real motor");if(--pauseFrames==0){controller.Resume();grabbed=aligned=false;hand=new Vector3(0,-.5f,.1f);wait=0;}return;}
    int target=route[index].Hold,h=route[index].Hand;var p=plan.positions[target]-Vector3.up*run.Motor.Height;
+   if(plan.RuntimeSupportLimited&&index+1<route.Length&&run.Motor.Height>=plan.PullLimitFor(target)-.00001f&&
+      run.Motor.Height>(index==0?0:route[index-1].DepartureHeight)+.05f&&plan.Pairs.All(pair=>pair.B!=target||pair.Completed)) {
+    Check(route[index].DepartureHeight-run.Motor.Height<.02f,"Only small actual-contact endpoint differences are tolerated");
+    run.SetPaused(true);run.SetPaused(false);hand=new Vector3(0,-.5f,.1f);grabbed=aligned=false;index++;wait=0;return;
+   }
    if(EditorApplication.timeSinceStartup-lastLog>10){lastLog=EditorApplication.timeSinceStartup;Debug.Log("GENERATED_REPLAY index="+index+" hold="+target+" body="+run.Motor.Height+" end="+route[index].DepartureHeight);}
    if(grabbed&&run.Motor.Grips.Held(h)!=target){run.SetPaused(true);run.SetPaused(false);grabbed=aligned=false;hand=new Vector3(0,-.5f,.1f);wait=0;}
    if(!grabbed){var approach=p;if(!aligned)approach.z=.08f;hand=Vector3.MoveTowards(hand,approach,.55f*dt);if(Vector3.Distance(hand,approach)<.001f)aligned=true;if(run.Motor.Grips.Held(h)==target){grabbed=true;wait=0;}}
@@ -97,7 +107,7 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
    controller.RequestReturnToTitle(()=>returned=true);stage=6;
   }else if(stage==6&&returned){
    Check(!controller.courseView.IsPrepared&&controller.CurrentPhase==DevelopmentCourseController.Phase.Title,"Acknowledged return clears content");
-   returned=false;controller.HandleCommand(1);stage=8;
+   PersonalizedExperiment.EditorDefaultFixtureReader=null;returned=false;controller.HandleCommand(1);stage=8;
   }else if(stage==8&&controller.CurrentPhase==DevelopmentCourseController.Phase.Playing){
    var fresh=(PersonalizedCourse)run.Layout;
    Check(fresh.Seed==GeneratedCourseDevelopment.FixedSeed&&fresh.Seed!=capturedSeed,"New game captures a fresh selection");
@@ -120,6 +130,6 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
   for(int i=0;i<hs.Length;i++){var contact=run.Holds[i].GetComponent<OrientedHoldContact>();var b=contact.LocalBounds;var corners=new Vector3[8];for(int n=0;n<8;n++)corners[n]=scenery.InverseTransformPoint(contact.transform.TransformPoint(b.center+Vector3.Scale(b.extents,new Vector3((n&1)==0?-1:1,(n&2)==0?-1:1,(n&4)==0?-1:1))));hs[i]=new Hold{id=i,role=p.Roles[i],contact=p.positions[i],orientation=p[i].rotation,corners=corners,mount=p.FacetFor(i).Center,localEndHeight=p.LocalEndHeights[i],maxMotorHeight=p.PullLimitFor(i)};}
   var back=controller.courseView.Backdrop;File.WriteAllText(path,JsonUtility.ToJson(new Fitted{seed=p.Seed,goalHeight=p.GoalHeight,minimumSummitHeight=run.MinimumSummitHeight,summitEdgeStart=back.SummitEdgeStart,summitEdgeEnd=back.SummitEdgeEnd,summitLanding=back.SummitLanding,holds=hs},true));
  }
- static void Finish(int code){if(code==0)Debug.Log("GENERATED_PLAY_PASS fixture="+fixture+" upper="+PersonalizedExperiment.UpperDifficulty+" motor, all B, summit two hands, landing, pause, restart, title acknowledgment");GeneratedCourseDevelopment.FixedSeed=null;GeneratedCourseDevelopment.UseShortCourse=false;GeneratedCourseDevelopment.ShowHoldMarkers=false;SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
+ static void Finish(int code){PersonalizedExperiment.EditorDefaultFixtureReader=null;if(code==0)Debug.Log("GENERATED_PLAY_PASS fixture="+fixture+" upper="+PersonalizedExperiment.UpperDifficulty+" motor, all B, summit two hands, landing, pause, restart, title acknowledgment");GeneratedCourseDevelopment.FixedSeed=null;GeneratedCourseDevelopment.UseShortCourse=false;GeneratedCourseDevelopment.ShowHoldMarkers=false;SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(code);}
 }
 #endif

@@ -37,7 +37,6 @@ namespace SuperVision.CourseStart
             }
         }
         // Capture the input source; every direct game still uses the generated course.
-        bool usePersonalizedSession;
         Coroutine preparation;
         bool referenceConfigured;
         string workspaceSnapshot;
@@ -213,7 +212,6 @@ namespace SuperVision.CourseStart
         IEnumerator Prepare()
         {
             CurrentPhase = Phase.Preparing;
-            usePersonalizedSession = measuredHand < 0 && PersonalizedExperiment.Enabled;
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("prepare-begin");
 #endif
@@ -224,8 +222,7 @@ namespace SuperVision.CourseStart
                 if (UseGeneratedCourse)
                 {
                     if (workspaceSnapshot == null)
-                        workspaceSnapshot = !usePersonalizedSession ? PersonalizedExperiment.ReadDefaultFixture() :
-                            PersonalizedExperiment.UseSyntheticExample ? PersonalizedExperiment.ReadSyntheticFixture() : PersonalizedExperiment.ReadWorkspace();
+                        workspaceSnapshot = PersonalizedExperiment.ReadDefaultFixture();
                     if (ReachWorkspaceReader.Read(workspaceSnapshot).workflowStatus != "completed")
                         throw new InvalidOperationException("측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.");
                 }

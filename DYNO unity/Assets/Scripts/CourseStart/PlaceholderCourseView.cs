@@ -361,9 +361,7 @@ namespace SuperVision.CourseStart
                 camera = null;
             }
             hasPreviousCameraCullingMask = false;
-            if (entryVeil != null) Destroy(entryVeil);
-            if (entryVeilMaterial != null) Destroy(entryVeilMaterial);
-            entryVeil = null; entryVeilMaterial = null;
+            if (!preserveEntryVeil) DisposeEntryVeil();
             nativeSkyboxShown = false;
             forestEnvironment?.Restore();
             if (forestEnvironmentScene.IsValid() && forestEnvironmentScene.isLoaded)

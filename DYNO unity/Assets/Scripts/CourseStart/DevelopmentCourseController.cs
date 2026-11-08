@@ -88,6 +88,7 @@ namespace SuperVision.CourseStart
             Debug.LogWarning("[DevelopmentCourse] "+reason);
         }
         SpatialGameControls controls;
+        Coroutine returnTransition;
         Action titleReturnAcknowledgment;
         int titleReturnFrame;
         UnityEngine.Object[] titleReturnObjects;
@@ -159,7 +160,7 @@ namespace SuperVision.CourseStart
                 if (courseView != null) courseView.PersonalizedWorkspaceJSON = null;
                 Begin();
             }
-            else if (command == 2) ReturnToTitle();
+            else if (command == 2) ReturnToTitleWithTransition();
             else if (command == 3) Resume();
             else if (command == 4) Pause();
             else if (command == 5) EndSession(1);
@@ -485,18 +486,96 @@ namespace SuperVision.CourseStart
         public void RequestReturnToTitle(Action acknowledgment)
         {
             titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls };
-            ReturnToTitle();
             titleReturnAcknowledgment = acknowledgment;
             titleReturnFrame = Time.frameCount;
+            ReturnToTitleWithTransition();
+        }
+
+        bool CanAnimateReturn => courseView != null && courseView.IsPrepared && courseView.IsEnvironmentReady &&
+            (CurrentPhase == Phase.Playing || CurrentPhase == Phase.Paused || CurrentPhase == Phase.Ending ||
+             CurrentPhase == Phase.Results || CurrentPhase == Phase.Countdown || CurrentPhase == Phase.Starting);
+
+        void ReturnToTitleWithTransition()
+        {
+            if (returnTransition != null) return;
+            if (!CanAnimateReturn) { ReturnToTitle(); return; }
+            returnTransition = StartCoroutine(ReturnToTitleSequence());
+        }
+
+        IEnumerator ReturnToTitleSequence()
+        {
+            CurrentPhase = Phase.Dissolving;
+            courseAudio?.StopClimb();
+            courseView.SetPaused(true);
+            controls?.SetDimmed(true);
+
+            // Reverse the visible course in the opposite order from entry: the upper
+            // holds retire first, then the summit of the rock face lowers to the floor.
+            float elapsed = 0;
+            const float holdRetireSeconds = 2.4f;
+            while (elapsed < holdRetireSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                courseView.SetHoldReveal(1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / holdRetireSeconds)));
+                yield return null;
+            }
+            courseView.SetHoldReveal(0);
+
+            elapsed = 0;
+            const float cliffRetireSeconds = 4.2f;
+            while (elapsed < cliffRetireSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                courseView.SetCliffReveal(1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / cliffRetireSeconds)));
+                yield return null;
+            }
+            courseView.SetCliffReveal(0);
+
+            // Keep the forest in place until the same centre-out white cover is opaque.
+            // Behind it we restore the camera and unload the additive environment.
+            elapsed = 0;
+            const float coverSeconds = 2.2f;
+            while (elapsed < coverSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                courseView.CoverWithEntryVeil(Mathf.Clamp01(elapsed / coverSeconds));
+                yield return null;
+            }
+            courseView.CoverWithEntryVeil(1);
+            if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; }
+            courseView.Clear(preserveEntryVeil: true);
+            yield return null;
+
+            // The actual room is now behind an opaque veil. Open it from the centre just
+            // as the climbing environment was opened on entry.
+            elapsed = 0;
+            const float roomRevealSeconds = 1.15f;
+            while (elapsed < roomRevealSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                courseView.RevealThroughEntryVeil(Mathf.Clamp01(elapsed / roomRevealSeconds));
+                yield return null;
+            }
+            courseView.HideEntryVeil();
+            courseView.DisposeEntryVeil();
+            returnTransition = null;
+            CompleteReturnToTitle(environmentAlreadyCleared: true);
         }
         public void ReturnToTitle()
+        {
+            if (returnTransition != null) { StopCoroutine(returnTransition); returnTransition = null; }
+            CompleteReturnToTitle();
+        }
+        void CompleteReturnToTitle(bool environmentAlreadyCleared = false)
         {
             if (resumePreparation != null) StopCoroutine(resumePreparation);
             resumePreparation = null; resumeReady = false; SystemSuspended = false; hasResumeAnchor = false;
             RestoreRetainedRendering();
             if (preparation != null) StopCoroutine(preparation);
             courseAudio?.StopClimb();
-            preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;
+            preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; }
+            if (environmentAlreadyCleared) courseView?.DisposeEntryVeil(); else courseView?.Clear();
+            Countdown = 0; CurrentPhase = Phase.Title;
         }
     }
 }

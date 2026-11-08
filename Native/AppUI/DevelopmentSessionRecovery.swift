@@ -57,8 +57,9 @@ import UnityFramework
         // Window focus loss can also cause this notification. Pause, but only
         // abandon the run once the space is gone or the whole app backgrounds.
         let abandon = !hasForegroundSpace || UIApplication.shared.applicationState == .background
-        if abandon, suspendRetainedSession() { return }
-        if abandon { policy.applicationInterrupted() }
+        guard abandon else { return }
+        if suspendRetainedSession() { return }
+        policy.applicationInterrupted()
         let d = UserDefaults.standard
         if d.integer(forKey: "DYNO.Development.phase") == 3 { d.set(4, forKey: "DYNO.Development.command") }
         ReachUnityTransport.configure(right: true, running: false)

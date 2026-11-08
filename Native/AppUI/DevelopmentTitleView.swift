@@ -11,6 +11,29 @@ import QuartzCore
 import UnityFramework
 import UIKit
 
+// A new immersive space can publish one usable frame while its providers are still
+// restarting.  Starting a course on that frame made the result-to-game transition
+// depend on an accidental narration delay.  Require a short continuous window of
+// fresh head-tracking frames instead of a fixed delay.
+private struct GameSpaceReadiness {
+    private var readySince: CFTimeInterval?
+
+    mutating func accepts(_ frame: UnitySensorFrame?, received: CFTimeInterval,
+                          openedAt: CFTimeInterval, now: CFTimeInterval,
+                          recoveryPending: Bool) -> Bool {
+        guard received > openedAt,
+              now - received >= 0, now - received < 0.25,
+              !recoveryPending,
+              frame?.immersiveReady == true,
+              frame?.headValid == true else {
+            readySince = nil
+            return false
+        }
+        if readySince == nil { readySince = now }
+        return now - (readySince ?? now) >= 0.5
+    }
+}
+
 // A single development entry point. Measurement implementation remains owned by ReachMeasure.
 struct DevelopmentTitleView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
@@ -150,7 +173,12 @@ struct DevelopmentTitleView: View {
         } catch { return "측정 결과를 게임으로 전달하지 못했어요." }
     }
 
-    await prepareDevelopmentReturnToTitle()
+    // A completed measurement is not an active climbing game.  In particular, do
+    // not send command 2 here: it stops the hand provider while the next immersive
+    // space is opening.  The normal Title route still performs its game teardown.
+    if result == nil {
+        await prepareDevelopmentReturnToTitle()
+    }
     await dismissSpace()
     didDismiss?()
     ReachMeasurementImmersion.setMeasuring(false)
@@ -160,8 +188,13 @@ struct DevelopmentTitleView: View {
     default: return "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
     }
     let openedAt = CACurrentMediaTime()
+    // This control starts Unity's hand provider.  It must happen before waiting
+    // for tracking; waiting for provider output first would be circular.
+    ReachUnityTransport.configure(right: right, running: true)
+    print("[MeasuredGameTransition] Game space opened; waiting for stable tracking")
     var sentAt: Date?
-    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 8 : 32) {
+    var readiness = GameSpaceReadiness()
+    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 12 : 32) {
         if let sentAt {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
@@ -170,22 +203,29 @@ struct DevelopmentTitleView: View {
             }
         } else {
             let (data, received) = ReachUnityTransport.readSensors()
-            if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
-               defaults.object(forKey: "DYNO.Development.recoveryCleanup") == nil,
-               let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
-                ReachUnityTransport.configure(right: right, running: true)
+            let now = CACurrentMediaTime()
+            let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data)
+            if readiness.accepts(frame, received: received, openedAt: openedAt, now: now,
+                                 recoveryPending: defaults.object(forKey: "DYNO.Development.recoveryCleanup") != nil) {
                 recovery.gameRequested()
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()
                 defaults.set(result == nil ? 1 : (right ? 10 : 9), forKey: "DYNO.Development.command")
+                print("[MeasuredGameTransition] Stable tracking confirmed; start command sent")
                 // The title follows Unity phases directly. Keep measured results open until Unity accepts them.
                 if result == nil { return nil }
             }
         }
         try? await Task.sleep(for: .milliseconds(50))
     }
-    await prepareDevelopmentReturnToTitle()
+    if sentAt != nil {
+        await prepareDevelopmentReturnToTitle()
+    } else {
+        cancelPendingDevelopmentGameStart()
+    }
+    defaults.removeObject(forKey: "DYNO.Development.measuredGame")
     await dismissSpace()
     recovery.gameEnded()
-    return "게임 공간을 준비하지 못했어요. 앉은 자리에서 정면을 보고 다시 시도해 주세요."
+    print("[MeasuredGameTransition] Timed out before Unity accepted the game start")
+    return "게임 공간의 추적 준비가 지연되고 있어요. 잠시 후 다시 시도해 주세요."
 }

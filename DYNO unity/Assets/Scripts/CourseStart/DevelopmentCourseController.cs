@@ -264,8 +264,8 @@ namespace SuperVision.CourseStart
                     deadline=Time.realtimeSinceStartupAsDouble+20;
                 }
                 bool built=false;
-                // Terrain footprints need fitted contacts. Prime models while camera-hidden,
-                // then reveal them later with the existing independent hold wave.
+                // Terrain footprints need fitted contacts. Prime models while camera-hidden;
+                // the finished world is revealed only after the transition cover is opaque.
                 try { courseView.Prepare(placement, measuredHand);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed(error.Message);}
                 if(!built)yield break;
@@ -281,37 +281,8 @@ namespace SuperVision.CourseStart
                     PreparationFailed("클라이밍 환경을 준비하지 못했어요. 잠시 후 다시 시작해 주세요.");
                     yield break;
                 }
-                CurrentPhase=Phase.Dissolving;
-                controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);controls.SetDimmed(true);
-                float elapsed=0;
-                // 1. Ground establishes the user's footing before any vertical object.
-                courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(0);
-                while(elapsed<2.4f && PlacementStillValid()) {
-                    elapsed+=Time.unscaledDeltaTime;
-                    courseView.SetFloorReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/2.4f)));
-                    courseView.SetHoldReveal(0);
-                    yield return null;
-                }
-                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
-
-                // 2. The forest/sky may begin after the ground, but is independent from
-                // the vertical climbing reveal so it never forces a black handoff.
-                elapsed=0;
-                while(elapsed<4.2f && PlacementStillValid()) {
-                    elapsed+=Time.unscaledDeltaTime;
-                    courseView.SetEnvironmentReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/3.8f)));
-                    // 3. Sweep the cliff from its floor edge to the summit.
-                    courseView.SetCliffReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/4.2f)));
-                    courseView.SetHoldReveal(0);
-                    yield return null;
-                }
-                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
-                courseView.SetFloorReveal(1); courseView.SetCliffReveal(1); courseView.SetEnvironmentReveal(1);
-
-                // 4. Only after the complete cliff is visible, reveal holds in a separate
-                // overlapping wave from the starting holds toward the summit. Hold models
-                // are allowed to fit while camera-hidden first; starting the wave before
-                // that completes caused launch-to-launch timing differences on device.
+                // Fit every hold while it is still excluded from the camera. The veil is
+                // intentionally not shown during this potentially slow preparation.
                 courseView.PrimeHoldReveal();
                 double holdVisualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
                 while (Time.realtimeSinceStartupAsDouble < holdVisualReadyDeadline &&
@@ -322,14 +293,66 @@ namespace SuperVision.CourseStart
                     PreparationFailed("홀드 모델을 준비하지 못했어요. 잠시 후 다시 시작해 주세요.");
                     yield break;
                 }
-                elapsed=0;
-                while(elapsed<2.4f && PlacementStillValid()) {
+
+                CurrentPhase=Phase.Dissolving;
+                controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);controls.SetDimmed(true);
+                // Replace per-asset growth with a single centre-out white cover. At full
+                // coverage, no generated mesh, terrain, skybox, or hold can be seen while
+                // its visibility flips to the final state.
+                float elapsed=0;
+                // Linger on the first white centre before it reaches the edge. This reads
+                // as the room gently whitening rather than a full-screen white flash.
+                const float coverSeconds=2.2f;
+                courseView.SetFloorReveal(0); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(0);
+                while(elapsed<coverSeconds && PlacementStillValid()) {
                     elapsed+=Time.unscaledDeltaTime;
-                    courseView.SetHoldReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/2.4f)));
+                    courseView.CoverWithEntryVeil(Mathf.Clamp01(elapsed/coverSeconds));
+                    yield return null;
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+
+                // Commit only the environment while the cover is opaque. The cliff and
+                // holds deliberately remain hidden so their familiar build-up starts in
+                // the already-settled forest, not behind the white transition veil.
+                courseView.SetFloorReveal(1); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(1);
+                yield return null;
+
+                elapsed=0;
+                const float revealSeconds=1.15f;
+                while(elapsed<revealSeconds && PlacementStillValid()) {
+                    elapsed+=Time.unscaledDeltaTime;
+                    courseView.RevealThroughEntryVeil(Mathf.Clamp01(elapsed/revealSeconds));
+                    yield return null;
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                courseView.HideEntryVeil();
+
+                // The procedural rock has a height-based reveal shader, so this restores
+                // the original floor-to-summit sweep without reintroducing per-asset
+                // animation into the forest itself.
+                elapsed=0;
+                const float cliffRevealSeconds=4.2f;
+                while(elapsed<cliffRevealSeconds && PlacementStillValid()) {
+                    elapsed+=Time.unscaledDeltaTime;
+                    courseView.SetCliffReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/cliffRevealSeconds)));
+                    courseView.SetHoldReveal(0);
+                    yield return null;
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                courseView.SetCliffReveal(1);
+
+                // Holds are already fitted but camera-hidden. Reveal them only after the
+                // whole rock face is visible, in the existing bottom-to-top overlap wave.
+                elapsed=0;
+                const float holdRevealSeconds=2.4f;
+                while(elapsed<holdRevealSeconds && PlacementStillValid()) {
+                    elapsed+=Time.unscaledDeltaTime;
+                    courseView.SetHoldReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/holdRevealSeconds)));
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.SetHoldReveal(1);
+
                 elapsed=0;
                 while(elapsed<3.6f && PlacementStillValid()) {
                     if(elapsed<3){

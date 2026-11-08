@@ -108,14 +108,16 @@ namespace SuperVision.CourseStart
                 hasPreviousCameraCullingMask = true;
                 camera.cullingMask &= ~(1 << IntroHiddenHoldLayer);
                 camera.clearFlags = CameraClearFlags.SolidColor;
-#if UNITY_VISIONOS && !UNITY_EDITOR
                 // The opening is deliberately mixed. Preserve the real room instead of
                 // replacing it with an abrupt opaque-black compositor frame.
+#if UNITY_VISIONOS && !UNITY_EDITOR
                 camera.backgroundColor = Color.clear;
-                CreateEntryVeil();
 #else
                 camera.backgroundColor = Color.black;
 #endif
+                // This is also created in the editor so the transition can be reviewed
+                // outside a device build. It starts completely transparent.
+                CreateEntryVeil();
             }
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
@@ -298,19 +300,11 @@ namespace SuperVision.CourseStart
             environmentReveal = Mathf.Clamp01(value);
 #if UNITY_VISIONOS && !UNITY_EDITOR
             if (camera != null) {
-                // A transparent-camera panorama needs a custom shader and therefore cannot
-                // reproduce the EXR skybox exactly. Dim the mixed room first, switch the
-                // original Skybox/Panoramic in while it is covered, then lift only the veil.
-                // The player sees a dissolve; the final image is Unity's authored skybox.
+                // Switch the authored Skybox/Panoramic only while the transition veil is
+                // fully covering it. The veil itself owns all visible fade/wipe opacity.
                 nativeSkyboxShown = environmentReveal >= NativeSkyboxCutover;
                 camera.clearFlags = nativeSkyboxShown ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
                 camera.backgroundColor = nativeSkyboxShown ? Color.black : Color.clear;
-            }
-            if (entryVeilMaterial != null) {
-                float veilOpacity = nativeSkyboxShown
-                    ? .72f * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(NativeSkyboxCutover, 1f, environmentReveal)))
-                    : .72f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, NativeSkyboxCutover, environmentReveal));
-                entryVeilMaterial.SetFloat("_Opacity", veilOpacity);
             }
 #else
             if (camera != null && forestEnvironment != null)
@@ -318,8 +312,45 @@ namespace SuperVision.CourseStart
 #endif
             forestEnvironment?.SetEnvironmentReveal(environmentReveal);
         }
+
+        /// <summary>
+        /// Expands an off-white cover from the centre of each eye. The world remains
+        /// hidden while this grows, so its render state can be committed atomically.
+        /// </summary>
+        public void CoverWithEntryVeil(float value)
+        {
+            // First let a small centre become white, then let that white expand. Raising
+            // opacity for the entire cover duration made the radial motion imperceptible
+            // and left the last frames feeling like a full-screen flash.
+            float centreOpacity = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .38f, value));
+            SetEntryVeilWipe(value, 1, centreOpacity);
+        }
+
+        /// <summary>Reveals the already-complete climbing world from the centre outward.</summary>
+        public void RevealThroughEntryVeil(float value) => SetEntryVeilWipe(value, -1, 1);
+
+        public void HideEntryVeil()
+        {
+            if (entryVeilMaterial == null) return;
+            entryVeilMaterial.SetFloat("_Opacity", 0);
+            if (entryVeil != null) entryVeil.SetActive(false);
+        }
+
+        void SetEntryVeilWipe(float value, float direction, float opacity)
+        {
+            if (entryVeilMaterial == null) return;
+            if (entryVeil != null && !entryVeil.activeSelf) entryVeil.SetActive(true);
+            entryVeilMaterial.SetFloat("_Opacity", Mathf.Clamp01(opacity));
+            entryVeilMaterial.SetFloat("_WipeProgress", Mathf.Clamp01(value));
+            entryVeilMaterial.SetFloat("_WipeDirection", direction);
+        }
         public void SetPaused(bool paused) { if (climbRun != null) climbRun.SetPaused(paused); }
-        public void Clear()
+        /// <summary>
+        /// Restores the original camera and retires the course. During the return-to-room
+        /// transition, keep the camera-attached veil alive long enough to uncover the
+        /// restored room from its centre.
+        /// </summary>
+        public void Clear(bool preserveEntryVeil = false)
         {
             if (content == null) return;
             environmentLoadVersion++;
@@ -349,6 +380,13 @@ namespace SuperVision.CourseStart
             if (Gloves != null) { Gloves.enabled = false; Gloves = null; }
             Amplification = null; // destroyed with content; OnDestroy resets the Swift amplifier
             Destroy(content); content = null; Backdrop = null; forestEnvironment=null;EnvironmentRoot=null;
+        }
+
+        public void DisposeEntryVeil()
+        {
+            if (entryVeil != null) Destroy(entryVeil);
+            if (entryVeilMaterial != null) Destroy(entryVeilMaterial);
+            entryVeil = null; entryVeilMaterial = null;
         }
 
         System.Collections.IEnumerator LoadAuthoredEnvironment(int requestVersion)
@@ -414,19 +452,27 @@ namespace SuperVision.CourseStart
         void CreateEntryVeil()
         {
             if (camera == null || entryVeil != null) return;
-            var shader = Resources.Load<Shader>("GameplayDim");
+            var shader = Resources.Load<Shader>("GameplayTransitionVeil");
             if (shader == null) return;
             entryVeil = GameObject.CreatePrimitive(PrimitiveType.Quad);
             entryVeil.name = "Forest entry veil";
             Destroy(entryVeil.GetComponent<Collider>());
             entryVeil.transform.SetParent(camera.transform, false);
-            entryVeil.transform.localPosition = new Vector3(0, 0, Mathf.Max(.3f, camera.nearClipPlane + .1f));
-            entryVeil.transform.localScale = Vector3.one * 20;
+            float distance = Mathf.Max(.3f, camera.nearClipPlane + .1f);
+            entryVeil.transform.localPosition = new Vector3(0, 0, distance);
+            // Match the camera's viewport exactly. UV 0.5 is therefore the centre of
+            // each rendered eye, including in single-pass stereo.
+            float height = camera.orthographic
+                ? camera.orthographicSize * 2f
+                : 2f * distance * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f);
+            entryVeil.transform.localScale = new Vector3(height * camera.aspect, height, 1);
             entryVeilMaterial = new Material(shader);
-            // Neutral rather than forest-coloured: the veil must not alter the source
-            // photograph while it is being revealed.
-            entryVeilMaterial.SetColor("_Color", new Color(.10f, .11f, .12f, 1));
+            // A soft off-white reads as a spatial transition without the glare of pure
+            // white. It also leaves the authored forest colours untouched underneath.
+            entryVeilMaterial.SetColor("_Color", new Color(.95f, .96f, .94f, 1));
             entryVeilMaterial.SetFloat("_Opacity", 0);
+            entryVeilMaterial.SetFloat("_WipeProgress", 0);
+            entryVeilMaterial.SetFloat("_WipeDirection", 1);
             entryVeil.GetComponent<Renderer>().sharedMaterial = entryVeilMaterial;
         }
 

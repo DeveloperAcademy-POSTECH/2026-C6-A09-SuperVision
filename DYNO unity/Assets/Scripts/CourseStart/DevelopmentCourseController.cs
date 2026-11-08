@@ -206,12 +206,15 @@ namespace SuperVision.CourseStart
         {
             if (CurrentPhase != Phase.Title) return;
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
+            // Do not carry a previous start's fallback notice into this new attempt.
+            PersonalizedExperiment.Status("");
             RemainingSeconds = 180; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             preparation = StartCoroutine(Prepare());
         }
         IEnumerator Prepare()
         {
+            const double placementTimeoutSeconds = 10;
             CurrentPhase = Phase.Preparing;
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("prepare-begin");
@@ -242,7 +245,7 @@ namespace SuperVision.CourseStart
                 PersonalizedExperiment.Status(error.Message);
                 courseView?.Clear(); CurrentPhase = Phase.Error; preparation = null; yield break;
             }
-            double deadline=Time.realtimeSinceStartupAsDouble+20;
+            double deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
             while(Time.realtimeSinceStartupAsDouble<deadline)
             {
                 var gate=new CoursePlacementGate();
@@ -256,13 +259,31 @@ namespace SuperVision.CourseStart
 #endif
                     yield return null;
                 }
+                if (!ready)
+                {
+                    // Give a Floor classification the final sampling opportunity. If it is
+                    // still unavailable but head tracking is sound, use the documented
+                    // eye-to-floor fallback rather than failing the whole course start.
+                    var fallbackSample = ReadPlacementSample();
+                    if (gate.Observe(fallbackSample, out placement)) ready = true;
+                    else if (gate.CanPlaceWithFallback(fallbackSample))
+                    {
+                        placement = fallbackSample;
+                        ready = true;
+                        int centimeters = Mathf.RoundToInt(Mathf.Clamp(courseView.groundStyle.eyeClearance, .8f, 1.4f) * 100f);
+                        PersonalizedExperiment.Status($"바닥을 찾지 못해 기본 설정으로 공간을 배치합니다 · 바닥 높이: 머리에서 {centimeters}cm 아래");
+#if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
+                        PlacementDiagnostics.Mark("placement-floor-fallback");
+#endif
+                    }
+                }
                 if(!ready)break;
                 if(UseGeneratedCourse && !referenceConfigured) {
                     courseView.PersonalizedWorkspaceJSON=workspaceSnapshot;
                     courseView.generatedSettings.upper=PersonalizedExperiment.UpperDifficulty;
                     courseView.courseSeed=PersonalizedExperiment.CourseSeed;
                     referenceConfigured=true;
-                    deadline=Time.realtimeSinceStartupAsDouble+20;
+                    deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
                 }
                 bool built=false;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden;

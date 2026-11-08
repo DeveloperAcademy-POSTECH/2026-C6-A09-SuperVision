@@ -159,7 +159,15 @@ fileprivate struct DevelopmentGameMenu: View {
         ZStack {
         Group {
             if game.phase == 1 {
-                ProgressView("정면을 보고 잠시 기다려 주세요")
+                VStack(spacing: 10) {
+                    ProgressView("정면을 보고 잠시 기다려 주세요")
+                    if !personalizedStatus.isEmpty {
+                        Text(personalizedStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
             } else if game.phase == 2 || game.phase == 9 {
                 VStack(spacing: 12) {
                     if game.phase == 2 { Text("시작까지").font(.system(size: 36, weight: .semibold)) }

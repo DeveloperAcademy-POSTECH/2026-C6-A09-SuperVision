@@ -282,7 +282,7 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | `RC_ReachAmpLoadWorkspaceJSON(const char*, int hand) -> int` | Unity → Swift | `workspace.json` 텍스트에서 설치 (개발 fixture) |
 | `RC_ReachAmpConfigure(float, float, float, float)` | Unity → Swift | maxGain, onsetFraction, marginBase, marginExtra |
 | `RC_ReachAmpSetHolds(const float*, const float*, int) -> int` | Unity → Swift | 홀드 중심 xyz×n, 반경 n (뻗는 중엔 무시) |
-| `RC_ReachAmpUpdate(float, float, float, double, int, float*) -> int` | Unity → Swift | 매 프레임 환측 손바닥 → 가상 손바닥 xyz + G |
+| `RC_ReachAmpUpdate(float, float, float, double, int, float*) -> int` | Unity → Swift | 매 프레임 환측 손바닥 → 오프셋 xyz(가상 − 필터 거친 손바닥, 측정 좌표 벡터) + G. 추적 안 되면 오프셋 0 |
 | `RC_ReachAmpSetHolding(int)` | Unity → Swift | 1 잡음(오프셋 고정), 0 놓음(서서히 복귀) |
 | `RC_ReachAmpEndReach()` / `RC_ReachAmpReset()` | Unity → Swift | 잡지 않고 뻗기 종료 / 오프셋 즉시 제거 |
 | `RC_ReachAmpBoundaryRayDistance(...) -> int` | Unity → Swift | 홀드 배치·디버그용 경계 거리 |

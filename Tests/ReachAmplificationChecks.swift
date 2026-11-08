@@ -43,6 +43,17 @@ func move(_ amp: inout ReachBoundaryAmplifier, from: SIMD3<Float>, to: SIMD3<Flo
 func rest(_ amp: inout ReachBoundaryAmplifier, at p: SIMD3<Float>, start time: inout Double, seconds: Double) -> [ReachBoundaryAmplifier.Output] {
     move(&amp, from: p, to: p, start: &time, seconds: seconds)
 }
+/// The paretic hand just let go of a hold where it rests: a reach may start here.
+func letGo(_ amp: inout ReachBoundaryAmplifier) {
+    amp.beginHold(); amp.endHold()
+}
+/// Climbing wall in front of `c`: holds 0.2 m apart vertically from −0.6 to +0.6 m, sides alternating.
+func climbingWall(center c: SIMD3<Float>, holdRadius: Float) -> [ReachBoundaryAmplifier.Hold] {
+    (-3...3).map { i in
+        let side: Float = i % 2 == 0 ? 0.12 : -0.12
+        return ReachBoundaryAmplifier.Hold(center: SIMD3<Float>(c.x + side, c.y + 0.2 * Float(i), c.z - 0.35), radius: holdRadius)
+    }
+}
 /// Virtual position may move at most (1 + rate) × the filtered real hand each frame.
 func checkContinuity(_ outputs: [ReachBoundaryAmplifier.Output], rate: Float, _ label: String) {
     for (a, b) in zip(outputs, outputs.dropFirst()) {
@@ -139,6 +150,7 @@ struct ReachAmplificationChecks {
             amp.setHolds([.init(center: hold, radius: holdRadius)])
             var time = 0.0
             var outputs = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+            letGo(&amp)
             var touched = false, touchedRealProgress: Float = 0
             outputs += move(&amp, from: rest0, to: rest0 + forward * (0.9 * R), start: &time, seconds: 1.0) { amp, out in
                 if !touched, simd_dot(out.virtualHand - rest0, forward) >= R {
@@ -164,6 +176,7 @@ struct ReachAmplificationChecks {
             amp.setHolds([.init(center: rest0 + forward * (R + holdRadius), radius: holdRadius)])
             var time = 0.0
             _ = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+            letGo(&amp)
             var grabbed: ReachBoundaryAmplifier.Output?
             var outputs = move(&amp, from: rest0, to: rest0 + forward * (0.85 * R), start: &time, seconds: 1.0) { amp, out in
                 if grabbed == nil, simd_dot(out.virtualHand - rest0, forward) >= R { grabbed = out; amp.beginHold() }
@@ -191,6 +204,7 @@ struct ReachAmplificationChecks {
             amp.setHolds([.init(center: rest0 + forward * (0.2 + holdRadius), radius: holdRadius)])
             var time = 0.0
             var outputs = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+            letGo(&amp)
             outputs += move(&amp, from: rest0, to: rest0 + forward * 0.2, start: &time, seconds: 1.0)
             check(outputs.contains { $0.phase == .reaching }, "inside reach departs")
             check(amp.currentTargets.allSatisfy { !$0.isAmplifiable }, "inside hold is not amplifiable")
@@ -205,6 +219,7 @@ struct ReachAmplificationChecks {
                           .init(center: rest0 + up * (boundaryUp + holdRadius), radius: holdRadius)])
             var time = 0.0
             var outputs = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+            letGo(&amp)
             outputs += move(&amp, from: rest0, to: rest0 + forward * 0.2, start: &time, seconds: 1.0)
             check(amp.currentTargets.filter(\.isAmplifiable).count == 1, "exactly the boundary hold is amplifiable")
             check(outputs.allSatisfy { simd_length($0.offset) < 0.003 }, "reach toward the inside hold is not pulled to the far one")
@@ -233,6 +248,7 @@ struct ReachAmplificationChecks {
             amp.setHolds([.init(center: c + back * 0.7, radius: holdRadius)])
             var time = 0.0
             var outputs = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+            letGo(&amp)
             outputs += move(&amp, from: rest0, to: rest0 + simd_normalize(c + back * 0.7 - rest0) * 0.3, start: &time, seconds: 1.0)
             check(amp.currentTargets.allSatisfy { $0.reach == nil && !$0.isAmplifiable }, "unknown direction: no reach, gain 1")
             check(outputs.allSatisfy { simd_length($0.offset) < 1e-6 }, "unknown direction: virtual = real")
@@ -251,6 +267,7 @@ struct ReachAmplificationChecks {
             exact.setHolds([.init(center: hold, radius: holdRadius)])
             time = 0
             _ = rest(&exact, at: rest0, start: &time, seconds: 0.5)
+            letGo(&exact)
             let path = move(&exact, from: rest0, to: rest0 + forward * (0.8 * R), start: &time, seconds: 1.0)
             let targetPoint = exact.currentTargets[0].position, reach = exact.currentTargets[0].reach!
             let departure = path.firstIndex { $0.phase == .reaching }!
@@ -261,6 +278,184 @@ struct ReachAmplificationChecks {
                 let g = ReachPaperAmplifier.rampedGain(progress: progress, reach: reach, maxGain: 1.4)
                 let expected = ReachPaperAmplifier.amplify(start: startPoint, hand: output.realHand, target: targetPoint, gain: g)
                 check(simd_distance(output.virtualHand, expected) < 0.002, "single-target output matches equations (1)–(4) with G(d)")
+            }
+        }
+        // (g) Mid-wall: holds above AND below the hand, as while climbing. Their middle is level
+        //     with the hand, so a reach up never came closer to it and never started.
+        //     All holds stay within maximumHoldDistance during the reach, so the middle cannot
+        //     shift as holds enter or leave that range.
+        let wall = climbingWall(center: c, holdRadius: holdRadius)
+        let released = 3, next = 5                              // same-side holds, 0.4 m apart
+        let wallPalm = wall[released].center + [0, 0, 0.06]     // just let go: palm in front of the hold
+        let wallGoal = wall[next].center + [0, 0, 0.06]
+        do {
+            let palm = wallPalm, goal = wallGoal
+            let middle = wall.map(\.center).reduce(SIMD3<Float>.zero, +) / Float(wall.count)
+            check(abs(middle.y - palm.y) < 0.01, "mid-wall setup: the holds' middle is level with the hand")
+            check(wall.allSatisfy { simd_distance($0.center, palm) < 1.1 && simd_distance($0.center, goal) < 1.1 }, "mid-wall setup: every hold stays in range")
+
+            var amp = ReachBoundaryAmplifier(model: uniform)
+            amp.setHolds(wall)
+            var time = 0.0
+            var outputs = rest(&amp, at: palm, start: &time, seconds: 0.5)
+            letGo(&amp)
+            outputs += move(&amp, from: palm, to: goal, start: &time, seconds: 1.0)
+            check(outputs.contains { $0.phase == .reaching }, "mid-wall reach up departs")
+            check(amp.currentTargets.contains { $0.holdIndex == next && $0.isAmplifiable }, "next hold beyond the boundary is amplifiable")
+            check(outputs.map(\.gain).max()! > 1.3 && outputs.map { simd_length($0.offset) }.max()! > 0.03, "mid-wall reach is amplified")
+            checkContinuity(outputs, rate: 0.8, "mid-wall reach")
+
+            // Pulling the hand back toward the body comes closer to no hold: no reach.
+            var back = ReachBoundaryAmplifier(model: uniform)
+            back.setHolds(wall)
+            time = 0
+            var pulled = rest(&back, at: palm, start: &time, seconds: 0.5)
+            letGo(&back)
+            pulled += move(&back, from: palm, to: palm + [0, 0, 0.15], start: &time, seconds: 0.6)
+            check(pulled.allSatisfy { $0.phase != .reaching }, "pulling the hand back does not start a reach")
+
+            // Holds moving with the scenery (the other hand pulls) never start a reach by themselves.
+            var still = ReachBoundaryAmplifier(model: uniform)
+            still.setHolds(wall)
+            time = 0
+            var resting = rest(&still, at: palm, start: &time, seconds: 0.5)
+            letGo(&still)
+            for k in 1...30 {
+                let drop = SIMD3<Float>(0, 0.01 * Float(k), 0)
+                still.setHolds(wall.map { ReachBoundaryAmplifier.Hold(center: $0.center - drop, radius: $0.radius) })
+                resting += rest(&still, at: palm, start: &time, seconds: 0.03)
+            }
+            check(resting.allSatisfy { $0.phase != .reaching }, "moving holds alone do not start a reach")
+        }
+        // (h) Where a reach may start. Raising the hand from the lap (outside the measured boundary)
+        //     used to be amplified from there: R = 0, so G jumped to Gmax and the glove ran far ahead.
+        //     Now the start point follows the hand until it is inside the boundary (or near the start
+        //     anchor), so the reach starts there with G = 1. The start point is never moved.
+        do {
+            let lap = c + SIMD3<Float>(0.05, -0.5, 0.15)
+            check(uniform.rayDistance(from: lap, direction: wallGoal - lap)?.distance == 0, "lap setup: the lap is outside the measured boundary")
+            let margin = ReachBoundaryAmplifier.Configuration().insideStartMargin
+            func isInside(_ p: SIMD3<Float>) -> Bool {
+                guard let r = uniform.radius(toward: p - c) else { return false }
+                return simd_distance(p, c) <= r.radius - margin + 1e-4
+            }
+            func raise(_ amp: inout ReachBoundaryAmplifier, time: inout Double) -> [ReachBoundaryAmplifier.Output] {
+                rest(&amp, at: lap, start: &time, seconds: 0.5) + move(&amp, from: lap, to: wallGoal, start: &time, seconds: 1.0)
+            }
+            /// Starts inside the boundary with G = 1 and no jump, 1:1 until then.
+            func checkStartsInside(_ amp: ReachBoundaryAmplifier, _ outputs: [ReachBoundaryAmplifier.Output], _ label: String,
+                                   hold: Int = next, minimumGain: Float = 1.3, start: SIMD3<Float>? = nil, targets: [ReachBoundaryAmplifier.Target]? = nil) {
+                guard let departure = outputs.firstIndex(where: { $0.phase == .reaching }), let s = start ?? amp.currentStart else {
+                    check(false, "\(label): reach departs"); return
+                }
+                check(isInside(s), "\(label): start point is inside the boundary")
+                check(outputs.contains { simd_distance($0.realHand, s) < 1e-5 }, "\(label): start point is a real hand position")
+                check(outputs[..<departure].allSatisfy { simd_length($0.offset) < 1e-6 }, "\(label): 1:1 before the reach starts")
+                check(outputs[departure].gain < 1.05 && simd_length(outputs[departure].offset) < 0.003, "\(label): G ≈ 1 and no jump at departure")
+                check((targets ?? amp.currentTargets).contains { $0.holdIndex == hold && $0.isAmplifiable }, "\(label): the hold beyond the boundary is amplifiable")
+                check(outputs.map(\.gain).max()! > minimumGain, "\(label): amplified toward the boundary (G \(outputs.map(\.gain).max()!))")
+                checkContinuity(outputs, rate: 0.8, label)
+            }
+
+            var anywhere = ReachBoundaryAmplifier(model: uniform)
+            anywhere.configuration.limitsReachStart = false
+            anywhere.setHolds(wall)
+            var time = 0.0
+            let unlimited = raise(&anywhere, time: &time)
+            let unlimitedEarly = unlimited.firstIndex { $0.gain > 1.3 }!
+            check(simd_distance(unlimited[unlimitedEarly].realHand, lap) < 0.1, "without the start rule G reaches Gmax within 10 cm of the lap")
+
+            var amp = ReachBoundaryAmplifier(model: uniform)
+            amp.setHolds(wall)
+            time = 0
+            let raised = raise(&amp, time: &time)
+            checkStartsInside(amp, raised, "raise from the lap")
+            check(raised[...unlimitedEarly].allSatisfy { $0.gain < 1.05 }, "raise from the lap: G still ≈ 1 where it used to be Gmax")
+            // Just outside the boundary (next to a hold) a reach needs the start anchor, and resting
+            // at the hold sets it: the next reach starts there and is amplified.
+            let highPalm = wall[6].center + [0, 0, 0.06]
+            check(!isInside(wallGoal) && !isInside(highPalm), "anchor setup: both palms are outside the boundary")
+            var outside = ReachBoundaryAmplifier(model: uniform)
+            outside.setHolds(wall)
+            time = 0
+            let noRest = move(&outside, from: wallGoal, to: highPalm, start: &time, seconds: 1.0)
+            check(noRest.allSatisfy { $0.phase != .reaching && simd_length($0.offset) < 1e-6 }, "outside the boundary without an anchor: 1:1")
+            outside.reset()
+            time += 1
+            let rested = rest(&outside, at: wallGoal, start: &time, seconds: 0.5)
+            let reach = move(&outside, from: wallGoal, to: highPalm, start: &time, seconds: 1.0)
+            check(reach.contains { $0.phase == .reaching } && reach.map { simd_length($0.offset) }.max()! > 0.02, "after resting at a hold the next reach is amplified")
+            check(outside.currentStart.map { s in (rested + reach).contains { simd_distance($0.realHand, s) < 1e-5 } } == true, "the start point is a real hand position")
+            checkContinuity(rested + reach, rate: 0.8, "reach after resting at a hold")
+
+            // Let go of a hold and lower the hand to the lap in view (passing the lower holds), then
+            // raise it again right away: lowering is not a reach, the raise is amplified from where
+            // the hand comes inside the boundary.
+            for from in [wallPalm, highPalm] {
+                var lowered = ReachBoundaryAmplifier(model: uniform)
+                lowered.setHolds(wall)
+                time = 0
+                _ = rest(&lowered, at: from, start: &time, seconds: 0.5)
+                letGo(&lowered)
+                let lowering = move(&lowered, from: from, to: lap, start: &time, seconds: 1.0)
+                check(lowering.allSatisfy { $0.phase != .reaching && simd_length($0.offset) < 1e-6 }, "lowering the hand past the lower holds is not a reach")
+                let raisedAgain = raise(&lowered, time: &time)
+                checkStartsInside(lowered, raisedAgain, "raise right after lowering the hand to the lap")
+            }
+            // A reach for a hold well below never starts; a sideways reach for a hold a little lower does.
+            var down = ReachBoundaryAmplifier(model: uniform)
+            down.setHolds([wall[1], wall[3]])                   // straight below, and the one let go of
+            time = 0
+            _ = rest(&down, at: wallPalm, start: &time, seconds: 0.5)
+            letGo(&down)
+            check(move(&down, from: wallPalm, to: wall[1].center + [0, 0, 0.06], start: &time, seconds: 1.0).allSatisfy { $0.phase != .reaching },
+                  "reaching down for a lower hold is not a reach")
+            var side = ReachBoundaryAmplifier(model: uniform)
+            let sideHold = ReachBoundaryAmplifier.Hold(center: wallPalm + SIMD3<Float>(-0.45, -0.1, -0.06), radius: holdRadius)
+            side.setHolds([sideHold])
+            time = 0
+            _ = rest(&side, at: wallPalm, start: &time, seconds: 0.5)
+            letGo(&side)
+            check(move(&side, from: wallPalm, to: sideHold.center + [0.06, 0, 0], start: &time, seconds: 1.0).contains { $0.phase == .reaching },
+                  "a sideways reach for a slightly lower hold still starts")
+
+            // Alternating hands: the paretic hand grabs and lets go, is lowered out of view, the
+            // other hand climbs (the wall moves down), then the paretic hand comes back into view
+            // and reaches for a hold beyond the boundary. The reach must be amplified again.
+            let climbed = wall.map { ReachBoundaryAmplifier.Hold(center: $0.center - [0, 0.2, 0], radius: $0.radius) }
+            let goalHold = climbed[6]
+            check(simd_distance(goalHold.center, c) - goalHold.radius > 0.5, "alternating setup: the next hold is beyond the boundary")
+            let reentry = c + SIMD3<Float>(-0.05, -0.4, -0.15)   // where the hand comes back into view
+            check(isInside(reentry), "alternating setup: the hand comes back into view inside the boundary")
+            var lost = ReachBoundaryAmplifier(model: uniform)
+            lost.setHolds(wall)
+            time = 0
+            _ = rest(&lost, at: wallPalm, start: &time, seconds: 0.5)
+            lost.beginHold()
+            _ = rest(&lost, at: wallPalm, start: &time, seconds: 0.5)
+            lost.endHold()
+            let lowering = move(&lost, from: wallPalm, to: wallPalm + [0, -0.15, 0.2], start: &time, seconds: 0.5)
+            check(lowering.allSatisfy { $0.phase != .reaching }, "alternating: lowering the paretic hand is not a reach")
+            time += 1.5                                           // out of view while the other hand climbs
+            lost.handNotTracked(time: time)
+            check(lost.setHolds(climbed), "holds update while the paretic hand is out of view")
+            // Grab as the game does: the amplified glove within contact padding (2.5 cm) of the hold.
+            var grab: (realGap: Float, frame: Int, start: SIMD3<Float>?, targets: [ReachBoundaryAmplifier.Target])?
+            var frame = 0
+            let back = move(&lost, from: reentry, to: goalHold.center + [0, 0, 0.06], start: &time, seconds: 1.2) { amp, out in
+                frame += 1
+                if grab == nil, simd_distance(out.virtualHand, goalHold.center) <= goalHold.radius + 0.025 {
+                    grab = (simd_distance(out.realHand, goalHold.center) - goalHold.radius, frame, amp.currentStart, amp.currentTargets)
+                    amp.beginHold()
+                }
+            }
+            check(simd_length(back[0].offset) < 1e-6, "back into view: the glove is on the real hand")
+            check(grab != nil, "back into view: the glove grabs the far hold")
+            if let grab {
+                let gained = back.prefix(grab.frame)
+                print("alternating reach: start \(grab.start.map { simd_distance($0, reentry) * 100 } ?? -1) cm from re-entry, reach R \(grab.targets.first { $0.holdIndex == 6 }?.reach ?? -1) m, G at grab \(gained.last!.gain), grab with the real palm \(grab.realGap * 100) cm short of the hold, offset \(simd_length(gained.last!.offset) * 100) cm")
+                checkStartsInside(lost, Array(gained), "back into view after tracking loss", hold: 6, minimumGain: 1.2, start: grab.start, targets: grab.targets)
+                check(grab.realGap > 0.05, "back into view: the glove grabs before the real hand gets there")
             }
         }
 
@@ -338,21 +533,31 @@ struct ReachAmplificationChecks {
         check([Float]().withUnsafeBufferPointer { b in [Float]().withUnsafeBufferPointer { r in rcReachAmpSetHolds(b.baseAddress, r.baseAddress, 0) } } == 1, "RC_ReachAmpSetHolds clears holds")
         var phases = Set<Int32>()
         let handStart = center + SIMD3<Float>(0, -0.15, -0.1)
+        // Same inputs into a local amplifier: the C ABI must return its offset (virtual − filtered palm).
+        var mirror = ReachBoundaryAmplifier(model: affected)
+        var largestOffset: Float = 0
         for i in 0..<180 {
             let progress = i < 45 ? 0 : Float(i - 45) / 135 * 0.3
             let p = handStart + SIMD3<Float>(0, 0, -progress)
             phases.insert(rcReachAmpUpdate(p.x, p.y, p.z, Double(i) / 90, 1, &out))
             check(out[0].isFinite && out[1].isFinite && out[2].isFinite && out[3] >= 1, "RC_ReachAmpUpdate output is finite")
+            let expected = mirror.update(hand: p, time: Double(i) / 90)
+            check(simd_distance(SIMD3<Float>(out[0], out[1], out[2]), expected.offset) < 1e-6 && out[3] == expected.gain,
+                  "RC_ReachAmpUpdate returns the offset from the filtered palm, not a position")
+            largestOffset = max(largestOffset, simd_length(expected.offset))
         }
         check(phases.contains(1) && phases.contains(2), "C ABI goes through resting and reaching")
+        check(largestOffset > 0.01, "C ABI offset grows while reaching")
+        _ = rcReachAmpUpdate(1, 2, 3, 2.0, 0, &out)
+        check(SIMD3<Float>(out[0], out[1], out[2]) == .zero && out[3] == 1, "untracked hand: zero offset, G = 1")
         rcReachAmpSetHolding(1)
         let heldPhase = rcReachAmpUpdate(handStart.x, handStart.y, handStart.z - 0.3, 2.01, 1, &out)
         check(heldPhase != 2, "RC_ReachAmpSetHolding(1) stops the reach")
         rcReachAmpSetHolding(0)
         rcReachAmpEndReach(); rcReachAmpReset()
-        check(rcReachAmpUpdate(handStart.x, handStart.y, handStart.z, 10, 1, &out) == 0 || out[0] == handStart.x, "reset drops the offset")
+        check(rcReachAmpUpdate(handStart.x, handStart.y, handStart.z, 10, 1, &out) >= 0 && SIMD3<Float>(out[0], out[1], out[2]) == .zero, "reset drops the offset")
         check(rcReachAmpUpdate(0, 0, 0, 10, 0, nil) == -1, "null output rejected")
 
-        print("PASS paper equations (1)–(4), G(d) ramp, directional boundary (observed/inferred/unknown, smooth, conservative), ray distance, inside/boundary/unknown holds, no-hold boundary target, continuity/release, workspace.json/store integration, latest-measurement loader and C ABI")
+        print("PASS paper equations (1)–(4), G(d) ramp, directional boundary (observed/inferred/unknown, smooth, conservative), ray distance, inside/boundary/unknown holds, mid-wall departure with holds above and below, reach start rule (inside the boundary or near the anchor: lap raise, lowering, alternating hands after tracking loss), no-hold boundary target, continuity/release, workspace.json/store integration, latest-measurement loader and C ABI (offset output)")
     }
 }

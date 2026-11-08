@@ -154,7 +154,9 @@ public func rcReachAmpSetHolds(_ centers: UnsafePointer<Float>?, _ radii: Unsafe
 }
 
 /// Paretic palm at `time` (monotonic seconds). tracked = 0 when the hand is not tracked.
-/// output[0...2] = virtual palm, output[3] = current gain.
+/// output[0...2] = offset to add to the real palm: virtual − filtered palm, in the measurement
+/// frame. It is a vector, not a position. Taken against the filtered palm, so the filter's lag
+/// never reaches the glove: with G = 1 the offset is zero. output[3] = current gain.
 /// Returns phase: 0 idle, 1 resting, 2 reaching; -1 invalid arguments.
 @_cdecl("RC_ReachAmpUpdate")
 public func rcReachAmpUpdate(_ x: Float, _ y: Float, _ z: Float, _ time: Double, _ tracked: Int32,
@@ -163,11 +165,11 @@ public func rcReachAmpUpdate(_ x: Float, _ y: Float, _ z: Float, _ time: Double,
     ReachAmplificationRuntime.lock.lock(); defer { ReachAmplificationRuntime.lock.unlock() }
     guard tracked != 0 else {
         ReachAmplificationRuntime.amplifier.handNotTracked(time: time)
-        output[0] = x; output[1] = y; output[2] = z; output[3] = 1
+        output[0] = 0; output[1] = 0; output[2] = 0; output[3] = 1
         return ReachAmplificationRuntime.amplifier.phase.rawValue
     }
     let result = ReachAmplificationRuntime.amplifier.update(hand: [x, y, z], time: time)
-    output[0] = result.virtualHand.x; output[1] = result.virtualHand.y; output[2] = result.virtualHand.z
+    output[0] = result.offset.x; output[1] = result.offset.y; output[2] = result.offset.z
     output[3] = result.gain
     return result.phase.rawValue
 }

@@ -20,6 +20,8 @@ namespace SuperVision.ExperimentalClimb
         readonly int[] groups;
         readonly bool[] challenge;
         public bool MainCourse { get; }
+        readonly bool approachStone;
+        public const float ApproachStoneRise=.6f;
         public bool FinalIsland { get; }
         public int StartMetres => FinalIsland ? 10 : 0;
         public bool LongReach { get; }
@@ -27,7 +29,7 @@ namespace SuperVision.ExperimentalClimb
         public const float Depth = .46f;
         public int HandFor(int hold)
         {
-            if (hold < 0 || hold >= Count) return -1;
+            if (approachStone || hold < 0 || hold >= Count) return -1;
             if (!MainCourse) return RequiredHand(hold);
             if (challenge[hold]) return -1;
             return hold % 8 == 1 ? 0 : hold % 8 == 2 ? 1 : -1;
@@ -44,11 +46,12 @@ namespace SuperVision.ExperimentalClimb
         public Bounds Bounds { get; }
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
         public CliffFacet FacetFor(int i) => Facets[groups[i]];
-        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false)
+        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false,bool approachStone=false)
         {
+            this.approachStone=approachStone;
             LongReach=longReach;
             MainCourse=mainCourse; FinalIsland=finalIsland;
-            holds=new Pose[mainCourse ? (finalIsland ? 34 : 30) : TutorialLine.Length];
+            holds=new Pose[approachStone ? 3 : mainCourse ? (finalIsland ? 34 : 30) : TutorialLine.Length];
             groups=new int[Count];
             challenge=new bool[Count];
             int first=0;
@@ -82,7 +85,7 @@ namespace SuperVision.ExperimentalClimb
             }
             if(mainCourse)
             {
-                float scale=(FinalIsland ? 10f : 8.8f)/GoalHeight;
+                float scale=(approachStone ? ApproachStoneRise : FinalIsland ? 10f : 8.8f-ApproachStoneRise)/GoalHeight;
                 foreach(var f in Facets)
                     for(int i=f.First;i<f.First+f.Count;i++)
                     {
@@ -130,11 +133,11 @@ namespace SuperVision.ExperimentalClimb
                 int g=groups[f.First];
                 var rng=new System.Random(Seed+g*71);
                 float Sample() => (float)rng.NextDouble();
-                bool broad=!MainCourse || f.Count>=5 || f.First+f.Count==Count;
+                bool broad=!approachStone && (!MainCourse || f.Count>=5 || f.First+f.Count==Count);
                 float width=MainCourse ? (broad ? 1.18f+Sample()*.60f : .56f+Sample()*.24f) : 3.6f;
                 float back=MainCourse ? (broad ? 1.2f+Sample()*1.5f : .52f+Sample()*.65f) : 3.65f;
                 float side=g%2==0 ? 1f : -1f;
-                if(MainCourse && f.First+f.Count==Count) width=2.6f;
+                if(MainCourse && !approachStone && f.First+f.Count==Count) width=2.6f;
                 float center=MainCourse ? side*width*(broad ? .36f : .23f) : 0;
                 float top=f.First+f.Count==Count ? summit : f.Top;
                 float bottom=MainCourse ? f.Bottom : -1.19f;

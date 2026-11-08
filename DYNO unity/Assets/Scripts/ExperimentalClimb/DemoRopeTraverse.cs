@@ -7,27 +7,31 @@ namespace SuperVision.ExperimentalClimb
     // All interaction points use the same seated course frame as the original holds.
     public sealed class DemoRopeTraverse : MonoBehaviour
     {
-        public enum Stage { Rest, Approach, Climb, Main, FinishLanding, Finished }
+        public enum Stage { Rest, Approach, Climb, Main, FinishLanding, Finished, ApproachStone }
         public Stage Phase { get; private set; }
-        public bool Resting => Phase == Stage.Rest || Phase == Stage.Approach;
+        public bool Resting => Phase == Stage.Rest || Phase == Stage.Approach || (Phase==Stage.ApproachStone && !StoneRun.HasGrabbed);
         public const int Knots = 6;
         public float Ascent => Climbed*Pitch + pulled;
         public const float Pitch = .20f;
         public int Climbed { get; private set; }
         public int LastHand { get; private set; } = -1;
         public Vector3 PanelCenter(int hand) => PanelYaw * new Vector3(hand == 0 ? -.105f : .105f,-.13f,.40f);
-        public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,.02f + Pitch*Climbed,.92f)));
+        float RopeDepth => StoneRun!=null ? .40f : .92f;
+        float RopeRise => StoneRun!=null ? FloatingDemoCourse.ApproachStoneRise : 0;
+        public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f + Pitch*Climbed,RopeDepth)));
         static readonly Quaternion DepartureTurn = Quaternion.Euler(0,6,0);
         // Moving one panel pitch along the arc puts the right palm at the former left palm.
         static readonly Quaternion PanelYaw=Quaternion.Euler(0,-28,0)*Quaternion.Euler(0,-2*Mathf.Atan2(.105f,.40f)*Mathf.Rad2Deg,0);
         public ExperimentalClimbRun MainRun { get; private set; }
-        Mesh mainMesh;
+        public ExperimentalClimbRun StoneRun {get;private set;}
+        Mesh stoneMesh,mainMesh;
         Transform mainFrame;
         Transform scenery, destination;
         readonly Dictionary<Material,Material> ropeMaterials = new Dictionary<Material,Material>();
         public float DestinationOpacity { get; private set; }
         const float RevealSeconds = .8f;
         const float ApproachSeconds = 1.4f;
+        const float AlignSeconds = 1.45f;
         Vector3 checkpoint, ropeBase, approachEnd, summitEnd, handAtGrab;
         GameObject panels;
         Material panelMaterial, rockMaterial;
@@ -49,10 +53,24 @@ namespace SuperVision.ExperimentalClimb
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
             var route = new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
+            if(tutorial.MainCourse)
+            {
+                var stone=new FloatingDemoCourse(tutorial.LongReach,true,approachStone:true);
+                var frame=new GameObject("Summit departure holds");
+                frame.transform.SetParent(transform,false);
+                frame.SetActive(false);
+                var body=new GameObject("Rope base stone");
+                body.transform.SetParent(frame.transform,false);
+                stoneMesh=stone.BuildIslands(stone[stone.Count-1].position.y+.06f);
+                body.AddComponent<MeshFilter>().sharedMesh=stoneMesh;
+                body.AddComponent<MeshRenderer>().sharedMaterial=rockMaterial;
+                StoneRun=frame.AddComponent<ExperimentalClimbRun>();
+                StoneRun.Initialize(prefab,body.transform,stone);
+            }
             mainFrame = new GameObject(route.FinalIsland ? "Upper islands" : "Lower islands").transform;
             mainFrame.SetParent(destination,false);
             mainFrame.gameObject.SetActive(false);
-            mainFrame.localPosition = new Vector3(0,Knots*Pitch,.52f);
+            mainFrame.localPosition = new Vector3(0,RopeRise+Knots*Pitch,RopeDepth-.40f);
             var rocks = new GameObject("Climbable floating stones").transform;
             rocks.SetParent(mainFrame,false);
             float deck=route[route.Count-1].position.y+.33f;
@@ -88,11 +106,12 @@ namespace SuperVision.ExperimentalClimb
             }
 
             // Each middle FBX supplies one visual and one climbable grip.
-            float y = .02f - Pitch*.5f;
+            float y = RopeRise+.02f - Pitch*.5f;
             AddSegment("RopeBottom",y-.16f,.16f);
             for (int i=0;i<Knots;i++) AddSegment("RopeMiddle",y+i*Pitch,Pitch);
             AddSegment("RopeTop",y+Knots*Pitch,Pitch*.5f+.02f);
             SetDestinationOpacity(0);
+            if(StoneRun!=null) return;
             panels = new GameObject("Two palm departure panels");
             panels.SetActive(false);
             panels.transform.SetParent(transform,false);
@@ -130,6 +149,15 @@ namespace SuperVision.ExperimentalClimb
             destination.localPosition = ropeBase;
 
 
+            if(StoneRun!=null)
+            {
+                destination.localRotation=Quaternion.identity;
+                destination.gameObject.SetActive(true);
+                StoneRun.gameObject.SetActive(true);
+                Phase=Stage.ApproachStone;
+                StoneRun.SetPaused(false);
+                return;
+            }
             // Install the sign in the terrain frame. Its post reaches the actual summit deck.
             var signRoot=new GameObject("Summit trail sign").transform;
             signRoot.SetParent(scenery,false);
@@ -219,7 +247,7 @@ namespace SuperVision.ExperimentalClimb
             if(!found || bounds.size.y < .0001f) throw new System.InvalidOperationException("Missing upright mesh: "+name);
             float scale=height/bounds.size.y;
             holder.localScale=Vector3.one*scale;
-            holder.localPosition=new Vector3(0,bottom,.92f)-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale;
+            holder.localPosition=new Vector3(0,bottom,RopeDepth)-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale;
         }
         static bool Fresh(ClimbHandFrame hand,double now) =>
             hand.tracked && now >= hand.sourceTime && now-hand.sourceTime <= .12;
@@ -232,6 +260,12 @@ namespace SuperVision.ExperimentalClimb
         public void ReturnToCheckpoint()
         {
             if(MainRun.Rope!=null) { MainRun.Rope.ReturnToCheckpoint(); return; }
+            if(Phase==Stage.ApproachStone)
+            {
+                StoneRun.ResetStoneStart();
+                scenery.localPosition=checkpoint;
+                return;
+            }
             if(Phase==Stage.Main || Phase==Stage.FinishLanding)
             {
                 if(MainRun.IsCompleted || MainRun.Summit!=null) return;
@@ -249,7 +283,7 @@ namespace SuperVision.ExperimentalClimb
 
 
             scenery.localRotation=Quaternion.identity;
-            destination.localRotation=Quaternion.Inverse(DepartureTurn)*PanelYaw;
+            destination.localRotation=PanelYaw;
             Phase=Stage.Rest; travel=0; Climbed=0; pulled=0; LastHand=-1; ResetGrip();
             SetDestinationOpacity(0); destination.gameObject.SetActive(false);
             scenery.localPosition=checkpoint; panels.SetActive(true);
@@ -257,6 +291,19 @@ namespace SuperVision.ExperimentalClimb
         public void ResetGrip() { gripping=-1; sampleTime=0; }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
+            if(Phase==Stage.ApproachStone)
+            {
+                travel+=dt;
+                if(DestinationOpacity<1) SetDestinationOpacity(Mathf.SmoothStep(0,1,travel/RevealSeconds));
+                scenery.localPosition=checkpoint+StoneRun.MovingRoot.localPosition;
+                if(StoneRun.IsCompleted)
+                {
+                    StoneRun.transform.SetParent(scenery,true);
+                    approachEnd=scenery.localPosition;
+                    Phase=Stage.Climb;
+                }
+                return;
+            }
             if(Phase==Stage.Main)
             {
                 // Carry the previous terrain through the next run in its own heading.
@@ -290,13 +337,16 @@ namespace SuperVision.ExperimentalClimb
             {
                 travel+=Mathf.Min(dt,.05f);
                 float alpha=Mathf.SmoothStep(0,1,Mathf.Clamp01(travel/RevealSeconds));
-                var turn=Quaternion.Slerp(Quaternion.identity,DepartureTurn,alpha);
+                float alignment=Mathf.SmoothStep(0,1,Mathf.Clamp01(travel/AlignSeconds));
+                var turn=Quaternion.Slerp(Quaternion.identity,DepartureTurn,alignment);
+                // The newly revealed route starts by the palms and settles along calibrated forward.
+                destination.localRotation=Quaternion.Inverse(turn)*Quaternion.Slerp(PanelYaw,Quaternion.identity,alignment);
                 scenery.localRotation=turn;
                 if(DestinationOpacity<1) SetDestinationOpacity(alpha);
                 panelMaterial.color=new Color(1,1,1,1-alpha);
                 if(alpha>=1 && panels.activeSelf) panels.SetActive(false);
-                float progress=Mathf.Clamp01((travel-RevealSeconds)/ApproachSeconds);
-                scenery.localPosition=turn*checkpoint+(PanelYaw*Vector3.back)*.52f*Mathf.SmoothStep(0,1,progress);
+                float progress=Mathf.Clamp01((travel-AlignSeconds)/ApproachSeconds);
+                scenery.localPosition=turn*checkpoint+Vector3.back*.52f*Mathf.SmoothStep(0,1,progress);
                 if(progress>=1)
                 {
                     approachEnd=scenery.localPosition;
@@ -343,6 +393,7 @@ namespace SuperVision.ExperimentalClimb
             if(panelMaterial!=null) Destroy(panelMaterial);
             if(rockMaterial!=null) Destroy(rockMaterial);
             if(mainMesh!=null) Destroy(mainMesh);
+            if(stoneMesh!=null) Destroy(stoneMesh);
             if(signMesh!=null) Destroy(signMesh);
             if(signMaterial!=null) Destroy(signMaterial);
         }

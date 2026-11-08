@@ -142,7 +142,7 @@ namespace SuperVision.CourseStart
             RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
             RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.CourseUsed ?? 0,
                 courseView?.ClimbRun?.CourseCount ?? 0, SimulatedEnd ? 1 : 0,
-                courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (int)rope.Phase + 1 : 0, courseView?.Demo == DemoTerrain.None ? 180 : 300, 0);
+                courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (rope.Resting ? 1 : (int)rope.Phase + 1) : 0, courseView?.Demo == DemoTerrain.None ? 180 : 300, 0);
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }

@@ -12,7 +12,7 @@ public static class FloatingDemoChecks
 {
     const string Key = "DYNO.FloatingDemo.Check";
     static DevelopmentCourseController controller;
-    static ClimbCourseReplay replay,mainReplay,upperReplay;
+    static ClimbCourseReplay replay,mainReplay,upperReplay,stoneReplay;
     static bool secondRest,mainJump;
     static float mainStroke;
     static int command = 12;
@@ -95,7 +95,7 @@ public static class FloatingDemoChecks
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
                     if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
-                        prepared.MainRun.Count != 30 || Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.8f)>.001f)
+                        prepared.MainRun.Count != 30 || Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.2f)>.001f)
                         throw new Exception("Tutorial sequence or main course length mismatch");
                     if(ClipSource("Forest")==null || ClipSource("CottageCore")!=null)
                         throw new Exception("Course must start with forest only");
@@ -163,21 +163,34 @@ public static class FloatingDemoChecks
                     }
                     else
                     {
-                        if(!secondRest){ secondRest=true; restAt=0; testedKnot=-1; }
-                        ReplayTraverse(lower,now);
+                        if(!secondRest){ secondRest=true; restAt=now; frozenTime=controller.RemainingSeconds; testedKnot=-1; }
+                        if(lower.Rope.Phase==DemoRopeTraverse.Stage.ApproachStone)
+                        {
+                            if(Quaternion.Angle(lower.transform.rotation,view.ClimbRun.transform.rotation)>.1f)
+                                throw new Exception("Main route must face the initial heading");
+                            if(now-restAt<.6)
+                            {
+                                if(!lower.Rope.Resting || Mathf.Abs(frozenTime-controller.RemainingSeconds)>.01f)
+                                    throw new Exception("Timer must stay paused until the first stone grip");
+                                return;
+                            }
+                            stoneReplay ??= new ClimbCourseReplay(lower.Rope.StoneRun,firstHold:0);
+                            stoneReplay.Tick((float)(now-previous),now);
+                        }
+                        else ReplayTraverse(lower,now);
                     }
                 }
                 else ReplayTraverse(view.ClimbRun, now);
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             if (command == 12)
             {
                 command = 15; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
-                replay = null; mainReplay=null; upperReplay=null; mainJump=false; mainStroke=0; secondRest=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
+                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;
             }
@@ -287,10 +300,10 @@ public static class FloatingDemoChecks
             if(wrong) hand=rope.LastHand;
             float startDelay=rope.LastHand<0?0:.30f;
             float travel=Mathf.Max(0,(float)age-(wrong?0:startDelay))*.25f;
-            var heading=Vector3.ProjectOnPlane(rope.PanelCenter(0)+rope.PanelCenter(1),Vector3.up).normalized;
+            var heading=Vector3.forward;
             var point=heading*.4f+Vector3.up*(.02f-travel);
             if(Vector3.Distance(Vector3.ProjectOnPlane(rope.ActiveKnot,Vector3.up),heading*.4f)>.007f)
-                throw new Exception("Approach must end facing the rope in the direction of the panels");
+                throw new Exception("Rope must be reachable straight ahead");
             if(hand==0) left=Frame(point,now); else right=Frame(point,now);
             if(wrong && Mathf.Abs(rope.ActiveKnot.y-.02f)>.005f) throw new Exception("Same hand earned rise");
         }

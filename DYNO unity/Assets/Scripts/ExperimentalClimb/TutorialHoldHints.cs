@@ -27,24 +27,25 @@ namespace SuperVision.ExperimentalClimb
             panel.gameObject.SetActive(false);
         }
 
-        string CurrentLesson(out float height)
+        string CurrentLesson(out Vector2 beside)
         {
-            height=0;
+            beside=default;
             if(run.Rope!=null) return null;
             float climb=run.Motor.Height;
             if(next>=run.Count-1 || climb>run.Layout.GoalHeight-.30f)
             {
-                height=run.Wall.SummitHeight-.15f;
+                beside=new Vector2(.44f,run.Wall.SummitHeight-.08f);
                 return "ledge";
             }
             if(next>=7 || climb>=1.55f)
             {
                 if(run.Tutorial.Completed || climb>FloatingDemoCourse.JumpDeck+.25f) return null;
-                height=FloatingDemoCourse.JumpDeck-.15f;
+                beside=new Vector2(.44f,FloatingDemoCourse.JumpDeck-.08f);
                 return run.Tutorial.ChargeSeconds>=SummitTopOut.FullCharge ? "jump" : "wait";
             }
             if(next>3) return null;
-            height=run.Layout[next].position.y+.08f;
+            var hold=run.Layout[next].position;
+            beside=new Vector2(hold.x+(hold.x<0 ? .20f : -.20f),hold.y);
             switch(next)
             {
                 case 0: return "grab";
@@ -58,13 +59,13 @@ namespace SuperVision.ExperimentalClimb
         {
             if(run.IsPaused || !run.VisualsFitted) {panel.gameObject.SetActive(false);return;}
             next=Mathf.Max(next,1+Mathf.Max(run.Motor.Grips.Held(0),run.Motor.Grips.Held(1)));
-            string desired=CurrentLesson(out float height);
+            string desired=CurrentLesson(out Vector2 beside);
             if(shown==null && desired!=null && presented.Add(desired))
             {
                 shown=desired;
                 age=closing=0;
                 material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+shown);
-                panel.localPosition=new Vector3(.19f,height,FloatingDemoCourse.Depth-.012f);
+                panel.localPosition=new Vector3(beside.x,beside.y,FloatingDemoCourse.Depth-.012f);
             }
             if(shown==null) {panel.gameObject.SetActive(false);return;}
             panel.gameObject.SetActive(true);

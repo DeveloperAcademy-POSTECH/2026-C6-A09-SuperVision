@@ -14,7 +14,13 @@ public sealed class ClimbCourseReplay
     public int Target { get; private set; } = 1;
     public int Acquired { get; private set; }
     public Vector3 HandPosition(int hand) => hands[hand];
-    public ClimbCourseReplay(ExperimentalClimbRun run) { this.run = run; }
+    readonly Func<int, Vector3> summitContact;
+    public ClimbCourseReplay(ExperimentalClimbRun run, Func<int, Vector3> summitContact = null, int firstHold = 1)
+    {
+        this.run = run;
+        this.summitContact = summitContact;
+        Target = firstHold;
+    }
 
     public void Tick(float deltaTime, double now)
     {
@@ -25,7 +31,7 @@ public sealed class ClimbCourseReplay
                 if(summit.Phase==SummitTopOut.Stage.Automatic || summit.Completed)continue;
                 if(summit.Grips.Held(0)>=0 && summit.Grips.Held(1)>=0)
                     hands[h]+=Vector3.down*.22f*dt;
-                else hands[h]=Vector3.MoveTowards(hands[h],summit.Point(h==0?.2f:.8f),.6f*dt);
+                else hands[h]=Vector3.MoveTowards(hands[h],summitContact != null ? summitContact(h) : summit.Point(h==0?.2f:.8f),.6f*dt);
             }
             run.SetSimulatedHands(Frame(0,now),Frame(1,now));return;
         }

@@ -42,19 +42,16 @@ struct DevelopmentTitleView: View {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("긴 코스 · 약 10.6m").foregroundStyle(.secondary)
-                        Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }.buttonStyle(.borderedProminent).disabled(opening)
-                        Picker("개발용 잡기 방식", selection: $gripMode) {
-                            Text("터치로 잡기").tag(0)
-                            Text("주먹으로 잡기").tag(1)
-                        }.pickerStyle(.segmented).disabled(pending || opening)
-                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
+                        Text("부유섬 비교 데모").font(.title2)
+                        Text("같은 열 개 홀드와 정상 긴 홀드 · 터치로 등반")
+                        Button("부유석과 부유섬") { Task { await startGame(command: 12) } }
+                            .buttonStyle(.borderedProminent).disabled(pending || opening)
+                        Button("투명 절벽") { Task { await startGame(command: 13) } }
+                            .disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text("측정 없이 내장 더미로 플레이합니다. 긴 코스 5개 중 하나를 무작위로 선택합니다.")
-                            .font(.footnote).foregroundStyle(.orange)
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
                         Text(UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
@@ -110,11 +107,12 @@ struct DevelopmentTitleView: View {
             if let error = recovery.resumeError { Text(error).font(.footnote).foregroundStyle(.secondary) }
         }.padding(30).frame(width: 540, height: 380).glassBackgroundEffect()
     }
-    @MainActor private func startGame() async {
+    @MainActor private func startGame(command: Int) async {
         guard !opening && !pending else { return }
+        gripMode = 0
         opening = true; launchError = nil
         defer { opening = false }
-        launchError = await openClimbingGame(result: nil, openSpace: openSpace, dismissSpace: dismissSpace)
+        launchError = await openClimbingGame(result: nil, directCommand: command, openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
@@ -133,7 +131,7 @@ struct DevelopmentTitleView: View {
 }
 
 // Both title and measurement results enter the same mixed Unity game space.
-@MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
+@MainActor func openClimbingGame(result: ReachWorkspaceResult?, directCommand: Int = 1, openSpace: OpenImmersiveSpaceAction,
                                  dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil) async -> String? {
     let defaults = UserDefaults.standard
     let recovery = DevelopmentSessionRecovery.shared
@@ -177,7 +175,7 @@ struct DevelopmentTitleView: View {
                 recovery.gameRequested()
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()
-                defaults.set(result == nil ? 1 : (right ? 10 : 9), forKey: "DYNO.Development.command")
+                defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")
                 // The title follows Unity phases directly. Keep measured results open until Unity accepts them.
                 if result == nil { return nil }
             }

@@ -19,6 +19,7 @@ namespace SuperVision.CourseStart
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
         public string PersonalizedWorkspaceJSON;
         public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
+        public DemoTerrain Demo { get; set; }
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall;
@@ -120,7 +121,7 @@ namespace SuperVision.CourseStart
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            IClimbLayout layout = string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
+            IClimbLayout layout = Demo != DemoTerrain.None ? (IClimbLayout)new FloatingDemoCourse() : string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
                 new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
             if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
             // Align the generated cliff's lowest edge to the captured real floor. This keeps
@@ -130,7 +131,7 @@ namespace SuperVision.CourseStart
                 ? placement.floorY
                 : placement.pose.position.y - Mathf.Clamp(groundStyle.eyeClearance, .8f, 1.4f);
             var coursePosition = placement.pose.position;
-            coursePosition.y = GroundWorldY - cliffBaseLocalY;
+            coursePosition.y = Demo == DemoTerrain.None ? GroundWorldY - cliffBaseLocalY : placement.pose.position.y;
             PlacementPose = placement.pose;
             CoursePose = new Pose(coursePosition, placement.pose.rotation);
             content.transform.SetPositionAndRotation(CoursePose.position, CoursePose.rotation);
@@ -145,6 +146,7 @@ namespace SuperVision.CourseStart
             // The additive forest has no camera, AR session or XR Origin.
             if (string.IsNullOrWhiteSpace(environmentSceneName))
                 throw new InvalidOperationException("Forest environment scene name is missing.");
+            Backdrop.Demo = Demo;
             Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall, groundStyle);
             climbRun.EnableSummit(Backdrop);
             // Do not merely hide active holds: a model swap can submit a renderer during its

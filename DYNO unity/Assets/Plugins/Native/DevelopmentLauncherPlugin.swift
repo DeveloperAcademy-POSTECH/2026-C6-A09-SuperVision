@@ -23,7 +23,7 @@ public func developmentPopCommand() -> Int32 {
         ReachUnityTransport.configure(right: true, running: false)
     }
     // A new course starts transparent; pause/resume preserves the current menu choice.
-    if [1, 6, 9, 10].contains(command) {
+    if [1, 6, 9, 10, 12, 13].contains(command) {
         UserDefaults.standard.set(0.0, forKey: "DYNO.Development.cliffOpacity")
     }
     return command

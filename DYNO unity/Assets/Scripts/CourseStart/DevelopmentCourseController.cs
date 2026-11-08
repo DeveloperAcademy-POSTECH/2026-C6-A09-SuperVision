@@ -33,7 +33,7 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR
                 if (LegacyCourseForChecks) return false;
 #endif
-                return measuredHand < 0;
+                return measuredHand < 0 && courseView.Demo == DemoTerrain.None;
             }
         }
         // Capture the input source; every direct game still uses the generated course.
@@ -151,9 +151,10 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             if(command!=0)PlacementDiagnostics.Mark("command", command);
 #endif
-            if (command == 1 || command == 9 || command == 10) {
+            if (command == 1 || command == 9 || command == 10 || command == 12 || command == 13) {
                 ReturnToTitle();
-                measuredHand = command == 1 ? -1 : command - 9;
+                courseView.Demo = command == 12 ? DemoTerrain.Islands : command == 13 ? DemoTerrain.Cliff : DemoTerrain.None;
+                measuredHand = command == 9 || command == 10 ? command - 9 : -1;
                 workspaceSnapshot = null;
                 referenceConfigured = false;
                 if (courseView != null) courseView.PersonalizedWorkspaceJSON = null;
@@ -226,7 +227,7 @@ namespace SuperVision.CourseStart
                     if (ReachWorkspaceReader.Read(workspaceSnapshot).workflowStatus != "completed")
                         throw new InvalidOperationException("측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.");
                 }
-                else if (measuredHand < 0)
+                else if (measuredHand < 0 && courseView.Demo == DemoTerrain.None)
                 {
                     if (syntheticInput == null) throw new InvalidOperationException("Development input missing");
                     // Only the legacy Editor regression uses this seeded layout.

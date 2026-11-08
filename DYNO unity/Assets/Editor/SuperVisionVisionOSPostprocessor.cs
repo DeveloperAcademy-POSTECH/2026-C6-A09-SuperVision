@@ -26,8 +26,8 @@ public static class SuperVisionVisionOSPostprocessor
     private const string OldAppUIProjectPath = "SuperVision/RehabBridgeProbeViews.swift";
     private const string WindowMarker = "// SUPERVISION AUTO WINDOW GROUPS";
     private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
-    private const string AppDisplayName = "DYNO";
-    private const string AppBundleIdentifier = "com.SuperVision.DYNO";
+    private const string AppDisplayName = "DYNO Floating Demo";
+    private const string AppBundleIdentifier = "dev.supervision.floatingdemo";
     private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
         ? "DYNOExperimentIcon" : "DYNOAppIcon";
 

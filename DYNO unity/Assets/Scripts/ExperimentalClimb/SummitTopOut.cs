@@ -43,8 +43,10 @@ namespace SuperVision.ExperimentalClimb
         }
         public float Height(int hold)=>EdgeStart.y;
         public Vector3 Point(float t)=>Vector3.Lerp(EdgeStart,EdgeEnd,Mathf.Clamp01(t))+Offset;
+        public Func<Vector3,float> SurfaceDistance { private get; set; }
         public float Distance(int hold,Vector3 p)
         {
+            if (SurfaceDistance != null) return SurfaceDistance(p);
             // Strict 60cm horizontal extent; padding must not extend beyond either endpoint.
             Vector3 a=Point(0),b=Point(1);
             if(p.x<a.x || p.x>b.x)return float.PositiveInfinity;

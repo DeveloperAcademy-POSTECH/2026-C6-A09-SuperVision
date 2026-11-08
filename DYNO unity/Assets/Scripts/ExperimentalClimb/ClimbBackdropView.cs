@@ -8,6 +8,8 @@ namespace SuperVision.ExperimentalClimb
     // Presentation adapter: replace the style/assets without touching the climbing motor.
     public sealed class ClimbBackdropView : MonoBehaviour
     {
+        public DemoTerrain Demo { get; set; }
+        public WideHoldSurface SummitHold { get; private set; }
         public float FrontDepth { get; private set; }
         public bool IsVisible => face != null && face.enabled;
         public bool IsBuilt { get; private set; }
@@ -89,6 +91,22 @@ namespace SuperVision.ExperimentalClimb
             outlineMaterial.SetFloat("_RevealBottomY", layout.Bounds.min.y - style.bottomMargin);
             outlineMaterial.SetFloat("_RevealTopY", SummitHeight);
             outlineMaterial.SetFloat("_RevealFeather", .075f);
+            if (Demo == DemoTerrain.Islands)
+            {
+                var course = (FloatingDemoCourse)layout;
+                SurfaceMesh = course.BuildIslands(SummitHeight);
+                BaseRim = System.Array.Empty<Vector3>();
+                FloorReference = new Vector3(layout.Bounds.center.x,layout.Bounds.min.y-style.bottomMargin,FloatingDemoCourse.Depth);
+                gameObject.AddComponent<MeshFilter>().sharedMesh = SurfaceMesh;
+                face = gameObject.AddComponent<MeshRenderer>();
+                face.sharedMaterial = surfaceMaterial;
+                FrontDepth = SurfaceMesh.bounds.max.z;
+                SummitLanding = new Vector3(0,SummitHeight,FloatingDemoCourse.Depth+.6f);
+                FitSummitHold();
+                IsBuilt = true;
+                Apply();
+                return;
+            }
             var geometry=NaturalCliffMesh.Build(layout,style,SummitHeight,footprints);
             SurfaceMesh=geometry.Mesh;
             BaseRim=geometry.BaseRim;
@@ -120,7 +138,31 @@ namespace SuperVision.ExperimentalClimb
             SummitLanding=new Vector3(centerX,SummitHeight,Mathf.Min(back-.25f,Mathf.Max(SummitEdgeStart.z,SummitEdgeEnd.z)+.55f));
             chalk=new GameObject("Summit grip chalk — central 60cm").AddComponent<SummitEdgeView>();
             chalk.transform.SetParent(transform,false);chalk.Build(SummitEdgeStart,SummitEdgeEnd,front.Slope.y);
+            if (Demo == DemoTerrain.Cliff)
+            {
+                SummitLanding = new Vector3(0,SummitHeight,FloatingDemoCourse.Depth+.6f);
+                FitSummitHold();
+            }
             IsBuilt=true;Apply();
+        }
+        void FitSummitHold()
+        {
+            var holder = new GameObject("Summit long hold 87").transform;
+            holder.SetParent(transform,false);
+            var prefab = Resources.Load<GameObject>("WideHoldModels/Holds05");
+            var model = Instantiate(prefab,holder,false);
+            model.transform.localRotation = Quaternion.Euler(-90,0,0);
+            var contact = holder.gameObject.AddComponent<OrientedHoldContact>();
+            contact.Fit();
+            var bounds = contact.LocalBounds;
+            float scale = SummitTopOut.Width / bounds.size.x;
+            holder.localScale = Vector3.one * scale;
+            holder.localPosition = new Vector3(0,SummitHeight,FloatingDemoCourse.Depth+.008f)
+                - new Vector3(bounds.center.x,bounds.center.y,bounds.max.z) * scale;
+            SummitHold = holder.gameObject.AddComponent<WideHoldSurface>();
+            SummitHold.Initialize(contact);
+            SummitEdgeStart = transform.InverseTransformPoint(SummitHold.FrontPoint(0));
+            SummitEdgeEnd = transform.InverseTransformPoint(SummitHold.FrontPoint(1));
         }
         void ApplyRockTexture(Material material)
         {
@@ -171,12 +213,15 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
             if(!manualOpacity)requested=RC_DevelopmentCliffOpacity();
 #endif
+            if (Demo != DemoTerrain.None) requested = Demo == DemoTerrain.Islands ? 1 : 0;
             Opacity=Mathf.MoveTowards(Opacity,requested,Time.unscaledDeltaTime/.25f);Apply();
         }
         void Apply()
         {
             if(surfaceMaterial==null)return;
             chalk?.SetReveal(reveal);
+            if (SummitHold != null && SummitHold.gameObject.activeSelf != (reveal > .99f))
+                SummitHold.gameObject.SetActive(reveal > .99f);
             surfaceMaterial.SetFloat("_Reveal",reveal);surfaceMaterial.SetFloat("_Opacity",Opacity);
             // Until the reveal finishes this must remain genuinely transparent. Writing
             // depth while invisible would cut a black hole into the mixed-space view.

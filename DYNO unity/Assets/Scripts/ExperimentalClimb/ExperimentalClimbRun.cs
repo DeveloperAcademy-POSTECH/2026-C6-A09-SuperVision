@@ -151,7 +151,11 @@ namespace SuperVision.ExperimentalClimb
                     // Seat-relative eye clearance; movement of scenery preserves live HMD tracking.
                     var landing=new Vector3(0,-(a.y+summitEyeClearance),-summitBackdrop.SummitLanding.z);
                     if(approachingSummit==null)
+                    {
                         approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest,summitTravelSeconds);
+                        if (summitBackdrop.SummitHold != null)
+                            approachingSummit.SurfaceDistance = point => summitBackdrop.SummitHold.Distance(transform.TransformPoint(point));
+                    }
                     else approachingSummit.UpdateApproach(a,b,landing);
                     approachingSummit.Step(left,right,now,Time.unscaledDeltaTime);
                     if(approachingSummit.Grips.Held(0)>=0 || approachingSummit.Grips.Held(1)>=0) {

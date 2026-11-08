@@ -10,13 +10,16 @@ import Combine
 import QuartzCore
 import UnityFramework
 import UIKit
+import ARKit
 
 // A single development entry point. Measurement implementation remains owned by ReachMeasure.
 struct DevelopmentTitleView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
+    @ObservedObject private var authorization = StartupARAuthorization.shared
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
     @State private var phase = 0
     @State private var gameSessionPresent = false
@@ -49,6 +52,10 @@ struct DevelopmentTitleView: View {
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
+                        if authorization.denied {
+                            Text("손 추적과 주변 환경 접근을 허용해야 측정과 게임을 이용할 수 있어요. 설정에서 DYNO의 권한을 확인해 주세요.")
+                                .font(.footnote).foregroundStyle(.orange)
+                        }
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
@@ -66,13 +73,20 @@ struct DevelopmentTitleView: View {
                 .glassBackgroundEffect()
             }
         }
-        .allowsHitTesting(!hiddenForGame)
+        .allowsHitTesting(!hiddenForGame && !authorization.requesting)
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
-            try? await Task.sleep(for: .milliseconds(1400))
+            // Let the splash appear before presenting system authorization sheets.
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            await authorization.requestIfNeeded()
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Initial activation must follow the splash task's ordering too.
+            if phase == .active && !showSplash { Task { await authorization.requestIfNeeded() } }
         }
         .onReceive(clock) { _ in
             guard !opening else { return }
@@ -188,4 +202,31 @@ struct DevelopmentTitleView: View {
     await dismissSpace()
     recovery.gameEnded()
     return "게임 공간을 준비하지 못했어요. 앉은 자리에서 정면을 보고 다시 시도해 주세요."
+}
+
+// Authorization can be requested in the title window. Data-provider ownership stays
+// with the existing measurement / Unity immersive sessions; this session never runs providers.
+@MainActor private final class StartupARAuthorization: ObservableObject {
+    static let shared = StartupARAuthorization()
+    @Published private(set) var requesting = false
+    @Published private(set) var denied = false
+    private let session = ARKitSession()
+    private var inFlight: Task<Void, Never>?
+
+    func requestIfNeeded() async {
+        if let inFlight { await inFlight.value; return }
+        requesting = true
+        let task = Task { @MainActor in
+            let types: [ARKitSession.AuthorizationType] = [.handTracking, .worldSensing]
+            let current = await session.queryAuthorization(for: types)
+            let needed = types.filter { current[$0] == .notDetermined }
+            if !needed.isEmpty { _ = await session.requestAuthorization(for: needed) }
+            let final = await session.queryAuthorization(for: types)
+            denied = types.contains { final[$0] == .denied }
+            requesting = false
+        }
+        inFlight = task
+        await task.value
+        inFlight = nil
+    }
 }

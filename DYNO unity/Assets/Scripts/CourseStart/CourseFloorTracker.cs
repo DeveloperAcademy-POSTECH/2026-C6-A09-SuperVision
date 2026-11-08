@@ -48,32 +48,28 @@ namespace SuperVision.CourseStart
             if (tracker.planes == null || !tracker.planes.enabled) return false;
 
             ARPlane classifiedFloor = null;
-            ARPlane unclassifiedLowest = null;
             float classifiedDistance = float.PositiveInfinity;
-            float unclassifiedDistance = float.NegativeInfinity;
             foreach (var plane in tracker.planes.trackables)
             {
                 if (plane == null || plane.trackingState != TrackingState.Tracking || plane.subsumedBy != null) continue;
                 if (Vector3.Dot(plane.transform.up, Vector3.up) < .96f) continue;
                 float belowHead = head.position.y - plane.transform.position.y;
-                if (belowHead < .25f || belowHead > 2.4f) continue;
+                // A floor must be meaningfully below the viewer. This rejects near-head
+                // surfaces even if their semantic classification arrives incorrectly.
+                if (belowHead < .5f || belowHead > 2f) continue;
 
                 if ((plane.classifications & PlaneClassifications.Floor) != 0)
                 {
                     if (belowHead < classifiedDistance) { classifiedDistance = belowHead; classifiedFloor = plane; }
                 }
-                // Classification may arrive after geometry. Until then, choosing the lowest
-                // plausible horizontal surface avoids mistaking a table for the user's floor.
-                else if (belowHead > unclassifiedDistance)
-                {
-                    unclassifiedDistance = belowHead;
-                    unclassifiedLowest = plane;
-                }
             }
 
-            var selected = classifiedFloor != null ? classifiedFloor : unclassifiedLowest;
-            if (selected == null) return false;
-            floorY = selected.transform.position.y;
+            // Do not promote an unclassified horizontal surface to a floor. At a desk that
+            // surface can be the tabletop, and committing it would permanently place the
+            // climbing course at table height. The placement gate waits for Floor before
+            // using its separately announced eye-height fallback after the timeout.
+            if (classifiedFloor == null) return false;
+            floorY = classifiedFloor.transform.position.y;
             return !float.IsNaN(floorY) && !float.IsInfinity(floorY);
         }
 #else

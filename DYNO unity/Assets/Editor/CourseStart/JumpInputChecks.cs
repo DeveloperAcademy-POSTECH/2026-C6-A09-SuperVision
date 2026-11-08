@@ -6,10 +6,42 @@ using UnityEngine;
 // Exercise real bilateral grip and motion history at two input rates.
 public static class JumpInputChecks
 {
+    static void VerifyFullPull(int rate)
+    {
+        var gesture=new ChargedJumpPull();
+        ClimbHandFrame Frame(float y,double t) => new ClimbHandFrame {
+            wristKnown=true, tracked=true, sourceTime=t, wrist=Vector3.up*y
+        };
+        var dt=1d/rate;
+        gesture.Arm(Frame(.08f,0),Frame(.08f,0),0,0);
+        bool fired=false;
+        for(int i=1;i<rate*1.6;i++)
+        {
+            double t=i*dt;
+            var left=Frame(Mathf.Max(-.04f,.08f-(float)t*.5f),t);
+            var right=Frame(Mathf.Max(-.04f,.08f-Mathf.Max(0,(float)t-.33f)*.36f),t);
+            right.tracked=false; // Distal finger invisible, wrist still valid.
+            if(t>.36 && t<.46) right.wristKnown=false;
+            var result=gesture.Step(left,right,t);
+            if(result==ChargedJumpPull.Result.Cancel) throw new Exception("Short dropout cancelled green");
+            if(result==ChargedJumpPull.Result.Launch)
+            {
+                if(right.wrist.y>-.015f || left.wrist.y>-.015f) throw new Exception("Early single-hand fire");
+                fired=true; break;
+            }
+        }
+        if(!fired) throw new Exception("Staggered head crossing failed");
+        gesture.Arm(Frame(.08f,0),Frame(.08f,0),0,0);
+        var loss=ChargedJumpPull.Result.Waiting;
+        for(int i=1;i<rate;i++) {loss=gesture.Step(default,default,i*dt); if(loss==ChargedJumpPull.Result.Cancel) break;
+            if(loss==ChargedJumpPull.Result.Launch) throw new Exception("Tracking loss launched");}
+        if(loss!=ChargedJumpPull.Result.Cancel) throw new Exception("Stale green retained");
+    }
     public static void Run()
     {
         foreach(int rate in new[]{60,90})
         {
+            VerifyFullPull(rate);
             var settings=new ClimbPrototypeSettings();
             var action=new SummitTopOut(new Vector3(-.3f,.35f,.45f),new Vector3(.3f,.35f,.45f),
                 new Vector3(0,-1,-1),settings,new PrototypeGripProvider(settings));

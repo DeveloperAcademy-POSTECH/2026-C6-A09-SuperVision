@@ -44,7 +44,7 @@ struct DevelopmentTitleView: View {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("머리 위의 긴 홀드를 양손으로 잡으세요. 초록색이 되면 양손을 가슴까지 내려 여러 홀드를 건너뜁니다.")
+                        Text("머리 위의 긴 홀드를 양손으로 잡으세요. 초록색이 되면 양손을 머리 높이 아래로 가볍고 빠르게 내리세요.")
                         Picker("리치 예시", selection: $longReach) {
                             Text("짧은 리치 예시").tag(false)
                             Text("긴 리치 예시").tag(true)

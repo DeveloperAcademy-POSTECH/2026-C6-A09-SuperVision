@@ -80,15 +80,17 @@ namespace SuperVision.ExperimentalClimb
         public float ChargeSeconds { get; private set; }
         public float JumpHeight { get; private set; }
         public bool GaugeVisible => JumpEnabled && chargeStart>=0 && Phase==Stage.Pulling;
+        readonly ChargedJumpPull chargedPull=new ChargedJumpPull();
+        bool pullArmed;
+        float armedHeight;
         float jumpTime;
         Vector3 launchOffset;
-        double chargeStart=-1, strokeStart=-1, lastDescent=-1;
-        float strokeHead, strokeTier;
+        double chargeStart=-1, lastDescent=-1;
+        float strokeTier;
         readonly Vector3[] raised=new Vector3[2];
-        readonly bool[] reachedChest=new bool[2];
         void ClearCharge()
         {
-            chargeStart=-1; ChargeSeconds=0; strokeStart=-1; lastDescent=-1; strokeTier=0; reachedChest[0]=reachedChest[1]=false;
+            pullArmed=false; chargeStart=-1; ChargeSeconds=0; lastDescent=-1; strokeTier=0;
         }
         void BeginJump(float height)
         {
@@ -151,41 +153,42 @@ namespace SuperVision.ExperimentalClimb
                 return;
             }
             var frames=new[]{left,right};var moves=new[]{Motion(0,left,now),Motion(1,right,now)};
+            if(pullArmed)
+            {
+                var result=chargedPull.Step(left,right,now);
+                if(result==ChargedJumpPull.Result.Launch) BeginJump(armedHeight);
+                else if(result==ChargedJumpPull.Result.Cancel) { Suspend(); Phase=Stage.Waiting; }
+                else if(result==ChargedJumpPull.Result.Waiting && Pulling(moves[0]) && Pulling(moves[1]))
+                {
+                    // An intentional slow pull on the surface can still climb the ledge.
+                    if (Distance(0,left.contact)<=settings.maximumGripSlack && Distance(0,right.contact)<=settings.maximumGripSlack)
+                        ApplyOrdinaryPull(moves);
+                }
+                if(pullArmed && armedHeight>.5f) ChargeSeconds=(float)(now-chargeStart);
+                return;
+            }
             // Once the stroke starts, the wrists must be allowed to leave the hold.
             // Allow each hand to reach the chest in its own frame.
             if(JumpEnabled && chargeStart>=0 && moves[0].valid && moves[1].valid)
             {
-                if(strokeStart<0 && Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>.06f)
+                if(Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>.06f)
                 {
                     // Keep the tier from the beginning of this stroke even if the hands
                     // cross a charge boundary on their way down from overhead.
                     if(lastDescent<0 || now-lastDescent>.10) strokeTier=ChargeSeconds;
                     lastDescent=now;
                 }
-                if(strokeStart<0 && strokeTier>=WeakCharge &&
+                if(strokeTier>=WeakCharge &&
                    (raised[0].y-left.wrist.y>.018f || raised[1].y-right.wrist.y>.018f) &&
                    Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>=.18f)
                 {
-                    strokeStart=now; strokeHead=HeadHeight;
-                }
-                if(strokeStart>=0)
-                {
-                    bool valid=now-strokeStart<=1.15;
-                    for(int h=0;h<2;h++)
-                    {
-                        var delta=frames[h].wrist-raised[h];
-                        valid &= delta.x*delta.x+delta.z*delta.z<.25f*.25f && delta.y<.10f;
-                        if(frames[h].wrist.y<=strokeHead-.27f && -delta.y>=.24f) reachedChest[h]=true;
-                    }
-                    if(valid)
-                    {
-                        if(reachedChest[0] && reachedChest[1]) BeginJump(strokeTier>=FullCharge?1f:.30f);
-                        return;
-                    }
-                    ClearCharge();
+                    chargedPull.Arm(left,right,now,HeadHeight);
+                    armedHeight=strokeTier>=FullCharge?1f:.30f;
+                    ChargeSeconds=strokeTier;
+                    pullArmed=true;
+                    return;
                 }
             }
-            else if(strokeStart>=0) ClearCharge();
             bool wasBoth=Grips.Held(0)>=0&&Grips.Held(1)>=0;
             for(int h=0;h<2;h++)
             {
@@ -203,6 +206,12 @@ namespace SuperVision.ExperimentalClimb
                     if(chargeStart<0) { chargeStart=now; raised[0]=left.wrist; raised[1]=right.wrist; }
                     for(int h=0;h<2;h++) if(frames[h].wrist.y>=raised[h].y) raised[h]=frames[h].wrist;
                     ChargeSeconds=(float)(now-chargeStart);
+                    if(ChargeSeconds>=FullCharge)
+                    {
+                        chargedPull.Arm(left,right,now,HeadHeight);
+                        armedHeight=1f;
+                        pullArmed=true;
+                    }
                 }
                 else if(Mathf.Min(left.wrist.y,right.wrist.y)<HeadHeight-.035f) ClearCharge();
                 if(moves[0].valid && moves[1].valid && moves[0].delta.y>0 && moves[1].delta.y>0)
@@ -212,6 +221,10 @@ namespace SuperVision.ExperimentalClimb
                 }
             }
             if(!wasBoth||!Pulling(moves[0])||!Pulling(moves[1]))return;
+            ApplyOrdinaryPull(moves);
+        }
+        void ApplyOrdinaryPull(ClimbMotion[] moves)
+        {
             // Common movement, never the sum. A stationary hand cannot earn bilateral rise.
             Pull+=Mathf.Min(-moves[0].delta.y,-moves[1].delta.y);
             Offset=Vector3.down*Pull;

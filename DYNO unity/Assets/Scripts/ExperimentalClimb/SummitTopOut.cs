@@ -81,13 +81,13 @@ namespace SuperVision.ExperimentalClimb
         public bool GaugeVisible => JumpEnabled && chargeStart>=0 && Phase==Stage.Pulling;
         float jumpTime;
         Vector3 launchOffset;
-        double chargeStart=-1, strokeStart=-1;
+        double chargeStart=-1, strokeStart=-1, lastDescent=-1;
         float strokeHead, strokeTier;
         readonly Vector3[] raised=new Vector3[2];
         readonly bool[] reachedChest=new bool[2];
         void ClearCharge()
         {
-            chargeStart=-1; ChargeSeconds=0; strokeStart=-1; reachedChest[0]=reachedChest[1]=false;
+            chargeStart=-1; ChargeSeconds=0; strokeStart=-1; lastDescent=-1; strokeTier=0; reachedChest[0]=reachedChest[1]=false;
         }
         void BeginJump(float height)
         {
@@ -133,11 +133,18 @@ namespace SuperVision.ExperimentalClimb
             // Allow each hand to reach the chest in its own frame.
             if(JumpEnabled && chargeStart>=0 && moves[0].valid && moves[1].valid)
             {
-                if(strokeStart<0 && ChargeSeconds>=WeakCharge &&
+                if(strokeStart<0 && Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>.06f)
+                {
+                    // Keep the tier from the beginning of this stroke even if the hands
+                    // cross a charge boundary on their way down from overhead.
+                    if(lastDescent<0 || now-lastDescent>.10) strokeTier=ChargeSeconds;
+                    lastDescent=now;
+                }
+                if(strokeStart<0 && strokeTier>=WeakCharge &&
                    (raised[0].y-left.wrist.y>.018f || raised[1].y-right.wrist.y>.018f) &&
                    Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>=.18f)
                 {
-                    strokeStart=now; strokeHead=HeadHeight; strokeTier=ChargeSeconds;
+                    strokeStart=now; strokeHead=HeadHeight;
                 }
                 if(strokeStart>=0)
                 {

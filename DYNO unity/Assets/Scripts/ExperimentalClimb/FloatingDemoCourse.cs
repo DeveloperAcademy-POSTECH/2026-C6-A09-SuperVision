@@ -10,6 +10,7 @@ namespace SuperVision.ExperimentalClimb
     public sealed class FloatingDemoCourse : IClimbLayout
     {
         readonly float[] x = { -.16f, -.03f, .15f, .04f, .18f, -.08f, -.19f, -.02f, .14f, .02f };
+        public static readonly Color HoldIvory = new Color32(232, 223, 200, 255);
         public int Seed => 871;
         public int Count => x.Length;
         public const float Depth = .46f;

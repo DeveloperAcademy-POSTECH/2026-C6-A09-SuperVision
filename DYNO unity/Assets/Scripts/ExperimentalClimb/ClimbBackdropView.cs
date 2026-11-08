@@ -153,6 +153,20 @@ namespace SuperVision.ExperimentalClimb
             var model = Instantiate(prefab,holder,false);
             // Holds05 has a flat -Z back and a sculpted +Z face in imported mesh space.
             model.transform.localRotation = Quaternion.Euler(0,180,0);
+            var ivory = new MaterialPropertyBlock();
+            ivory.SetColor("_BaseColor", FloatingDemoCourse.HoldIvory);
+            ivory.SetColor("_Color", FloatingDemoCourse.HoldIvory);
+            foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>())
+            {
+                var slots = renderer.sharedMaterials;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (slots[i] == null) continue;
+                    var name = slots[i].name.ToLowerInvariant();
+                    if (!name.Contains("bolt") && !name.Contains("metal"))
+                        renderer.SetPropertyBlock(ivory, i);
+                }
+            }
             var contact = holder.gameObject.AddComponent<OrientedHoldContact>();
             contact.Fit();
             var bounds = contact.LocalBounds;

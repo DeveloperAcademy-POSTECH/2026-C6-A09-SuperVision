@@ -62,6 +62,7 @@ namespace SuperVision.ExperimentalClimb
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
+                if (layout is FloatingDemoCourse) reaction.SetCourseAccent(FloatingDemoCourse.HoldIvory);
                 feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();

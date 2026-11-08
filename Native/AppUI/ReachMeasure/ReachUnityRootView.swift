@@ -54,8 +54,8 @@ import Observation
     private var completedCue = -1
     private var terminalHandled = false
     private var publishedReview: (key: String, selection: Int)?
-    private var sawSpace = false
     private var sawSystemSpace = false
+    private var systemSpaceDisconnectedSince: CFTimeInterval?
     func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
         self.dismiss = dismiss
         self.hideWindow = hideWindow; self.showWindow = showWindow
@@ -78,22 +78,30 @@ import Observation
                     let frame = try? JSONDecoder().decode(UnitySensorFrame.self,from: data)
                     let now = CACurrentMediaTime()
                     measurement.observeHands(frame.map { HandTrackingService.observations(frame:$0,received:received,now:now) } ?? [:], now:now, head:frame.flatMap { $0.headValid ? unityMatrix($0.head) : nil })
+                    // Keep Unity narration completion in sync with the current
+                    // measurement attempt.  It is a presentation signal only:
+                    // transient provider restarts must not close the space.
                     let fresh = now-received >= 0 && now-received < 0.25
                     spokenAttempt = fresh ? frame?.narrationAttempt : nil
                     completedCue = fresh ? frame?.completedCue ?? -1 : -1
-                    let ready = fresh && frame?.immersiveReady == true
-                    if ready { sawSpace = true }
-                    // Unity can stop sending frames when the system closes its space.
-                    // Use UIKit's real connected scene lifecycle, not frame age, to end it.
+                    // A provider can briefly restart while visionOS changes spaces.
+                    // That is not a closed measurement session.  Only a sustained
+                    // UIKit immersive-scene disconnect closes the measurement.
                     let systemSpaceConnected = UIApplication.shared.connectedScenes.contains {
                         $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" && $0.activationState != .unattached
                     }
-                    if systemSpaceConnected { sawSystemSpace = true }
-                    if sawSystemSpace && !systemSpaceConnected && !session.isOpening {
-                        session.spaceClosed()
-                    } else if sawSpace && fresh && frame?.immersiveReady == false && !session.isOpening {
-                        session.spaceClosed()
-                    } else if session.active && runner == nil {
+                    if systemSpaceConnected {
+                        sawSystemSpace = true
+                        systemSpaceDisconnectedSince = nil
+                    } else if sawSystemSpace && !session.isOpening {
+                        if systemSpaceDisconnectedSince == nil { systemSpaceDisconnectedSince = now }
+                        if let disconnectedAt = systemSpaceDisconnectedSince, now - disconnectedAt >= 0.75 {
+                            session.spaceClosed()
+                        }
+                    }
+                    // Keep the sensor loop independent from lifecycle observation.
+                    // Otherwise a connected immersive scene prevents hand ticks.
+                    if session.active && runner == nil {
                         runner = Task { await session.run() }
                     }
                     if !terminalHandled && (session.phase == .completed || session.phase == .failed) {
@@ -127,7 +135,7 @@ import Observation
                     if ReachPathReview.shared.inOriginalSpace { ReachPathReview.shared.leaveSpace() }
                     runner?.cancel()
                     if let runner { await runner.value }
-                    runner = nil; sawSpace = false; sawSystemSpace = false
+                    runner = nil; sawSystemSpace = false; systemSpaceDisconnectedSince = nil
                     if !session.isOpening { ReachMeasurementImmersion.setMeasuring(false) }
                 }
                 // Hide as soon as the first Start opens spatial preparation. Keep the

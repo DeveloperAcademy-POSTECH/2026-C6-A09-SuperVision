@@ -47,6 +47,18 @@ private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey
         defaults.removeObject(forKey: "DYNO.Development.command")
     }
 }
+
+// Used when opening the next space failed before Unity received a start command.
+// Sending the ordinary title command in that case races the measurement teardown
+// and can leave the following attempt with tracking disabled.
+@MainActor func cancelPendingDevelopmentGameStart() {
+    let defaults = UserDefaults.standard
+    if [1, 9, 10].contains(defaults.integer(forKey: "DYNO.Development.command")) {
+        defaults.removeObject(forKey: "DYNO.Development.command")
+    }
+    defaults.removeObject(forKey: "DYNO.Development.measuredGame")
+    ReachUnityTransport.configure(right: true, running: false)
+}
 private let gameClock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 private let olive = Color(red: 0.36, green: 0.42, blue: 0.20)
 

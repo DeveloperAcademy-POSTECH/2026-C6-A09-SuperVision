@@ -28,6 +28,9 @@ namespace SuperVision.VirtualGloves
             {
                 var hand = h == 0 ? subsystem.leftHand : subsystem.rightHand;
                 var updated = (flags & (h == 0 ? XRHandSubsystem.UpdateSuccessFlags.LeftHandJoints : XRHandSubsystem.UpdateSuccessFlags.RightHandJoints)) != 0;
+                // A render-only update may contain no new joints. Keep the last fresh
+                // dynamic pose; explicit tracking loss and the rig timeout still hide it.
+                if (!updated && hand.isTracked) continue;
                 var frame = frames[h]; frame.Reset(updated && hand.isTracked, Time.realtimeSinceStartupAsDouble);
                 if (frame.Tracked)
                     for (int i = 0; i < GlovePose.JointCount; i++)

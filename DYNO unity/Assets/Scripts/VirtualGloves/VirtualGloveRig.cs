@@ -9,6 +9,7 @@ namespace SuperVision.VirtualGloves
     public sealed class VirtualGloveRig : MonoBehaviour
     {
         JointToTransformReference[] bones;
+        Pose[] rest;
         Renderer[] renderers;
         Material material;
         public bool Visible { get; private set; }
@@ -21,6 +22,7 @@ namespace SuperVision.VirtualGloves
             if (driver == null) throw new InvalidOperationException("XR Hands rig joint bindings missing");
             bones = driver.jointTransformReferences.Where(b => b.jointTransform != null)
                 .OrderBy(b => Depth(b.jointTransform)).ToArray();
+            rest = bones.Select(b => new Pose(b.jointTransform.localPosition, b.jointTransform.localRotation)).ToArray();
             foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
             foreach (var collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             renderers = model.GetComponentsInChildren<Renderer>(true);
@@ -36,13 +38,18 @@ namespace SuperVision.VirtualGloves
         public void Apply(IReadOnlyGlovePose pose, double now)
         {
             bool valid = pose.Tracked && now >= pose.Timestamp && now - pose.Timestamp <= .15;
-            // visionOS does not supply Palm. All actual deforming finger joints must be valid.
-            foreach (var bone in bones)
-                if (bone.xrHandJointID != XRHandJointID.Palm && !pose.TryGetJoint(bone.xrHandJointID.ToIndex(), out _)) valid = false;
+            // Render from the same two anchors required by touch climbing.
+            valid &= pose.TryGetJoint(XRHandJointID.Wrist.ToIndex(), out _) &&
+                     pose.TryGetJoint(XRHandJointID.MiddleDistal.ToIndex(), out _);
             if (!valid) { SetVisible(false); return; }
-            foreach (var bone in bones)
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var bone = bones[i];
                 if (pose.TryGetJoint(bone.xrHandJointID.ToIndex(), out var joint))
                     bone.jointTransform.SetPositionAndRotation(joint.position, joint.rotation);
+                else
+                    bone.jointTransform.SetLocalPositionAndRotation(rest[i].position, rest[i].rotation);
+            }
             SetVisible(true);
         }
         public void SetVisible(bool visible)

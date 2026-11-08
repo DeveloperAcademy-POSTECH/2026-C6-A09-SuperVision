@@ -10,6 +10,7 @@ import Combine
 import QuartzCore
 import UnityFramework
 import UIKit
+import ARKit
 
 // A single development entry point. Measurement implementation remains owned by ReachMeasure.
 struct DevelopmentTitleView: View {
@@ -112,6 +113,13 @@ struct DevelopmentTitleView: View {
         gripMode = 0
         opening = true; launchError = nil
         defer { opening = false }
+        #if !targetEnvironment(simulator)
+        let permission = await ARKitSession().requestAuthorization(for: [.handTracking])
+        guard permission[.handTracking] == .allowed else {
+            launchError = "손 추적을 허용해야 등반할 수 있어요. 설정의 개인정보 보호 및 보안에서 DYNO Floating Demo의 손 추적을 켜 주세요."
+            return
+        }
+        #endif
         launchError = await openClimbingGame(result: nil, directCommand: command, openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {

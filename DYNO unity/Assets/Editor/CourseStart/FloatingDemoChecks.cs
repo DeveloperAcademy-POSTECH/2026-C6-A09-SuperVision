@@ -4,6 +4,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using SuperVision.CourseStart;
 using SuperVision.ExperimentalClimb;
+using SuperVision.VirtualGloves;
+using UnityEngine.XR.Hands;
 
 [InitializeOnLoad]
 public static class FloatingDemoChecks
@@ -28,6 +30,7 @@ public static class FloatingDemoChecks
         var view = root.AddComponent<PlaceholderCourseView>();
         view.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
         view.holdPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab");
+        GloveEditorAssets.Configure(view);
         root.AddComponent<DevelopmentCourseController>().courseView = view;
         SessionState.SetBool(Key,true);
         EditorApplication.isPlaying = true;
@@ -56,6 +59,7 @@ public static class FloatingDemoChecks
                         view.Backdrop.IsVisible != (command == 12) ||
                         (view.Backdrop.GetComponentInChildren<SummitEdgeView>() != null) != (command == 13))
                         throw new Exception("Unexpected demo geometry");
+                    VerifyHandPresentation(view);
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(
                         view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);
@@ -85,6 +89,21 @@ public static class FloatingDemoChecks
             else Finish(0);
         }
         catch (Exception e) { Debug.LogException(e); Finish(1); }
+    }
+    static void VerifyHandPresentation(PlaceholderCourseView view)
+    {
+        var partial = new GlovePose();
+        partial.Reset(true,Time.realtimeSinceStartupAsDouble);
+        partial.SetJoint(XRHandJointID.Wrist.ToIndex(),Pose.identity);
+        partial.SetJoint(XRHandJointID.MiddleDistal.ToIndex(),new Pose(Vector3.forward*.1f,Quaternion.identity));
+        for (int h = 0; h < 2; h++) view.Gloves.SubmitSimulatedPose(h,partial);
+        if (!view.Gloves.IsVisible(0) || !view.Gloves.IsVisible(1))
+            throw new Exception("Fresh touch anchors must show both gloves even with missing finger joints");
+        partial.Reset(false,Time.realtimeSinceStartupAsDouble);
+        view.Gloves.SubmitSimulatedPose(0,partial);
+        if (view.Gloves.IsVisible(0) || !view.Gloves.IsVisible(1))
+            throw new Exception("Losing one hand must hide only its own glove");
+        Debug.Log("DEMO_HAND_VISIBILITY_PASS " + view.Demo);
     }
     static void Finish(int code)
     {

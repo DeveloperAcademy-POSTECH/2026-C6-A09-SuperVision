@@ -13,7 +13,7 @@ public static class FloatingDemoChecks
     const string Key = "DYNO.FloatingDemo.Check";
     static DevelopmentCourseController controller;
     static ClimbCourseReplay replay,mainReplay,upperReplay,stoneReplay;
-    static bool secondRest,mainJump;
+    static bool secondRest,mainJump,restoredIsland,sawSinglePalm;
     static float mainStroke;
     static int command = 12;
     static int jumps;
@@ -163,7 +163,7 @@ public static class FloatingDemoChecks
                     }
                     else
                     {
-                        if(!secondRest){ secondRest=true; restAt=now; frozenTime=controller.RemainingSeconds; testedKnot=-1; }
+                        if(!secondRest){ secondRest=true; if(!lower.Rope.ShowCheckpointFlag) throw new Exception("Missing checkpoint flag at island landing"); restAt=now; frozenTime=controller.RemainingSeconds; testedKnot=-1; }
                         if(lower.Rope.Phase==DemoRopeTraverse.Stage.ApproachStone)
                         {
                             if(Quaternion.Angle(lower.transform.rotation,view.ClimbRun.transform.rotation)>.1f)
@@ -173,6 +173,14 @@ public static class FloatingDemoChecks
                                 if(!lower.Rope.Resting || Mathf.Abs(frozenTime-controller.RemainingSeconds)>.01f)
                                     throw new Exception("Timer must stay paused until the first stone grip");
                                 return;
+                            }
+                            if(!restoredIsland && lower.Rope.StoneRun.Motor.Height>.1f)
+                            {
+                                controller.Pause();controller.HandleCommand(14);
+                                if(!lower.Rope.Resting || lower.Rope.StoneRun.Motor.Height!=0 ||
+                                    lower.Rope.StoneRun.MovingRoot.localPosition!=Vector3.zero)
+                                    throw new Exception("Flagged island checkpoint failed to restore");
+                                restoredIsland=true;stoneReplay=null;
                             }
                             stoneReplay ??= new ClimbCourseReplay(lower.Rope.StoneRun,firstHold:0);
                             stoneReplay.Tick((float)(now-previous),now);
@@ -184,13 +192,13 @@ public static class FloatingDemoChecks
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawSinglePalm || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             if (command == 12)
             {
                 command = 15; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
-                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
+                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restoredIsland=false; sawSinglePalm=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;
             }
@@ -272,6 +280,7 @@ public static class FloatingDemoChecks
             if(restAt==0) { restAt=now; frozenTime=controller.RemainingSeconds; }
             if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
             var age=now-restAt;
+            if(age>.7 && age<1 && rope.PalmContact(0) && !rope.PalmContact(1)) sawSinglePalm=true;
             if(age<1 && rope.Phase!=DemoRopeTraverse.Stage.Rest) throw new Exception("Early departure");
             Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : run.transform.rotation*Quaternion.LookRotation((rope.PanelCenter(0)+rope.PanelCenter(1))*.5f);
             left=Frame(rope.PanelCenter(0),now);

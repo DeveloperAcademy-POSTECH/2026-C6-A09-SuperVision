@@ -82,6 +82,9 @@ namespace SuperVision.Climbing
         private float completedAt = -100f;
         private float presentationAlpha = 1f;
         private Color? courseAccent;
+        private bool lightWhenHeld;
+        private float gripLight, arrivalPulse;
+        public void PulseArrival() { arrivalPulse=1; ApplyStateColor(); }
         private float courseVisibility = 1f;
         private MaterialPropertyBlock propertyBlock;
         private Material contactDustMaterial;
@@ -138,9 +141,10 @@ namespace SuperVision.Climbing
         public HoldFeedbackState State => state;
 
         /// <summary>Optional per-instance course marker. Model refresh, chalk and grab feedback retain it.</summary>
-        public void SetCourseAccent(Color? accent)
+        public void SetCourseAccent(Color? accent,bool lightWhenHeld=false)
         {
             courseAccent = accent;
+            this.lightWhenHeld=lightWhenHeld;
             ApplyStateColor();
         }
 
@@ -446,6 +450,14 @@ namespace SuperVision.Climbing
 
         private void LateUpdate()
         {
+            float nextLight=Mathf.MoveTowards(gripLight,lightWhenHeld && state==HoldFeedbackState.Holding ? 1 : 0,
+                Time.unscaledDeltaTime*(state==HoldFeedbackState.Holding ? 12f : 4f));
+            if(nextLight!=gripLight || arrivalPulse>0)
+            {
+                gripLight=nextLight;
+                arrivalPulse=Mathf.MoveTowards(arrivalPulse,0,Time.unscaledDeltaTime/.42f);
+                ApplyStateColor();
+            }
             if (!scaleIsValid || visualRoot == null)
             {
                 UpdateChalkResidue();
@@ -494,9 +506,13 @@ namespace SuperVision.Climbing
             if (courseAccent.HasValue)
                 color = Color.Lerp(courseAccent.Value, Color.white,
                     state == HoldFeedbackState.Holding ? 0.35f : state == HoldFeedbackState.Completed ? 0.15f : 0f);
+            if(lightWhenHeld && courseAccent.HasValue)
+                color=Color.Lerp(courseAccent.Value*.55f,courseAccent.Value*1.28f,gripLight);
+            color=Color.Lerp(color,Color.white,arrivalPulse*.80f);
             if (!availableForActiveHand)
                 color = Color.Lerp(color, new Color(0.10f, 0.12f, 0.14f, 1f), 0.78f);
             color = Color.Lerp(new Color(.27f, .28f, .26f, color.a), color, courseVisibility);
+            if(lightWhenHeld) color.a=1;
             color.a *= presentationAlpha;
 
             foreach (Renderer renderer in visualRenderers)

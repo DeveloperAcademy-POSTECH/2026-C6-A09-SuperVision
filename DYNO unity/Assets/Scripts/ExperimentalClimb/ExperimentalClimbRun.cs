@@ -83,6 +83,7 @@ namespace SuperVision.ExperimentalClimb
         ClimbHandFrame latestLeft,latestRight;
         public ClimbHandFrame LatestHand(int hand)=>hand==0?latestLeft:latestRight;
         bool completionSent;
+        public void PulseFirstHold() => feedback[0].PulseArrival();
         public int Count=>Holds.Count;
         public int UsedHoldCount=>usedHolds.Count;
         public int CourseUsed => UsedHoldCount+(Rope?.StoneRun?.UsedHoldCount ?? 0)+(Rope?.MainRun?.CourseUsed ?? 0);
@@ -108,7 +109,7 @@ namespace SuperVision.ExperimentalClimb
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
-                if (layout is FloatingDemoCourse demo) reaction.SetCourseAccent(demo.Purple(i) ? new Color32(152,115,208,255) : FloatingDemoCourse.HoldColor(hand));
+                if (layout is FloatingDemoCourse demo) reaction.SetCourseAccent(demo.Purple(i) ? new Color32(152,115,208,255) : FloatingDemoCourse.HoldColor(hand),lightWhenHeld:hand>=0);
                 feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();
@@ -121,9 +122,12 @@ namespace SuperVision.ExperimentalClimb
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             RefreshFeedback();
         }
-        public void ResetStoneStart()
+        public void ResetStageStart()
         {
-            Motor.ResumeFromLauncher(0);
+            Motor.ResetToCheckpoint();
+            Tutorial?.ResetToCheckpoint(); approachingSummit?.ResetToCheckpoint();
+            Summit=null; launcherEngaged=false;
+            summitBackdrop?.ShowCharge(null,null);
             movingRoot.localPosition=Vector3.zero;
             HasGrabbed=false;
         }

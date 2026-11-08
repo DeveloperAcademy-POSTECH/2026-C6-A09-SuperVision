@@ -11,6 +11,7 @@ import UnityFramework
 fileprivate struct GameSnapshot {
     let phase: Int
     let countdown: Int
+    let checkpointFlag: Bool
     let ropePhase: Int
     var resting: Bool { ropePhase == 1 || ropePhase == 2 }
     let duration: Double
@@ -23,6 +24,7 @@ fileprivate struct GameSnapshot {
         let d = UserDefaults.standard
         phase = d.integer(forKey: "DYNO.Development.phase")
         countdown = d.integer(forKey: "DYNO.Development.countdown")
+        checkpointFlag = d.bool(forKey: "DYNO.Development.showCheckpointFlag")
         ropePhase = d.integer(forKey: "DYNO.Development.ropePhase")
         duration = d.object(forKey: "DYNO.Development.duration") == nil ? 180 : d.double(forKey: "DYNO.Development.duration")
         remaining = d.object(forKey: "DYNO.Development.remaining") == nil ? duration : d.double(forKey: "DYNO.Development.remaining")
@@ -70,11 +72,17 @@ struct DevelopmentPausePanel: View {
                 Text(game.time).font(.system(size: 22, weight: .semibold)).monospacedDigit()
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.12), value: game.time)
+                if game.checkpointFlag {
+                    Image(systemName: "flag.fill").font(.caption).offset(y: -24)
+                        .accessibilityLabel("체크포인트 저장")
+                        .transition(.opacity)
+                }
                 if game.resting {
                     Image(systemName: "pause.fill").font(.caption).offset(y: 24)
                         .transition(.opacity.combined(with: .scale))
                 }
-            }.scaleEffect(game.resting && !reduceMotion ? 1.08 : 1)
+            }.animation(.easeOut(duration: 0.18), value: game.checkpointFlag)
+                .scaleEffect(game.resting && !reduceMotion ? 1.08 : 1)
                 .animation(.easeInOut(duration: 0.25), value: game.resting)
                 .frame(width: 116, height: 116).padding(36)
                 .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))

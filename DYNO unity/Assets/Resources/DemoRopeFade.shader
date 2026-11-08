@@ -5,6 +5,7 @@ Shader "DYNO/DemoRopeFade"
         _Color ("Rope color", Color) = (1,1,1,1)
         _Opacity ("Reveal", Range(0,1)) = 0
         _ZWrite ("Depth write", Float) = 0
+        _KnotFlashTime ("Next knot",Float) = -100
         _LeftTouch ("Left contact and time", Vector) = (0,0,0,-100)
         _RightTouch ("Right contact and time", Vector) = (0,0,0,-100)
     }
@@ -23,7 +24,7 @@ Shader "DYNO/DemoRopeFade"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
             float4 _Color, _MainTex_ST, _LeftTouch, _RightTouch;
-            float _Opacity, _ZWrite;
+            float _Opacity, _ZWrite, _KnotFlashTime;
             CBUFFER_END
             Output vert(Input i) {
                 Output o; UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
@@ -42,6 +43,7 @@ Shader "DYNO/DemoRopeFade"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 half4 tex=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv);
                 float pulse=max(touchLight(i.relativeWS,_LeftTouch),touchLight(i.relativeWS,_RightTouch));
+                pulse=max(pulse,1-smoothstep(0,.42,_Time.y-_KnotFlashTime));
                 return half4(lerp(tex.rgb*_Color.rgb*i.shade,float3(.96,.94,.87),pulse*.88),tex.a*_Opacity);
             }
             ENDHLSL

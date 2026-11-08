@@ -34,7 +34,17 @@ namespace SuperVision.ExperimentalClimb
         const float AlignSeconds = 1.45f;
         Vector3 checkpoint, ropeBase, approachEnd, summitEnd, handAtGrab;
         GameObject panels;
-        Material panelMaterial, rockMaterial;
+        Material panelMaterial, palmFillMaterial, rockMaterial;
+        readonly GameObject[] palmFills=new GameObject[2];
+        readonly Transform[] knots=new Transform[Knots];
+        readonly Renderer[][] knotRenderers=new Renderer[Knots][];
+        MaterialPropertyBlock knotBlock;
+        AudioSource interactionAudio;
+        AudioClip brush, taut, landing;
+        double checkpointUntil;
+        public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
+        public bool PalmContact(int hand) => palmFills[hand]!=null && palmFills[hand].activeSelf;
+        public int GrippedHand => gripping;
         Mesh signMesh;
         Material signMaterial;
         float travel, pulled;
@@ -51,7 +61,18 @@ namespace SuperVision.ExperimentalClimb
         }
         public void Prepare(Transform moving, ClimbBackdropView wall, GameObject prefab)
         {
+            knotBlock=new MaterialPropertyBlock();
             scenery = moving;
+            var emitter=new GameObject("Climb interaction audio");
+            emitter.transform.SetParent(transform,false);
+            interactionAudio=emitter.AddComponent<AudioSource>();
+            interactionAudio.playOnAwake=false;
+            interactionAudio.spatialBlend=1;
+            interactionAudio.minDistance=.65f;
+            interactionAudio.dopplerLevel=0;
+            brush=Resources.Load<AudioClip>("ClimbingAudio/RopeBrush");
+            taut=Resources.Load<AudioClip>("ClimbingAudio/RopeTaut");
+            landing=Resources.Load<AudioClip>("ClimbingAudio/IslandLanding");
             destination = new GameObject("Prepared rope and final island").transform;
             destination.SetParent(moving,false);
             destination.gameObject.SetActive(false);
@@ -117,7 +138,16 @@ namespace SuperVision.ExperimentalClimb
             // Each middle FBX supplies one visual and one climbable grip.
             float y = RopeRise+.02f - Pitch*.5f;
             AddSegment("RopeBottom",y-.16f,.16f);
-            for (int i=0;i<Knots;i++) AddSegment("RopeMiddle",y+i*Pitch,Pitch);
+            for (int i=0;i<Knots;i++)
+            {
+                var piece=AddSegment("RopeMiddle",y+i*Pitch,Pitch);
+                var knot=new GameObject("Grip "+(i+1)).transform;
+                knot.SetParent(destination,false);
+                knot.localPosition=new Vector3(0,y+(i+.5f)*Pitch,RopeDepth);
+                piece.SetParent(knot,true);
+                knots[i]=knot;
+                knotRenderers[i]=piece.GetComponentsInChildren<MeshRenderer>(true);
+            }
             AddSegment("RopeTop",y+Knots*Pitch,Pitch*.5f+.02f);
             SetDestinationOpacity(0);
             if(StoneRun!=null) return;
@@ -127,6 +157,10 @@ namespace SuperVision.ExperimentalClimb
             panelMaterial = new Material(Resources.Load<Shader>("MinimapCallout"));
             panelMaterial.mainTexture = Resources.Load<Texture2D>("DemoRope/PalmPanel");
             panelMaterial.color = new Color(1,1,1,.32f);
+            palmFillMaterial=new Material(panelMaterial);
+            palmFillMaterial.mainTexture=Resources.Load<Texture2D>("DemoRope/PalmContact");
+            palmFillMaterial.color=Color.white;
+            palmFillMaterial.renderQueue=panelMaterial.renderQueue+1;
             for(int hand=0;hand<2;hand++)
             {
                 var panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -136,6 +170,13 @@ namespace SuperVision.ExperimentalClimb
                 panel.transform.localRotation = PanelYaw;
                 panel.transform.localScale = new Vector3(hand==0 ? .19f : -.19f,.20f,1);
                 panel.GetComponent<Renderer>().sharedMaterial = panelMaterial;
+                var fill=GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Destroy(fill.GetComponent<Collider>());
+                fill.transform.SetParent(panel.transform,false);
+                fill.transform.localPosition=Vector3.back*.001f;
+                fill.GetComponent<Renderer>().sharedMaterial=palmFillMaterial;
+                fill.SetActive(false);
+                palmFills[hand]=fill;
             }
         }
         static void Sign(Transform parent, Vector3 point,string label,float width)
@@ -158,6 +199,9 @@ namespace SuperVision.ExperimentalClimb
             destination.localPosition = ropeBase;
 
 
+            // EnterRest runs once, when top-out commits this island as the return point.
+            Sound(landing,transform.position-transform.up*.9f,.70f);
+            checkpointUntil=Time.unscaledTimeAsDouble+1.8;
             if(StoneRun!=null)
             {
                 destination.localRotation=Quaternion.identity;
@@ -217,7 +261,7 @@ namespace SuperVision.ExperimentalClimb
                 material.renderQueue=solid?2000:3000;
             }
         }
-        void AddSegment(string name,float bottom,float height)
+        Transform AddSegment(string name,float bottom,float height)
         {
             var holder = new GameObject(name).transform;
             holder.SetParent(destination,false);
@@ -257,6 +301,7 @@ namespace SuperVision.ExperimentalClimb
             float scale=height/bounds.size.y;
             holder.localScale=Vector3.one*scale;
             holder.localPosition=new Vector3(0,bottom,RopeDepth)-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale;
+            return holder;
         }
         static bool Fresh(ClimbHandFrame hand,double now) =>
             hand.tracked && now >= hand.sourceTime && now-hand.sourceTime <= .12;
@@ -271,20 +316,20 @@ namespace SuperVision.ExperimentalClimb
             if(MainRun.Rope!=null) { MainRun.Rope.ReturnToCheckpoint(); return; }
             if(Phase==Stage.ApproachStone)
             {
-                StoneRun.ResetStoneStart();
+                StoneRun.ResetStageStart();
                 scenery.localPosition=checkpoint;
                 return;
             }
             if(Phase==Stage.Main || Phase==Stage.FinishLanding)
             {
-                if(MainRun.IsCompleted || MainRun.Summit!=null) return;
-                MainRun.Motor.ResumeFromLauncher(0);
+                if(MainRun.IsCompleted) return;
+                MainRun.ResetStageStart();
                 scenery.localPosition=summitEnd;
                 return;
             }
             if(Phase==Stage.Climb)
             {
-                Climbed=0; pulled=0; LastHand=-1; ResetGrip();
+                ResetGrip(); Climbed=0; pulled=0; LastHand=-1;
                 Phase=Stage.Climb; travel=0;
                 scenery.localPosition=approachEnd;
                 return;
@@ -293,11 +338,33 @@ namespace SuperVision.ExperimentalClimb
 
             scenery.localRotation=Quaternion.identity;
             destination.localRotation=PanelYaw;
-            Phase=Stage.Rest; travel=0; Climbed=0; pulled=0; LastHand=-1; ResetGrip();
+            Phase=Stage.Rest; travel=0; ResetGrip(); Climbed=0; pulled=0; LastHand=-1;
             SetDestinationOpacity(0); destination.gameObject.SetActive(false);
             scenery.localPosition=checkpoint; panels.SetActive(true);
+            palmFillMaterial.color=Color.white;
+            foreach(var fill in palmFills) fill.SetActive(false);
         }
-        public void ResetGrip() { gripping=-1; sampleTime=0; releasedSince=-1; }
+        void Sound(AudioClip clip,Vector3 position,float gain)
+        {
+            interactionAudio.transform.position=position;
+            interactionAudio.PlayOneShot(clip,gain);
+        }
+        void FlashKnot(int knot)
+        {
+            foreach(var renderer in knotRenderers[knot])
+            {
+                renderer.GetPropertyBlock(knotBlock);
+                knotBlock.SetFloat("_KnotFlashTime",Time.timeSinceLevelLoad);
+                renderer.SetPropertyBlock(knotBlock);
+            }
+        }
+        public void ResetGrip()
+        {
+            if(gripping>=0 && Climbed<Knots) knots[Climbed].localScale=Vector3.one;
+            gripping=-1; sampleTime=0; releasedSince=-1;
+            if(Phase==Stage.Rest && panels!=null)
+                foreach(var fill in palmFills) fill.SetActive(false);
+        }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
             if(Phase==Stage.ApproachStone)
@@ -338,7 +405,9 @@ namespace SuperVision.ExperimentalClimb
                 bool looking=Vector3.Dot(camera.transform.forward,direction.normalized)>.88f;
                 float alpha=Mathf.MoveTowards(panelMaterial.color.a,looking?1f:.32f,dt*3);
                 panelMaterial.color=new Color(1,1,1,alpha);
-                if(looking && TouchesPanel(left,0,now) && TouchesPanel(right,1,now))
+                palmFills[0].SetActive(looking && TouchesPanel(left,0,now));
+                palmFills[1].SetActive(looking && TouchesPanel(right,1,now));
+                if(PalmContact(0) && PalmContact(1))
                 { destination.gameObject.SetActive(true); Phase=Stage.Approach; travel=0; }
                 return;
             }
@@ -353,6 +422,7 @@ namespace SuperVision.ExperimentalClimb
                 scenery.localRotation=turn;
                 if(DestinationOpacity<1) SetDestinationOpacity(alpha);
                 panelMaterial.color=new Color(1,1,1,1-alpha);
+                palmFillMaterial.color=new Color(1,1,1,1-alpha);
                 if(alpha>=1 && panels.activeSelf) panels.SetActive(false);
                 float progress=Mathf.Clamp01((travel-AlignSeconds)/ApproachSeconds);
                 scenery.localPosition=turn*checkpoint+Vector3.back*.52f*Mathf.SmoothStep(0,1,progress);
@@ -376,7 +446,10 @@ namespace SuperVision.ExperimentalClimb
                 {
                     var f=h==0?left:right;
                     if(h==LastHand || !Fresh(f,now) || Vector3.Distance(f.contact,ActiveKnot)>.085f) continue;
-                    gripping=h; handAtGrab=f.wrist; sampleTime=f.sourceTime; break;
+                    gripping=h; handAtGrab=f.wrist; sampleTime=f.sourceTime;
+                    knots[Climbed].localScale=new Vector3(.79f,1,.79f);
+                    Sound(brush,transform.TransformPoint(f.contact),.48f);
+                    break;
                 }
                 return;
             }
@@ -391,7 +464,10 @@ namespace SuperVision.ExperimentalClimb
             pulled=Mathf.Clamp(pulled+delta.y,0,Pitch);
             scenery.localPosition=approachEnd+Vector3.down*(Climbed*Pitch+pulled);
             if(pulled<Pitch-.0001f) return;
+            Sound(taut,transform.TransformPoint(hand.contact),.54f);
             LastHand=gripping; ResetGrip(); Climbed++; pulled=0;
+            if(Climbed<Knots) FlashKnot(Climbed);
+            else MainRun.PulseFirstHold();
             if(Climbed==Knots)
             {
                 // The last rope pull has already aligned the next run's frame with the player.
@@ -405,6 +481,7 @@ namespace SuperVision.ExperimentalClimb
         {
             foreach(var material in ropeMaterials.Values) Destroy(material);
             if(panels!=null) Destroy(panels);
+            if(palmFillMaterial!=null) Destroy(palmFillMaterial);
             if(panelMaterial!=null) Destroy(panelMaterial);
             if(rockMaterial!=null) Destroy(rockMaterial);
             if(mainMesh!=null) Destroy(mainMesh);

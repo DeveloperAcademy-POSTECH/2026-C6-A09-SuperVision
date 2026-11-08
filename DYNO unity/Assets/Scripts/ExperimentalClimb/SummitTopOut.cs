@@ -134,6 +134,12 @@ namespace SuperVision.ExperimentalClimb
         {
             Suspend(); Pull=0; Offset=Vector3.zero;
         }
+        public void ResetToCheckpoint()
+        {
+            RebaseAfterRelease();
+            Travel=0;JumpHeight=0;jumpTime=0;
+            Phase=Stage.Waiting;
+        }
         public void Suspend()
         {
             ClearCharge(); Grips.Suspend();for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}

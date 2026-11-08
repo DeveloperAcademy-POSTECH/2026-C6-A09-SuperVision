@@ -116,11 +116,11 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
 }
 
 @_cdecl("RC_DevelopmentPublishSession")
-public func developmentPublishSession(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32, _ ropePhase: Int32, _ seconds: Int32, _ hint: Int32) {
+public func developmentPublishSession(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32, _ ropePhase: Int32, _ seconds: Int32, _ checkpointFlag: Int32) {
     guard developmentLauncherEnabled else { return }
     let d = UserDefaults.standard
     d.set(Int(seconds), forKey: "DYNO.Development.duration")
-    d.set(Int(hint), forKey: "DYNO.Development.hint")
+    d.set(checkpointFlag != 0, forKey: "DYNO.Development.showCheckpointFlag")
     d.set(Int(ropePhase), forKey: "DYNO.Development.ropePhase")
     d.set(remaining, forKey: "DYNO.Development.remaining")
     d.set(Int(reason), forKey: "DYNO.Development.reason")

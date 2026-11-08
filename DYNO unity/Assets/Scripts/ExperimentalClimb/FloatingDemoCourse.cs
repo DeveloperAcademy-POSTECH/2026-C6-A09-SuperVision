@@ -9,7 +9,16 @@ namespace SuperVision.ExperimentalClimb
     // One authored route shared by the two presentations. All positions use course-local metres.
     public sealed class FloatingDemoCourse : IClimbLayout
     {
-        readonly float[] x = { -.16f, -.03f, .15f, .04f, .18f, -.08f, -.19f, -.02f, .14f, .02f };
+        readonly float[] x = { -.16f, -.19f, .15f, .04f, .14f, -.08f, -.03f, -.17f, .14f, .02f };
+        readonly float islandGap;
+        public static int RequiredHand(int hold)
+        {
+            if (hold == 1 || hold == 7) return 0;
+            if (hold == 2 || hold == 8) return 1;
+            return -1;
+        }
+        public static Color HoldColor(int hand) => hand == 0 ? new Color(.10f,.65f,.85f) :
+            hand == 1 ? new Color(1f,.52f,.16f) : HoldIvory;
         public static readonly Color HoldIvory = new Color32(232, 223, 200, 255);
         public int Seed => 871;
         public int Count => x.Length;
@@ -19,7 +28,7 @@ namespace SuperVision.ExperimentalClimb
             get
             {
                 // Leave visible air even between the bevels on the back of adjacent stones.
-                float gap = i >= 5 ? .24f : i >= 2 ? .12f : 0;
+                float gap = i >= 5 ? islandGap : i >= 2 ? .12f : 0;
                 return new Pose(new Vector3(x[i], -.24f + i * .20f + gap, Depth), Quaternion.identity);
             }
         }
@@ -27,8 +36,9 @@ namespace SuperVision.ExperimentalClimb
         public Bounds Bounds { get; }
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
         public CliffFacet FacetFor(int i) => Facets[i < 2 ? 0 : i < 5 ? 1 : 2];
-        public FloatingDemoCourse()
+        public FloatingDemoCourse(bool longReach = false)
         {
+            islandGap = longReach ? .36f : .20f;
             var bounds = new Bounds(this[0].position, Vector3.zero);
             for (int i = 1; i < Count; i++) bounds.Encapsulate(this[i].position);
             Bounds = bounds;

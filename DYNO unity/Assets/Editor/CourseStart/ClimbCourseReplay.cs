@@ -37,6 +37,7 @@ public sealed class ClimbCourseReplay
         }
         // Reuse the same hand three times, then switch; alternation must not be enforced.
         int hand = (Target / 3) % 2;
+        if(run.Layout is FloatingDemoCourse && FloatingDemoCourse.RequiredHand(Target)>=0) hand=FloatingDemoCourse.RequiredHand(Target);
         int other = 1 - hand;
         hands[other] = new Vector3(other == 0 ? -.35f : .35f, -.5f, .2f);
         if (!run.IsPaused && Target < run.Count)

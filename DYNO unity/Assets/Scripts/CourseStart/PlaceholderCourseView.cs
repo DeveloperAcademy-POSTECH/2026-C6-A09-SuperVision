@@ -20,6 +20,7 @@ namespace SuperVision.CourseStart
         public string PersonalizedWorkspaceJSON;
         public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
         public DemoTerrain Demo { get; set; }
+        public bool LongDemoReach { get; set; }
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall;
@@ -121,7 +122,7 @@ namespace SuperVision.CourseStart
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            IClimbLayout layout = Demo != DemoTerrain.None ? (IClimbLayout)new FloatingDemoCourse() : string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
+            IClimbLayout layout = Demo != DemoTerrain.None ? (IClimbLayout)new FloatingDemoCourse(LongDemoReach) : string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
                 new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
             if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
             // Align the generated cliff's lowest edge to the captured real floor. This keeps
@@ -232,6 +233,7 @@ namespace SuperVision.CourseStart
             // GameObjects earlier was the remaining source of the first-frame hold flash.
             if (holdReveal > .0001f && !holdVisualsActivated)
                 PrimeHoldReveal();
+            climbRun.SetBandReveal(holdReveal);
             if (!climbRun.VisualsFitted)
             {
                 for (int index = 0; index < spawnedHolds.Count; index++)
@@ -258,7 +260,12 @@ namespace SuperVision.CourseStart
                 // Each hold uses a short overlapping window, producing a continuous
                 // bottom-to-top wave instead of individual on/off pops.
                 float local = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(order * .64f, order * .64f + .36f, holdReveal));
-                hold.transform.localScale = baseScale * Mathf.Lerp(.28f, 1, local);
+                if (Demo != DemoTerrain.None)
+                {
+                    local=holdReveal;
+                    hold.GetComponent<HoldFeedbackController>().SetPresentationAlpha(local);
+                }
+                hold.transform.localScale = Demo == DemoTerrain.None ? baseScale * Mathf.Lerp(.28f, 1, local) : baseScale;
                 // This is the first place a hold is ever returned to the camera-visible
                 // layer. It makes the final hold sweep immune to transient model renders.
                 SetLayerRecursively(hold, local > .001f ? 0 : IntroHiddenHoldLayer);

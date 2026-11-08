@@ -10,7 +10,8 @@ namespace SuperVision.ExperimentalClimb
         public enum Stage { Rest, Approach, Climb, Land, Finished }
         public Stage Phase { get; private set; }
         public bool Resting => Phase == Stage.Rest || Phase == Stage.Approach;
-        public const int Knots = 4;
+        public const int Knots = 6;
+        public float Ascent => Climbed*Pitch + pulled;
         public const float Pitch = .20f;
         public int Climbed { get; private set; }
         public int LastHand { get; private set; } = -1;

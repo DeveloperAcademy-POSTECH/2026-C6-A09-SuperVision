@@ -32,6 +32,8 @@ namespace SuperVision.ExperimentalClimb
         Material surfaceMaterial, outlineMaterial;
         MeshRenderer face;
         readonly List<Renderer> decorations = new List<Renderer>();
+        readonly List<Material> summitRevealMaterials = new List<Material>();
+        float lastSummitReveal = -1;
         float reveal, requested;
         bool manualOpacity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -162,10 +164,17 @@ namespace SuperVision.ExperimentalClimb
                 for (int i = 0; i < slots.Length; i++)
                 {
                     if (slots[i] == null) continue;
-                    var name = slots[i].name.ToLowerInvariant();
+                    var original = slots[i];
+                    var fade = new Material(Resources.Load<Shader>("DemoRopeFade"));
+                    fade.color = original.color;
+                    fade.mainTexture = original.mainTexture;
+                    slots[i] = fade;
+                    summitRevealMaterials.Add(fade);
+                    var name = original.name.ToLowerInvariant();
                     if (!name.Contains("bolt") && !name.Contains("metal"))
                         renderer.SetPropertyBlock(ivory, i);
                 }
+                renderer.sharedMaterials = slots;
             }
             var contact = holder.gameObject.AddComponent<OrientedHoldContact>();
             contact.Fit();
@@ -235,9 +244,19 @@ namespace SuperVision.ExperimentalClimb
         {
             if(surfaceMaterial==null)return;
             chalk?.SetReveal(reveal);
-            if (SummitHold != null && SummitHold.gameObject.activeSelf != (reveal > .99f))
-                SummitHold.gameObject.SetActive(reveal > .99f);
-            surfaceMaterial.SetFloat("_Reveal",reveal);surfaceMaterial.SetFloat("_Opacity",Opacity);
+            if (SummitHold != null && !Mathf.Approximately(lastSummitReveal,reveal))
+            {
+                SummitHold.gameObject.SetActive(reveal > .001f);
+                foreach (var mat in summitRevealMaterials)
+                {
+                    mat.SetFloat("_Opacity",reveal);
+                    mat.SetFloat("_ZWrite",reveal >= 1 ? 1 : 0);
+                    mat.renderQueue = reveal >= 1 ? 2000 : 3000;
+                }
+                lastSummitReveal=reveal;
+            }
+            surfaceMaterial.SetFloat("_Reveal",Demo == DemoTerrain.Islands ? 1.1f : reveal);
+            surfaceMaterial.SetFloat("_Opacity",Demo == DemoTerrain.Islands ? reveal*Opacity : Opacity);
             // Until the reveal finishes this must remain genuinely transparent. Writing
             // depth while invisible would cut a black hole into the mixed-space view.
             bool opaque = Opacity >= .999f && reveal >= .995f;
@@ -249,7 +268,7 @@ namespace SuperVision.ExperimentalClimb
             // Keep the same thin contour at 0–50%, fade it out towards full immersion.
             outlineMaterial.SetFloat("_Opacity",Mathf.Min(1,(1-Opacity)*2)*.65f*reveal);
         }
-        void OnDestroy(){if(SurfaceMesh!=null)Destroy(SurfaceMesh);if(surfaceMaterial!=null)Destroy(surfaceMaterial);if(outlineMaterial!=null)Destroy(outlineMaterial);}
+        void OnDestroy(){foreach(var mat in summitRevealMaterials) Destroy(mat);if(SurfaceMesh!=null)Destroy(SurfaceMesh);if(surfaceMaterial!=null)Destroy(surfaceMaterial);if(outlineMaterial!=null)Destroy(outlineMaterial);}
     }
 }
 #endif

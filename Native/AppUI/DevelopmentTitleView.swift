@@ -19,6 +19,7 @@ struct DevelopmentTitleView: View {
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
+    @State private var longReach = false
     @State private var phase = 0
     @State private var gameSessionPresent = false
     @State private var pending = false
@@ -44,6 +45,10 @@ struct DevelopmentTitleView: View {
                     switch phase {
                     case 0:
                         Text("휴식 섬에서는 손바닥 표시를 바라보고 양손을 뻗으세요.")
+                        Picker("리치 예시", selection: $longReach) {
+                            Text("짧은 리치 예시").tag(false)
+                            Text("긴 리치 예시").tag(true)
+                        }.pickerStyle(.segmented).disabled(pending || opening)
                         Button("게임 시작") { Task { await startGame() } }
                             .buttonStyle(.borderedProminent).disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
@@ -117,7 +122,7 @@ struct DevelopmentTitleView: View {
             return
         }
         #endif
-        launchError = await openClimbingGame(result: nil, directCommand: 12, openSpace: openSpace, dismissSpace: dismissSpace)
+        launchError = await openClimbingGame(result: nil, directCommand: longReach ? 15 : 12, openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }

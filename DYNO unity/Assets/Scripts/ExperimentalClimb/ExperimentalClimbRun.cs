@@ -14,7 +14,31 @@ namespace SuperVision.ExperimentalClimb
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
+        readonly List<Material> challengeBands = new List<Material>();
         float mountOverlap;
+        void AddChallengeBand(OrientedHoldContact contact,string letter)
+        {
+            var band=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            band.name="Challenge "+letter;
+            Destroy(band.GetComponent<Collider>());
+            band.transform.SetParent(movingRoot,false);
+            var bounds=contact.LocalBounds;
+            band.transform.position=contact.transform.TransformPoint(new Vector3(bounds.center.x,bounds.center.y,bounds.min.z))
+                - .002f*movingRoot.forward;
+            band.transform.rotation=contact.transform.rotation;
+            band.transform.localScale=new Vector3(.068f,.025f,1);
+            var material=new Material(Resources.Load<Shader>("MinimapCallout"));
+            material.mainTexture=Resources.Load<Texture2D>("DemoChallenge"+letter);
+            material.color=Color.clear;
+            band.GetComponent<Renderer>().sharedMaterial=material;
+            challengeBands.Add(material);
+        }
+        public void SetBandReveal(float alpha)
+        {
+            foreach (var material in challengeBands) material.color=new Color(1,1,1,alpha);
+        }
+        void OnDestroy() { foreach(var material in challengeBands) Destroy(material); }
+
         ClimbPrototypeSettings gripSettings;
         ClimbBackdropView summitBackdrop;
         public SummitTopOut Summit {get;private set;}
@@ -57,6 +81,8 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
+        public bool AcceptsHand(int hold,int hand) => !(Layout is FloatingDemoCourse) ||
+            FloatingDemoCourse.RequiredHand(hold)<0 || FloatingDemoCourse.RequiredHand(hold)==hand;
         public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
@@ -64,12 +90,14 @@ namespace SuperVision.ExperimentalClimb
             for(int i=0;i<Layout.Count;i++)
             {
                 var placement=Layout[i];
-                var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",HoldHand.Either);
+                int hand = layout is FloatingDemoCourse ? FloatingDemoCourse.RequiredHand(i) : -1;
+                var restriction = hand==0 ? HoldHand.Left : hand==1 ? HoldHand.Right : HoldHand.Either;
+                var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",restriction);
                 if(hold==null)throw new InvalidOperationException("Team hold spawn failed");
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
-                if (layout is FloatingDemoCourse) reaction.SetCourseAccent(FloatingDemoCourse.HoldIvory);
+                if (layout is FloatingDemoCourse) reaction.SetCourseAccent(FloatingDemoCourse.HoldColor(hand));
                 feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();
@@ -125,6 +153,7 @@ namespace SuperVision.ExperimentalClimb
                 if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,mountOverlap);
                 else contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);
                 contacts.Add(contact);
+                if (Layout is FloatingDemoCourse && (i==4 || i==5)) AddChallengeBand(contact,i==4?"A":"B");
             }
             MinimumSummitHeight=Layout.Bounds.max.y;
             foreach(var contact in contacts) {
@@ -171,7 +200,7 @@ namespace SuperVision.ExperimentalClimb
                     var landing=new Vector3(0,-(landingHeight+summitEyeClearance),-summitBackdrop.SummitLanding.z);
                     if(approachingSummit==null)
                     {
-                        approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest,summitTravelSeconds);
+                        approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest + (Layout is FloatingDemoCourse ? .10f : 0),summitTravelSeconds);
                         if (summitBackdrop.SummitHold != null)
                             approachingSummit.SurfaceDistance = point => summitBackdrop.SummitHold.Distance(transform.TransformPoint(point));
                     }

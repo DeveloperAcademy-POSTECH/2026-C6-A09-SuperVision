@@ -32,6 +32,7 @@ namespace SuperVision.ExperimentalClimb
             int candidate=-1; float nearest=settings.contactPadding;
             for(int i=0;i<contacts.Count;i++)
             {
+                if (contacts is ExperimentalClimbRun run && !run.AcceptsHand(i,hand)) continue;
                 float distance=contacts.Distance(i,frame.contact);
                 if(!blocked[hand].Contains(i) && distance<=nearest) { candidate=i;nearest=distance; }
             }

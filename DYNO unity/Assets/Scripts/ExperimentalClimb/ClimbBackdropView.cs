@@ -151,14 +151,15 @@ namespace SuperVision.ExperimentalClimb
             holder.SetParent(transform,false);
             var prefab = Resources.Load<GameObject>("WideHoldModels/Holds05");
             var model = Instantiate(prefab,holder,false);
-            model.transform.localRotation = Quaternion.Euler(-90,0,0);
+            // Holds05 has a flat -Z back and a sculpted +Z face in imported mesh space.
+            model.transform.localRotation = Quaternion.Euler(0,180,0);
             var contact = holder.gameObject.AddComponent<OrientedHoldContact>();
             contact.Fit();
             var bounds = contact.LocalBounds;
             float scale = SummitTopOut.Width / bounds.size.x;
             holder.localScale = Vector3.one * scale;
-            holder.localPosition = new Vector3(0,SummitHeight,FloatingDemoCourse.Depth+.008f)
-                - new Vector3(bounds.center.x,bounds.center.y,bounds.max.z) * scale;
+            holder.localPosition = new Vector3(0,SummitHeight-.02f,FloatingDemoCourse.Depth+style.mountOverlap)
+                - new Vector3(bounds.center.x,bounds.max.y,bounds.max.z) * scale;
             SummitHold = holder.gameObject.AddComponent<WideHoldSurface>();
             SummitHold.Initialize(contact);
             SummitEdgeStart = transform.InverseTransformPoint(SummitHold.FrontPoint(0));

@@ -149,7 +149,8 @@ namespace SuperVision.ExperimentalClimb
                     var a=summitBackdrop.SummitEdgeStart-Vector3.up*Motor.Height;
                     var b=summitBackdrop.SummitEdgeEnd-Vector3.up*Motor.Height;
                     // Seat-relative eye clearance; movement of scenery preserves live HMD tracking.
-                    var landing=new Vector3(0,-(a.y+summitEyeClearance),-summitBackdrop.SummitLanding.z);
+                    float landingHeight = summitBackdrop.SummitLanding.y - Motor.Height;
+                    var landing=new Vector3(0,-(landingHeight+summitEyeClearance),-summitBackdrop.SummitLanding.z);
                     if(approachingSummit==null)
                     {
                         approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest,summitTravelSeconds);

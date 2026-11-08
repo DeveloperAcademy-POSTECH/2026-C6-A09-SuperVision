@@ -59,6 +59,13 @@ public static class FloatingDemoChecks
                         view.Backdrop.IsVisible != (command == 12) ||
                         (view.Backdrop.GetComponentInChildren<SummitEdgeView>() != null) != (command == 13))
                         throw new Exception("Unexpected demo geometry");
+                    var mount = view.Backdrop.SummitHold;
+                    var bounds = mount.GetComponent<OrientedHoldContact>().LocalBounds;
+                    var top = view.Backdrop.transform.InverseTransformPoint(mount.transform.TransformPoint(bounds.max));
+                    var front = view.Backdrop.transform.InverseTransformPoint(mount.FrontPoint(.5f));
+                    if (top.y >= view.Backdrop.SummitHeight || front.z >= FloatingDemoCourse.Depth ||
+                        Mathf.Abs(top.z - FloatingDemoCourse.Depth - view.cliffStyle.mountOverlap) > .001f)
+                        throw new Exception("Summit hold must sit below the lip, with its back on the approach wall");
                     VerifyHandPresentation(view);
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(

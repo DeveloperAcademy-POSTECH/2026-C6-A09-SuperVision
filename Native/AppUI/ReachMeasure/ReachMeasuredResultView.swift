@@ -63,8 +63,9 @@ struct ReachMeasuredResultView: View {
                     .accessibilityAddTraits(review.selection == index ? .isSelected : [])
                 }
             }
-            if !review.inOriginalSpace {
-                Text("원래 측정 공간을 벗어나 수치만 표시합니다.").font(.footnote)
+            if !review.inOriginalSpace && !review.wasRenderedInOriginalSpace {
+                Text("공간 좌표를 다시 확인할 수 없어 가동범위 수치만 표시합니다.")
+                    .font(.footnote)
             }
             Button(action: onContinue) {
                 HStack(spacing: 8) {

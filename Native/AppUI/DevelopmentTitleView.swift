@@ -76,6 +76,7 @@ private struct GameSpaceReadiness {
     @State private var pending = false
     @State private var opening = false
     @State private var showSplash: Bool
+    @State private var authorizationTimedOut = false
     @State private var launchError: String?
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
@@ -84,6 +85,9 @@ private struct GameSpaceReadiness {
     }
 
     private var hiddenForGame: Bool { gameSessionPresent && !recovery.suspended }
+    private var authorizationBlocksLaunch: Bool {
+        authorization.requesting || authorization.denied || authorizationTimedOut
+    }
 
     var body: some View {
         Group {
@@ -100,15 +104,43 @@ private struct GameSpaceReadiness {
                     switch phase {
                     case 0:
                         Text("긴 코스 · 약 10.6m").foregroundStyle(.secondary)
-                        Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }.buttonStyle(.borderedProminent).disabled(opening)
+                        Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(opening || authorizationBlocksLaunch)
                         Picker("개발용 잡기 방식", selection: $gripMode) {
                             Text("터치로 잡기").tag(0)
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
-                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") { AppAudio.shared.playButton(); Task { await startGame() } }.disabled(pending || opening)
+                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
+                            AppAudio.shared.playButton()
+                            Task { await startGame() }
+                        }
+                        .disabled(pending || opening || authorizationBlocksLaunch)
+                        if authorization.requesting {
+                            ProgressView("손 추적과 주변 환경 권한을 확인하고 있어요…")
+                                .font(.footnote)
+                        }
+                        if authorizationTimedOut {
+                            VStack(spacing: 8) {
+                                Text("권한 요청이 오래 걸리고 있어요. 권한을 다시 확인해 주세요.")
+                                    .font(.footnote).foregroundStyle(.orange)
+                                Button("권한 요청 다시 시도") {
+                                    AppAudio.shared.playButton()
+                                    requestAuthorization(retry: true)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
                         if authorization.denied {
-                            Text("손 추적과 주변 환경 접근을 허용해야 측정과 게임을 이용할 수 있어요. 설정에서 DYNO의 권한을 확인해 주세요.")
-                                .font(.footnote).foregroundStyle(.orange)
+                            VStack(spacing: 8) {
+                                Text("손 추적과 주변 환경 접근을 허용해야 측정과 게임을 이용할 수 있어요. 설정에서 DYNO의 권한을 확인해 주세요.")
+                                    .font(.footnote).foregroundStyle(.orange)
+                                Button("권한 다시 확인") {
+                                    AppAudio.shared.playButton()
+                                    requestAuthorization(retry: true)
+                                }
+                                .buttonStyle(.bordered)
+                            }
                         }
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         if !recoveryMessage.isEmpty {
@@ -127,7 +159,7 @@ private struct GameSpaceReadiness {
                 .glassBackgroundEffect()
             }
         }
-        .allowsHitTesting(!hiddenForGame && !authorization.requesting)
+        .allowsHitTesting(!hiddenForGame)
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
@@ -135,13 +167,11 @@ private struct GameSpaceReadiness {
             // Let the splash appear before presenting system authorization sheets.
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            await authorization.requestIfNeeded()
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+            requestAuthorization()
         }
         .onChange(of: scenePhase) { _, phase in
             // Initial activation must follow the splash task's ordering too.
-            if phase == .active && !showSplash { Task { await authorization.requestIfNeeded() } }
+            if phase == .active && !showSplash { requestAuthorization() }
         }
         .onReceive(clock) { _ in
             guard !opening else { return }
@@ -155,6 +185,38 @@ private struct GameSpaceReadiness {
             }
             phase = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
+        }
+    }
+
+    // The development title intentionally waits for authorization after the
+    // three-second splash.  A stalled system request must not keep the app on
+    // the splash forever, so reveal the title after a bounded wait and leave
+    // its measurement/game actions disabled until the request is resolved.
+    private func requestAuthorization(retry: Bool = false) {
+        authorizationTimedOut = false
+        Task { @MainActor in
+            let timeout = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(12))
+                guard !Task.isCancelled, authorization.requesting else { return }
+                authorizationTimedOut = true
+                if showSplash {
+                    withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+                }
+                print("[StartupAuthorization] Request timed out; title remains available for retry")
+            }
+
+            if retry {
+                await authorization.retry()
+            } else {
+                await authorization.requestIfNeeded()
+            }
+            timeout.cancel()
+
+            guard !Task.isCancelled else { return }
+            authorizationTimedOut = false
+            if showSplash {
+                withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+            }
         }
     }
     private var retainedGamePanel: some View {
@@ -311,23 +373,46 @@ private struct GameSpaceReadiness {
     static let shared = StartupARAuthorization()
     @Published private(set) var requesting = false
     @Published private(set) var denied = false
-    private let session = ARKitSession()
+    private var session = ARKitSession()
     private var inFlight: Task<Void, Never>?
+    private var requestGeneration = 0
 
     func requestIfNeeded() async {
         if let inFlight { await inFlight.value; return }
+        requestGeneration += 1
+        let generation = requestGeneration
         requesting = true
-        let task = Task { @MainActor in
+        let authorizationSession = session
+        let task = Task { @MainActor [weak self] in
             let types: [ARKitSession.AuthorizationType] = [.handTracking, .worldSensing]
-            let current = await session.queryAuthorization(for: types)
+            let current = await authorizationSession.queryAuthorization(for: types)
             let needed = types.filter { current[$0] == .notDetermined }
-            if !needed.isEmpty { _ = await session.requestAuthorization(for: needed) }
-            let final = await session.queryAuthorization(for: types)
-            denied = types.contains { final[$0] == .denied }
-            requesting = false
+            if !needed.isEmpty { _ = await authorizationSession.requestAuthorization(for: needed) }
+            let final = await authorizationSession.queryAuthorization(for: types)
+            guard let self, self.requestGeneration == generation else { return }
+            self.denied = types.contains { final[$0] == .denied }
+            self.requesting = false
+            self.inFlight = nil
+            print("[StartupAuthorization] Request completed; denied=\(self.denied)")
         }
         inFlight = task
         await task.value
-        inFlight = nil
+        if requestGeneration == generation { inFlight = nil }
+    }
+
+    // If visionOS leaves an authorization request pending, ignore that stale
+    // attempt before asking again. The generation guard keeps its late result
+    // from overwriting the newer attempt's state.
+    func retry() async {
+        if requesting {
+            requestGeneration += 1
+            inFlight?.cancel()
+            inFlight = nil
+            requesting = false
+            denied = false
+            session = ARKitSession()
+            print("[StartupAuthorization] Retrying after a stalled request")
+        }
+        await requestIfNeeded()
     }
 }

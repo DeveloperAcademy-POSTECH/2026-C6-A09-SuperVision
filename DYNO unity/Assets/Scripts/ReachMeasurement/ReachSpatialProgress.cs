@@ -6,7 +6,9 @@ using UnityEngine.UI;
 [Serializable] public sealed class ReachSpatialProgressState {
     public bool visible; public string stream=""; public long sequence; public double generatedAt;
     public string attempt="", state="preparing", instruction="", status="", tracking="unknown";
+    public string narration=""; public bool remindsReturn;
     public string feedbackID="", feedbackKind="";
+    public long panelRevision;
     public float motionProgress; // Current hold or guided movement progress, supplied by Swift.
     public int stage; public float[] bars=new float[3]; public bool[] completed=new bool[3];
     public ReachUnityPlatformBridge.Point instructionAnchor, anchor, right, up, forward;
@@ -56,6 +58,13 @@ public sealed class ReachSpatialProgress : IDisposable {
     GameObject root,check; RectTransform rect; Text instruction,stage;
     RawImage motionFill; Texture2D featherTexture;
     Image background; Font font; Sprite rounded,borderSprite; Texture2D corners,borderTexture;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern int RC_ReachCopyInstructionImage(long revision, [System.Runtime.InteropServices.Out] byte[] output, int capacity);
+    RawImage instructionSurface;
+    Texture2D instructionTexture;
+    long displayedRevision;
+#endif
     // Preserve callers' lifetime accessors; both refer to the same sole panel.
     public GameObject Root => root;
     public GameObject InstructionRoot => root;
@@ -67,6 +76,9 @@ public sealed class ReachSpatialProgress : IDisposable {
         EnsureView();if(root==null)return;
         root.SetActive(true);
         Place(data.instructionAnchor,style.instructionOffset,data,anchor);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        ShowInstructionImage(data.panelRevision);
+#else
         bool checkedState=data.state=="startRecognized"||data.state=="movementCompleted"||data.state=="completed";
         instruction.gameObject.SetActive(!checkedState);check.SetActive(checkedState);
         stage.transform.parent.gameObject.SetActive(true);
@@ -80,7 +92,23 @@ public sealed class ReachSpatialProgress : IDisposable {
         instruction.text=data.instruction;instruction.fontSize=style.instructionSize*3;
         instruction.resizeTextForBestFit=true;instruction.resizeTextMinSize=60;instruction.resizeTextMaxSize=Mathf.Max(20,style.instructionSize)*3;
         stage.text="<color=#B8FF00>"+(data.stage+1)+"</color><color=#FFFFFF80>/3</color>";
+#endif
     }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+    void ShowInstructionImage(long revision) {
+        if (revision == 0) { instructionSurface.enabled = false; return; }
+        if (revision != displayedRevision) {
+            instructionSurface.enabled = false;
+            int size = -RC_ReachCopyInstructionImage(revision, null, 0);
+            if (size <= 0) return;
+            var png = new byte[size];
+            if (RC_ReachCopyInstructionImage(revision, png, size) != size ||
+                !ImageConversion.LoadImage(instructionTexture, png)) return;
+            displayedRevision = revision;
+        }
+        instructionSurface.enabled = true;
+    }
+#endif
     public void PresentAboveBall(ReachSpatialProgressState data, ReachUnityPlatformBridge.Point ball, Matrix4x4 anchor, Transform viewer=null) {
         if(data==null || !data.visible || root==null) { Hide();return; }
         root.SetActive(true);
@@ -136,6 +164,18 @@ public sealed class ReachSpatialProgress : IDisposable {
     }
     void EnsureView() {
         if(root!=null)return;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        rect = Node("SwiftUI ball instruction", parent, new Vector2(500, 250), Vector2.zero);
+        root = rect.gameObject;
+        rect.SetParent(null, true);
+        root.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+        instructionSurface = root.AddComponent<RawImage>();
+        instructionSurface.raycastTarget = false;
+        instructionSurface.enabled = false;
+        instructionTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        instructionTexture.wrapMode = TextureWrapMode.Clamp;
+        instructionSurface.texture = instructionTexture;
+#else
         Dispose();font=Resources.Load<Font>("ReachProgress/NanumGothic-Regular");
         if(font==null) { Debug.LogError("[ReachProgress] Bundled Korean font missing");return; }
         // Native UI rounded rectangle, not a raster screenshot of the Figma panel.
@@ -183,10 +223,15 @@ public sealed class ReachSpatialProgress : IDisposable {
         var checkImage=check.AddComponent<RawImage>();
         checkImage.texture=Resources.Load<Texture2D>("ReachProgress/Check");
         checkImage.raycastTarget=false;check.SetActive(false);
+#endif
     }
     public void Hide() {if(root!=null)root.SetActive(false);}
     public void Dispose() {
         feedback.Dispose();
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        Release(instructionTexture);
+        displayedRevision = 0;
+#endif
         Release(root);Release(featherTexture);Release(rounded);Release(corners);Release(borderSprite);Release(borderTexture);root=null;rect=null;check=null;motionFill=null;
     }
     static void Release(UnityEngine.Object obj) { if(obj==null)return;if(Application.isPlaying)UnityEngine.Object.Destroy(obj);else UnityEngine.Object.DestroyImmediate(obj); }

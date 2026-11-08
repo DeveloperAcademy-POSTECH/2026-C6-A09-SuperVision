@@ -26,8 +26,8 @@ public static class SuperVisionVisionOSPostprocessor
     private const string OldAppUIProjectPath = "SuperVision/RehabBridgeProbeViews.swift";
     private const string WindowMarker = "// SUPERVISION AUTO WINDOW GROUPS";
     private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
-    private const string AppDisplayName = "DYNO";
-    private const string AppBundleIdentifier = "com.SuperVision.DYNO";
+    private const string AppDisplayName = "Dyno1105";
+    private const string AppBundleIdentifier = "com.dongsun3658.Dyno1105";
     private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
         ? "DYNOExperimentIcon" : "DYNOAppIcon";
 
@@ -133,6 +133,11 @@ public static class SuperVisionVisionOSPostprocessor
                 .Any(file => File.ReadAllText(file).Contains("ReachVisionOSNativeAccess"));
             if (!containsBridge || !containsNativeAccess) throw new InvalidOperationException(
                 "This export does not contain the full ReachMeasure Unity adapter. Export the updated Unity measurement Scene again; copying Swift files alone cannot update IL2CPP code.");
+            if (!Directory.EnumerateFiles(cppRoot, "Assembly-CSharp*.cpp")
+                    .Any(file => File.ReadAllText(file).Contains("RC_ReachSpeak")) ||
+                !File.Exists(Path.Combine(exportRoot, "Libraries/Plugins/Native/ReachGuidanceFlow.mm")))
+                throw new InvalidOperationException(
+                    "This export predates Unity reach guidance. Build the measurement scene from Unity before syncing Swift.");
             bool containsCourse = Directory.EnumerateFiles(cppRoot, "*.cpp")
                 .Any(file => File.ReadAllText(file).Contains("DevelopmentCourseController"));
             if (!containsCourse) throw new InvalidOperationException(
@@ -159,6 +164,14 @@ public static class SuperVisionVisionOSPostprocessor
             throw new InvalidOperationException(
                 "Expected Xcode targets '" + AppTargetName + "' and '" + FrameworkTargetName +
                 "'. Check target names in the Unity-generated Xcode project.");
+
+        // Expose the Unity native guidance API to the app's Swift measurement recorder.
+        const string guidanceHeaders = "SuperVision/ReachGuidanceNative";
+        string headers = Path.Combine(exportRoot, guidanceHeaders);
+        Directory.CreateDirectory(headers);
+        File.Copy(Path.Combine(Application.dataPath, "Plugins/Native/ReachGuidanceFlow.h"), Path.Combine(headers, "ReachGuidanceFlow.h"), true);
+        File.Copy(Path.Combine(repoRoot, "Native/Interop/ReachGuidance/module.modulemap"), Path.Combine(headers, "module.modulemap"), true);
+        project.UpdateBuildProperty(appTarget, "SWIFT_INCLUDE_PATHS", new[] { "$(SRCROOT)/" + guidanceHeaders }, null);
 
         ConfigureAppIdentity(exportRoot, project, appTarget);
 

@@ -1,4 +1,10 @@
 using System;
+// Only the wire fields consumed by the Unity narration controller are needed on the host.
+public sealed class ReachSpatialProgressState {
+    public string attempt, state, narration, feedbackID, feedbackKind;
+    public bool visible, remindsReturn;
+    public int stage;
+}
 public static class ReachFeedbackChecks {
     static int count;
     static void Check(bool value,string name) {if(!value)throw new Exception(name);count++;Console.WriteLine("PASS "+name);}
@@ -32,6 +38,31 @@ public static class ReachFeedbackChecks {
         Check(!stages.Observe("stream","plane",3,100,"p/capture","recognition",true,100),"capture chime does not repeat");
         Check(stages.Observe("stream","plane",4,100,"p/go","startRecognized",true,100),"departure has a separate cue after speech");
         Check(stages.Observe("stream","plane",5,100,"p/end","movementCompleted",true,100),"return check plays completion cue");
+        string audio = "";
+        bool finished = false;
+        var voice = new ReachGuidanceNarration(line => audio += line + " ", () => audio += "stop ", () => finished);
+        var frame = new ReachSpatialProgressState { attempt = "first", visible = true, stage = 0, state = "preparing", narration = "prepare" };
+        voice.Present(frame, 1); voice.Present(frame, 1.1);
+        var checks = new ReachFeedbackGate();
+        checks.Observe("s","first",1,1,"","",true,1);
+        frame.feedbackID = "first/hold"; frame.feedbackKind = "recognition";
+        frame.state = "startRecognized"; frame.narration = "";
+        voice.Present(frame, 2);
+        if (checks.Observe("s","first",2,2,frame.feedbackID,frame.feedbackKind,true,2)) audio += "chime ";
+        frame.state = "movementInstruction"; frame.narration = "direction";
+        voice.Present(frame, 2.05);
+        Check(audio == "prepare stop chime ", "successful hold cuts off unfinished preparation before the chime");
+        voice.Present(frame, 2.21); voice.Present(frame, 2.5);
+        Check(audio == "prepare stop chime direction " && voice.CompletedCue == 1, "direction follows the earcon once and is not yet acknowledged");
+        finished = true; voice.Present(frame, 3);
+        Check(voice.CompletedCue == 2 && voice.Attempt == "first", "only finished movement speech releases the guide");
+        frame.state = "returning"; frame.narration = "return"; frame.remindsReturn = true;
+        voice.Present(frame, 20); voice.Present(frame, 21); voice.Present(null, 22); voice.Present(frame, 23);
+        Check(audio == "prepare stop chime direction return stop ", "one reminder per plane even across a missed display interval");
+        frame.state = "movementCompleted"; frame.narration = ""; voice.Present(frame, 24);
+        frame.attempt = "retake"; frame.feedbackKind = frame.feedbackID = ""; frame.state = "preparing"; frame.narration = "prepare";
+        voice.Present(frame, 25);
+        Check(voice.CompletedCue == -1 && audio.EndsWith("prepare "), "a retake cannot inherit an old audio acknowledgement");
         Console.WriteLine("FEEDBACK CHECKS: "+count);
     }
 }

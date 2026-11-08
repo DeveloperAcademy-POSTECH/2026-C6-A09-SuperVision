@@ -1,5 +1,7 @@
 # #75 환측 공 안내
 
+현재 제품의 세 평면 각도, 손 인식 및 복귀 안내는 [#112 환측 3평면 측정](REACH-FIGMA-HAND-PREPARATION.md)에 정리했다. 아래는 #75 당시의 설정이다.
+
 공은 측정/추정 데이터와 무관한 display-only scaffold다. #69의 세 동작 순서, 준비 입력 유효성·안정성·안내 재생·3초 준비, 실제 손의 왕복 detector, 계산/저장은 유지한다. #73의 건측 모델은 읽지 않는다. production ContentView에서만 안내 정책을 켜며 기존 격리 #69 테스트 API의 self-paced 기본값은 유지한다.
 
 기존 ReachRoute.illustrationPoint / roundTripPoint의 세 반원을 보수적인 고정 반지름으로 공간에 옮긴다. 원래 illustration은 단위 없는 교육 도식이며 개인별 공간 경로가 아니므로 다음 값은 연구 기반 ROM이 아닌 조정 가능한 UX 가정이다. 좌표는 기존 머리 기준 +x 오른쪽 +y 위 -z 전방(m).

@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from reach_guidance_native import guidance_flags
 import platform
 import subprocess
 import tempfile
@@ -80,7 +81,7 @@ def main():
                 code = 'import Darwin\n' + code
             (build/name).write_text(code)
         binary = build/'audit'
-        command = ['xcrun','swiftc','-O','-module-cache-path',str(build/'cache'),
+        command = ['xcrun','swiftc', *guidance_flags(build, repo),'-O','-module-cache-path',str(build/'cache'),
                    *[str(build/n) for n in names],str(repo/'Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift'),str(harness),'-o',str(binary)]
         subprocess.run(command,check=True)
         with (output/'audit.log').open('w') as log:

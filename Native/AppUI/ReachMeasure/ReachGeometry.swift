@@ -1,5 +1,10 @@
 import Foundation
+import ReachGuidanceNative
 import simd
+
+extension RCReachPoint {
+    init(_ point: SIMD3<Float>) { self.init(x: point.x, y: point.y, z: point.z) }
+}
 
 enum AffectedHand: String, Codable, CaseIterable, Identifiable {
     case left, right
@@ -235,10 +240,14 @@ struct HandTrackingState: Codable, Equatable {
     var positionSource: String? = nil
     var positionEstimated: Bool? = nil
     var trackedKnuckleCount: Int? = nil
+    var isDirectGuidancePoint: Bool {
+        let wristOnly = positionSource == "wrist" && trackedKnuckleCount == 0
+        return (positionSource == "trackedPalmCenter" || wristOnly) && hasKnownMeasurementPosition
+    }
     var hasKnownMeasurementPosition: Bool {
         guard positionEstimated != true else { return false }
         switch positionSource {
-        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (1...3).contains(trackedKnuckleCount ?? 0)
         case "wrist": return wristTracked == true
         case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
         case nil: return wristTracked == true && middleFingerKnuckleTracked == true
@@ -248,7 +257,7 @@ struct HandTrackingState: Codable, Equatable {
     var hasMeasurementPosition: Bool {
         guard positionEstimated != true else { return false }
         switch positionSource {
-        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (2...3).contains(trackedKnuckleCount ?? 0)
+        case "trackedPalmCenter": return handTracked == true && skeletonAvailable == true && (1...3).contains(trackedKnuckleCount ?? 0)
         case "wrist": return wristTracked == true
         case "middleFingerKnuckle": return middleFingerKnuckleTracked == true
         case nil: return wristTracked != false && middleFingerKnuckleTracked != false
@@ -655,8 +664,10 @@ struct ReachHandObservation {
     var tracking: HandTrackingState
     func isValid(now: Double, maximumAge: Double) -> Bool {
         guard let position, position.allFinite, let time else { return false }
+        let legacyPair = tracking.positionSource != "trackedPalmCenter" && tracking.wristTracked == true &&
+            tracking.middleFingerKnuckleTracked == true && tracking.positionEstimated != true
         return tracking.providerRunning == true && tracking.handTracked == true && tracking.skeletonAvailable == true &&
-            (tracking.positionSource == "trackedPalmCenter" ? tracking.hasKnownMeasurementPosition : tracking.wristTracked == true && tracking.middleFingerKnuckleTracked == true && tracking.positionEstimated != true) &&
+            (tracking.isDirectGuidancePoint || legacyPair) &&
             ReachGeometry.isFresh(now: now, timestamp: time, maximumAge: maximumAge)
     }
 }
@@ -739,16 +750,7 @@ enum ReachCueIndex {
     static func preparation(_ stage: Int) -> Int { 2 * stage + 1 }
     static func movement(_ stage: Int) -> Int { preparation(stage) + 1 }
 
-    // A palm can qualify between two published UI frames. A later state still
-    // enqueues its own preparation prompt before its movement direction.
-    static func forPresentation(_ state: String, stage: Int) -> [Int] {
-        switch state {
-        case "observingStart", "demonstrating": [opening]
-        case "preparing", "startRecognized": [preparation(stage)]
-        case "movementInstruction": [preparation(stage), movement(stage)]
-        default: []
-        }
-    }
+
 }
 
 // #75 display-only scaffold. Never a measurement target, reach estimate or detector input.
@@ -759,8 +761,8 @@ struct ReachBallPathConfiguration {
     var center = SIMD3<Float>(0.10, -0.25, -0.40) // frozen head frame; x mirrored for left
     private(set) var usesHeadFixedPath = false
     static let guidedSpeedScale: Double = 0.8
-    private static let legSeconds: Double = 6 / guidedSpeedScale
-    private static let dwellSeconds: Double = 1
+    private static let legSeconds = RC_ReachLegSeconds()
+    private static let dwellSeconds = RC_ReachEndpointDwell()
     static var guidedReturnStart: Double { legSeconds + dwellSeconds }
     static var headFixed: Self {
         var path = Self()
@@ -782,30 +784,9 @@ struct ReachBallPathConfiguration {
     }
     func position(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
         if usesHeadFixedPath {
-            let time = Self.clampProgress(progress) * duration
-            // Ease both legs at the same speed with one stationary second at the endpoint.
-            let phase = min(time, duration - time) / Self.legSeconds
-            let travel = Self.ease(phase)
-            switch route {
-            case .horizontalSweep:
-                let angle = hand.sign * (70 * Float.pi / 180) * (1 - 2 * travel)
-                return [radius * sin(angle), -0.10, -radius * cos(angle)]
-            case .frontalArc:
-                let angle = Float.pi * travel
-                return [hand.sign * radius * cos(angle), -0.10 + radius * sin(angle), -0.20]
-            case .sagittalArc:
-                // Metres forward and up from the initial head, viewed from the side.
-                let start = SIMD2<Float>(0.65, -0.30)
-                let lowAngle = atan2(start.y, start.x)
-                let highAngle: Float = 75 * .pi / 180
-                let lowRadius = simd_length(start)
-                let highRadius: Float = 0.72 / sin(highAngle)
-                let angle = lowAngle + (highAngle - lowAngle) * travel
-                let reach = lowRadius + (highRadius - lowRadius) * travel
-                return [hand.sign * 0.20, reach * sin(angle), -reach * cos(angle)]
-            default:
-                return center // Legacy report routes never receive a guided measurement.
-            }
+            guard let stage = ReachRoute.allCases.firstIndex(of: route) else { return center }
+            let point = RC_ReachBallPoint(Int32(stage), hand.sign, radius, progress)
+            return [point.x, point.y, point.z]
         }
         var origin = center; origin.x *= hand.sign
         return origin + route.roundTripPoint(Float(progress),hand:hand) * radius
@@ -819,21 +800,8 @@ struct ReachBallPathConfiguration {
             origin = position(route: ReachRoute.allCases[index - 1], hand: hand, progress: 1)
         }
         let start = position(route: route, hand: hand, progress: 0)
-        let t = Self.ease(progress)
-        if t == 0 { return origin }
-        if t == 1 { return start }
-        let originYaw = atan2(origin.x, -origin.z)
-        let yaw = originYaw + (atan2(start.x, -start.z) - originYaw) * t
-        let originRadius = simd_length(SIMD2(origin.x, origin.z))
-        let horizontal = originRadius + (simd_length(SIMD2(start.x, start.z)) - originRadius) * t
-        return [sin(yaw) * horizontal, origin.y + (start.y - origin.y) * t, -cos(yaw) * horizontal]
-    }
-    private static func clampProgress(_ progress: Double) -> Double {
-        progress.isNaN ? 0 : min(1, max(0, progress))
-    }
-    private static func ease(_ progress: Double) -> Float {
-        let t = Float(clampProgress(progress))
-        return t * t * (3 - 2 * t)
+        let point = RC_ReachApproachPoint(RCReachPoint(origin), RCReachPoint(start), progress)
+        return [point.x, point.y, point.z]
     }
 }
 struct ReachBallGuidance {
@@ -850,6 +818,10 @@ struct ReachBallGuidance {
             elapsed += now-previousTime
         }
         previousTime = now; wasAdvancing = advancing
+        setElapsed(elapsed, advancing: advancing, configuration: configuration)
+    }
+    mutating func setElapsed(_ seconds: Double, advancing: Bool, configuration: ReachBallPathConfiguration) {
+        elapsed = seconds
         progress = min(1,max(0,(elapsed-configuration.startDelay)/configuration.duration))
         if progress >= 1 { state = .finished }
         else if !advancing { state = elapsed == 0 ? .waiting : .paused }

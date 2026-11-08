@@ -1,5 +1,6 @@
 """Run the original state/geometry regressions against the Swift sources shipped by Unity."""
 from pathlib import Path
+from reach_guidance_native import guidance_flags
 import subprocess
 import tempfile
 import os
@@ -32,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='C6-ReachParity-') as folder:
     for name, files in [('session', [str(temp/'ReachSession.swift'), str(repo/'Tests/ReachMeasureReference/SessionChecks.swift')]),
                         ('geometry', [str(repo/'Tests/ReachMeasureReference/GeometryChecks.swift')])]:
         binary = temp/name
-        subprocess.run(['xcrun','swiftc','-module-cache-path',str(temp/'module-cache'),
+        subprocess.run(['xcrun','swiftc', *guidance_flags(temp),'-module-cache-path',str(temp/'module-cache'),
                         *shared,*files,'-o',str(binary)],check=True)
         subprocess.run([str(binary)],check=True)
 print('PASS: state/geometry regressions and checked-in unchanged-source baseline')

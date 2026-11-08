@@ -73,7 +73,9 @@ import simd
                 modern.arms[a].observations[i].jointMethod = "trackedPalmCenter"
                 try ReachWorkspaceIO.validate(modern)
                 modern.arms[a].observations[i].tracking.trackedKnuckleCount = 1
-                check((try? ReachWorkspaceIO.validate(modern)) == nil, "observed palm without two MCPs cannot be loaded")
+                try ReachWorkspaceIO.validate(modern)
+                modern.arms[a].observations[i].tracking.trackedKnuckleCount = 0
+                check((try? ReachWorkspaceIO.validate(modern)) == nil, "observed palm without a tracked MCP cannot be loaded")
                 modern.arms[a].observations[i].inclusion = "excluded"
                 modern.arms[a].observations[i].tracking.trackedKnuckleCount = nil
                 try ReachWorkspaceIO.validate(modern)

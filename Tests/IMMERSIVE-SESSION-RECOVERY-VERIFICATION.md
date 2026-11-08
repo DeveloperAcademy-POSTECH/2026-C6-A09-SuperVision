@@ -39,4 +39,4 @@ xcrun swiftc Native/AppUI/DevelopmentSessionPolicy.swift Native/SwiftCore/Develo
 python3 Tests/check_session_recovery_export.py
 ```
 
-실제 OS 검사는 Unity 출력의 앱을 설치한 뒤 visionOS UI 테스트 타깃에 `Tests/SimulatorSessionRecoveryUITests.swift`를 추가해 실행한다. 테스트 앱의 Bundle ID는 `com.SuperVision.DYNO`다. 시뮬레이터 검사는 실제 착용 검증을 대체하지 않는다.
+실제 OS 검사는 Unity 출력의 앱을 설치한 뒤 visionOS UI 테스트 타깃에 `Tests/SimulatorSessionRecoveryUITests.swift`를 추가해 실행한다. Dyno1105 테스트 앱의 Bundle ID는 `com.dongsun3658.Dyno1105`다. 시뮬레이터 검사는 실제 착용 검증을 대체하지 않는다.

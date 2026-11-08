@@ -70,7 +70,7 @@ static void readReachHand(ar_hand_anchor_t anchor, int *flags, float *positions,
         if (j==0) localWrist = local;
         else { localSum += local; ++*knuckleCount; }
     }
-    const bool optical = *knuckleCount >= 2;
+    const bool optical = *knuckleCount >= (fallbackValid ? 1 : 2);
     const simd_float3 localPalm = optical ? 0.5f * localSum / (float)*knuckleCount : simd_float3{};
     simd_float3 center = {};
     bool fallback = reference && reference->update(timestamp, now, flags[2], localWrist,

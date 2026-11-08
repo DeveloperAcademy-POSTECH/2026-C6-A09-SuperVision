@@ -35,13 +35,22 @@ namespace SuperVision.ExperimentalClimb
             for(int i=0;i<triangles.Count;i+=3)best=Mathf.Min(best,(p-Closest(p,triangles[i],triangles[i+1],triangles[i+2])).sqrMagnitude);
             return Mathf.Sqrt(best)*Mathf.Abs(transform.lossyScale.x); // Holder scale is uniform.
         }
+        public Vector3 SurfacePoint(Vector3 worldPoint)
+        {
+            return transform.TransformPoint(NearestLocalPoint(transform.InverseTransformPoint(worldPoint)));
+        }
+
         public Vector3 FrontPoint(float fraction)
         {
             // Probe the real surface at the requested horizontal region, useful to input previews.
             var p=bounds.center;p.x=Mathf.Lerp(bounds.min.x,bounds.max.x,fraction);p.z=bounds.min.z;
+            return transform.TransformPoint(NearestLocalPoint(p));
+        }
+        Vector3 NearestLocalPoint(Vector3 p)
+        {
             var closest=p;float best=float.PositiveInfinity;
             for(int i=0;i<triangles.Count;i+=3){var q=Closest(p,triangles[i],triangles[i+1],triangles[i+2]);float d=(p-q).sqrMagnitude;if(d<best){best=d;closest=q;}}
-            return transform.TransformPoint(closest);
+            return closest;
         }
         static Vector3 Closest(Vector3 p,Vector3 a,Vector3 b,Vector3 c)
         {

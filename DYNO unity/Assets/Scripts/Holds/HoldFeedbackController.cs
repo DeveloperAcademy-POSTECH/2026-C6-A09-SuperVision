@@ -655,7 +655,28 @@ namespace SuperVision.Climbing
             else
                 origin += contactDustParticles.transform.forward * 0.035f;
 
-            for (int i = 0; i < 120; i++)
+            EmitChalk(contactDustParticles, dustSimulationFrame, origin, 120);
+        }
+
+        // Long holds share the same chalk artwork, lifetime, and motion space.
+        public ParticleSystem CreateTouchDust(Transform parent, Transform frame)
+        {
+            var emitter=Instantiate(contactDustParticles,parent,false);
+            emitter.name="Long hold touch dust";
+            emitter.gameObject.layer=parent.gameObject.layer;
+            emitter.gameObject.SetActive(true);
+            emitter.transform.localScale=Vector3.one;
+            emitter.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main=emitter.main;
+            main.customSimulationSpace=frame;
+            main.simulationSpace=ParticleSystemSimulationSpace.Custom;
+            emitter.GetComponent<ParticleSystemRenderer>().forceRenderingOff=false;
+            return emitter;
+        }
+
+        public static void EmitChalk(ParticleSystem emitter, Transform frame, Vector3 origin, int count)
+        {
+            for (int i = 0; i < count; i++)
             {
                 Vector3 spread = Random.insideUnitSphere * 0.032f;
                 ParticleSystem.EmitParams dust = new ParticleSystem.EmitParams
@@ -669,12 +690,12 @@ namespace SuperVision.Climbing
                     startSize = UnityEngine.Random.Range(0.004f, 0.011f),
                     startColor = new Color(1f, 0.98f, 0.93f, 0.70f)
                 };
-                if (dustSimulationFrame != null)
+                if (frame != null)
                 {
-                    dust.position = dustSimulationFrame.InverseTransformPoint(dust.position);
-                    dust.velocity = dustSimulationFrame.InverseTransformVector(dust.velocity);
+                    dust.position = frame.InverseTransformPoint(dust.position);
+                    dust.velocity = frame.InverseTransformVector(dust.velocity);
                 }
-                contactDustParticles.Emit(dust, 1);
+                emitter.Emit(dust, 1);
             }
         }
 

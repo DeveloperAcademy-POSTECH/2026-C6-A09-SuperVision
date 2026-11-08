@@ -21,6 +21,7 @@ namespace SuperVision.ExperimentalClimb
         public bool Completed => Phase == Stage.Landed;
         public int Count => 1;
         public IClimbGripProvider Grips { get; }
+        public event Action<int,Vector3> ContactBegan;
         readonly ClimbPrototypeSettings settings;
         readonly ClimbHandFrame[] previous = new ClimbHandFrame[2];
         readonly bool[] baseline = new bool[2];
@@ -98,13 +99,34 @@ namespace SuperVision.ExperimentalClimb
         {
             bool full=JumpHeight>.5f;
             jumpTime+=Mathf.Clamp(dt,0,.05f);
-            float t=Mathf.Clamp01(jumpTime/(full?.30f:.40f));
-            float rise=full ? 1-(1-t)*(1-t) : 4*t*(1-t);
-            Offset=launchOffset+Vector3.down*(JumpHeight*rise);
-            if(t<1) return;
-            if(full && LaunchPastHolds) Phase=Stage.Landed;
-            else if(full) { automaticStart=Offset; Travel=0; Phase=Stage.Automatic; }
-            else { Offset=launchOffset; Phase=Stage.Waiting; }
+            if(!full)
+            {
+                float t=Mathf.Clamp01(jumpTime/.40f);
+                Offset=launchOffset+Vector3.down*(JumpHeight*4*t*(1-t));
+                if(t>=1) {Offset=launchOffset; Phase=Stage.Waiting;}
+                return;
+            }
+
+            // Integrate a brief push from rest, then a constant downward acceleration.
+            // The assistive floor receives the player just below the apex.
+            const float push=.14f, coast=.50f, settle=.28f, drop=.08f;
+            var end=LaunchPastHolds ? launchOffset+Vector3.down*JumpHeight : landing;
+            float peak=Mathf.Max(0,launchOffset.y-end.y)+drop;
+            float liftSpeed=2*peak/(push+coast);
+            float rise;
+            if(jumpTime<push)
+                rise=.5f*(liftSpeed/push)*jumpTime*jumpTime;
+            else if(jumpTime<push+coast)
+            {
+                float t=jumpTime-push;
+                rise=liftSpeed*(.5f*push+t-.5f*t*t/coast);
+            }
+            else
+                rise=peak-drop*Mathf.SmoothStep(0,1,(jumpTime-push-coast)/settle);
+            float forward=Mathf.SmoothStep(0,1,jumpTime/(push+coast+settle));
+            Offset=Vector3.Lerp(launchOffset,end,forward);
+            Offset=new Vector3(Offset.x,launchOffset.y-rise,Offset.z);
+            if(jumpTime>=push+coast+settle) {Offset=end; Phase=Stage.Landed;}
         }
         public void RebaseAfterRelease()
         {
@@ -165,7 +187,12 @@ namespace SuperVision.ExperimentalClimb
             }
             else if(strokeStart>=0) ClearCharge();
             bool wasBoth=Grips.Held(0)>=0&&Grips.Held(1)>=0;
-            for(int h=0;h<2;h++)Grips.Step(h,frames[h],moves[h],this);
+            for(int h=0;h<2;h++)
+            {
+                bool wasHeld=Grips.Held(h)>=0;
+                Grips.Step(h,frames[h],moves[h],this);
+                if(!wasHeld && Grips.Held(h)>=0) ContactBegan?.Invoke(h,frames[h].contact);
+            }
             bool both=Grips.Held(0)>=0&&Grips.Held(1)>=0;
             Phase=both?Stage.Pulling:Stage.Waiting;
             if(!both) { ClearCharge(); return; }

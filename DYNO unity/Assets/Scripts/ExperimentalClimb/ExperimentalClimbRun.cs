@@ -43,8 +43,15 @@ namespace SuperVision.ExperimentalClimb
                 Tutorial=new SummitTopOut(left,right,Vector3.zero,gripSettings,new PrototypeGripProvider(gripSettings),-.20f,summitTravelSeconds*.5f);
                 Tutorial.LaunchPastHolds=true;
                 Tutorial.JumpEnabled=true;
-                Tutorial.SurfaceDistance=point=>hold.Distance(transform.TransformPoint(point));
+                BindLongHold(Tutorial,hold);
             }
+        }
+        void BindLongHold(SummitTopOut action,WideHoldSurface hold)
+        {
+            action.SurfaceDistance=point=>hold.Distance(transform.TransformPoint(point));
+            var touch=hold.gameObject.AddComponent<LongHoldTouch>();
+            touch.Initialize(hold,feedback[0],movingRoot);
+            action.ContactBegan+=(hand,point)=>touch.Show(hand,transform.TransformPoint(point));
         }
         public DemoRopeTraverse Rope { get; private set; }
         public float ProgressFraction => Layout is FloatingDemoCourse
@@ -225,7 +232,7 @@ namespace SuperVision.ExperimentalClimb
                         approachingSummit.JumpEnabled=Layout is FloatingDemoCourse;
                         approachingSummit.MinimumPull=-Motor.Height;
                         if (summitBackdrop.SummitHold != null)
-                            approachingSummit.SurfaceDistance = point => summitBackdrop.SummitHold.Distance(transform.TransformPoint(point));
+                            BindLongHold(approachingSummit,summitBackdrop.SummitHold);
                     }
                     else approachingSummit.UpdateApproach(a,b,landing);
                     approachingSummit.HeadHeight=headHeight;

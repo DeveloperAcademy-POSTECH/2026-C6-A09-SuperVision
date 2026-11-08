@@ -7,7 +7,7 @@ namespace SuperVision.ExperimentalClimb
     // All interaction points use the same seated course frame as the original holds.
     public sealed class DemoRopeTraverse : MonoBehaviour
     {
-        public enum Stage { Rest, Approach, Climb, Land, Main, FinishLanding, Finished }
+        public enum Stage { Rest, Approach, Climb, Main, FinishLanding, Finished }
         public Stage Phase { get; private set; }
         public bool Resting => Phase == Stage.Rest || Phase == Stage.Approach;
         public const int Knots = 6;
@@ -15,9 +15,11 @@ namespace SuperVision.ExperimentalClimb
         public const float Pitch = .20f;
         public int Climbed { get; private set; }
         public int LastHand { get; private set; } = -1;
-        public Vector3 PanelCenter(int hand) => Left * new Vector3(hand == 0 ? -.105f : .105f,-.13f,.40f);
+        public Vector3 PanelCenter(int hand) => PanelYaw * new Vector3(hand == 0 ? -.105f : .105f,-.13f,.40f);
         public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,.02f + Pitch*Climbed,.92f)));
         static readonly Quaternion Left = Quaternion.Euler(0,-28,0);
+        // Moving one panel pitch along the arc puts the right palm at the former left palm.
+        static readonly Quaternion PanelYaw=Left*Quaternion.Euler(0,-2*Mathf.Atan2(.105f,.40f)*Mathf.Rad2Deg,0);
         public ExperimentalClimbRun MainRun { get; private set; }
         Mesh mainMesh;
         Transform mainFrame;
@@ -29,7 +31,8 @@ namespace SuperVision.ExperimentalClimb
         Vector3 checkpoint, ropeBase, approachEnd, summitEnd, handAtGrab;
         GameObject panels;
         Material panelMaterial, rockMaterial;
-        Mesh islandMesh;
+        Mesh signMesh;
+        Material signMaterial;
         float travel, pulled;
         double sampleTime;
         int gripping = -1;
@@ -39,24 +42,17 @@ namespace SuperVision.ExperimentalClimb
             destination = new GameObject("Prepared rope and final island").transform;
             destination.SetParent(moving,false);
             destination.gameObject.SetActive(false);
-            float deckY = .02f + Knots*Pitch;
-            var island = new GameObject("Rope summit island");
-            island.transform.SetParent(destination,false);
-            islandMesh = ((FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout).BuildIslands(2f,true);
-            island.transform.localScale = new Vector3(1.3f,.45f,.85f);
-            island.transform.localPosition = new Vector3(0,deckY-.90f,.95f-FloatingDemoCourse.Depth*.85f);
-            island.AddComponent<MeshFilter>().sharedMesh = islandMesh;
             rockMaterial = new Material(wall.GetComponent<MeshRenderer>().sharedMaterial);
             rockMaterial.SetFloat("_Reveal",1.1f); rockMaterial.SetFloat("_RevealTopY",4);
             rockMaterial.SetFloat("_Opacity",1); rockMaterial.SetFloat("_ZWrite",1); rockMaterial.renderQueue=2000;
-            island.AddComponent<MeshRenderer>().sharedMaterial = rockMaterial;
+
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
             var route = new FloatingDemoCourse(tutorial.LongReach,true);
             mainFrame = new GameObject("30m climbing course").transform;
             mainFrame.SetParent(destination,false);
             mainFrame.gameObject.SetActive(false);
-            mainFrame.localPosition = new Vector3(0,deckY+1.15f,1.53f);
+            mainFrame.localPosition = new Vector3(0,Knots*Pitch,.52f);
             var rocks = new GameObject("Climbable floating stones").transform;
             rocks.SetParent(mainFrame,false);
             mainMesh = route.BuildIslands(route[route.Count-1].position.y + .12f);
@@ -66,10 +62,12 @@ namespace SuperVision.ExperimentalClimb
             MainRun.Initialize(prefab,rocks,route);
             for(int metres=10; metres<=30; metres+=10)
             {
-                int index = Mathf.RoundToInt(metres / .30f);
+                float markY=route[0].position.y+metres;
+                int index=0;
+                while(index+1<route.Count && Mathf.Abs(route[index+1].position.y-markY)<Mathf.Abs(route[index].position.y-markY)) index++;
                 Vector3 point = route[index].position;
                 // Attach alongside the grip on its stone, clear of the climbing line.
-                float markY=route[0].position.y + metres;
+
                 var facet=route.FacetFor(index);
                 if(markY < route[facet.First].position.y-.095f ||
                     markY > route[facet.First+facet.Count-1].position.y+.07f)
@@ -102,7 +100,7 @@ namespace SuperVision.ExperimentalClimb
                 Destroy(panel.GetComponent<Collider>());
                 panel.transform.SetParent(panels.transform,false);
                 panel.transform.localPosition = PanelCenter(hand);
-                panel.transform.localRotation = Left;
+                panel.transform.localRotation = PanelYaw;
                 panel.transform.localScale = new Vector3(hand==0 ? .19f : -.19f,.20f,1);
                 panel.GetComponent<Renderer>().sharedMaterial = panelMaterial;
             }
@@ -134,13 +132,38 @@ namespace SuperVision.ExperimentalClimb
             ropeBase = -checkpoint;
             destination.localPosition = ropeBase;
             approachEnd = checkpoint + Vector3.back*.52f;
-            summitEnd = checkpoint - new Vector3(0,.02f+Knots*Pitch+1.15f,1.53f);
+
+            // Install the sign in the terrain frame. Its post reaches the actual summit deck.
+            var signRoot=new GameObject("Summit trail sign").transform;
+            signRoot.SetParent(scenery,false);
+            signRoot.position=transform.TransformPoint(new Vector3(.04f,-.33f,.68f));
+            signMaterial=new Material(rockMaterial);
+            signMaterial.SetFloat("_TerrainColors",0);
+            signMaterial.SetFloat("_Opacity",1);
+            signMaterial.SetFloat("_ZWrite",1);
+            signMaterial.renderQueue=2000;
+            signMaterial.SetColor("_BaseColor",new Color(.65f,.40f,.20f));
             var post=GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(post.GetComponent<Collider>());
-            post.transform.SetParent(panels.transform,false);
-            post.transform.localPosition=new Vector3(0,-.40f,.56f);
-            post.transform.localScale=new Vector3(.025f,.30f,.023f);
-            Sign(panels.transform,new Vector3(0,-.25f,.54f),"←",.18f);
+            post.transform.SetParent(signRoot,false);
+            post.transform.localPosition=new Vector3(0,-.4f,.022f);
+            post.transform.localScale=new Vector3(.035f,.84f,.026f);
+            post.GetComponent<Renderer>().sharedMaterial=signMaterial;
+            var outline=new Vector2[]{ new(-.15f,0),new(-.07f,.055f),new(.13f,.046f),new(.13f,-.046f),new(-.07f,-.055f) };
+            var points=new List<Vector3>();
+            var triangles=new List<int>();
+            for(int k=0;k<outline.Length;k++)
+            {
+                int j=(k+1)%outline.Length;
+                Vector3 a=outline[k], b=outline[j], thick=Vector3.forward*.025f;
+                int n=points.Count;
+                points.AddRange(new[]{Vector3.zero,a,b,thick,b+thick,a+thick,a,a+thick,b,b,a+thick,b+thick});
+                for(int i=0;i<12;i++) triangles.Add(n+i);
+            }
+            signMesh=new Mesh {name="Carved trail arrow"};
+            signMesh.SetVertices(points);signMesh.SetTriangles(triangles,0);signMesh.RecalculateNormals();
+            signRoot.gameObject.AddComponent<MeshFilter>().sharedMesh=signMesh;
+            signRoot.gameObject.AddComponent<MeshRenderer>().sharedMaterial=signMaterial;
             ReturnToCheckpoint();
         }
         void SetDestinationOpacity(float alpha)
@@ -217,7 +240,7 @@ namespace SuperVision.ExperimentalClimb
                 scenery.localPosition=summitEnd;
                 return;
             }
-            if(Phase==Stage.Climb || Phase==Stage.Land)
+            if(Phase==Stage.Climb)
             {
                 Climbed=0; pulled=0; LastHand=-1; ResetGrip();
                 Phase=Stage.Climb; travel=0;
@@ -225,7 +248,7 @@ namespace SuperVision.ExperimentalClimb
                 return;
             }
             approachEnd=checkpoint+Vector3.back*.52f;
-            summitEnd=checkpoint-new Vector3(0,.02f+Knots*Pitch+1.15f,1.53f);
+
             scenery.localRotation=Quaternion.identity;
             destination.localRotation=Left;
             Phase=Stage.Rest; travel=0; Climbed=0; pulled=0; LastHand=-1; ResetGrip();
@@ -263,42 +286,21 @@ namespace SuperVision.ExperimentalClimb
                 { destination.gameObject.SetActive(true); Phase=Stage.Approach; travel=0; }
                 return;
             }
-            if(Phase==Stage.Approach || Phase==Stage.Land)
+            if(Phase==Stage.Approach)
             {
-                bool approach=Phase==Stage.Approach;
                 travel+=Mathf.Min(dt,.05f);
-                float progress;
-                if(approach)
-                {
-                    float alpha=Mathf.SmoothStep(0,1,Mathf.Clamp01(travel/RevealSeconds));
-                    var turn=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(Left),alpha);
-                    scenery.localRotation=turn;
-                    if(DestinationOpacity<1) SetDestinationOpacity(alpha);
-                    panelMaterial.color=new Color(1,1,1,1-alpha);
-                    if(alpha>=1 && panels.activeSelf) panels.SetActive(false);
-                    progress=Mathf.Clamp01((travel-RevealSeconds)/ApproachSeconds);
-                }
-                else progress=Mathf.Clamp01(travel/1.8f);
-                var start=approach?checkpoint:approachEnd+Vector3.down*(Knots*Pitch);
-                scenery.localPosition=(approach ? scenery.localRotation*checkpoint : checkpoint) + Vector3.Lerp(start-checkpoint,(approach?approachEnd:summitEnd)-checkpoint,Mathf.SmoothStep(0,1,progress));
+                float alpha=Mathf.SmoothStep(0,1,Mathf.Clamp01(travel/RevealSeconds));
+                var turn=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(Left),alpha);
+                scenery.localRotation=turn;
+                if(DestinationOpacity<1) SetDestinationOpacity(alpha);
+                panelMaterial.color=new Color(1,1,1,1-alpha);
+                if(alpha>=1 && panels.activeSelf) panels.SetActive(false);
+                float progress=Mathf.Clamp01((travel-RevealSeconds)/ApproachSeconds);
+                scenery.localPosition=turn*checkpoint+Vector3.back*.52f*Mathf.SmoothStep(0,1,progress);
                 if(progress>=1)
                 {
-                    if(approach)
-                    {
-                        Vector3 correction=scenery.localRotation*checkpoint-checkpoint;
-                        approachEnd+=correction;
-                        summitEnd+=correction;
-                        Phase=Stage.Climb;
-                    }
-                    else
-                    {
-                        scenery.localPosition=summitEnd;
-                        mainFrame.SetParent(transform,true);
-                        mainFrame.localPosition=Vector3.zero;
-                        mainFrame.localRotation=Quaternion.identity;
-                        Phase=Stage.Main;
-                        MainRun.SetPaused(false);
-                    }
+                    approachEnd=scenery.localPosition;
+                    Phase=Stage.Climb;
                 }
                 return;
             }
@@ -325,7 +327,14 @@ namespace SuperVision.ExperimentalClimb
             scenery.localPosition=approachEnd+Vector3.down*(Climbed*Pitch+pulled);
             if(pulled<Pitch-.0001f) return;
             LastHand=gripping; ResetGrip(); Climbed++; pulled=0;
-            if(Climbed==Knots) {Phase=Stage.Land; travel=0;}
+            if(Climbed==Knots)
+            {
+                // The last rope pull has already aligned the next run's frame with the player.
+                summitEnd=scenery.localPosition;
+                mainFrame.SetParent(transform,true);
+                Phase=Stage.Main;
+                MainRun.SetPaused(false);
+            }
         }
         void OnDestroy()
         {
@@ -334,7 +343,8 @@ namespace SuperVision.ExperimentalClimb
             if(panelMaterial!=null) Destroy(panelMaterial);
             if(rockMaterial!=null) Destroy(rockMaterial);
             if(mainMesh!=null) Destroy(mainMesh);
-            if(islandMesh!=null) Destroy(islandMesh);
+            if(signMesh!=null) Destroy(signMesh);
+            if(signMaterial!=null) Destroy(signMaterial);
         }
     }
 }

@@ -96,6 +96,7 @@ namespace SuperVision.ExperimentalClimb
             if (Demo == DemoTerrain.Islands)
             {
                 var course = (FloatingDemoCourse)layout;
+                surfaceMaterial.SetFloat("_TerrainColors",1);
                 SurfaceMesh = course.BuildIslands(SummitHeight);
                 BaseRim = System.Array.Empty<Vector3>();
                 FloorReference = new Vector3(layout.Bounds.center.x,layout.Bounds.min.y-style.bottomMargin,FloatingDemoCourse.Depth);

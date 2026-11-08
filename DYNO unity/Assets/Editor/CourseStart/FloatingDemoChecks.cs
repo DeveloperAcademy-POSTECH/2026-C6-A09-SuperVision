@@ -73,7 +73,7 @@ public static class FloatingDemoChecks
             {
                 if (replay == null)
                 {
-                    if (view.ClimbRun.Count != 19 || view.Backdrop.SummitHold == null ||
+                    if (view.ClimbRun.Count != 13 || view.Backdrop.SummitHold == null ||
                         !view.Backdrop.IsVisible ||
                         (view.Backdrop.GetComponentInChildren<SummitEdgeView>() != null) != (command == 13))
                         throw new Exception("Unexpected demo geometry");
@@ -87,6 +87,9 @@ public static class FloatingDemoChecks
                     var prepared=view.ClimbRun.GetComponent<DemoRopeTraverse>();
                     if(prepared==null || prepared.DestinationOpacity!=0 || view.ClimbRun.Rope!=null)
                         throw new Exception("Hidden rope route must be ready before climbing");
+                    var oldLeft=Quaternion.Euler(0,-28,0)*new Vector3(-.105f,-.13f,.40f);
+                    if(Vector3.Distance(oldLeft,prepared.PanelCenter(1))>.001f)
+                        throw new Exception("New right panel must occupy the previous left panel position");
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
                     if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
@@ -121,6 +124,9 @@ public static class FloatingDemoChecks
                 else if (view.ClimbRun.Rope == null) replay.Tick((float)(now-previous),now);
                 else if(view.ClimbRun.Rope.Phase==DemoRopeTraverse.Stage.Main)
                 {
+                    if(mainReplay==null && (view.ClimbRun.Rope.Climbed!=DemoRopeTraverse.Knots ||
+                        view.ClimbRun.transform.InverseTransformPoint(view.ClimbRun.Rope.MainRun.transform.position).magnitude>.002f))
+                        throw new Exception("Rope end must align the main holds without an automatic landing move");
                     mainReplay ??= new ClimbCourseReplay(view.ClimbRun.Rope.MainRun,firstHold:0);
                     mainReplay.Tick((float)(now-previous),now);
                 }
@@ -175,7 +181,7 @@ public static class FloatingDemoChecks
             if(peak < (jumps==2?.97f:.29f)) throw new Exception("Jump peak not reached");
             if(jumps<2 && Mathf.Abs(run.Motor.Height-action.Offset.y-launchPull)>.001f) throw new Exception("Weak jump did not return");
             jumps++;
-            if(jumps==3) replay=new ClimbCourseReplay(run,h => run.transform.InverseTransformPoint(view.Backdrop.SummitHold.FrontPoint(h==0?.2f:.8f)),firstHold:11);
+            if(jumps==3) replay=new ClimbCourseReplay(run,h => run.transform.InverseTransformPoint(view.Backdrop.SummitHold.FrontPoint(h==0?.2f:.8f)),firstHold:10);
             flying=false; stroke=0;
             Debug.Log("TUTORIAL_JUMP_PASS attempt="+jumps+" peak="+peak);
         }
@@ -202,7 +208,7 @@ public static class FloatingDemoChecks
             if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
             var age=now-restAt;
             if(age<1 && rope.Phase!=DemoRopeTraverse.Stage.Rest) throw new Exception("Early departure");
-            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : Quaternion.Euler(0,-28,0);
+            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : Quaternion.LookRotation((rope.PanelCenter(0)+rope.PanelCenter(1))*.5f);
             left=Frame(rope.PanelCenter(0),now);
             if(age<.5 || age>1.05) right=Frame(rope.PanelCenter(1),now);
             ropeStartTime=controller.RemainingSeconds;

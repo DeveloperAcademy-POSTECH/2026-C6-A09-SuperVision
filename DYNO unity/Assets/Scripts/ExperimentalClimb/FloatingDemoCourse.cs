@@ -6,105 +6,219 @@ namespace SuperVision.ExperimentalClimb
 {
     public enum DemoTerrain { None, Islands, Cliff }
 
-    // One authored route shared by the two presentations. All positions use course-local metres.
     public sealed class FloatingDemoCourse : IClimbLayout
     {
+        // Two short traverses before the launcher, then a reachable ladder or a jump shortcut.
+        static readonly Vector2[] TutorialLine = {
+            new(-.05f,-.24f), new(.10f,-.04f), new(.18f,.24f),
+            new(-.09f,.45f), new(.12f,.77f), new(-.22f,.99f), new(.08f,1.38f),
+            new(.19f,1.84f), new(-.02f,2.01f), new(-.19f,2.20f),
+            new(-.09f,2.53f), new(.13f,2.82f), new(.06f,3.05f)
+        };
+        static readonly int[] GroupSizes = {5,2,4,3,7,2,3,5,4,2,6,3,2,4,5,3,6,4,3,5,2,4,6};
+        readonly Pose[] holds;
+        readonly int[] groups;
+        readonly bool[] challenge;
         public bool MainCourse { get; }
         public bool LongReach { get; }
-        public const float JumpDeck = 1.85f;
+        public const float JumpDeck = 1.65f;
+        public const float Depth = .46f;
         public int HandFor(int hold)
         {
+            if (hold < 0 || hold >= Count) return -1;
             if (!MainCourse) return RequiredHand(hold);
+            if (challenge[hold]) return -1;
             return hold % 8 == 1 ? 0 : hold % 8 == 2 ? 1 : -1;
         }
         public static int RequiredHand(int hold) => hold >= 3 && hold <= 6 ? (hold - 3) % 2 : -1;
-        public bool Purple(int hold) => MainCourse && (hold % 8 == 3 || hold % 8 == 4);
+        public bool Purple(int hold) => MainCourse && challenge[hold];
         public static Color HoldColor(int hand) => hand == 0 ? new Color(.10f,.65f,.85f) :
             hand == 1 ? new Color(1f,.52f,.16f) : HoldIvory;
-        public static readonly Color HoldIvory = new Color32(232, 223, 200, 255);
+        public static readonly Color HoldIvory = new Color32(232,223,200,255);
         public int Seed => 871;
-        public int Count => MainCourse ? 101 : 19;
-        public const float Depth = .46f;
-        public Pose this[int i]
-        {
-            get
-            {
-                float x = HandFor(i) switch { 0 => -.16f, 1 => .16f, _ => (i % 2 == 0 ? -.12f : .12f) };
-                float y = -.24f + i * (MainCourse ? .30f : .26f);
-                if (MainCourse && LongReach && i % 8 >= 4 && i < Count-1) y += .08f;
-                return new Pose(new Vector3(x,y,Depth), Quaternion.identity);
-            }
-        }
-        public float GoalHeight => this[Count - 1].position.y - this[0].position.y;
+        public int Count => holds.Length;
+        public Pose this[int i] => holds[i];
+        public float GoalHeight => holds[Count-1].position.y - holds[0].position.y;
         public Bounds Bounds { get; }
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
-        public CliffFacet FacetFor(int i) => Facets[MainCourse ? i / 4 : 0];
-        public FloatingDemoCourse(bool longReach = false, bool mainCourse = false)
+        public CliffFacet FacetFor(int i) => Facets[groups[i]];
+        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false)
         {
-            LongReach = longReach; MainCourse = mainCourse;
-            var bounds = new Bounds(this[0].position, Vector3.zero);
-            for (int i = 1; i < Count; i++) bounds.Encapsulate(this[i].position);
-            Bounds = bounds;
-            int first = 0;
-            while (first < Count)
+            LongReach=longReach;
+            MainCourse=mainCourse;
+            holds=new Pose[mainCourse ? 101 : TutorialLine.Length];
+            groups=new int[Count];
+            challenge=new bool[Count];
+            int first=0;
+            var rng=new System.Random(Seed);
+            float height=.04f;
+            while(first<Count)
             {
-                int count = MainCourse ? Mathf.Min(4, Count - first) : Count;
-                Facets.Add(new CliffFacet(first, count, this[first].position, Vector2.zero,
-                    this[first].position.y - .06f, this[first + count - 1].position.y + .06f));
-                first += count;
+                int g=Facets.Count;
+                int count=mainCourse ? Mathf.Min(Count-first,GroupSizes[g%GroupSizes.Length]) : Count;
+                float bias=.15f*Mathf.Sin(g*1.64f);
+                float depth=Depth+(mainCourse ? .042f*Mathf.Sin(g*.91f) : 0);
+                if(mainCourse && g%3==2) challenge[first-1]=challenge[first]=true;
+                for(int j=0;j<count;j++)
+                {
+                    int i=first+j;
+                    Vector2 point;
+                    if(mainCourse)
+                    {
+                        if(i>0) height+=.20f+.16f*(float)rng.NextDouble()+(j==0 ? .055f : 0);
+                        float x=bias+.085f*Mathf.Sin(i*1.81f);
+                        if(HandFor(i)==0) x=-.08f-Mathf.Abs(x)*.65f;
+                        if(HandFor(i)==1) x=.08f+Mathf.Abs(x)*.65f;
+                        point=new Vector2(x,height);
+                    }
+                    else point=TutorialLine[i];
+                    holds[i]=new Pose(new Vector3(point.x,point.y,depth),Quaternion.identity);
+                    groups[i]=g;
+                }
+                Facets.Add(new CliffFacet(first,count,holds[first].position,Vector2.zero,0,0));
+                first+=count;
             }
+            if(mainCourse)
+            {
+                float scale=30f/GoalHeight;
+                foreach(var f in Facets)
+                    for(int i=f.First;i<f.First+f.Count;i++)
+                    {
+                        var pos=holds[i].position;
+                        pos.y=.04f+(pos.y-.04f)*scale;
+                        if(longReach && challenge[f.First] && f.First>0 && f.First+f.Count<Count && groups[f.First]%3==2) pos.y+=.075f;
+                        holds[i]=new Pose(pos,Quaternion.identity);
+                    }
+            }
+            for(int g=0;g<Facets.Count;g++)
+            {
+                var f=Facets[g];
+                Facets[g]=new CliffFacet(f.First,f.Count,this[f.First].position,Vector2.zero,
+                    this[f.First].position.y-.09f,this[f.First+f.Count-1].position.y+.07f);
+            }
+            var bounds=new Bounds(this[0].position,Vector3.zero);
+            foreach(var pose in holds) bounds.Encapsulate(pose.position);
+            Bounds=bounds;
         }
 
-        public Mesh BuildIslands(float summit, bool summitOnly = false)
+        public Mesh BuildIslands(float summit)
         {
-            var vertices = new List<Vector3>();
-            var indices = new List<int>();
-            void Triangle(Vector3 a, Vector3 b, Vector3 c)
+            var vertices=new List<Vector3>();
+            var colors=new List<Color>();
+            var indices=new List<int>();
+            void Triangle(Vector3 a,Vector3 b,Vector3 c,Color tint)
             {
-                indices.Add(vertices.Count); vertices.Add(a);
-                indices.Add(vertices.Count); vertices.Add(b);
-                indices.Add(vertices.Count); vertices.Add(c);
+                int start=vertices.Count;
+                vertices.Add(a); vertices.Add(b); vertices.Add(c);
+                for(int k=0;k<3;k++){indices.Add(start+k);colors.Add(tint);}
             }
-            foreach (var facet in Facets)
+            // Irregular five-sided masses share the rock material and are batched into the terrain mesh.
+            void Mass(Vector3 foot,Vector3 shoulder,Vector3 peak,float radius,float length,Color color,float angle)
             {
-                bool island = !MainCourse || facet.First + facet.Count == Count;
-                if (summitOnly && !island) continue;
-                var bounds = new Bounds(this[facet.First].position, Vector3.zero);
-                for (int i = 1; i < facet.Count; i++) bounds.Encapsulate(this[facet.First+i].position);
-                float left = island ? -.56f : bounds.min.x - .13f;
-                float right = island ? .56f : bounds.max.x + .13f;
-                float bottom = MainCourse ? bounds.min.y - .095f : -1.18f;
-                float top = summitOnly ? summit : island ? Mathf.Max(summit,bounds.max.y+.07f) : bounds.max.y + .07f;
-                float mid = (left + right) * .5f;
-                float back = island ? 1.55f : .42f;
-                // Clockwise silhouette as seen in XY. The front is flat at the mounting plane.
-                var front = new[] {
-                    new Vector3(left+.06f,top,Depth), new Vector3(right-.05f,top,Depth),
-                    new Vector3(right,top-.08f,Depth), new Vector3(right-.025f,bottom+.06f,Depth),
-                    new Vector3(mid+.04f,bottom,Depth), new Vector3(left+.025f,bottom+.035f,Depth),
-                    new Vector3(left,(top+bottom)*.5f,Depth)
-                };
-                var rear = new Vector3[front.Length];
-                for (int i=0;i<rear.Length;i++)
+                Vector3 Rim(float t) => shoulder+new Vector3(Mathf.Cos(t)*radius,Mathf.Sin(2*t)*radius*.12f,Mathf.Sin(t)*length);
+                for(int i=0;i<5;i++)
                 {
-                    var v = front[i];
-                    rear[i] = new Vector3(mid+(v.x-mid)*1.16f, i<2 ? top : v.y-.07f,
-                        Depth+back*(i%2==0 ? .90f : 1f));
-                }
-                var nose = new Vector3(mid,(top+bottom)*.5f,Depth);
-                var spine = new Vector3(mid,nose.y,Depth+back*1.13f);
-                for (int i=0;i<front.Length;i++)
-                {
-                    int j=(i+1)%front.Length;
-                    Triangle(nose,front[i],front[j]);
-                    Triangle(front[j],front[i],rear[i]);
-                    Triangle(front[j],rear[i],rear[j]);
-                    Triangle(spine,rear[j],rear[i]);
+                    Vector3 a=Rim(angle+i*Mathf.PI*.4f), b=Rim(angle+(i+1)*Mathf.PI*.4f);
+                    Triangle(peak,b,a,color*(.91f+.035f*i));
+                    Triangle(foot,a,b,color*.83f);
                 }
             }
-            var mesh = new Mesh { name = "Authored climbing terrain" };
-            mesh.SetVertices(vertices); mesh.SetTriangles(indices,0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            return mesh;
+            foreach(var f in Facets)
+            {
+                int g=groups[f.First];
+                var rng=new System.Random(Seed+g*71);
+                float Sample() => (float)rng.NextDouble();
+                bool broad=!MainCourse || f.Count>=5 || f.First+f.Count==Count;
+                float width=MainCourse ? (broad ? 2.6f+Sample()*1.85f : .65f+Sample()*.48f) : 3.6f;
+                float back=MainCourse ? (broad ? 1.2f+Sample()*1.5f : .52f+Sample()*.65f) : 3.65f;
+                float side=g%2==0 ? 1f : -1f;
+                float center=MainCourse ? side*width*(broad ? .36f : .23f) : 0;
+                float top=f.First+f.Count==Count ? summit : f.Top;
+                float bottom=MainCourse ? f.Bottom : -1.19f;
+                float depth=f.Center.z;
+                // The near edge seats the grips. Beyond it the shoreline widens and breaks asymmetrically.
+                var footprint=new Vector2[] {new(-.32f,0),new(.34f,0),new(.50f,.12f),
+                    new(.40f+Sample()*.21f,.45f),new(.32f,.85f),new(.08f,1.04f),
+                    new(-.18f,.90f+Sample()*.19f),new(-.49f,.70f),new(-.38f-Sample()*.22f,.35f),new(-.48f,.12f)};
+                float leftHold=f.Center.x, rightHold=f.Center.x;
+                for(int i=f.First;i<f.First+f.Count;i++)
+                {
+                    leftHold=Mathf.Min(leftHold,this[i].position.x);
+                    rightHold=Mathf.Max(rightHold,this[i].position.x);
+                }
+                var previous=new Vector3[footprint.Length];
+                var ring=new Vector3[footprint.Length];
+                var grass=Color.Lerp(new Color(.64f,.73f,.43f),new Color(.90f,.79f,.46f),Sample());
+                var stone=new Color(.87f,.83f,.74f);
+                float skew=MainCourse ? side*width*(.24f+Sample()*.24f) : 0;
+                float tail=MainCourse ? back*(broad ? .43f : .18f) : .06f;
+                // On the grounded bluff a lower shelf flares left into a broad talus foot.
+                // The narrower upper wall recedes on the right, while its palm-width spine stays mountable.
+                for(int level=0;level<5;level++)
+                {
+                    float y=level==0 ? top : level==1 ? top-.045f : level==2 ? Mathf.Lerp(bottom,top,.43f) : level==3 ? bottom : bottom-tail;
+                    for(int k=0;k<ring.Length;k++)
+                    {
+                        var uv=footprint[k];
+                        float radius=level==0 ? 1 : level==1 ? 1.025f : level==2 ? .89f+Sample()*.28f : level==3 ? .83f+Sample()*.14f : .20f+Sample()*.17f;
+                        if(!MainCourse && level>=2)
+                        {
+                            radius*=uv.x<0 ? (level==2 ? 1.40f : 1.58f) : (level==2 ? .74f : 1.25f);
+                            if(level==4) radius=1.35f;
+                        }
+                        bool mountingEdge=k<2 && level<4;
+                        float z=mountingEdge ? 0 : .48f+(uv.y-.48f)*radius;
+                        float x=width*uv.x*radius+center+(level==4 ? skew : 0);
+                        if(MainCourse && !mountingEdge && level>=2) x+=skew*(level==2 ? .21f : .35f);
+                        if(!MainCourse && mountingEdge)
+                            x=center+(k==0 ? -.48f : .56f)*radius+(level==2 ? -.16f : 0);
+                        if(mountingEdge) x=k==0 ? Mathf.Min(x,leftHold-.10f) : Mathf.Max(x,rightHold+.10f);
+                        float relief=(k>=2 && level>=2) ? (Sample()-.5f)*Mathf.Min(.45f,(top-bottom)*.28f) : 0;
+                        ring[k]=new Vector3(x,y+relief,depth+back*z);
+                    }
+                    for(int k=0;k<ring.Length;k++)
+                    {
+                        int j=(k+1)%ring.Length;
+                        if(level==0) Triangle(new Vector3(center,top,depth+back*.46f),ring[j],ring[k],grass);
+                        else
+                        {
+                            var tint= level==1 ? grass*.89f : stone*Mathf.Lerp(.76f,1.15f,Sample());
+                            Triangle(previous[k],previous[j],ring[k],tint);
+                            Triangle(previous[j],ring[j],ring[k],tint);
+                            if(level==4) Triangle(new Vector3(center+skew,y-tail*.34f,depth+back*.48f),ring[k],ring[j],stone*.66f);
+                        }
+                    }
+                    (ring,previous)=(previous,ring);
+                }
+                if(!MainCourse)
+                {
+                    // Two unequal buttresses join the outcrop to the ground without widening the grip plane.
+                    Mass(new Vector3(-1.86f,bottom-.62f,depth+.18f),new Vector3(-1.73f,bottom+.37f,depth+.22f),
+                         new Vector3(-.89f,top-.95f,depth+.41f),1.08f,.82f,stone,1.2f);
+                    Mass(new Vector3(1.41f,bottom-.50f,depth+.87f),new Vector3(1.72f,top-1.64f,depth+.53f),
+                         new Vector3(.93f,top-.31f,depth+.86f),.93f,.67f,stone*.95f,.3f);
+                }
+                else if(broad)
+                {
+                    // A shelf has a hanging rear spur; the opposite bank carries a small landmark.
+                    var spur=new Vector3(center+side*width*.34f,bottom,depth+back*.58f);
+                    Mass(spur+new Vector3(side*.16f,-tail*1.7f,0),spur+Vector3.up*.25f,
+                         spur+Vector3.up*(top-bottom),width*.28f,back*.37f,stone,g);
+                    if(g%3!=1)
+                    {
+                        var root=new Vector3(center+side*width*.13f,top-.02f,depth+back*.63f);
+                        var fork=root+new Vector3(side*.08f,.52f,.05f);
+                        var crown=fork+Vector3.up*.27f;
+                        Mass(root-Vector3.up*.06f,root+Vector3.up*.06f,crown,.052f,.046f,new Color(.45f,.34f,.23f),.2f);
+                        Mass(fork,crown,crown+Vector3.up*.32f,.44f,.34f,new Color(.98f,.74f,.29f),g);
+                        Mass(fork,crown+new Vector3(side*.32f,-.09f,.05f),crown+new Vector3(side*.28f,.14f,.08f),
+                             .28f,.23f,new Color(.85f,.67f,.25f),g+.6f);
+                    }
+                }
+            }
+            var mesh=new Mesh {name=MainCourse ? "Sky archipelago" : "Tutorial bluff"};
+            mesh.SetVertices(vertices);mesh.SetColors(colors);mesh.SetTriangles(indices,0);
+            mesh.RecalculateNormals();mesh.RecalculateBounds();return mesh;
         }
     }
 }

@@ -35,7 +35,10 @@ private struct GameSpaceReadiness {
     }
 }
 
-// A single development entry point. Measurement implementation remains owned by ReachMeasure.
+// A single development entry point. It is deliberately excluded from every
+// Release configuration; the measured result-to-game transition below remains
+// available in all builds.
+#if DYNO_DEVELOPMENT_LAUNCHER
 @MainActor struct DevelopmentTitleView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
@@ -173,6 +176,7 @@ private struct GameSpaceReadiness {
     }
 
 }
+#endif
 
 // Both title and measurement results enter the same mixed Unity game space.
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,

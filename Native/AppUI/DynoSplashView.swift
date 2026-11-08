@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The title view can be rebuilt when a measurement space closes. Keep the launch
-/// splash scoped to one app process rather than to one SwiftUI view instance.
+/// The app root can be rebuilt when a measurement or game space closes. Keep the
+/// launch splash scoped to one app process rather than to one SwiftUI view instance.
 @MainActor
 enum DynoSplashPresentation {
     private static var hasPresented = false

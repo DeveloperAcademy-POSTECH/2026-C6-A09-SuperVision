@@ -253,7 +253,7 @@ struct ContentView: View {
         if session.usesHeadFixedROM {
             return session.phase == .measuring
                 ? ReachGuidanceCopy.movement(session.currentRoute)
-                : ReachGuidanceCopy.prepare(session.currentRoute)
+                : ReachGuidanceCopy.preparation
         }
         if session.usesBallGuidance {
             return session.phase == .measuring ? "공을 눈으로 따라가세요." : (session.routeIndex > 0 ? "한 번 더 공을 향해 팔을 뻗어주세요" : "공을 향해 팔을 뻗어주세요")
@@ -304,7 +304,7 @@ struct ContentView: View {
         if session.isShowingDemonstration { return "공을 눈으로 따라가세요." }
         if session.showsStartRecognitionCheck || session.showsMovementCompletionCheck { return "✓" }
         if session.isAnnouncingMovement { return session.pendingMovementTrackingHint ?? ReachGuidanceCopy.movement(session.currentRoute) }
-        if session.isGuidingReturn { return ReachGuidanceCopy.movement(session.currentRoute) }
+        if session.isGuidingReturn { return session.showsReturnReminder ? ReachGuidanceCopy.returnReminder : ReachGuidanceCopy.movement(session.currentRoute) }
         if session.phase == .calibrating, let hint = session.visiblePreparationHint { return hint }
         if needsHandRecovery { return "환측 손을 다시 보여주세요" }
         return movementInstruction

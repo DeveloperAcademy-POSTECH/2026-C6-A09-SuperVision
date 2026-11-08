@@ -43,13 +43,15 @@ import Observation
 @MainActor private final class ReachUnityCoordinator {
     static let shared = ReachUnityCoordinator()
     let session = ReachSession()
+    private let instructionRenderer = ReachBallInstructionRenderer()
     lazy var measurement = ReachMeasurementCoordinator(session:session)
     private var lifecycle: Task<Void,Never>?
     private var runner: Task<Void,Never>?
     private var dismiss: (() async -> Void)?
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
-    private let guidanceVoice = ReachGuidanceVoice.shared
+    private var spokenAttempt: String?
+    private var completedCue = -1
     private var terminalHandled = false
     private var publishedReview: (key: String, selection: Int)?
     private var sawSystemSpace = false
@@ -60,7 +62,10 @@ import Observation
         if !session.spaceIsOpen { ReachMeasurementImmersion.setMeasuring(false) }
         if session.mainWindowHidden && session.active { hideWindow() }
         guard lifecycle == nil else { return }
-        guidanceVoice.bind(to: session, attemptID: { [weak self] in self?.measurement.record?.attemptID })
+        session.narrationFinished = { [weak self] cue in
+            guard let self, let frame = session.frameID, spokenAttempt == frame else { return false }
+            return completedCue >= cue
+        }
         lifecycle = Task {
             while !Task.isCancelled {
                 if session.active { terminalHandled = false }
@@ -73,6 +78,12 @@ import Observation
                     let frame = try? JSONDecoder().decode(UnitySensorFrame.self,from: data)
                     let now = CACurrentMediaTime()
                     measurement.observeHands(frame.map { HandTrackingService.observations(frame:$0,received:received,now:now) } ?? [:], now:now, head:frame.flatMap { $0.headValid ? unityMatrix($0.head) : nil })
+                    // Keep Unity narration completion in sync with the current
+                    // measurement attempt.  It is a presentation signal only:
+                    // transient provider restarts must not close the space.
+                    let fresh = now-received >= 0 && now-received < 0.25
+                    spokenAttempt = fresh ? frame?.narrationAttempt : nil
+                    completedCue = fresh ? frame?.completedCue ?? -1 : -1
                     // A provider can briefly restart while visionOS changes spaces.
                     // That is not a closed measurement session.  Only a sustained
                     // UIKit immersive-scene disconnect closes the measurement.
@@ -163,10 +174,10 @@ import Observation
             return
         }
         publishedReview = nil
-        let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
-        let interrupted = session.phase == .failed || (session.phase == .completed && session.report?.completed != true)
-        let liveAttempt = measurement.protocolStage == .affected && !measurement.isViewingSavedRecord && !interrupted
-        guidanceVoice.update(packet.spatialProgress, attemptID: liveAttempt ? measurement.record?.attemptID : nil)
+        var packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
+        if let state = packet.spatialProgress {
+            packet.spatialProgress?.panelRevision = instructionRenderer.revision(for: state)
+        }
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

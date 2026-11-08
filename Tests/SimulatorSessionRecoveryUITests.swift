@@ -16,11 +16,11 @@ import XCTest
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed)
     }
     func scene(containing button: String, app: XCUIApplication) -> XCUIElement {
-        app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.SuperVision.DYNO:SFBSystemService-'"))
+        app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.dongsun3658.Dyno1105:SFBSystemService-'"))
             .containing(.button, identifier: button).firstMatch
     }
     func closeScene(_ sceneID: String, chrome: XCUIApplication) {
-        let root = chrome.otherElements.matching(identifier: "ChromeWindowRootView com.SuperVision.DYNO " + sceneID)
+        let root = chrome.otherElements.matching(identifier: "ChromeWindowRootView com.dongsun3658.Dyno1105 " + sceneID)
             .containing(.button, identifier: "CloseButton").firstMatch
         let close = root.buttons["CloseButton"]
         XCTAssertTrue(waitEnabled(close, timeout: 10))
@@ -28,7 +28,7 @@ import XCTest
     }
     func testHUDSystemXAndHomeReturn() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: "com.SuperVision.DYNO")
+        let app = XCUIApplication(bundleIdentifier: "com.dongsun3658.Dyno1105")
         let chrome = XCUIApplication(bundleIdentifier: "com.apple.RealityChrome")
         let start = app.buttons["바로 게임하러 가기"]
         let pause = app.buttons["일시정지"]
@@ -39,7 +39,7 @@ import XCTest
         start.tap()
         XCTAssertTrue(waitEnabled(pause))
         Thread.sleep(forTimeInterval: 2)
-        let spaceID = try XCTUnwrap(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.SuperVision.DYNO:SFBSystemService-'"))
+        let spaceID = try XCTUnwrap(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.dongsun3658.Dyno1105:SFBSystemService-'"))
             .allElementsBoundByIndex.first { $0.frame.width > 1000 }?.identifier,
             "An immersive Unity scene must be present before closing the HUD")
         let hudID = scene(containing: "일시정지", app: app).identifier
@@ -65,7 +65,7 @@ import XCTest
         pause.tap()
         XCTAssertTrue(resume.waitForExistence(timeout: 15))
         let menuID = scene(containing: "이어하기", app: app).identifier
-        let secondSpaceID = try XCTUnwrap(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.SuperVision.DYNO:SFBSystemService-'"))
+        let secondSpaceID = try XCTUnwrap(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'com.dongsun3658.Dyno1105:SFBSystemService-'"))
             .allElementsBoundByIndex.first { $0.frame.width > 1000 }?.identifier)
         // Focus the menu before targeting its chrome; Simulator chrome controls
         // share 2D coordinates across windows even when scene IDs differ.

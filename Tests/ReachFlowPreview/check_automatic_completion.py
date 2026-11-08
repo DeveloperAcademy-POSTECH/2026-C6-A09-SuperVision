@@ -2,6 +2,9 @@
 Production demo regressions, environment continuity, diagnostics and storage boundaries.
 """
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reach_guidance_native import guidance_flags
 import argparse,hashlib,json,subprocess,tempfile
 
 def main():
@@ -28,6 +31,6 @@ def main():
             (temp/n).write_text(code)
         files=[temp/n for n in names]
         exe=temp/'checks'
-        subprocess.run(['xcrun','swiftc','-O','-module-cache-path',str(temp/'cache'),*[str(x) for x in files],str(Path(__file__).with_name('AutomaticCompletionChecks.swift')),'-o',str(exe)],check=True)
+        subprocess.run(['xcrun','swiftc', *(guidance_flags(temp, repo, revision=resolved) if 'import ReachGuidanceNative' in (temp / 'ReachGeometry.swift').read_text() else []),'-O','-module-cache-path',str(temp/'cache'),*[str(x) for x in files],str(Path(__file__).with_name('AutomaticCompletionChecks.swift')),'-o',str(exe)],check=True)
         subprocess.run([str(exe),str(out)],check=True)
 if __name__=='__main__':main()

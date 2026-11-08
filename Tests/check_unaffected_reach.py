@@ -3,6 +3,7 @@
 The existing sensor stub is reused. No live headset/provider or clinical accuracy claim.
 """
 from pathlib import Path
+from reach_guidance_native import guidance_flags
 import argparse, subprocess, tempfile
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output',type=Path,help='Optional actual Swift-produced fixtures for the Unity reader')
@@ -14,5 +15,5 @@ with tempfile.TemporaryDirectory(prefix='ReachUnaffected-') as directory:
  sources=[src/name for name in ['ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift']]
  sources+=sorted((repo/'Native/SwiftCore/ReachAmplification').glob('*.swift'))
  binary=root/'checks'
- subprocess.run(['xcrun','swiftc','-whole-module-optimization','-module-cache-path',str(root/'cache'),*map(str,sources),str(root/'ReachSession.swift'),str(root/'SensorStub.swift'),str(repo/'Tests/UnaffectedReachChecks.swift'),'-o',str(binary)],check=True)
+ subprocess.run(['xcrun','swiftc', *guidance_flags(root),'-whole-module-optimization','-module-cache-path',str(root/'cache'),*map(str,sources),str(root/'ReachSession.swift'),str(root/'SensorStub.swift'),str(repo/'Tests/UnaffectedReachChecks.swift'),'-o',str(binary)],check=True)
  subprocess.run([str(binary),str(root/'data'),*([str(a.output.resolve())] if a.output else [])],check=True)

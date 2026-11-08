@@ -146,7 +146,8 @@ enum ReachPalmPath {
             }
             let recovering = lastRow.map { !$0.isPalmPathPoint } ?? false
             var connected = false
-            if let previous = lastPalm, let prevPoint = previous.position?.vector {
+            if let previous = lastPalm, let prevPoint = previous.position?.vector,
+               (previous.jointMethod == "wrist") == (row.jointMethod == "wrist") {
                 let dt = row.time - previous.time
                 let distance = simd_distance(point, prevPoint)
                 if previous.isWristReferencedPathPoint || row.isWristReferencedPathPoint {

@@ -4,6 +4,7 @@ Synthetic geometry and the synthetic fixture only. This does not verify Vision P
 the Unity C# call path, rendering or clinical thresholds.
 """
 from pathlib import Path
+from reach_guidance_native import guidance_flags
 import json
 import subprocess
 import tempfile
@@ -17,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='C6-Amplification-') as folder:
                                            'AssumedReachRegion.swift', 'ReachWorkspaceStore.swift']]
     sources += sorted(amplification.glob('*.swift'))
     binary = temp / 'checks'
-    subprocess.run(['xcrun', 'swiftc', '-module-cache-path', str(temp / 'module-cache'), *map(str, sources),
+    subprocess.run(['xcrun', 'swiftc', *guidance_flags(temp), '-module-cache-path', str(temp / 'module-cache'), *map(str, sources),
                     str(repo / 'Tests/ReachAmplificationChecks.swift'), '-o', str(binary)], check=True)
     subprocess.run([str(binary), str(repo), str(temp)], check=True)
 

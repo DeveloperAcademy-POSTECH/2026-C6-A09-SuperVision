@@ -140,33 +140,11 @@ namespace SuperVision.CourseStart
             RefreshHandPresentation();
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
-            RC_DevelopmentPublishSession(RemainingSeconds, EndReason, (courseView?.ClimbRun?.UsedHoldCount ?? 0) + (courseView?.ClimbRun?.Rope?.MainRun?.UsedHoldCount ?? 0),
-                (courseView?.ClimbRun?.Count ?? 0) + (courseView?.ClimbRun?.Rope?.MainRun?.Count ?? 0), SimulatedEnd ? 1 : 0,
-                courseView?.ClimbRun?.Rope is DemoRopeTraverse rope ? (int)rope.Phase + 1 : 0, courseView?.Demo == DemoTerrain.None ? 180 : 300, TutorialHint());
+            RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.CourseUsed ?? 0,
+                courseView?.ClimbRun?.CourseCount ?? 0, SimulatedEnd ? 1 : 0,
+                courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (int)rope.Phase + 1 : 0, courseView?.Demo == DemoTerrain.None ? 180 : 300, 0);
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
-        }
-        float hintHeight, stalledSeconds;
-        int TutorialHint()
-        {
-            var run=courseView?.ClimbRun;
-            if(CurrentPhase!=Phase.Playing || run?.Tutorial==null || run.Rope!=null)
-            {
-                stalledSeconds=0;
-                hintHeight=0;
-                return 0;
-            }
-            if(Mathf.Abs(run.Motor.Height-hintHeight)>.06f)
-            {
-                hintHeight=run.Motor.Height;
-                stalledSeconds=0;
-            }
-            stalledSeconds+=Time.unscaledDeltaTime;
-            if(stalledSeconds<8) return 0;
-            if(hintHeight<.55f) return 1;
-            if(hintHeight<1.45f) return 2;
-            if(hintHeight<2.1f) return 3;
-            return hintHeight<run.Layout.GoalHeight-.30f ? 1 : 4;
         }
         // The same command path is used by SwiftUI and the development flow checks.
         public void HandleCommand(int command)
@@ -204,8 +182,8 @@ namespace SuperVision.CourseStart
             if (CurrentPhase == Phase.Playing) {
                 var rope=courseView?.ClimbRun?.Rope;
                 if (rope != null) courseAudio?.SetRopeAscent(rope.Ascent);
-                if (rope?.Resting == true) return;
-                if(courseView?.ClimbRun?.Layout is FloatingDemoCourse && rope == null) return;
+                if (courseView?.ClimbRun?.CurrentTraverse?.Resting == true) return;
+                if(courseView?.ClimbRun?.Layout is FloatingDemoCourse && rope == null && !courseView.ClimbRun.HasGrabbed) return;
                 float previousRemaining = RemainingSeconds;
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
                 if (!timeWarningPlayed && previousRemaining > 10f && RemainingSeconds <= 10f)

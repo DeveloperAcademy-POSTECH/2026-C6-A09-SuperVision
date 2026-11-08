@@ -26,15 +26,26 @@ namespace SuperVision.ExperimentalClimb
         public SummitTopOut AvailableSummit => Summit ?? approachingSummit;
         public float MinimumSummitHeight {get;private set;}
         public const float SummitHoldClearance=.30f;
+        public bool HasGrabbed {get;private set;}
+        public Transform MovingRoot => movingRoot;
+        public ClimbBackdropView Wall => summitBackdrop;
+        public DemoRopeTraverse CurrentTraverse => Rope?.MainRun?.CurrentTraverse ?? Rope;
+        public float StageProgress => Rope==null ? Mathf.Clamp01(FirstStageProgress) :
+            (Rope.Climbed*DemoRopeTraverse.Pitch+Rope.MainRun.StageProgress*Rope.MainRun.Layout.GoalHeight) /
+            (DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch+Rope.MainRun.Layout.GoalHeight);
         public bool IsCompleted => completionSent;
         public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
         DemoRopeTraverse preparedRope;
         public void PrepareRopeTraverse()
         {
-            if (!(Layout is FloatingDemoCourse) || preparedRope != null) return;
-            preparedRope=gameObject.AddComponent<DemoRopeTraverse>();
-            preparedRope.Prepare(movingRoot,summitBackdrop,holdPrefab);
+            if (!(Layout is FloatingDemoCourse route) || Tutorial!=null || preparedRope!=null) return;
+            if(!route.FinalIsland)
+            {
+                preparedRope=gameObject.AddComponent<DemoRopeTraverse>();
+                preparedRope.Prepare(movingRoot,summitBackdrop,holdPrefab);
+            }
+            if(!route.MainCourse && summitBackdrop.TutorialHold!=null) gameObject.AddComponent<TutorialHoldHints>();
             var hold=summitBackdrop.TutorialHold;
             if(hold!=null)
             {
@@ -55,7 +66,7 @@ namespace SuperVision.ExperimentalClimb
         }
         public DemoRopeTraverse Rope { get; private set; }
         public float ProgressFraction => Layout is FloatingDemoCourse
-            ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * Rope.MainRun.Motor.Height / Rope.MainRun.Layout.GoalHeight)
+            ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.44f : .44f+.56f*Rope.MainRun.StageProgress))
             : FirstStageProgress;
         float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
         public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop;}
@@ -74,6 +85,8 @@ namespace SuperVision.ExperimentalClimb
         bool completionSent;
         public int Count=>Holds.Count;
         public int UsedHoldCount=>usedHolds.Count;
+        public int CourseUsed => UsedHoldCount+(Rope?.MainRun?.CourseUsed ?? 0);
+        public int CourseCount => Count+(preparedRope?.MainRun?.CourseCount ?? 0);
         public float Height(int hold)=>Layout[hold].position.y;
         public float Distance(int hold,Vector3 contact)=>contacts.Count==Holds.Count&&(!(Layout is PersonalizedCourse personal)||personal.IsAvailable(hold))?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -221,6 +234,7 @@ namespace SuperVision.ExperimentalClimb
                     }
                 }
                 Motor.Step(left,right,now);
+                HasGrabbed |= Motor.Grips.Held(0)>=0 || Motor.Grips.Held(1)>=0;
                 if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
                 if(HasSummit && summitBackdrop.IsBuilt && (Motor.Challenge?.Complete??true)) {
                     var a=summitBackdrop.SummitEdgeStart-Vector3.up*Motor.Height;

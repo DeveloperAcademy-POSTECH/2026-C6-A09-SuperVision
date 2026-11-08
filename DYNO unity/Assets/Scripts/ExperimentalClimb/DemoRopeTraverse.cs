@@ -48,21 +48,26 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
-            var route = new FloatingDemoCourse(tutorial.LongReach,true);
-            mainFrame = new GameObject("30m climbing course").transform;
+            var route = new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
+            mainFrame = new GameObject(route.FinalIsland ? "Upper islands" : "Lower islands").transform;
             mainFrame.SetParent(destination,false);
             mainFrame.gameObject.SetActive(false);
             mainFrame.localPosition = new Vector3(0,Knots*Pitch,.52f);
             var rocks = new GameObject("Climbable floating stones").transform;
             rocks.SetParent(mainFrame,false);
-            mainMesh = route.BuildIslands(route[route.Count-1].position.y + .12f);
+            float deck=route[route.Count-1].position.y+.33f;
+            mainMesh = route.BuildIslands(deck);
             rocks.gameObject.AddComponent<MeshFilter>().sharedMesh = mainMesh;
             rocks.gameObject.AddComponent<MeshRenderer>().sharedMaterial = rockMaterial;
             MainRun = mainFrame.gameObject.AddComponent<ExperimentalClimbRun>();
             MainRun.Initialize(prefab,rocks,route);
-            for(int metres=10; metres<=30; metres+=10)
+            var stageWall=rocks.gameObject.AddComponent<ClimbBackdropView>();
+            stageWall.BuildStageHolds(route,deck);
+            MainRun.EnableSummit(stageWall);
+            MainRun.PrepareRopeTraverse();
+            for(int metres=route.FinalIsland ? 10 : 5; metres<=(route.FinalIsland ? 20 : 8); metres+=5)
             {
-                float markY=route[0].position.y+metres;
+                float markY=route[0].position.y+metres-route.StartMetres;
                 int index=0;
                 while(index+1<route.Count && Mathf.Abs(route[index+1].position.y-markY)<Mathf.Abs(route[index].position.y-markY)) index++;
                 Vector3 point = route[index].position;
@@ -107,24 +112,16 @@ namespace SuperVision.ExperimentalClimb
         }
         static void Sign(Transform parent, Vector3 point,string label,float width)
         {
-            var board=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var board=GameObject.CreatePrimitive(PrimitiveType.Quad);
             Destroy(board.GetComponent<Collider>());
-            board.name=label;
             board.transform.SetParent(parent,false);
             board.transform.localPosition=point;
-            board.transform.localScale=new Vector3(width,.07f,.012f);
-            var text=new GameObject("Sign lettering").AddComponent<TextMesh>();
-            text.transform.SetParent(parent,false);
-            text.transform.localPosition=point+Vector3.back*.008f;
-            text.anchor=TextAnchor.MiddleCenter;
-            text.alignment=TextAlignment.Center;
-            text.fontSize=80;
-            text.characterSize=.012f;
-            text.color=Color.black;
-            text.text=label;
-            var bounds=text.GetComponent<Renderer>().localBounds;
-            if(bounds.size.x>0 && bounds.size.y>0)
-                text.transform.localScale=Vector3.one*Mathf.Min(width*.86f/bounds.size.x,.05f/bounds.size.y);
+            board.transform.localScale=new Vector3(width,.055f,1);
+            var renderer=board.GetComponent<Renderer>();
+            var material=new Material(Resources.Load<Shader>("MinimapCallout"));
+            material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+label.Replace(" ",""));
+            renderer.sharedMaterial=material;
+            board.AddComponent<CourseLabelMaterial>().Owned=material;
         }
         public void EnterRest()
         {
@@ -233,9 +230,10 @@ namespace SuperVision.ExperimentalClimb
         }
         public void ReturnToCheckpoint()
         {
+            if(MainRun.Rope!=null) { MainRun.Rope.ReturnToCheckpoint(); return; }
             if(Phase==Stage.Main || Phase==Stage.FinishLanding)
             {
-                if(MainRun.IsCompleted) return;
+                if(MainRun.IsCompleted || MainRun.Summit!=null) return;
                 MainRun.Motor.ResumeFromLauncher(0);
                 scenery.localPosition=summitEnd;
                 return;
@@ -260,8 +258,8 @@ namespace SuperVision.ExperimentalClimb
         {
             if(Phase==Stage.Main)
             {
-                scenery.localPosition=summitEnd+Vector3.down*MainRun.Motor.Height;
-                if(MainRun.IsCompleted) { Phase=Stage.FinishLanding; travel=0; }
+                scenery.localPosition=summitEnd+MainRun.MovingRoot.localPosition;
+                if(MainRun.IsCompleted) Phase=Stage.Finished;
                 return;
             }
             if(Phase==Stage.FinishLanding)

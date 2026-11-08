@@ -4,6 +4,8 @@ Shader "DYNO/ForestPanoramaFade"
     {
         _MainTex("Panorama", 2D) = "black" {}
         _Reveal("Reveal", Range(0, 1)) = 0
+        _SkyAscent("Sky ascent",Range(0,1))=0
+        _GroundMist("Ground mist",Range(0,1))=0
         _RotationDegrees("Rotation", Float) = 0
         _Tint("Skybox tint", Color) = (0.5, 0.5, 0.5, 1)
         _Exposure("Skybox exposure", Float) = 1
@@ -30,7 +32,7 @@ Shader "DYNO/ForestPanoramaFade"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
                 float _Reveal;
-                float _RotationDegrees;
+                float _RotationDegrees, _SkyAscent, _GroundMist;
                 float4 _Tint;
                 float _Exposure;
             CBUFFER_END
@@ -56,6 +58,12 @@ Shader "DYNO/ForestPanoramaFade"
                 // important on visionOS.
                 half3 color = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).rgb;
                 color *= _Tint.rgb * _Exposure;
+                float horizon=uv.y-.5;
+                float bank=sin(uv.x*37.7)*.014+sin(uv.x*69.1)*.007;
+                float3 haze=float3(.77,.84,.84);
+                float3 sky=lerp(float3(.93,.95,.96),float3(.24,.58,.88),smoothstep(-.12,.38,horizon+bank));
+                color=lerp(color,haze,_GroundMist*(1-smoothstep(-.09,.015,horizon+bank)));
+                color=lerp(color,lerp(haze,sky,smoothstep(.42,1,_SkyAscent)),smoothstep(0,.50,_SkyAscent));
                 return half4(color, _Reveal);
             }
             ENDHLSL

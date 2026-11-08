@@ -20,6 +20,8 @@ namespace SuperVision.ExperimentalClimb
         readonly int[] groups;
         readonly bool[] challenge;
         public bool MainCourse { get; }
+        public bool FinalIsland { get; }
+        public int StartMetres => FinalIsland ? 10 : 0;
         public bool LongReach { get; }
         public const float JumpDeck = 1.65f;
         public const float Depth = .46f;
@@ -42,15 +44,15 @@ namespace SuperVision.ExperimentalClimb
         public Bounds Bounds { get; }
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
         public CliffFacet FacetFor(int i) => Facets[groups[i]];
-        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false)
+        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false)
         {
             LongReach=longReach;
-            MainCourse=mainCourse;
-            holds=new Pose[mainCourse ? 101 : TutorialLine.Length];
+            MainCourse=mainCourse; FinalIsland=finalIsland;
+            holds=new Pose[mainCourse ? (finalIsland ? 34 : 30) : TutorialLine.Length];
             groups=new int[Count];
             challenge=new bool[Count];
             int first=0;
-            var rng=new System.Random(Seed);
+            var rng=new System.Random(Seed+StartMetres);
             float height=.04f;
             while(first<Count)
             {
@@ -80,7 +82,7 @@ namespace SuperVision.ExperimentalClimb
             }
             if(mainCourse)
             {
-                float scale=30f/GoalHeight;
+                float scale=(FinalIsland ? 10f : 8.8f)/GoalHeight;
                 foreach(var f in Facets)
                     for(int i=f.First;i<f.First+f.Count;i++)
                     {
@@ -129,9 +131,10 @@ namespace SuperVision.ExperimentalClimb
                 var rng=new System.Random(Seed+g*71);
                 float Sample() => (float)rng.NextDouble();
                 bool broad=!MainCourse || f.Count>=5 || f.First+f.Count==Count;
-                float width=MainCourse ? (broad ? 2.6f+Sample()*1.85f : .65f+Sample()*.48f) : 3.6f;
+                float width=MainCourse ? (broad ? 1.18f+Sample()*.60f : .56f+Sample()*.24f) : 3.6f;
                 float back=MainCourse ? (broad ? 1.2f+Sample()*1.5f : .52f+Sample()*.65f) : 3.65f;
                 float side=g%2==0 ? 1f : -1f;
+                if(MainCourse && f.First+f.Count==Count) width=2.6f;
                 float center=MainCourse ? side*width*(broad ? .36f : .23f) : 0;
                 float top=f.First+f.Count==Count ? summit : f.Top;
                 float bottom=MainCourse ? f.Bottom : -1.19f;

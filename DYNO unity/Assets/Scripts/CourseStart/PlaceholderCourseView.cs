@@ -414,6 +414,7 @@ namespace SuperVision.CourseStart
             forestEnvironment.AnchorToCliff(Backdrop);
             forestEnvironment.SetFloorReveal(floorReveal);
             forestEnvironment.SetEnvironmentReveal(environmentReveal);
+            if(Demo==DemoTerrain.Islands) forestEnvironment.BindSkyCourse(climbRun);
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (camera != null && environmentReveal > .001f) camera.clearFlags = CameraClearFlags.Skybox;
 #endif

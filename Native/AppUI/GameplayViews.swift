@@ -6,7 +6,6 @@
 //
 import SwiftUI
 import Combine
-import AVFoundation
 import UnityFramework
 
 fileprivate struct GameSnapshot {
@@ -15,7 +14,6 @@ fileprivate struct GameSnapshot {
     let ropePhase: Int
     var resting: Bool { ropePhase == 1 || ropePhase == 2 }
     let duration: Double
-    let hint: String
     let remaining: Double
     let reason: Int
     let completed: Int
@@ -27,13 +25,6 @@ fileprivate struct GameSnapshot {
         countdown = d.integer(forKey: "DYNO.Development.countdown")
         ropePhase = d.integer(forKey: "DYNO.Development.ropePhase")
         duration = d.object(forKey: "DYNO.Development.duration") == nil ? 180 : d.double(forKey: "DYNO.Development.duration")
-        switch d.integer(forKey: "DYNO.Development.hint") {
-        case 1: hint = "홀드에 손을 대고 아래로 당겨 보세요."
-        case 2: hint = "파랑은 왼손으로, 주황은 오른손으로 잡으세요."
-        case 3: hint = "긴 홀드를 머리 위에서 양손으로 잡으세요. 초록색이 되면 두 손을 머리 아래로 내려 보세요."
-        case 4: hint = "모서리의 긴 홀드를 양손으로 잡고 아래로 당겨 올라서세요."
-        default: hint = ""
-        }
         remaining = d.object(forKey: "DYNO.Development.remaining") == nil ? duration : d.double(forKey: "DYNO.Development.remaining")
         reason = d.integer(forKey: "DYNO.Development.reason")
         completed = d.integer(forKey: "DYNO.Development.completed")
@@ -67,7 +58,6 @@ private let olive = Color(red: 0.36, green: 0.42, blue: 0.20)
 struct DevelopmentPausePanel: View {
     @Environment(\.openWindow) private var openWindow
     @State private var game = GameSnapshot()
-    @State private var speech = AVSpeechSynthesizer()
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
@@ -89,7 +79,6 @@ struct DevelopmentPausePanel: View {
                 .frame(width: 116, height: 116).padding(36)
                 .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
                 .glassBackgroundEffect(in: .rect(cornerRadius: 30))
-            if !game.hint.isEmpty { Text(game.hint).font(.footnote).multilineTextAlignment(.center) }
             Button {
                 if game.phase == 3 { playedGameCommand(4) }
                 else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
@@ -107,13 +96,6 @@ struct DevelopmentPausePanel: View {
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
             .persistentSystemOverlays(.visible)
             .modifier(DevelopmentLaunchRecovery(windowID: "development-pause"))
-            .onChange(of: game.hint) { _, hint in
-                speech.stopSpeaking(at: .immediate)
-                guard !hint.isEmpty else { return }
-                let line = AVSpeechUtterance(string: hint)
-                line.voice = AVSpeechSynthesisVoice(language: "ko-KR")
-                speech.speak(line)
-            }
             .onReceive(gameClock) { _ in game = GameSnapshot() }
 
     }

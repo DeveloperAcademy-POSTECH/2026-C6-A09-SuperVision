@@ -12,7 +12,9 @@ public static class FloatingDemoChecks
 {
     const string Key = "DYNO.FloatingDemo.Check";
     static DevelopmentCourseController controller;
-    static ClimbCourseReplay replay,mainReplay;
+    static ClimbCourseReplay replay,mainReplay,upperReplay;
+    static bool secondRest,mainJump;
+    static float mainStroke;
     static int command = 12;
     static int jumps;
     static bool flying;
@@ -93,7 +95,7 @@ public static class FloatingDemoChecks
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
                     if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
-                        prepared.MainRun.Count != 101 || Mathf.Abs(prepared.MainRun.Layout.GoalHeight-30)>.001f)
+                        prepared.MainRun.Count != 30 || Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.8f)>.001f)
                         throw new Exception("Tutorial sequence or main course length mismatch");
                     if(ClipSource("Forest")==null || ClipSource("CottageCore")!=null)
                         throw new Exception("Course must start with forest only");
@@ -127,20 +129,53 @@ public static class FloatingDemoChecks
                     if(mainReplay==null && (view.ClimbRun.Rope.Climbed!=DemoRopeTraverse.Knots ||
                         view.ClimbRun.transform.InverseTransformPoint(view.ClimbRun.Rope.MainRun.transform.position).magnitude>.002f))
                         throw new Exception("Rope end must align the main holds without an automatic landing move");
-                    mainReplay ??= new ClimbCourseReplay(view.ClimbRun.Rope.MainRun,firstHold:0);
-                    mainReplay.Tick((float)(now-previous),now);
+                    var lower=view.ClimbRun.Rope.MainRun;
+                    if(lower.Rope==null)
+                    {
+                        mainReplay ??= IslandReplay(lower,0);
+                        if(!mainJump && mainReplay.Target>=5)
+                        {
+                            if(lower.Tutorial.Completed)
+                            {
+                                mainJump=true; mainReplay=IslandReplay(lower,8);
+                                Debug.Log("MAIN_ISLAND_FULL_JUMP_PASS");
+                            }
+                            else
+                            {
+                                if(lower.Tutorial.ChargeSeconds>=SummitTopOut.FullCharge || mainStroke>0)
+                                    mainStroke=Mathf.Min(.23f,mainStroke+(float)(now-previous)*.80f);
+                                var bar=lower.Wall.TutorialHold;
+                                var l=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.2f)),now);
+                                var r=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.8f)),now);
+                                l.contact.y-=mainStroke;r.contact.y-=mainStroke;
+                                l.wrist.y=r.wrist.y=.11f-mainStroke;
+                                lower.SetSimulatedHands(l,r);
+                            }
+                        }
+                        else mainReplay.Tick((float)(now-previous),now);
+                    }
+                    else if(lower.Rope.Phase==DemoRopeTraverse.Stage.Main)
+                    {
+                        upperReplay ??= IslandReplay(lower.Rope.MainRun,0);
+                        upperReplay.Tick((float)(now-previous),now);
+                    }
+                    else
+                    {
+                        if(!secondRest){ secondRest=true; restAt=0; testedKnot=-1; }
+                        ReplayTraverse(lower,now);
+                    }
                 }
                 else ReplayTraverse(view.ClimbRun, now);
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || mainReplay?.Acquired != 101 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             if (command == 12)
             {
                 command = 15; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
-                replay = null; mainReplay=null; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
+                replay = null; mainReplay=null; upperReplay=null; mainJump=false; mainStroke=0; secondRest=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;
             }
@@ -196,6 +231,8 @@ public static class FloatingDemoChecks
         left.wrist.y=.10f-stroke; right.wrist.y=.10f-Mathf.Max(0,stroke-.04f);
         run.SetSimulatedHands(left,right);
     }
+    static ClimbCourseReplay IslandReplay(ExperimentalClimbRun run,int first) =>
+        new ClimbCourseReplay(run,h=>run.transform.InverseTransformPoint(run.Wall.SummitHold.FrontPoint(h==0?.2f:.8f)),first);
     static void ReplayTraverse(ExperimentalClimbRun run,double now)
     {
         var rope=run.Rope;

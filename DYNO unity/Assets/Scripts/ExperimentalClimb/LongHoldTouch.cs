@@ -9,6 +9,7 @@ namespace SuperVision.ExperimentalClimb
         static readonly int[] TouchIDs={ Shader.PropertyToID("_LeftTouch"),Shader.PropertyToID("_RightTouch") };
         WideHoldSurface surface;
         ParticleSystem dust;
+        HoldFeedbackController dustSource;
         Transform scenery;
         MeshRenderer[] renderers;
         Material[][] materials;
@@ -19,12 +20,13 @@ namespace SuperVision.ExperimentalClimb
             renderers=hold.GetComponentsInChildren<MeshRenderer>(true);
             materials=new Material[renderers.Length][];
             for(int i=0;i<renderers.Length;i++) materials[i]=renderers[i].sharedMaterials;
-            dust=source.CreateTouchDust(transform,scenery);
+            dustSource=source;
         }
         public void Show(int hand,Vector3 contact)
         {
             var point=surface.SurfacePoint(contact);
             var origin=point-transform.forward*.012f;
+            if(dust==null) dust=dustSource.CreateTouchDust(transform,scenery);
             if(!dust.isPlaying) dust.Play();
             HoldFeedbackController.EmitChalk(dust,scenery,origin,48);
             for(int i=0;i<renderers.Length;i++)

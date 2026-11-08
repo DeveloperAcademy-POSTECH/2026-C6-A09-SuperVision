@@ -77,10 +77,32 @@ namespace SuperVision.CourseStart
             if (groundOverlayMesh != null) Destroy(groundOverlayMesh);
         }
 
+        ExperimentalClimbRun demoRun;
+        public void BindSkyCourse(ExperimentalClimbRun run)
+        {
+            demoRun=run;
+            // These five set-dressing meshes expose their open undersides above the forest floor.
+            foreach(var r in sceneryRenderers)
+                if(r!=null && (r.name.EndsWith("boulder") || r.name.EndsWith("outcrop")))
+                    r.gameObject.SetActive(false);
+        }
         void LateUpdate()
         {
             if (courseAnchor != null)
                 transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
+            if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
+            {
+                float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
+                panoramaMaterial.SetFloat("_SkyAscent",ascent);
+                panoramaMaterial.SetFloat("_GroundMist",Mathf.Clamp01(demoRun.Motor.Height/.8f));
+                panoramaDome.SetActive(true);
+                panoramaDome.transform.position=Camera.main.transform.position;
+                // The near cloud bank passes in front of the ground before the distant sky opens up.
+                float nearCloud=Mathf.Sin(Mathf.PI*ascent);
+                panoramaDome.transform.localScale=Vector3.one*Mathf.Lerp(80,4,nearCloud*nearCloud*nearCloud);
+                if(visualRoot.activeSelf!=(ascent<.5f)) visualRoot.SetActive(ascent<.5f);
+                return;
+            }
             if (panoramaDome == null || environmentReveal <= .001f || Camera.main == null) return;
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (environmentReveal >= .999f) return;

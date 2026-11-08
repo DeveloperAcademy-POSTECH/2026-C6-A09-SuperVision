@@ -174,6 +174,19 @@ namespace SuperVision.ExperimentalClimb
             gauge.GetComponent<MeshRenderer>().sharedMaterial=gaugeMaterial;
             gauge.gameObject.SetActive(false);
         }
+        public void BuildStageHolds(FloatingDemoCourse route,float deck)
+        {
+            style=new CliffStyle();
+            Demo=DemoTerrain.Islands;
+            SummitHeight=deck;
+            var end=route[route.Count-1].position;
+            SummitLanding=new Vector3(0,deck,end.z+.52f);
+            SummitHold=FitLongHold(deck,end.z);
+            SummitEdgeStart=transform.InverseTransformPoint(SummitHold.FrontPoint(0));
+            SummitEdgeEnd=transform.InverseTransformPoint(SummitHold.FrontPoint(1));
+            BuildJumpHold();
+            IsBuilt=true;
+        }
         void FitSummitHold()
         {
             SummitHold=FitLongHold(SummitHeight,FloatingDemoCourse.Depth);
@@ -183,7 +196,6 @@ namespace SuperVision.ExperimentalClimb
         WideHoldSurface FitLongHold(float deck,float faceDepth)
         {
             var holder = new GameObject("Summit long hold 87").transform;
-            holder.SetParent(transform,false);
             var prefab = Resources.Load<GameObject>("WideHoldModels/Holds05");
             var model = Instantiate(prefab,holder,false);
             // Holds05 has a flat -Z back and a sculpted +Z face in imported mesh space.
@@ -211,6 +223,7 @@ namespace SuperVision.ExperimentalClimb
             }
             var contact = holder.gameObject.AddComponent<OrientedHoldContact>();
             contact.Fit();
+            holder.SetParent(transform,false);
             var bounds = contact.LocalBounds;
             float scale = SummitTopOut.Width / bounds.size.x;
             holder.localScale = Vector3.one * scale;

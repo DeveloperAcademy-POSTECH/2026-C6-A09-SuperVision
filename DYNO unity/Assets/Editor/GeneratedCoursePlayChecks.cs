@@ -47,20 +47,28 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
    Check(controller.courseView.Backdrop.SummitHeight>=run.MinimumSummitHeight,"Summit protection");
    foreach(var pair in plan.Pairs)Check(pair.SurfaceExtra>=pair.MinimumExtra,"Actual B footprint preserves extra reach");
    foreach(int i in Enumerable.Range(0,run.Count))Check(run.Holds[i].GetComponent<OrientedHoldContact>().Distance(run.transform.TransformPoint(plan.positions[i]))<.001f,"Fitted contact");
+   StartupInteractionChecks.Verify(run,plan);
    SaveFixture(run,plan);
    route=(Environment.GetEnvironmentVariable("DYNO_PERSONALIZED_ALT")=="1"?plan.AlternateRoute:plan.PrimaryRoute).ToArray();
-   palmProbeFrames=24;stage=7;return;
+   palmProbeFrames=0;lastSample=0;stage=7;return;
   }
   if(stage==7){
-   var plan=(PersonalizedCourse)run.Layout;int target=route[0].Hold,h=route[0].Hand;
-   var f=Frame(plan.positions[target],Time.realtimeSinceStartupAsDouble);
-   f.measurementPalmKnown=palmProbeFrames<=12;f.measurementPalm=new Vector3(2,-.1f,.4f);
+   var plan=(PersonalizedCourse)run.Layout;double now=Time.realtimeSinceStartupAsDouble;
+   int h=palmProbeFrames/2;
+   var f=Frame(plan.positions[0],now);f.wrist=Vector3.zero;
+   f.measurementPalmKnown=palmProbeFrames%2==1;f.measurementPalm=new Vector3(2,-.1f,.4f);
+   if(lastSample==0)lastSample=now;
    run.SetSimulatedHands(h==0?f:default,h==1?f:default);
-   Check(run.Motor.Height==0&&run.Motor.Grips.Held(h)<0,"Unknown/outside real palm cannot acquire despite valid virtual contact");
-   if(--palmProbeFrames>0)return;
-   run.SetPaused(true);run.SetPaused(false);
-   Debug.Log("GENERATED_REAL_PALM_INPUT_PASS unknown and outside real palm refuse contact; no other hand/virtual substitution");
-   stage=2;hand=new Vector3(0,-.5f,.1f);return;
+   if(now-lastSample<.25)return;
+   Check(run.Motor.Grips.Held(h)>=0,"Both hands acquire fitted contact despite outside/unknown measured palm");
+   Check(run.Motor.Height==0,"Contact-only probe grants no ascent");
+   run.SetPaused(true);run.SetPaused(false);run.SetSimulatedHands(default,default);
+   if(++palmProbeFrames<4){lastSample=0;return;}
+   Debug.Log("BILATERAL_CONTACT_CHECKS_PASS real run LateUpdate: both hands, outside and unknown palm, actual fitted grip, no free ascent");
+   if(Environment.GetEnvironmentVariable("DYNO_CONTACT_TEST_ONLY")=="1") {
+    Debug.Log("CONTACT_FOCUSED_CHECKS_PASS");SessionState.EraseBool(Key);EditorApplication.update-=Tick;EditorApplication.Exit(0);return;
+   }
+   stage=2;lastSample=0;hand=new Vector3(0,-.5f,.1f);return;
   }
   if(stage==2){
    var plan=(PersonalizedCourse)run.Layout;double now=Time.realtimeSinceStartupAsDouble;float dt=lastSample==0?0:Mathf.Min((float)(now-lastSample),.035f);lastSample=now;
@@ -76,8 +84,8 @@ using System;using System.IO;using System.Linq;using UnityEngine;using UnityEdit
    if(grabbed&&run.Motor.Grips.Held(h)!=target){run.SetPaused(true);run.SetPaused(false);grabbed=aligned=false;hand=new Vector3(0,-.5f,.1f);wait=0;}
    if(!grabbed){var approach=p;if(!aligned)approach.z=.08f;hand=Vector3.MoveTowards(hand,approach,.55f*dt);if(Vector3.Distance(hand,approach)<.001f)aligned=true;if(run.Motor.Grips.Held(h)==target){grabbed=true;wait=0;}}
    else {
-    wait+=dt;float finish=route[index].DepartureHeight;bool atLimit=Mathf.Abs(finish-plan.PullLimitFor(target))<.00001f;
-    if(wait>.10f)hand+=Vector3.down*(atLimit?.20f*dt:Mathf.Min(.20f*dt,Mathf.Max(0,finish-run.Motor.Height)));
+    wait+=dt;float finish=route[index].DepartureHeight;
+    if(wait>.10f)hand+=Vector3.down*(Mathf.Min(.20f*dt,Mathf.Max(0,finish-run.Motor.Height)));
     if(run.Motor.Height>=finish-(index+1==route.Length?0:.00001f)){
      run.SetPaused(true);Check(Mathf.Abs(run.Motor.Height-finish)<.0001f,"Real motor departure");run.SetPaused(false);hand=new Vector3(0,-.5f,.1f);grabbed=aligned=false;index++;wait=0;
      if(index==route.Length){Check(run.Motor.Challenge.Complete&&run.Motor.Completed,"All B / ordinary motor complete");Check(!run.IsCompleted,"Last ordinary hold is not summit completion");stage=3;lastSample=0;return;}

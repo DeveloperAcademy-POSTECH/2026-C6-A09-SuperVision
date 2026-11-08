@@ -438,7 +438,7 @@ struct ContentView: View {
     @ViewBuilder private var results: some View {
         if let raw = measurement.record, measurement.savedRecordCommitVerified,
            let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
-            let hasGame = Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true && !raw.isSynthetic
+            let hasGame = DYNOAppCapabilities.supportsMeasuredGame && !raw.isSynthetic
             ReachMeasuredResultView(record: raw, result: result,
                                     buttonTitle: hasGame ? (openingGame ? "게임 준비 중…" : "게임 시작하기") : "측정 마치기",
                                     launchError: gameLaunchError) {
@@ -524,7 +524,7 @@ struct ContentView: View {
     // competing RealityKit/ARKit space alongside Unity's XR session.
     private func openMeasurementSpace() async -> OpenImmersiveSpaceAction.Result {
         // A sensor packet cannot distinguish a running game from the measurement space.
-        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
+        if DYNOAppCapabilities.supportsMeasuredGame {
             return await openSpace(id: "ReachMeasurementSpace")
         }
         let (data, received) = ReachUnityTransport.readSensors()

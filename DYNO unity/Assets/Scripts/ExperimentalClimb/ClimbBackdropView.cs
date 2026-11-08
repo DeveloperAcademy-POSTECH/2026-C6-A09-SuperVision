@@ -105,6 +105,7 @@ namespace SuperVision.ExperimentalClimb
                 FrontDepth = SurfaceMesh.bounds.max.z;
                 SummitLanding = new Vector3(0,SummitHeight,FloatingDemoCourse.Depth+.6f);
                 FitSummitHold();
+                BuildTutorialRock(course);
                 IsBuilt = true;
                 Apply();
                 return;
@@ -147,7 +148,49 @@ namespace SuperVision.ExperimentalClimb
             }
             IsBuilt=true;Apply();
         }
+        public static readonly Vector3 TutorialStart = new Vector3(0,1.18f,1.05f);
+        public WideHoldSurface TutorialHold {get;private set;}
+        Mesh tutorialMesh;
+        Material gaugeMaterial;
+        Transform gauge;
+        public void ShowCharge(SummitTopOut action, WideHoldSurface hold)
+        {
+            if(gauge==null) return;
+            bool visible=action!=null && hold!=null && action.GaugeVisible;
+            if(gauge.gameObject.activeSelf!=visible) gauge.gameObject.SetActive(visible);
+            if(!visible) return;
+            gauge.position=hold.transform.position+transform.up*.115f-transform.forward*.025f;
+            gaugeMaterial.SetFloat("_Charge",action.ChargeSeconds);
+        }
+        void BuildTutorialRock(FloatingDemoCourse course)
+        {
+            // A solid foot below the forest floor, a flat deck, and a front face towards the climber.
+            const float deck=-1.15f;
+            float front=FloatingDemoCourse.Depth-TutorialStart.z;
+            var rock=new GameObject("Grounded jump tutorial rock").transform;
+            rock.SetParent(transform,false);
+            tutorialMesh=course.BuildIslands(2,true);
+            rock.gameObject.AddComponent<MeshFilter>().sharedMesh=tutorialMesh;
+            rock.gameObject.AddComponent<MeshRenderer>().sharedMaterial=surfaceMaterial;
+            rock.localScale=new Vector3(1.15f,1.45f,.75f);
+            rock.localPosition=new Vector3(0,deck-2*rock.localScale.y,front-FloatingDemoCourse.Depth*rock.localScale.z);
+            FloorReference=new Vector3(0,-1.15f-TutorialStart.y,front);
+            TutorialHold=FitLongHold(deck,front);
+            gauge=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
+            Destroy(gauge.GetComponent<Collider>());
+            gauge.SetParent(transform,false);
+            gauge.localScale=Vector3.one*.145f;
+            gaugeMaterial=new Material(Resources.Load<Shader>("JumpCharge"));
+            gauge.GetComponent<MeshRenderer>().sharedMaterial=gaugeMaterial;
+            gauge.gameObject.SetActive(false);
+        }
         void FitSummitHold()
+        {
+            SummitHold=FitLongHold(SummitHeight,FloatingDemoCourse.Depth);
+            SummitEdgeStart = transform.InverseTransformPoint(SummitHold.FrontPoint(0));
+            SummitEdgeEnd = transform.InverseTransformPoint(SummitHold.FrontPoint(1));
+        }
+        WideHoldSurface FitLongHold(float deck,float faceDepth)
         {
             var holder = new GameObject("Summit long hold 87").transform;
             holder.SetParent(transform,false);
@@ -155,9 +198,9 @@ namespace SuperVision.ExperimentalClimb
             var model = Instantiate(prefab,holder,false);
             // Holds05 has a flat -Z back and a sculpted +Z face in imported mesh space.
             model.transform.localRotation = Quaternion.Euler(0,180,0);
-            var ivory = new MaterialPropertyBlock();
-            ivory.SetColor("_BaseColor", FloatingDemoCourse.HoldIvory);
-            ivory.SetColor("_Color", FloatingDemoCourse.HoldIvory);
+            var charcoal = new MaterialPropertyBlock();
+            charcoal.SetColor("_BaseColor", new Color32(65,68,72,255));
+            charcoal.SetColor("_Color", new Color32(65,68,72,255));
             foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>())
             {
                 var slots = renderer.sharedMaterials;
@@ -172,7 +215,7 @@ namespace SuperVision.ExperimentalClimb
                     summitRevealMaterials.Add(fade);
                     var name = original.name.ToLowerInvariant();
                     if (!name.Contains("bolt") && !name.Contains("metal"))
-                        renderer.SetPropertyBlock(ivory, i);
+                        renderer.SetPropertyBlock(charcoal, i);
                 }
                 renderer.sharedMaterials = slots;
             }
@@ -181,12 +224,11 @@ namespace SuperVision.ExperimentalClimb
             var bounds = contact.LocalBounds;
             float scale = SummitTopOut.Width / bounds.size.x;
             holder.localScale = Vector3.one * scale;
-            holder.localPosition = new Vector3(0,SummitHeight-.02f,FloatingDemoCourse.Depth+style.mountOverlap)
+            holder.localPosition = new Vector3(0,deck-.02f,faceDepth+style.mountOverlap)
                 - new Vector3(bounds.center.x,bounds.max.y,bounds.max.z) * scale;
-            SummitHold = holder.gameObject.AddComponent<WideHoldSurface>();
-            SummitHold.Initialize(contact);
-            SummitEdgeStart = transform.InverseTransformPoint(SummitHold.FrontPoint(0));
-            SummitEdgeEnd = transform.InverseTransformPoint(SummitHold.FrontPoint(1));
+            var surface=holder.gameObject.AddComponent<WideHoldSurface>();
+            surface.Initialize(contact);
+            return surface;
         }
         void ApplyRockTexture(Material material)
         {
@@ -268,7 +310,7 @@ namespace SuperVision.ExperimentalClimb
             // Keep the same thin contour at 0–50%, fade it out towards full immersion.
             outlineMaterial.SetFloat("_Opacity",Mathf.Min(1,(1-Opacity)*2)*.65f*reveal);
         }
-        void OnDestroy(){foreach(var mat in summitRevealMaterials) Destroy(mat);if(SurfaceMesh!=null)Destroy(SurfaceMesh);if(surfaceMaterial!=null)Destroy(surfaceMaterial);if(outlineMaterial!=null)Destroy(outlineMaterial);}
+        void OnDestroy(){if(gaugeMaterial!=null)Destroy(gaugeMaterial);if(tutorialMesh!=null)Destroy(tutorialMesh);foreach(var mat in summitRevealMaterials) Destroy(mat);if(SurfaceMesh!=null)Destroy(SurfaceMesh);if(surfaceMaterial!=null)Destroy(surfaceMaterial);if(outlineMaterial!=null)Destroy(outlineMaterial);}
     }
 }
 #endif

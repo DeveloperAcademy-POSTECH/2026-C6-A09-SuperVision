@@ -14,30 +14,9 @@ namespace SuperVision.ExperimentalClimb
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
-        readonly List<Material> challengeBands = new List<Material>();
         float mountOverlap;
-        void AddChallengeBand(OrientedHoldContact contact,string letter)
-        {
-            var band=GameObject.CreatePrimitive(PrimitiveType.Quad);
-            band.name="Challenge "+letter;
-            Destroy(band.GetComponent<Collider>());
-            band.transform.SetParent(movingRoot,false);
-            var bounds=contact.LocalBounds;
-            band.transform.position=contact.transform.TransformPoint(new Vector3(bounds.center.x,bounds.center.y,bounds.min.z))
-                - .002f*movingRoot.forward;
-            band.transform.rotation=contact.transform.rotation;
-            band.transform.localScale=new Vector3(.068f,.025f,1);
-            var material=new Material(Resources.Load<Shader>("MinimapCallout"));
-            material.mainTexture=Resources.Load<Texture2D>("DemoChallenge"+letter);
-            material.color=Color.clear;
-            band.GetComponent<Renderer>().sharedMaterial=material;
-            challengeBands.Add(material);
-        }
-        public void SetBandReveal(float alpha)
-        {
-            foreach (var material in challengeBands) material.color=new Color(1,1,1,alpha);
-        }
-        void OnDestroy() { foreach(var material in challengeBands) Destroy(material); }
+        public SummitTopOut Tutorial {get;private set;}
+        public bool InTutorial => Tutorial!=null && !Tutorial.Completed;
 
         ClimbPrototypeSettings gripSettings;
         ClimbBackdropView summitBackdrop;
@@ -55,6 +34,16 @@ namespace SuperVision.ExperimentalClimb
             if (!(Layout is FloatingDemoCourse) || preparedRope != null) return;
             preparedRope=gameObject.AddComponent<DemoRopeTraverse>();
             preparedRope.Prepare(movingRoot,summitBackdrop);
+            var hold=summitBackdrop.TutorialHold;
+            if(hold!=null)
+            {
+                movingRoot.localPosition=ClimbBackdropView.TutorialStart;
+                var left=transform.InverseTransformPoint(hold.FrontPoint(0));
+                var right=transform.InverseTransformPoint(hold.FrontPoint(1));
+                Tutorial=new SummitTopOut(left,right,-ClimbBackdropView.TutorialStart,gripSettings,new PrototypeGripProvider(gripSettings),-.20f,summitTravelSeconds);
+                Tutorial.JumpEnabled=true;
+                Tutorial.SurfaceDistance=point=>hold.Distance(transform.TransformPoint(point));
+            }
         }
         public DemoRopeTraverse Rope { get; private set; }
         public float ProgressFraction => Layout is FloatingDemoCourse
@@ -97,7 +86,7 @@ namespace SuperVision.ExperimentalClimb
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
-                if (layout is FloatingDemoCourse) reaction.SetCourseAccent(FloatingDemoCourse.HoldColor(hand));
+                if (layout is FloatingDemoCourse) reaction.SetCourseAccent(i==4 || i==5 ? new Color32(152,115,208,255) : FloatingDemoCourse.HoldColor(hand));
                 feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();
@@ -115,11 +104,13 @@ namespace SuperVision.ExperimentalClimb
             if(IsPaused==paused)return;
             IsPaused=paused;
             // Reset history on both edges: no paused motion or stale velocity earns rise.
-            Motor?.Suspend();AvailableSummit?.Suspend(); Rope?.ResetGrip();
+            Motor?.Suspend();AvailableSummit?.Suspend(); Tutorial?.Suspend(); Rope?.ResetGrip();
+            summitBackdrop?.ShowCharge(null,null);
             RefreshFeedback();
         }
         public void ResetTrackedHands() {
-            input?.ClearFrames(); latestLeft=latestRight=default; Motor?.Suspend(); AvailableSummit?.Suspend();
+            input?.ClearFrames(); latestLeft=latestRight=default; Motor?.Suspend(); AvailableSummit?.Suspend(); Tutorial?.Suspend();
+            summitBackdrop?.ShowCharge(null,null);
         }
         // Explicit development input adapter. Never enabled by ordinary app startup.
         public void SetSimulatedHands(ClimbHandFrame left,ClimbHandFrame right){UsedSimulatedInput=true;mockLeft=left;mockRight=right;}
@@ -153,7 +144,6 @@ namespace SuperVision.ExperimentalClimb
                 if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,mountOverlap);
                 else contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);
                 contacts.Add(contact);
-                if (Layout is FloatingDemoCourse && (i==4 || i==5)) AddChallengeBand(contact,i==4?"A":"B");
             }
             MinimumSummitHeight=Layout.Bounds.max.y;
             foreach(var contact in contacts) {
@@ -174,6 +164,13 @@ namespace SuperVision.ExperimentalClimb
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
             latestLeft=left;latestRight=right;
             double now=Time.realtimeSinceStartupAsDouble;
+            if(InTutorial)
+            {
+                Tutorial.Step(left,right,now,Time.unscaledDeltaTime);
+                movingRoot.localPosition=ClimbBackdropView.TutorialStart+Tutorial.Offset;
+                summitBackdrop.ShowCharge(Tutorial,summitBackdrop.TutorialHold);
+                return;
+            }
             if (Rope != null)
             {
                 Rope.Step(left,right,now,Time.unscaledDeltaTime);
@@ -201,6 +198,8 @@ namespace SuperVision.ExperimentalClimb
                     if(approachingSummit==null)
                     {
                         approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest + (Layout is FloatingDemoCourse ? .10f : 0),summitTravelSeconds);
+                        approachingSummit.JumpEnabled=Layout is FloatingDemoCourse;
+                        approachingSummit.MinimumPull=-Motor.Height;
                         if (summitBackdrop.SummitHold != null)
                             approachingSummit.SurfaceDistance = point => summitBackdrop.SummitHold.Distance(transform.TransformPoint(point));
                     }
@@ -212,6 +211,7 @@ namespace SuperVision.ExperimentalClimb
                 }
             } else Summit.Step(left,right,now,Time.unscaledDeltaTime);
             movingRoot.localPosition=Vector3.down*Motor.Height+(Summit?.Offset??Vector3.zero);
+            if(summitBackdrop!=null) summitBackdrop.ShowCharge(Summit,summitBackdrop.SummitHold);
             RefreshFeedback();
             if(HasSummit ? Summit!=null && Summit.Completed : Motor.Completed)
             {

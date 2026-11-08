@@ -11,7 +11,7 @@ namespace SuperVision.ExperimentalClimb
         public float PullDistance => Mathf.Max(.001f,EdgeStart.y-ChestHeight);
         public float ChestHeight {get;}
         public float TravelSeconds {get;}
-        public enum Stage { Waiting, Pulling, Automatic, Landed }
+        public enum Stage { Waiting, Pulling, Automatic, Landed, Jumping }
         public Stage Phase { get; private set; }
         public Vector3 EdgeStart { get; private set; }
         public Vector3 EdgeEnd { get; private set; }
@@ -70,13 +70,43 @@ namespace SuperVision.ExperimentalClimb
             m.valid=stable[h]>=settings.stableSeconds;m.delta=delta;m.downSpeed=Mathf.Max(0,-delta.y/(float)dt);return m;
         }
         bool Pulling(ClimbMotion m)=>m.valid&&m.delta.magnitude>0&&m.downSpeed>=settings.minimumPullSpeed&&-m.delta.y/m.delta.magnitude>=settings.minimumDownFraction;
+        // The local demo has an assistive floor. Both long holds border a landable deck.
+        public bool JumpEnabled { get; set; }
+        public float MinimumPull { get; set; }
+        public float ChargeSeconds { get; private set; }
+        public float JumpHeight { get; private set; }
+        public bool GaugeVisible => JumpEnabled && Phase==Stage.Pulling;
+        float jumpTime;
+        Vector3 launchOffset;
+        double chargeStart=-1, lastDown=-1;
+        void ClearCharge()
+        {
+            chargeStart=-1; ChargeSeconds=0; lastDown=-1;
+        }
+        void BeginJump(float height)
+        {
+            launchOffset=Offset; JumpHeight=height; jumpTime=0;
+            Phase=Stage.Jumping; Suspend();
+        }
+        void Fly(float dt)
+        {
+            bool full=JumpHeight>.5f;
+            jumpTime+=Mathf.Clamp(dt,0,.05f);
+            float t=Mathf.Clamp01(jumpTime/(full?.60f:.80f));
+            float rise=full ? 1-(1-t)*(1-t) : 4*t*(1-t);
+            Offset=launchOffset+Vector3.down*(JumpHeight*rise);
+            if(t<1) return;
+            if(full) { automaticStart=Offset; Travel=0; Phase=Stage.Automatic; }
+            else { Offset=launchOffset; Phase=Stage.Waiting; }
+        }
         public void Suspend()
         {
-            Grips.Suspend();for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}
+            ClearCharge(); Grips.Suspend();for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}
         }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
             if(Completed)return;
+            if(Phase==Stage.Jumping) { Fly(dt); return; }
             if(Phase==Stage.Automatic) {
                 if(!Finite(dt)||dt<=0)return;
                 Travel=Mathf.Min(TravelSeconds,Travel+Mathf.Min(dt,.05f));
@@ -92,7 +122,28 @@ namespace SuperVision.ExperimentalClimb
             for(int h=0;h<2;h++)Grips.Step(h,frames[h],moves[h],this);
             bool both=Grips.Held(0)>=0&&Grips.Held(1)>=0;
             Phase=both?Stage.Pulling:Stage.Waiting;
-            if(!both||!wasBoth||!Pulling(moves[0])||!Pulling(moves[1]))return;
+            if(!both) { ClearCharge(); return; }
+            if(JumpEnabled)
+            {
+                if(chargeStart<0) chargeStart=now;
+                ChargeSeconds=(float)(now-chargeStart);
+                if(moves[0].valid && moves[1].valid && moves[0].delta.y>0 && moves[1].delta.y>0)
+                {
+                    Pull=Mathf.Max(MinimumPull,Pull-Mathf.Min(moves[0].delta.y,moves[1].delta.y));
+                    Offset=Vector3.down*Pull;
+                }
+            }
+            if(!wasBoth||!Pulling(moves[0])||!Pulling(moves[1]))return;
+            if(JumpEnabled)
+            {
+                bool newStroke=lastDown<0 || now-lastDown>.12;
+                lastDown=now;
+                if(newStroke && ChargeSeconds>=.8f && Mathf.Min(moves[0].downSpeed,moves[1].downSpeed)>=.32f)
+                {
+                    BeginJump(ChargeSeconds>=2.8f?1f:.30f);
+                    return;
+                }
+            }
             // Common movement, never the sum. A stationary hand cannot earn bilateral rise.
             Pull+=Mathf.Min(-moves[0].delta.y,-moves[1].delta.y);
             Offset=Vector3.down*Pull;

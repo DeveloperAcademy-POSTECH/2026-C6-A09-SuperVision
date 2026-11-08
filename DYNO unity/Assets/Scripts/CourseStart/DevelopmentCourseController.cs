@@ -183,6 +183,7 @@ namespace SuperVision.CourseStart
                 var rope=courseView?.ClimbRun?.Rope;
                 if (rope != null) courseAudio?.SetRopeAscent(rope.Ascent);
                 if (rope?.Resting == true) return;
+                if(courseView?.ClimbRun?.InTutorial==true) return;
                 float previousRemaining = RemainingSeconds;
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
                 if (!timeWarningPlayed && previousRemaining > 10f && RemainingSeconds <= 10f)

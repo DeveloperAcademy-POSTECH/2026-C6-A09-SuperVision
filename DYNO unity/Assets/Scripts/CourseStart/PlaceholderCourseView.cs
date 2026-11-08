@@ -138,6 +138,7 @@ namespace SuperVision.CourseStart
             content.transform.SetPositionAndRotation(CoursePose.position, CoursePose.rotation);
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
+            if(Demo==DemoTerrain.Islands) scenery.localPosition=ClimbBackdropView.TutorialStart;
             var wall = new GameObject("Procedural cliff");
             wall.transform.SetParent(scenery, false);
             Backdrop = wall.AddComponent<ClimbBackdropView>();
@@ -233,7 +234,6 @@ namespace SuperVision.CourseStart
             // GameObjects earlier was the remaining source of the first-frame hold flash.
             if (holdReveal > .0001f && !holdVisualsActivated)
                 PrimeHoldReveal();
-            climbRun.SetBandReveal(holdReveal);
             if (!climbRun.VisualsFitted)
             {
                 for (int index = 0; index < spawnedHolds.Count; index++)

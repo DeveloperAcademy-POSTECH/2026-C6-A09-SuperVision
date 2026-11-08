@@ -78,7 +78,7 @@ struct DevelopmentTitleView: View {
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
             // Let the splash appear before presenting system authorization sheets.
-            try? await Task.sleep(for: .milliseconds(1400))
+            try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
             await authorization.requestIfNeeded()
             guard !Task.isCancelled else { return }

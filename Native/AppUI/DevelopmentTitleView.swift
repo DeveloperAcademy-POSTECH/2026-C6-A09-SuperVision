@@ -18,19 +18,43 @@ import ARKit
 // fresh head-tracking frames instead of a fixed delay.
 private struct GameSpaceReadiness {
     private var readySince: CFTimeInterval?
+    private(set) var waitingMessage = "게임 공간의 추적 신호를 기다리고 있어요."
 
     mutating func accepts(_ frame: UnitySensorFrame?, received: CFTimeInterval,
                           openedAt: CFTimeInterval, now: CFTimeInterval,
                           recoveryPending: Bool) -> Bool {
-        guard received > openedAt,
-              now - received >= 0, now - received < 0.25,
-              !recoveryPending,
-              frame?.immersiveReady == true,
-              frame?.headValid == true else {
+        if recoveryPending {
+            waitingMessage = "이전 게임을 정리하고 있어요. 잠시 후 다시 시도해 주세요."
+            readySince = nil
+            return false
+        }
+        guard received > openedAt else {
+            waitingMessage = "게임 공간에서 추적 신호가 아직 도착하지 않았어요."
+            readySince = nil
+            return false
+        }
+        guard now - received >= 0, now - received < 0.25 else {
+            waitingMessage = "게임 공간의 추적 신호가 잠시 끊겼어요. 정면을 바라봐 주세요."
+            readySince = nil
+            return false
+        }
+        guard let frame else {
+            waitingMessage = "게임 공간의 추적 정보를 읽지 못했어요."
+            readySince = nil
+            return false
+        }
+        guard frame.immersiveReady else {
+            waitingMessage = "게임 공간이 아직 활성화되지 않았어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
+            readySince = nil
+            return false
+        }
+        guard frame.headValid else {
+            waitingMessage = "머리 위치를 안정적으로 추적하지 못했어요. 편안히 앉아 정면을 바라봐 주세요."
             readySince = nil
             return false
         }
         if readySince == nil { readySince = now }
+        waitingMessage = "추적 신호를 안정화하고 있어요."
         return now - (readySince ?? now) >= 0.5
     }
 }
@@ -180,11 +204,18 @@ private struct GameSpaceReadiness {
 
 // Both title and measurement results enter the same mixed Unity game space.
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
-                                 dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil) async -> String? {
+                                 dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil,
+                                 progress: (String) -> Void = { _ in }) async -> String? {
     let defaults = UserDefaults.standard
     let recovery = DevelopmentSessionRecovery.shared
     guard recovery.beginTransition() else { return "게임 공간 전환이 진행 중이에요. 잠시 후 다시 시도해 주세요." }
     defer { recovery.endTransition() }
+    var lastProgress = ""
+    func reportProgress(_ message: String) {
+        guard lastProgress != message else { return }
+        lastProgress = message
+        progress(message)
+    }
     let right = result?.affectedSide != .left
     if let result {
         guard result.workflowStatus == "completed", !result.isSynthetic,
@@ -200,8 +231,10 @@ private struct GameSpaceReadiness {
     // not send command 2 here: it stops the hand provider while the next immersive
     // space is opening.  The normal Title route still performs its game teardown.
     if result == nil {
+        reportProgress("이전 게임을 정리하고 있어요.")
         await prepareDevelopmentReturnToTitle()
     }
+    reportProgress(result == nil ? "게임 공간을 열고 있어요." : "측정 공간을 정리하고 있어요.")
     await dismissSpace()
     didDismiss?()
     ReachMeasurementImmersion.setMeasuring(false)
@@ -214,15 +247,30 @@ private struct GameSpaceReadiness {
     // This control starts Unity's hand provider.  It must happen before waiting
     // for tracking; waiting for provider output first would be circular.
     ReachUnityTransport.configure(right: right, running: true)
+    reportProgress("손과 머리 추적을 준비하고 있어요.")
     print("[MeasuredGameTransition] Game space opened; waiting for stable tracking")
     var sentAt: Date?
     var readiness = GameSpaceReadiness()
-    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 12 : 32) {
+    var preparationFailure: String?
+    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 20 : 45) {
         if let sentAt {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
                 if [2, 3, 5, 9].contains(phase) { return nil }
-                if phase == 4 { break }
+                if phase == 4 {
+                    let status = defaults.string(forKey: "DYNO.Personalized.status")?
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let status, !status.isEmpty {
+                        preparationFailure = "클라이밍 환경 준비가 중단됐어요.\n\(status)"
+                    } else {
+                        preparationFailure = "클라이밍 환경 준비가 중단됐어요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시도해 주세요."
+                    }
+                    break
+                }
+                if let status = defaults.string(forKey: "DYNO.Personalized.status")?
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !status.isEmpty {
+                    reportProgress(status)
+                }
             }
         } else {
             let (data, received) = ReachUnityTransport.readSensors()
@@ -233,10 +281,14 @@ private struct GameSpaceReadiness {
                 recovery.gameRequested()
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()
+                defaults.set("", forKey: "DYNO.Personalized.status")
                 defaults.set(result == nil ? 1 : (right ? 10 : 9), forKey: "DYNO.Development.command")
+                reportProgress("클라이밍 환경과 홀드를 준비하고 있어요.")
                 print("[MeasuredGameTransition] Stable tracking confirmed; start command sent")
                 // The title follows Unity phases directly. Keep measured results open until Unity accepts them.
                 if result == nil { return nil }
+            } else {
+                reportProgress(readiness.waitingMessage)
             }
         }
         try? await Task.sleep(for: .milliseconds(50))
@@ -250,7 +302,7 @@ private struct GameSpaceReadiness {
     await dismissSpace()
     recovery.gameEnded()
     print("[MeasuredGameTransition] Timed out before Unity accepted the game start")
-    return "게임 공간의 추적 준비가 지연되고 있어요. 잠시 후 다시 시도해 주세요."
+    return preparationFailure ?? "게임 공간을 준비하는 데 시간이 걸리고 있어요.\n\(readiness.waitingMessage)"
 }
 
 // Authorization can be requested in the title window. Data-provider ownership stays

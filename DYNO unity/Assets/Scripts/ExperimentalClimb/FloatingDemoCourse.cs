@@ -64,7 +64,7 @@ namespace SuperVision.ExperimentalClimb
             foreach (var facet in Facets)
             {
                 bool island = facet.First == 5;
-                if (summitOnly && !island) continue;
+                if (facet.First==0 || (summitOnly && !island)) continue;
                 var bounds = new Bounds(this[facet.First].position, Vector3.zero);
                 for (int i = 1; i < facet.Count; i++) bounds.Encapsulate(this[facet.First+i].position);
                 float left = island ? -.56f : bounds.min.x - .13f;

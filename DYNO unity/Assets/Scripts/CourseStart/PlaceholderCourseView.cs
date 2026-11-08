@@ -138,7 +138,6 @@ namespace SuperVision.CourseStart
             content.transform.SetPositionAndRotation(CoursePose.position, CoursePose.rotation);
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
-            if(Demo==DemoTerrain.Islands) scenery.localPosition=ClimbBackdropView.TutorialStart;
             var wall = new GameObject("Procedural cliff");
             wall.transform.SetParent(scenery, false);
             Backdrop = wall.AddComponent<ClimbBackdropView>();

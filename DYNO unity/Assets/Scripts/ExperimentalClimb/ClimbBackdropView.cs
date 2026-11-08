@@ -148,7 +148,7 @@ namespace SuperVision.ExperimentalClimb
             }
             IsBuilt=true;Apply();
         }
-        public static readonly Vector3 TutorialStart = new Vector3(0,1.18f,1.05f);
+
         public WideHoldSurface TutorialHold {get;private set;}
         Mesh tutorialMesh;
         Material gaugeMaterial;
@@ -165,8 +165,8 @@ namespace SuperVision.ExperimentalClimb
         void BuildTutorialRock(FloatingDemoCourse course)
         {
             // A solid foot below the forest floor, a flat deck, and a front face towards the climber.
-            const float deck=-1.15f;
-            float front=FloatingDemoCourse.Depth-TutorialStart.z;
+            const float deck=.23f;
+            float front=FloatingDemoCourse.Depth;
             var rock=new GameObject("Grounded jump tutorial rock").transform;
             rock.SetParent(transform,false);
             tutorialMesh=course.BuildIslands(2,true);
@@ -174,7 +174,7 @@ namespace SuperVision.ExperimentalClimb
             rock.gameObject.AddComponent<MeshRenderer>().sharedMaterial=surfaceMaterial;
             rock.localScale=new Vector3(1.15f,1.45f,.75f);
             rock.localPosition=new Vector3(0,deck-2*rock.localScale.y,front-FloatingDemoCourse.Depth*rock.localScale.z);
-            FloorReference=new Vector3(0,-1.15f-TutorialStart.y,front);
+            FloorReference=new Vector3(0,-1.15f,front);
             TutorialHold=FitLongHold(deck,front);
             gauge=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             Destroy(gauge.GetComponent<Collider>());

@@ -54,6 +54,11 @@ namespace SuperVision.ExperimentalClimb
             grips.Suspend();Owner=-1;
             for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;observedHeld[h]=-1;}
         }
+        public void ResumeFromLauncher(float height)
+        {
+            Suspend();
+            Height=Mathf.Clamp(height,0,GoalHeight);
+        }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now)
         {
             if(Completed) return;

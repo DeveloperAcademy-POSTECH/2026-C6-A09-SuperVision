@@ -16,7 +16,8 @@ namespace SuperVision.ExperimentalClimb
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
         float mountOverlap;
         public SummitTopOut Tutorial {get;private set;}
-        public bool InTutorial => Tutorial!=null && !Tutorial.Completed;
+        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height<.45f;
+        bool launcherEngaged;
 
         ClimbPrototypeSettings gripSettings;
         ClimbBackdropView summitBackdrop;
@@ -37,10 +38,10 @@ namespace SuperVision.ExperimentalClimb
             var hold=summitBackdrop.TutorialHold;
             if(hold!=null)
             {
-                movingRoot.localPosition=ClimbBackdropView.TutorialStart;
                 var left=transform.InverseTransformPoint(hold.FrontPoint(0));
                 var right=transform.InverseTransformPoint(hold.FrontPoint(1));
-                Tutorial=new SummitTopOut(left,right,-ClimbBackdropView.TutorialStart,gripSettings,new PrototypeGripProvider(gripSettings),-.20f,summitTravelSeconds);
+                Tutorial=new SummitTopOut(left,right,Vector3.zero,gripSettings,new PrototypeGripProvider(gripSettings),-.20f,summitTravelSeconds*.5f);
+                Tutorial.LaunchPastHolds=true;
                 Tutorial.JumpEnabled=true;
                 Tutorial.SurfaceDistance=point=>hold.Distance(transform.TransformPoint(point));
             }
@@ -164,12 +165,35 @@ namespace SuperVision.ExperimentalClimb
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
             latestLeft=left;latestRight=right;
             double now=Time.realtimeSinceStartupAsDouble;
-            if(InTutorial)
+            var head=Camera.main;
+            float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;
+            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height<.45f))
             {
+                Tutorial.HeadHeight=headHeight;
+                if(!launcherEngaged)
+                {
+                    var hold=summitBackdrop.TutorialHold;
+                    Tutorial.UpdateApproach(transform.InverseTransformPoint(hold.FrontPoint(0)),
+                        transform.InverseTransformPoint(hold.FrontPoint(1)),Vector3.zero);
+                    Tutorial.MinimumPull=-Motor.Height;
+                }
                 Tutorial.Step(left,right,now,Time.unscaledDeltaTime);
-                movingRoot.localPosition=ClimbBackdropView.TutorialStart+Tutorial.Offset;
-                summitBackdrop.ShowCharge(Tutorial,summitBackdrop.TutorialHold);
-                return;
+                bool owns=Tutorial.Grips.Held(0)>=0 || Tutorial.Grips.Held(1)>=0 ||
+                    Tutorial.Phase==SummitTopOut.Stage.Jumping || Tutorial.GaugeVisible;
+                if(owns || launcherEngaged || Tutorial.Completed)
+                {
+                    if(!launcherEngaged) Motor.Suspend();
+                    launcherEngaged=true;
+                    movingRoot.localPosition=Vector3.down*Motor.Height+Tutorial.Offset;
+                    summitBackdrop.ShowCharge(Tutorial,summitBackdrop.TutorialHold);
+                    if(!owns || Tutorial.Completed)
+                    {
+                        Motor.ResumeFromLauncher(-movingRoot.localPosition.y);
+                        Tutorial.RebaseAfterRelease();
+                        launcherEngaged=false;
+                    }
+                    return;
+                }
             }
             if (Rope != null)
             {
@@ -197,19 +221,20 @@ namespace SuperVision.ExperimentalClimb
                     var landing=new Vector3(0,-(landingHeight+summitEyeClearance),-summitBackdrop.SummitLanding.z);
                     if(approachingSummit==null)
                     {
-                        approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest + (Layout is FloatingDemoCourse ? .10f : 0),summitTravelSeconds);
+                        approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest + (Layout is FloatingDemoCourse ? .10f : 0),Layout is FloatingDemoCourse ? summitTravelSeconds*.5f : summitTravelSeconds);
                         approachingSummit.JumpEnabled=Layout is FloatingDemoCourse;
                         approachingSummit.MinimumPull=-Motor.Height;
                         if (summitBackdrop.SummitHold != null)
                             approachingSummit.SurfaceDistance = point => summitBackdrop.SummitHold.Distance(transform.TransformPoint(point));
                     }
                     else approachingSummit.UpdateApproach(a,b,landing);
+                    approachingSummit.HeadHeight=headHeight;
                     approachingSummit.Step(left,right,now,Time.unscaledDeltaTime);
                     if(approachingSummit.Grips.Held(0)>=0 || approachingSummit.Grips.Held(1)>=0) {
                         Summit=approachingSummit;Motor.Suspend();
                     }
                 }
-            } else Summit.Step(left,right,now,Time.unscaledDeltaTime);
+            } else { Summit.HeadHeight=headHeight; Summit.Step(left,right,now,Time.unscaledDeltaTime); }
             movingRoot.localPosition=Vector3.down*Motor.Height+(Summit?.Offset??Vector3.zero);
             if(summitBackdrop!=null) summitBackdrop.ShowCharge(Summit,summitBackdrop.SummitHold);
             RefreshFeedback();

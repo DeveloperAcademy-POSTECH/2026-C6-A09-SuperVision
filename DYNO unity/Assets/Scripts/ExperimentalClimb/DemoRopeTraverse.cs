@@ -40,6 +40,15 @@ namespace SuperVision.ExperimentalClimb
         float travel, pulled;
         double sampleTime;
         int gripping = -1;
+        double releasedSince=-1;
+        bool NearRope(ClimbHandFrame hand,double now)
+        {
+            if(!Fresh(hand,now)) return false;
+            var offset=hand.contact-ActiveKnot;
+            // A completed stroke leaves the hand at the preceding knot.
+            offset.y-=Mathf.Clamp(offset.y,-Pitch,0);
+            return offset.sqrMagnitude<=.14f*.14f;
+        }
         public void Prepare(Transform moving, ClimbBackdropView wall, GameObject prefab)
         {
             scenery = moving;
@@ -288,7 +297,7 @@ namespace SuperVision.ExperimentalClimb
             SetDestinationOpacity(0); destination.gameObject.SetActive(false);
             scenery.localPosition=checkpoint; panels.SetActive(true);
         }
-        public void ResetGrip() { gripping=-1; sampleTime=0; }
+        public void ResetGrip() { gripping=-1; sampleTime=0; releasedSince=-1; }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
             if(Phase==Stage.ApproachStone)
@@ -357,6 +366,12 @@ namespace SuperVision.ExperimentalClimb
             if(Phase!=Stage.Climb) return;
             if(gripping<0)
             {
+                if(LastHand>=0 && !NearRope(left,now) && !NearRope(right,now))
+                {
+                    if(releasedSince<0) releasedSince=now;
+                    if(now-releasedSince>=.25) LastHand=-1;
+                }
+                else releasedSince=-1;
                 for(int h=0;h<2;h++)
                 {
                     var f=h==0?left:right;

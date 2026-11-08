@@ -294,12 +294,19 @@ public static class FloatingDemoChecks
             }
             if(testedKnot!=rope.Climbed) {testedKnot=rope.Climbed; pullAt=now;}
             double age=now-pullAt;
-            int hand=rope.Climbed%2;
+            if(rope.Climbed==2 && age<.48)
+            {
+                var away=Frame(Vector3.back*.3f,now);
+                run.SetSimulatedHands(away,away);
+                return;
+            }
+            if(rope.Climbed==2 && rope.LastHand>=0) throw new Exception("Release did not reset hand order");
+            int hand=(rope.Climbed+(rope.Climbed>=2 ? 1 : 0))%2;
             // Keep the previous hand on the next grip first. It must earn no rise.
             bool wrong=rope.LastHand>=0 && age<.30;
             if(wrong) hand=rope.LastHand;
             float startDelay=rope.LastHand<0?0:.30f;
-            float travel=Mathf.Max(0,(float)age-(wrong?0:startDelay))*.25f;
+            float travel=Mathf.Max(0,(float)age-(rope.Climbed==2 ? .48f : wrong ? 0 : startDelay))*.25f;
             var heading=Vector3.forward;
             var point=heading*.4f+Vector3.up*(.02f-travel);
             if(Vector3.Distance(Vector3.ProjectOnPlane(rope.ActiveKnot,Vector3.up),heading*.4f)>.007f)

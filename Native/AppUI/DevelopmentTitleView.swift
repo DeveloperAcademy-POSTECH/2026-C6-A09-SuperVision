@@ -44,7 +44,7 @@ struct DevelopmentTitleView: View {
                     switch phase {
                     case 0:
                         Text("부유섬 비교 데모").font(.title2)
-                        Text("같은 열 개 홀드와 정상 긴 홀드 · 터치로 등반")
+                        Text("휴식 섬에서는 손바닥 표시를 바라보고 양손을 뻗으세요.")
                         Button("부유석과 부유섬") { Task { await startGame(command: 12) } }
                             .buttonStyle(.borderedProminent).disabled(pending || opening)
                         Button("투명 절벽") { Task { await startGame(command: 13) } }

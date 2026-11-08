@@ -94,7 +94,7 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
-        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSession(float remaining, int reason, int completed, int total, int simulated);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSession(float remaining, int reason, int completed, int total, int simulated, int ropePhase);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentInterruptionGeneration();
@@ -141,7 +141,8 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
             RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.UsedHoldCount ?? 0,
-                courseView?.ClimbRun?.Count ?? 0, SimulatedEnd ? 1 : 0);
+                courseView?.ClimbRun?.Count ?? 0, SimulatedEnd ? 1 : 0,
+                courseView?.ClimbRun?.Rope is DemoRopeTraverse rope ? (int)rope.Phase + 1 : 0);
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
@@ -167,12 +168,18 @@ namespace SuperVision.CourseStart
             else if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
             else if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
             else if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
+            else if (command == 14 && CurrentPhase == Phase.Paused && courseView.ClimbRun?.Rope != null)
+            {
+                courseView.ClimbRun.Rope.ReturnToCheckpoint();
+                Resume();
+            }
             else if (command == 11) PrepareSystemResume();
         }
         public void AdvanceSession(float delta)
         {
             if (SystemSuspended) return;
             if (CurrentPhase == Phase.Playing) {
+                if (courseView?.ClimbRun?.Rope?.Resting == true) return;
                 float previousRemaining = RemainingSeconds;
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
                 if (!timeWarningPlayed && previousRemaining > 10f && RemainingSeconds <= 10f)

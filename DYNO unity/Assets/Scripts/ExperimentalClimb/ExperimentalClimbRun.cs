@@ -25,7 +25,11 @@ namespace SuperVision.ExperimentalClimb
         public bool IsCompleted => completionSent;
         public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
-        public float ProgressFraction => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
+        public DemoRopeTraverse Rope { get; private set; }
+        public float ProgressFraction => Layout is FloatingDemoCourse
+            ? (completionSent ? 1 : Rope == null ? .7f * FirstStageProgress : .70f + .27f * Rope.Climbed / DemoRopeTraverse.Knots)
+            : FirstStageProgress;
+        float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
         public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop;}
         readonly HashSet<int> usedHolds=new HashSet<int>();
 
@@ -75,7 +79,7 @@ namespace SuperVision.ExperimentalClimb
             if(IsPaused==paused)return;
             IsPaused=paused;
             // Reset history on both edges: no paused motion or stale velocity earns rise.
-            Motor?.Suspend();AvailableSummit?.Suspend();
+            Motor?.Suspend();AvailableSummit?.Suspend(); Rope?.ResetGrip();
             RefreshFeedback();
         }
         public void ResetTrackedHands() {
@@ -133,6 +137,12 @@ namespace SuperVision.ExperimentalClimb
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
             latestLeft=left;latestRight=right;
             double now=Time.realtimeSinceStartupAsDouble;
+            if (Rope != null)
+            {
+                Rope.Step(left,right,now,Time.unscaledDeltaTime);
+                if (Rope.Phase == DemoRopeTraverse.Stage.Finished) FinishCourse();
+                return;
+            }
             float previousHeight=Motor.Height;
             if(Summit==null) {
                 if(Layout is PersonalizedCourse generated && generated.Generated&&!Motor.Completed) {
@@ -168,8 +178,17 @@ namespace SuperVision.ExperimentalClimb
             RefreshFeedback();
             if(HasSummit ? Summit!=null && Summit.Completed : Motor.Completed)
             {
-                completionSent=true;IsPaused=true;Debug.Log($"[ExperimentalClimb] Completed height={Motor.Height:F3} simulated={UsedSimulatedInput}");Completed?.Invoke();
+                if (Layout is FloatingDemoCourse)
+                {
+                    Rope=gameObject.AddComponent<DemoRopeTraverse>();
+                    Rope.Initialize(movingRoot,summitBackdrop);
+                }
+                else FinishCourse();
             }
+        }
+        void FinishCourse()
+        {
+            completionSent=true; IsPaused=true; Completed?.Invoke();
         }
         float[] courseVisibility;
         void RefreshFeedback()

@@ -11,6 +11,8 @@ import UnityFramework
 fileprivate struct GameSnapshot {
     let phase: Int
     let countdown: Int
+    let ropePhase: Int
+    var resting: Bool { ropePhase == 1 || ropePhase == 2 }
     let remaining: Double
     let reason: Int
     let completed: Int
@@ -20,6 +22,7 @@ fileprivate struct GameSnapshot {
         let d = UserDefaults.standard
         phase = d.integer(forKey: "DYNO.Development.phase")
         countdown = d.integer(forKey: "DYNO.Development.countdown")
+        ropePhase = d.integer(forKey: "DYNO.Development.ropePhase")
         remaining = d.object(forKey: "DYNO.Development.remaining") == nil ? 180 : d.double(forKey: "DYNO.Development.remaining")
         reason = d.integer(forKey: "DYNO.Development.reason")
         completed = d.integer(forKey: "DYNO.Development.completed")
@@ -65,7 +68,13 @@ struct DevelopmentPausePanel: View {
                 Text(game.time).font(.system(size: 22, weight: .semibold)).monospacedDigit()
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.12), value: game.time)
-            }.frame(width: 116, height: 116).padding(36)
+                if game.resting {
+                    Image(systemName: "pause.fill").font(.caption).offset(y: 24)
+                        .transition(.opacity.combined(with: .scale))
+                }
+            }.scaleEffect(game.resting && !reduceMotion ? 1.08 : 1)
+                .animation(.easeInOut(duration: 0.25), value: game.resting)
+                .frame(width: 116, height: 116).padding(36)
                 .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
                 .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             Button {
@@ -162,6 +171,7 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
                     action("그만하기", "stop.fill", 5)
+                    if game.ropePhase > 0 { action("체크포인트부터", "flag", 14) }
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     Divider().padding(.vertical, 16)
                     if personalized {

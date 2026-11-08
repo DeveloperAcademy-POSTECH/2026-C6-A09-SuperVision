@@ -14,6 +14,10 @@ public static class FloatingDemoChecks
     static DevelopmentCourseController controller;
     static ClimbCourseReplay replay;
     static int command = 12;
+    static double restAt, pullAt;
+    static int testedKnot = -1;
+    static bool returned;
+    static float frozenTime, ropeStartTime;
     static double deadline, previous, diagnostic;
     static FloatingDemoChecks()
     {
@@ -79,17 +83,18 @@ public static class FloatingDemoChecks
                     var summit = run.AvailableSummit;
                     Debug.Log($"DEMO_STEP t={replay.Target} height={run.Motor.Height} goal={run.Motor.Completed} summit={summit?.Phase} grips={summit?.Grips.Held(0)}/{summit?.Grips.Held(1)} hand={replay.HandPosition(0)} dist={summit?.Distance(0,replay.HandPosition(0))}");
                 }
-                replay.Tick((float)(now-previous),now);
+                if (view.ClimbRun.Rope == null) replay.Tick((float)(now-previous),now);
+                else ReplayTraverse(view.ClimbRun, now);
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || replay.Acquired != 10)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || replay.Acquired != 10 || !returned || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception("Incomplete replay");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             if (command == 12)
             {
                 command = 13;
-                replay = null;
+                replay = null; restAt=0; testedKnot=-1; returned=false;
                 controller.HandleCommand(command);
                 deadline = now+160;
             }
@@ -97,6 +102,48 @@ public static class FloatingDemoChecks
         }
         catch (Exception e) { Debug.LogException(e); Finish(1); }
     }
+    static ClimbHandFrame Frame(Vector3 point,double now) => new ClimbHandFrame {
+        tracked=true, sourceTime=now, wrist=point, contact=point,measurementPalm=point,measurementPalmKnown=true
+    };
+    static void ReplayTraverse(ExperimentalClimbRun run,double now)
+    {
+        var rope=run.Rope;
+        ClimbHandFrame left=default,right=default;
+        if(rope.Resting)
+        {
+            if(restAt==0) { restAt=now; frozenTime=controller.RemainingSeconds; }
+            if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
+            var age=now-restAt;
+            if(age<1 && rope.Phase!=DemoRopeTraverse.Stage.Rest) throw new Exception("Early departure");
+            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : Quaternion.identity;
+            left=Frame(rope.PanelCenter(0),now);
+            if(age<.5 || age>1.05) right=Frame(rope.PanelCenter(1),now);
+            ropeStartTime=controller.RemainingSeconds;
+        }
+        else if(rope.Phase==DemoRopeTraverse.Stage.Climb)
+        {
+            if(rope.Climbed==1 && !returned)
+            {
+                controller.Pause();
+                controller.HandleCommand(14);
+                if(rope.Phase!=DemoRopeTraverse.Stage.Rest || rope.Climbed!=0) throw new Exception("Checkpoint restore");
+                returned=true; restAt=0; testedKnot=-1; return;
+            }
+            if(testedKnot!=rope.Climbed) {testedKnot=rope.Climbed; pullAt=now;}
+            double age=now-pullAt;
+            int hand=rope.Climbed%2;
+            // Keep the previous hand on the next grip first. It must earn no rise.
+            bool wrong=rope.LastHand>=0 && age<.30;
+            if(wrong) hand=rope.LastHand;
+            float startDelay=rope.LastHand<0?0:.30f;
+            float travel=Mathf.Max(0,(float)age-(wrong?0:startDelay))*.25f;
+            var point=new Vector3(0,.02f-travel,.4f);
+            if(hand==0) left=Frame(point,now); else right=Frame(point,now);
+            if(wrong && Mathf.Abs(rope.ActiveKnot.y-.02f)>.005f) throw new Exception("Same hand earned rise");
+        }
+        run.SetSimulatedHands(left,right);
+    }
+
     static void VerifyHandPresentation(PlaceholderCourseView view)
     {
         var partial = new GlovePose();

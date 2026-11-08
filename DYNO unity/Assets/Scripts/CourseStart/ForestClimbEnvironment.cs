@@ -94,8 +94,10 @@ namespace SuperVision.CourseStart
             {
                 float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
                 panoramaMaterial.SetFloat("_SkyAscent",ascent);
-                panoramaMaterial.SetFloat("_GroundMist",Mathf.Clamp01(demoRun.Motor.Height/.8f));
-                panoramaDome.SetActive(true);
+                // At rest the authored skybox is the sole forest background. The rope
+                // layer contains only clouds/sky, with coverage driven by actual ascent.
+                bool cloudsVisible=ascent>0;
+                if(panoramaDome.activeSelf!=cloudsVisible) panoramaDome.SetActive(cloudsVisible);
                 panoramaDome.transform.position=Camera.main.transform.position;
                 // The cloud transition changes the sky colour while its apparent distance stays constant.
                 panoramaDome.transform.localScale=Vector3.one*80;
@@ -159,7 +161,11 @@ namespace SuperVision.CourseStart
         {
             environmentReveal = Mathf.Clamp01(value);
             EnsurePanoramaDome();
-            if (panoramaMaterial != null) panoramaMaterial.SetFloat("_Reveal", Mathf.SmoothStep(0, 1, environmentReveal));
+            if (panoramaMaterial != null)
+            {
+                panoramaMaterial.SetFloat("_SkyAscent",0);
+                panoramaMaterial.SetFloat("_Reveal", Mathf.SmoothStep(0, 1, environmentReveal));
+            }
             // At either endpoint, the normal skybox provides the same image. Leaving the
             // transparent dome enabled at full reveal submits a second panoramic draw for
             // every uncovered pixel, so keep it only for the actual cross-fade interval.

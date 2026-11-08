@@ -162,10 +162,10 @@ namespace SuperVision.ExperimentalClimb
             gauge.position=hold.transform.position+transform.up*.115f-transform.forward*.025f;
             gaugeMaterial.SetFloat("_Charge",action.ChargeSeconds);
         }
-        void BuildJumpHold()
+        void BuildJumpHold(float faceDepth=FloatingDemoCourse.Depth)
         {
             FloorReference=new Vector3(0,-1.15f,FloatingDemoCourse.Depth);
-            TutorialHold=FitLongHold(FloatingDemoCourse.JumpDeck,FloatingDemoCourse.Depth);
+            TutorialHold=FitLongHold(FloatingDemoCourse.JumpDeck,faceDepth);
             gauge=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             Destroy(gauge.GetComponent<Collider>());
             gauge.SetParent(transform,false);
@@ -184,7 +184,13 @@ namespace SuperVision.ExperimentalClimb
             SummitHold=FitLongHold(deck,end.z);
             SummitEdgeStart=transform.InverseTransformPoint(SummitHold.FrontPoint(0));
             SummitEdgeEnd=transform.InverseTransformPoint(SummitHold.FrontPoint(1));
-            BuildJumpHold();
+            var mount=route.Facets[0];
+            foreach(var facet in route.Facets)
+            {
+                mount=facet;
+                if(FloatingDemoCourse.JumpDeck<=facet.Top) break;
+            }
+            BuildJumpHold(mount.Center.z);
             IsBuilt=true;
         }
         void FitSummitHold()
@@ -285,21 +291,25 @@ namespace SuperVision.ExperimentalClimb
             if (Demo != DemoTerrain.None) requested = Demo == DemoTerrain.Islands ? 1 : 0;
             Opacity=Mathf.MoveTowards(Opacity,requested,Time.unscaledDeltaTime/.25f);Apply();
         }
+        public void SetLongHoldReveal(float alpha)
+        {
+            if(SummitHold==null || Mathf.Approximately(alpha,lastSummitReveal)) return;
+            SummitHold.gameObject.SetActive(alpha>.001f);
+            if(TutorialHold!=null) TutorialHold.gameObject.SetActive(alpha>.001f);
+            foreach(var material in summitRevealMaterials)
+            {
+                bool solid=alpha>=1;
+                material.SetFloat("_Opacity",alpha);
+                material.SetFloat("_ZWrite",solid ? 1 : 0);
+                material.renderQueue=solid ? 2000 : 3000;
+            }
+            lastSummitReveal=alpha;
+        }
         void Apply()
         {
             if(surfaceMaterial==null)return;
             chalk?.SetReveal(reveal);
-            if (SummitHold != null && !Mathf.Approximately(lastSummitReveal,reveal))
-            {
-                SummitHold.gameObject.SetActive(reveal > .001f);
-                foreach (var mat in summitRevealMaterials)
-                {
-                    mat.SetFloat("_Opacity",reveal);
-                    mat.SetFloat("_ZWrite",reveal >= 1 ? 1 : 0);
-                    mat.renderQueue = reveal >= 1 ? 2000 : 3000;
-                }
-                lastSummitReveal=reveal;
-            }
+            SetLongHoldReveal(reveal);
             surfaceMaterial.SetFloat("_Reveal",Demo == DemoTerrain.Islands ? 1.1f : reveal);
             surfaceMaterial.SetFloat("_Opacity",Demo == DemoTerrain.Islands ? reveal*Opacity : Opacity);
             // Until the reveal finishes this must remain genuinely transparent. Writing

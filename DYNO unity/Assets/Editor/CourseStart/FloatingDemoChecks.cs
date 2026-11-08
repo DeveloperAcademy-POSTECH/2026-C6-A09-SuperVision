@@ -132,6 +132,7 @@ public static class FloatingDemoChecks
                     var lower=view.ClimbRun.Rope.MainRun;
                     if(lower.Rope==null)
                     {
+                        if(mainReplay==null) VerifyVisibleBars(lower);
                         mainReplay ??= IslandReplay(lower,0);
                         if(!mainJump && mainReplay.Target>=5)
                         {
@@ -156,6 +157,7 @@ public static class FloatingDemoChecks
                     }
                     else if(lower.Rope.Phase==DemoRopeTraverse.Stage.Main)
                     {
+                        if(upperReplay==null) VerifyVisibleBars(lower.Rope.MainRun);
                         upperReplay ??= IslandReplay(lower.Rope.MainRun,0);
                         upperReplay.Tick((float)(now-previous),now);
                     }
@@ -231,6 +233,19 @@ public static class FloatingDemoChecks
         left.wrist.y=.10f-stroke; right.wrist.y=.10f-Mathf.Max(0,stroke-.04f);
         run.SetSimulatedHands(left,right);
     }
+    static void VerifyVisibleBars(ExperimentalClimbRun run)
+    {
+        foreach(var bar in new[]{run.Wall.TutorialHold,run.Wall.SummitHold})
+        {
+            var renderers=bar.GetComponentsInChildren<MeshRenderer>();
+            if(renderers.Length==0) throw new Exception("Missing long hold mesh on the active course");
+            foreach(var r in renderers)
+                foreach(var mat in r.sharedMaterials)
+                    if(!r.enabled || r.forceRenderingOff || mat.GetFloat("_Opacity")<.99f)
+                        throw new Exception("Long hold has contact but is invisible");
+        }
+        Debug.Log("VISIBLE_STAGE_BARS "+run.Layout.GoalHeight);
+    }
     static ClimbCourseReplay IslandReplay(ExperimentalClimbRun run,int first) =>
         new ClimbCourseReplay(run,h=>run.transform.InverseTransformPoint(run.Wall.SummitHold.FrontPoint(h==0?.2f:.8f)),first);
     static void ReplayTraverse(ExperimentalClimbRun run,double now)
@@ -245,7 +260,7 @@ public static class FloatingDemoChecks
             if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
             var age=now-restAt;
             if(age<1 && rope.Phase!=DemoRopeTraverse.Stage.Rest) throw new Exception("Early departure");
-            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : Quaternion.LookRotation((rope.PanelCenter(0)+rope.PanelCenter(1))*.5f);
+            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : run.transform.rotation*Quaternion.LookRotation((rope.PanelCenter(0)+rope.PanelCenter(1))*.5f);
             left=Frame(rope.PanelCenter(0),now);
             if(age<.5 || age>1.05) right=Frame(rope.PanelCenter(1),now);
             ropeStartTime=controller.RemainingSeconds;
@@ -272,7 +287,10 @@ public static class FloatingDemoChecks
             if(wrong) hand=rope.LastHand;
             float startDelay=rope.LastHand<0?0:.30f;
             float travel=Mathf.Max(0,(float)age-(wrong?0:startDelay))*.25f;
-            var point=new Vector3(0,.02f-travel,.4f);
+            var heading=Vector3.ProjectOnPlane(rope.PanelCenter(0)+rope.PanelCenter(1),Vector3.up).normalized;
+            var point=heading*.4f+Vector3.up*(.02f-travel);
+            if(Vector3.Distance(Vector3.ProjectOnPlane(rope.ActiveKnot,Vector3.up),heading*.4f)>.007f)
+                throw new Exception("Approach must end facing the rope in the direction of the panels");
             if(hand==0) left=Frame(point,now); else right=Frame(point,now);
             if(wrong && Mathf.Abs(rope.ActiveKnot.y-.02f)>.005f) throw new Exception("Same hand earned rise");
         }

@@ -17,9 +17,9 @@ namespace SuperVision.ExperimentalClimb
         public int LastHand { get; private set; } = -1;
         public Vector3 PanelCenter(int hand) => PanelYaw * new Vector3(hand == 0 ? -.105f : .105f,-.13f,.40f);
         public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,.02f + Pitch*Climbed,.92f)));
-        static readonly Quaternion Left = Quaternion.Euler(0,-28,0);
+        static readonly Quaternion DepartureTurn = Quaternion.Euler(0,6,0);
         // Moving one panel pitch along the arc puts the right palm at the former left palm.
-        static readonly Quaternion PanelYaw=Left*Quaternion.Euler(0,-2*Mathf.Atan2(.105f,.40f)*Mathf.Rad2Deg,0);
+        static readonly Quaternion PanelYaw=Quaternion.Euler(0,-28,0)*Quaternion.Euler(0,-2*Mathf.Atan2(.105f,.40f)*Mathf.Rad2Deg,0);
         public ExperimentalClimbRun MainRun { get; private set; }
         Mesh mainMesh;
         Transform mainFrame;
@@ -128,7 +128,7 @@ namespace SuperVision.ExperimentalClimb
             checkpoint = scenery.localPosition;
             ropeBase = -checkpoint;
             destination.localPosition = ropeBase;
-            approachEnd = checkpoint + Vector3.back*.52f;
+
 
             // Install the sign in the terrain frame. Its post reaches the actual summit deck.
             var signRoot=new GameObject("Summit trail sign").transform;
@@ -169,6 +169,7 @@ namespace SuperVision.ExperimentalClimb
             bool solid=alpha>=1;
             float terrainAlpha=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1,alpha));
             if(mainFrame.gameObject.activeSelf != (terrainAlpha>0)) mainFrame.gameObject.SetActive(terrainAlpha>0);
+            MainRun.Wall.SetLongHoldReveal(terrainAlpha);
             rockMaterial.SetFloat("_Opacity",terrainAlpha);
             rockMaterial.SetFloat("_ZWrite",solid?1:0);
             rockMaterial.renderQueue=solid?2000:3000;
@@ -245,10 +246,10 @@ namespace SuperVision.ExperimentalClimb
                 scenery.localPosition=approachEnd;
                 return;
             }
-            approachEnd=checkpoint+Vector3.back*.52f;
+
 
             scenery.localRotation=Quaternion.identity;
-            destination.localRotation=Left;
+            destination.localRotation=Quaternion.Inverse(DepartureTurn)*PanelYaw;
             Phase=Stage.Rest; travel=0; Climbed=0; pulled=0; LastHand=-1; ResetGrip();
             SetDestinationOpacity(0); destination.gameObject.SetActive(false);
             scenery.localPosition=checkpoint; panels.SetActive(true);
@@ -258,7 +259,8 @@ namespace SuperVision.ExperimentalClimb
         {
             if(Phase==Stage.Main)
             {
-                scenery.localPosition=summitEnd+MainRun.MovingRoot.localPosition;
+                // Carry the previous terrain through the next run in its own heading.
+                scenery.localPosition=summitEnd+mainFrame.localRotation*MainRun.MovingRoot.localPosition;
                 if(MainRun.IsCompleted) Phase=Stage.Finished;
                 return;
             }
@@ -288,13 +290,13 @@ namespace SuperVision.ExperimentalClimb
             {
                 travel+=Mathf.Min(dt,.05f);
                 float alpha=Mathf.SmoothStep(0,1,Mathf.Clamp01(travel/RevealSeconds));
-                var turn=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(Left),alpha);
+                var turn=Quaternion.Slerp(Quaternion.identity,DepartureTurn,alpha);
                 scenery.localRotation=turn;
                 if(DestinationOpacity<1) SetDestinationOpacity(alpha);
                 panelMaterial.color=new Color(1,1,1,1-alpha);
                 if(alpha>=1 && panels.activeSelf) panels.SetActive(false);
                 float progress=Mathf.Clamp01((travel-RevealSeconds)/ApproachSeconds);
-                scenery.localPosition=turn*checkpoint+Vector3.back*.52f*Mathf.SmoothStep(0,1,progress);
+                scenery.localPosition=turn*checkpoint+(PanelYaw*Vector3.back)*.52f*Mathf.SmoothStep(0,1,progress);
                 if(progress>=1)
                 {
                     approachEnd=scenery.localPosition;

@@ -97,9 +97,8 @@ namespace SuperVision.CourseStart
                 panoramaMaterial.SetFloat("_GroundMist",Mathf.Clamp01(demoRun.Motor.Height/.8f));
                 panoramaDome.SetActive(true);
                 panoramaDome.transform.position=Camera.main.transform.position;
-                // The near cloud bank passes in front of the ground before the distant sky opens up.
-                float nearCloud=Mathf.Sin(Mathf.PI*ascent);
-                panoramaDome.transform.localScale=Vector3.one*Mathf.Lerp(80,4,nearCloud*nearCloud*nearCloud);
+                // The cloud transition changes the sky colour while its apparent distance stays constant.
+                panoramaDome.transform.localScale=Vector3.one*80;
                 if(visualRoot.activeSelf!=(ascent<.5f)) visualRoot.SetActive(ascent<.5f);
                 return;
             }

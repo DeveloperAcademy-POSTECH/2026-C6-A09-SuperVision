@@ -1,0 +1,23 @@
+import Foundation
+
+/// Presentation-only summary. Scoring v2: each used hold 10, successful completion 50,
+/// plus one point per full remaining second (the game starts with 180 seconds). No comparison across sessions.
+struct GameResultSummary: Equatable {
+    let completed: Int
+    let total: Int
+    let remainingSeconds: Double
+    let didFinish: Bool
+    var validCompleted: Int { min(max(0, completed), max(0, total)) }
+    var holdScore: Int { validCompleted * 10 }
+    var completionBonus: Int { didFinish ? 50 : 0 }
+    var timeBonus: Int { remainingSeconds.isFinite ? Int(min(180, max(0, remainingSeconds)).rounded(.down)) : 0 }
+    var score: Int { holdScore + completionBonus + timeBonus }
+}
+
+struct GameResultPoint: Equatable {
+    let x: Double
+    let y: Double
+    let z: Double
+    var isFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
+}
+

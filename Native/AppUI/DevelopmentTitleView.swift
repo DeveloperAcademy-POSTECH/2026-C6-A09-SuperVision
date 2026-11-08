@@ -105,13 +105,16 @@ private struct GameSpaceReadiness {
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
             guard showSplash else { return }
-            await authorization.requestIfNeeded()
+            // Let the splash appear before presenting system authorization sheets.
             try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled else { return }
+            await authorization.requestIfNeeded()
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await authorization.requestIfNeeded() } }
+            // Initial activation must follow the splash task's ordering too.
+            if phase == .active && !showSplash { Task { await authorization.requestIfNeeded() } }
         }
         .onReceive(clock) { _ in
             guard !opening else { return }

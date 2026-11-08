@@ -71,7 +71,7 @@ enum ReachWorkspaceIO {
         let raw = try JSONDecoder().decode(ReachRawRecord.self,from:data); try validate(raw); return raw
     }
     static func decodeResult(_ data: Data) throws -> ReachWorkspaceResult {
-        let result = try JSONDecoder().decode(ReachWorkspaceResult.self,from:data)
+        var result = try JSONDecoder().decode(ReachWorkspaceResult.self,from:data)
         try ReachMeasurementProtocol.validate(version: result.schemaVersion, identifier: result.measurementProtocol)
         guard result.arms.count == 2, Set(result.arms.map(\.hand)).count == 2 else { throw ReachDataError.invalid("workspace arms") }
         try result.frame?.validate()
@@ -115,6 +115,11 @@ enum ReachWorkspaceIO {
                 guard w.links.allSatisfy({ ids.contains($0.fromID) && ids.contains($0.toID) && $0.supportIDs.allSatisfy(ids.contains) }) else { throw ReachDataError.invalid("workspace links") }
             }
         }
+        let expectedRange = result.derivedReachRange
+        if let savedRange = result.reachRange, savedRange != expectedRange {
+            throw ReachDataError.invalid("reachRange conflicts with source workspace")
+        }
+        result.reachRange = expectedRange
         return result
     }
 }

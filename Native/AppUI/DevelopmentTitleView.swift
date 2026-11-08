@@ -35,7 +35,7 @@ private struct GameSpaceReadiness {
 }
 
 // A single development entry point. Measurement implementation remains owned by ReachMeasure.
-struct DevelopmentTitleView: View {
+@MainActor struct DevelopmentTitleView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
@@ -45,9 +45,13 @@ struct DevelopmentTitleView: View {
     @State private var gameSessionPresent = false
     @State private var pending = false
     @State private var opening = false
-    @State private var showSplash = true
+    @State private var showSplash: Bool
     @State private var launchError: String?
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+
+    init() {
+        _showSplash = State(initialValue: DynoSplashPresentation.claim())
+    }
 
     private var hiddenForGame: Bool { gameSessionPresent && !recovery.suspended }
 
@@ -93,6 +97,7 @@ struct DevelopmentTitleView: View {
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
+            guard showSplash else { return }
             try? await Task.sleep(for: .milliseconds(1400))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }

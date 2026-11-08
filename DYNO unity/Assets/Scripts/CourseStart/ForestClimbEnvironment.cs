@@ -12,6 +12,7 @@ namespace SuperVision.CourseStart
     /// ClimbEnvironmentAnchor in Lv_Forest_ClimbEnvironment.unity.
     /// </summary>
     [AddComponentMenu("SuperVision/Environment/Forest Climb Environment")]
+    [DefaultExecutionOrder(200)]
     [DisallowMultipleComponent]
     public sealed class ForestClimbEnvironment : MonoBehaviour
     {

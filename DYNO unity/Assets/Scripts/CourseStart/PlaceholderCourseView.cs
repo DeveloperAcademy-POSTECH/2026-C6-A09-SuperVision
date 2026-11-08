@@ -403,7 +403,7 @@ namespace SuperVision.CourseStart
             }
 
             forestEnvironment.PlaceAt(content.transform.position, content.transform.rotation);
-            forestEnvironment.FollowCourse(content.transform);
+            forestEnvironment.FollowCourse(Demo == DemoTerrain.None ? content.transform : Backdrop.transform.parent);
             EnvironmentRoot = forestEnvironment.transform;
             forestEnvironment.AnchorToCliff(Backdrop);
             forestEnvironment.SetFloorReveal(floorReveal);

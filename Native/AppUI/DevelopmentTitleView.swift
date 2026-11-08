@@ -43,12 +43,9 @@ struct DevelopmentTitleView: View {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("부유섬 비교 데모").font(.title2)
                         Text("휴식 섬에서는 손바닥 표시를 바라보고 양손을 뻗으세요.")
-                        Button("부유석과 부유섬") { Task { await startGame(command: 12) } }
+                        Button("게임 시작") { Task { await startGame() } }
                             .buttonStyle(.borderedProminent).disabled(pending || opening)
-                        Button("투명 절벽") { Task { await startGame(command: 13) } }
-                            .disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
@@ -108,7 +105,7 @@ struct DevelopmentTitleView: View {
             if let error = recovery.resumeError { Text(error).font(.footnote).foregroundStyle(.secondary) }
         }.padding(30).frame(width: 540, height: 380).glassBackgroundEffect()
     }
-    @MainActor private func startGame(command: Int) async {
+    @MainActor private func startGame() async {
         guard !opening && !pending else { return }
         gripMode = 0
         opening = true; launchError = nil
@@ -120,7 +117,7 @@ struct DevelopmentTitleView: View {
             return
         }
         #endif
-        launchError = await openClimbingGame(result: nil, directCommand: command, openSpace: openSpace, dismissSpace: dismissSpace)
+        launchError = await openClimbingGame(result: nil, directCommand: 12, openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }

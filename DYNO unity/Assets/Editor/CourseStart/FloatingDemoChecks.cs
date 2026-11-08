@@ -16,7 +16,7 @@ public static class FloatingDemoChecks
     static int command = 12;
     static double restAt, pullAt;
     static int testedKnot = -1;
-    static bool returned;
+    static bool returned, sawFade, sawGroundDrop;
     static float frozenTime, ropeStartTime;
     static double deadline, previous, diagnostic;
     static FloatingDemoChecks()
@@ -54,6 +54,9 @@ public static class FloatingDemoChecks
             }
             if (now > deadline || controller.CurrentPhase == DevelopmentCourseController.Phase.Error)
                 throw new Exception($"Course {command}, phase {controller.CurrentPhase}, hold {replay?.Target}");
+            if(controller.CurrentPhase == DevelopmentCourseController.Phase.Countdown ||
+                controller.CurrentPhase == DevelopmentCourseController.Phase.Starting)
+                throw new Exception("Demo entered countdown");
             var view = controller.courseView;
             if (controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
             {
@@ -70,11 +73,20 @@ public static class FloatingDemoChecks
                     if (top.y >= view.Backdrop.SummitHeight || front.z >= FloatingDemoCourse.Depth ||
                         Mathf.Abs(top.z - FloatingDemoCourse.Depth - view.cliffStyle.mountOverlap) > .001f)
                         throw new Exception("Summit hold must sit below the lip, with its back on the approach wall");
+                    var prepared=view.ClimbRun.GetComponent<DemoRopeTraverse>();
+                    if(prepared==null || prepared.DestinationOpacity!=0 || view.ClimbRun.Rope!=null)
+                        throw new Exception("Hidden rope route must be ready before climbing");
                     VerifyHandPresentation(view);
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(
                         view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);
                     previous = now;
+                }
+                if(view.ClimbRun.Rope==null && view.ClimbRun.Motor.Height>.3f)
+                {
+                    if(Vector3.Distance(view.EnvironmentRoot.position,view.Backdrop.transform.parent.position)>.015f)
+                        throw new Exception("Ground and stones separated during climb");
+                    sawGroundDrop=true;
                 }
                 if (now > diagnostic)
                 {
@@ -88,13 +100,13 @@ public static class FloatingDemoChecks
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || replay.Acquired != 10 || !returned || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || replay.Acquired != 10 || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception("Incomplete replay");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             if (command == 12)
             {
                 command = 13;
-                replay = null; restAt=0; testedKnot=-1; returned=false;
+                replay = null; restAt=0; testedKnot=-1; returned=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+160;
             }
@@ -111,6 +123,8 @@ public static class FloatingDemoChecks
         ClimbHandFrame left=default,right=default;
         if(rope.Resting)
         {
+            if(rope.Phase==DemoRopeTraverse.Stage.Rest && rope.DestinationOpacity!=0) throw new Exception("Premature reveal");
+            if(rope.DestinationOpacity>.05f && rope.DestinationOpacity<.95f) sawFade=true;
             if(restAt==0) { restAt=now; frozenTime=controller.RemainingSeconds; }
             if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
             var age=now-restAt;
@@ -122,6 +136,7 @@ public static class FloatingDemoChecks
         }
         else if(rope.Phase==DemoRopeTraverse.Stage.Climb)
         {
+            if(!sawFade || rope.DestinationOpacity!=1) throw new Exception("Rope climb before fade completed");
             if(rope.Climbed==1 && !returned)
             {
                 controller.Pause();

@@ -25,6 +25,13 @@ namespace SuperVision.ExperimentalClimb
         public bool IsCompleted => completionSent;
         public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
+        DemoRopeTraverse preparedRope;
+        public void PrepareRopeTraverse()
+        {
+            if (!(Layout is FloatingDemoCourse) || preparedRope != null) return;
+            preparedRope=gameObject.AddComponent<DemoRopeTraverse>();
+            preparedRope.Prepare(movingRoot,summitBackdrop);
+        }
         public DemoRopeTraverse Rope { get; private set; }
         public float ProgressFraction => Layout is FloatingDemoCourse
             ? (completionSent ? 1 : Rope == null ? .7f * FirstStageProgress : .70f + .27f * Rope.Climbed / DemoRopeTraverse.Knots)
@@ -181,8 +188,8 @@ namespace SuperVision.ExperimentalClimb
             {
                 if (Layout is FloatingDemoCourse)
                 {
-                    Rope=gameObject.AddComponent<DemoRopeTraverse>();
-                    Rope.Initialize(movingRoot,summitBackdrop);
+                    Rope=preparedRope;
+                    Rope.EnterRest();
                 }
                 else FinishCourse();
             }

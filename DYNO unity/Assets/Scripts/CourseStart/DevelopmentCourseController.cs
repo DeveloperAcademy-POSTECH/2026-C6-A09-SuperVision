@@ -289,6 +289,7 @@ namespace SuperVision.CourseStart
                     PreparationFailed("클라이밍 환경을 준비하지 못했어요. 잠시 후 다시 시작해 주세요.");
                     yield break;
                 }
+                courseView.ClimbRun.PrepareRopeTraverse();
                 CurrentPhase=Phase.Dissolving;
                 controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);controls.SetDimmed(true);
                 float elapsed=0;
@@ -339,7 +340,7 @@ namespace SuperVision.CourseStart
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.SetHoldReveal(1);
                 elapsed=0;
-                while(elapsed<3.6f && PlacementStillValid()) {
+                while(courseView.Demo == DemoTerrain.None && elapsed<3.6f && PlacementStillValid()) {
                     if(elapsed<3){
                         if(!countdownCuePlayed) { countdownCuePlayed = true; courseAudio?.PlayStartCountdown(); }
                         CurrentPhase=Phase.Countdown;Countdown=Mathf.CeilToInt(3-elapsed);controls.ShowCountdown(Countdown);

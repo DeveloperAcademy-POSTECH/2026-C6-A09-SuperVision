@@ -123,7 +123,9 @@ namespace SuperVision.ReachAmplification
             Phase = RC_ReachAmpUpdate(m.x, m.y, m.z, source.Timestamp, 1, output);
             if (Phase < 0) return Vector3.zero;
             Gain = output[3];
-            WorldOffset = FromMeasurement(new Vector3(output[0], output[1], output[2])) - realPalm;
+            // Swift returns only the amplification offset (virtual − filtered palm). Adding it to
+            // the real joints keeps the filter's lag off the glove: with G = 1 the glove is the hand.
+            WorldOffset = OffsetFromMeasurement(new Vector3(output[0], output[1], output[2]));
 #endif
             return WorldOffset;
         }
@@ -185,7 +187,8 @@ namespace SuperVision.ReachAmplification
         }
 
         Vector3 ToMeasurement(Vector3 world) { var l = frame.InverseTransformPoint(world); return new Vector3(l.x, l.y, -l.z); }
-        Vector3 FromMeasurement(Vector3 m) => frame.TransformPoint(new Vector3(m.x, m.y, -m.z));
+        // An offset is a vector: rotate (and scale) it, never add the frame's position.
+        Vector3 OffsetFromMeasurement(Vector3 v) => frame.TransformVector(new Vector3(v.x, v.y, -v.z));
 
         void CreateDebug(Material material)
         {

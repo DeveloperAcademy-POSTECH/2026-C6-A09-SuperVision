@@ -16,7 +16,7 @@ namespace SuperVision.ExperimentalClimb
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
         float mountOverlap;
         public SummitTopOut Tutorial {get;private set;}
-        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height<.45f;
+        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height < FloatingDemoCourse.JumpDeck + .25f;
         bool launcherEngaged;
 
         ClimbPrototypeSettings gripSettings;
@@ -34,7 +34,7 @@ namespace SuperVision.ExperimentalClimb
         {
             if (!(Layout is FloatingDemoCourse) || preparedRope != null) return;
             preparedRope=gameObject.AddComponent<DemoRopeTraverse>();
-            preparedRope.Prepare(movingRoot,summitBackdrop);
+            preparedRope.Prepare(movingRoot,summitBackdrop,holdPrefab);
             var hold=summitBackdrop.TutorialHold;
             if(hold!=null)
             {
@@ -55,12 +55,13 @@ namespace SuperVision.ExperimentalClimb
         }
         public DemoRopeTraverse Rope { get; private set; }
         public float ProgressFraction => Layout is FloatingDemoCourse
-            ? (completionSent ? 1 : Rope == null ? .7f * FirstStageProgress : .70f + .27f * Rope.Climbed / DemoRopeTraverse.Knots)
+            ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * Rope.MainRun.Motor.Height / Rope.MainRun.Layout.GoalHeight)
             : FirstStageProgress;
         float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
         public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop;}
         readonly HashSet<int> usedHolds=new HashSet<int>();
 
+        GameObject holdPrefab;
         Transform movingRoot;
         ClimbXRInput input;
         public VerticalClimbMotor Motor {get;private set;}
@@ -78,23 +79,23 @@ namespace SuperVision.ExperimentalClimb
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
-        public bool AcceptsHand(int hold,int hand) => !(Layout is FloatingDemoCourse) ||
-            FloatingDemoCourse.RequiredHand(hold)<0 || FloatingDemoCourse.RequiredHand(hold)==hand;
+        public bool AcceptsHand(int hold,int hand) => !(Layout is FloatingDemoCourse route) ||
+            route.HandFor(hold)<0 || route.HandFor(hold)==hand;
         public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
-            movingRoot=scenery;mountOverlap=overlap;
+            holdPrefab=prefab; movingRoot=scenery;mountOverlap=overlap;
             for(int i=0;i<Layout.Count;i++)
             {
                 var placement=Layout[i];
-                int hand = layout is FloatingDemoCourse ? FloatingDemoCourse.RequiredHand(i) : -1;
+                int hand = layout is FloatingDemoCourse route ? route.HandFor(i) : -1;
                 var restriction = hand==0 ? HoldHand.Left : hand==1 ? HoldHand.Right : HoldHand.Either;
                 var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",restriction);
                 if(hold==null)throw new InvalidOperationException("Team hold spawn failed");
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
-                if (layout is FloatingDemoCourse) reaction.SetCourseAccent(i==4 || i==5 ? new Color32(152,115,208,255) : FloatingDemoCourse.HoldColor(hand));
+                if (layout is FloatingDemoCourse demo) reaction.SetCourseAccent(demo.Purple(i) ? new Color32(152,115,208,255) : FloatingDemoCourse.HoldColor(hand));
                 feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();
@@ -112,6 +113,7 @@ namespace SuperVision.ExperimentalClimb
             if(IsPaused==paused)return;
             IsPaused=paused;
             // Reset history on both edges: no paused motion or stale velocity earns rise.
+            Rope?.MainRun?.SetPaused(paused || Rope.Phase != DemoRopeTraverse.Stage.Main);
             Motor?.Suspend();AvailableSummit?.Suspend(); Tutorial?.Suspend(); Rope?.ResetGrip();
             summitBackdrop?.ShowCharge(null,null);
             RefreshFeedback();
@@ -174,7 +176,7 @@ namespace SuperVision.ExperimentalClimb
             double now=Time.realtimeSinceStartupAsDouble;
             var head=Camera.main;
             float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;
-            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height<.45f))
+            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < FloatingDemoCourse.JumpDeck + .25f))
             {
                 Tutorial.HeadHeight=headHeight;
                 if(!launcherEngaged)
@@ -247,7 +249,7 @@ namespace SuperVision.ExperimentalClimb
             RefreshFeedback();
             if(HasSummit ? Summit!=null && Summit.Completed : Motor.Completed)
             {
-                if (Layout is FloatingDemoCourse)
+                if (preparedRope != null)
                 {
                     Rope=preparedRope;
                     Rope.EnterRest();

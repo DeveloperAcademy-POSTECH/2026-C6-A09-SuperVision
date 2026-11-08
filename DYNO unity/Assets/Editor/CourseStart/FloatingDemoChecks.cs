@@ -12,7 +12,7 @@ public static class FloatingDemoChecks
 {
     const string Key = "DYNO.FloatingDemo.Check";
     static DevelopmentCourseController controller;
-    static ClimbCourseReplay replay;
+    static ClimbCourseReplay replay,mainReplay;
     static int command = 12;
     static int jumps;
     static bool flying;
@@ -61,7 +61,7 @@ public static class FloatingDemoChecks
                 controller = UnityEngine.Object.FindFirstObjectByType<DevelopmentCourseController>();
                 if (controller == null) return;
                 controller.HandleCommand(command);
-                deadline = now+160;
+                deadline = now+580;
             }
             if (now > deadline || controller.CurrentPhase == DevelopmentCourseController.Phase.Error)
                 throw new Exception($"Course {command}, phase {controller.CurrentPhase}, hold {replay?.Target}");
@@ -73,7 +73,7 @@ public static class FloatingDemoChecks
             {
                 if (replay == null)
                 {
-                    if (view.ClimbRun.Count != 10 || view.Backdrop.SummitHold == null ||
+                    if (view.ClimbRun.Count != 19 || view.Backdrop.SummitHold == null ||
                         !view.Backdrop.IsVisible ||
                         (view.Backdrop.GetComponentInChildren<SummitEdgeView>() != null) != (command == 13))
                         throw new Exception("Unexpected demo geometry");
@@ -88,18 +88,16 @@ public static class FloatingDemoChecks
                     if(prepared==null || prepared.DestinationOpacity!=0 || view.ClimbRun.Rope!=null)
                         throw new Exception("Hidden rope route must be ready before climbing");
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
-                    float rise=layout[5].position.y-layout[4].position.y;
-                    float expected=command==12?.28f:.44f;
-                    if(Mathf.Abs(rise-expected)>.001f) throw new Exception("Unexpected A/B example distance");
-                    if(view.ClimbRun.AcceptsHand(1,1) || view.ClimbRun.AcceptsHand(2,0) ||
-                       !view.ClimbRun.AcceptsHand(4,1) || !view.ClimbRun.AcceptsHand(5,0))
-                        throw new Exception("Demo hand rules mismatch");
+                    if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
+                        layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
+                        prepared.MainRun.Count != 101 || Mathf.Abs(prepared.MainRun.Layout.GoalHeight-30)>.001f)
+                        throw new Exception("Tutorial sequence or main course length mismatch");
                     if(ClipSource("Forest")==null || ClipSource("CottageCore")!=null)
                         throw new Exception("Course must start with forest only");
                     VerifyHandPresentation(view);
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(
-                        view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 5);
+                        view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);
                     previous = now;
                 }
                 if(view.ClimbRun.Rope==null && view.ClimbRun.Motor.Height>.3f)
@@ -119,21 +117,26 @@ public static class FloatingDemoChecks
                     sawSummitTouch=TouchesShown(view.Backdrop.SummitHold);
                 if(view.ClimbRun.Summit!=null && Mathf.Abs(view.ClimbRun.Summit.ChestHeight+.20f)>.001f)
                     throw new Exception("Demo ledge pull threshold");
-                if(view.ClimbRun.InTutorial || flying) ReplayTutorial(view,now);
+                if((view.ClimbRun.InTutorial && replay.Target>=7 && jumps<3) || flying) ReplayTutorial(view,now);
                 else if (view.ClimbRun.Rope == null) replay.Tick((float)(now-previous),now);
+                else if(view.ClimbRun.Rope.Phase==DemoRopeTraverse.Stage.Main)
+                {
+                    mainReplay ??= new ClimbCourseReplay(view.ClimbRun.Rope.MainRun,firstHold:0);
+                    mainReplay.Tick((float)(now-previous),now);
+                }
                 else ReplayTraverse(view.ClimbRun, now);
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || replay.Acquired != 5 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
-                throw new Exception("Incomplete replay");
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || mainReplay?.Acquired != 101 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+                throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             if (command == 12)
             {
                 command = 15; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
-                replay = null; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
+                replay = null; mainReplay=null; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
-                deadline = now+160;
+                deadline = now+580;
             }
             else Finish(0);
         }
@@ -171,7 +174,9 @@ public static class FloatingDemoChecks
             if(jumps==2 && Mathf.Abs(run.Motor.Height-launchPull-1f)>.003f) throw new Exception("Full jump did not advance route height");
             if(peak < (jumps==2?.97f:.29f)) throw new Exception("Jump peak not reached");
             if(jumps<2 && Mathf.Abs(run.Motor.Height-action.Offset.y-launchPull)>.001f) throw new Exception("Weak jump did not return");
-            jumps++; flying=false; stroke=0;
+            jumps++;
+            if(jumps==3) replay=new ClimbCourseReplay(run,h => run.transform.InverseTransformPoint(view.Backdrop.SummitHold.FrontPoint(h==0?.2f:.8f)),firstHold:11);
+            flying=false; stroke=0;
             Debug.Log("TUTORIAL_JUMP_PASS attempt="+jumps+" peak="+peak);
         }
         if(!flying && jumps<3 && action.ChargeSeconds >= (jumps==0?.48f:jumps==1?1.02f:1.45f))
@@ -197,7 +202,7 @@ public static class FloatingDemoChecks
             if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
             var age=now-restAt;
             if(age<1 && rope.Phase!=DemoRopeTraverse.Stage.Rest) throw new Exception("Early departure");
-            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : Quaternion.identity;
+            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : Quaternion.Euler(0,-28,0);
             left=Frame(rope.PanelCenter(0),now);
             if(age<.5 || age>1.05) right=Frame(rope.PanelCenter(1),now);
             ropeStartTime=controller.RemainingSeconds;
@@ -213,7 +218,7 @@ public static class FloatingDemoChecks
             {
                 controller.Pause();
                 controller.HandleCommand(14);
-                if(rope.Phase!=DemoRopeTraverse.Stage.Rest || rope.Climbed!=0) throw new Exception("Checkpoint restore");
+                if(rope.Phase!=DemoRopeTraverse.Stage.Climb || rope.Climbed!=0) throw new Exception("Checkpoint restore");
                 returned=true; restAt=0; testedKnot=-1; return;
             }
             if(testedKnot!=rope.Climbed) {testedKnot=rope.Climbed; pullAt=now;}

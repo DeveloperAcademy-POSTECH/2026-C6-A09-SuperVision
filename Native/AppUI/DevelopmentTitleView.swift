@@ -44,11 +44,12 @@ struct DevelopmentTitleView: View {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("머리 위의 긴 홀드를 양손으로 잡으세요. 초록색이 되면 양손을 머리 높이 아래로 가볍고 빠르게 내리세요.")
-                        Picker("리치 예시", selection: $longReach) {
-                            Text("짧은 리치 예시").tag(false)
-                            Text("긴 리치 예시").tag(true)
-                        }.pickerStyle(.segmented).disabled(pending || opening)
+                        Text("편안히 정면을 보고 리치를 선택하세요.")
+                        HStack(spacing: 16) {
+                            reachButton("짧은 리치", value: false)
+                            reachButton("긴 리치", value: true)
+                        }
+                        .disabled(opening)
                         Button("게임 시작") { Task { await startGame() } }
                             .buttonStyle(.borderedProminent).disabled(pending || opening)
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
@@ -88,6 +89,18 @@ struct DevelopmentTitleView: View {
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
     }
+    private func reachButton(_ title: String, value: Bool) -> some View {
+        Button {
+            longReach = value
+        } label: {
+            Label(title, systemImage: longReach == value ? "checkmark.circle.fill" : "circle")
+                .frame(minWidth: 140, minHeight: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.bordered)
+        .accessibilityAddTraits(longReach == value ? .isSelected : [])
+    }
+
     private var retainedGamePanel: some View {
         VStack(spacing: 20) {
             Text(recovery.suspendedPhase == 8 ? "게임 결과가 남아 있어요" : "게임이 일시정지되었어요").font(.title.bold())

@@ -25,6 +25,8 @@ public sealed class ClimbCourseReplay
     public void Tick(float deltaTime, double now)
     {
         float dt = Mathf.Min(deltaTime, .04f);
+        bool main=run.Layout is FloatingDemoCourse route && route.MainCourse;
+        float approachSpeed=main ? 1.35f : .65f;
         var summit=run.AvailableSummit;
         if(summit!=null && (run.Summit!=null || run.Motor.Completed)) {
             if(!run.IsPaused) for(int h=0;h<2;h++) {
@@ -37,7 +39,7 @@ public sealed class ClimbCourseReplay
         }
         // Reuse the same hand three times, then switch; alternation must not be enforced.
         int hand = (Target / 3) % 2;
-        if(run.Layout is FloatingDemoCourse && FloatingDemoCourse.RequiredHand(Target)>=0) hand=FloatingDemoCourse.RequiredHand(Target);
+        if(run.Layout is FloatingDemoCourse demo && demo.HandFor(Target)>=0) hand=demo.HandFor(Target);
         int other = 1 - hand;
         hands[other] = new Vector3(other == 0 ? -.35f : .35f, -.5f, .2f);
         if (!run.IsPaused && Target < run.Count)
@@ -46,13 +48,13 @@ public sealed class ClimbCourseReplay
             {
                 var to = ContactPoint(Target);
                 to.z = .12f; // Move clear of the old surface before approaching the next depth.
-                hands[hand] = Vector3.MoveTowards(hands[hand], to, .65f * dt);
+                hands[hand] = Vector3.MoveTowards(hands[hand], to, approachSpeed * dt);
                 if (Vector3.Distance(hands[hand], to) < .001f) state = 4;
             }
             else if (state == 4)
             {
                 var to = ContactPoint(Target);
-                hands[hand] = Vector3.MoveTowards(hands[hand], to, .65f * dt);
+                hands[hand] = Vector3.MoveTowards(hands[hand], to, approachSpeed * dt);
                 if (Vector3.Distance(hands[hand], to) < .001f) { state = 1; wait = 0; }
             }
             else if (state == 1)
@@ -68,12 +70,12 @@ public sealed class ClimbCourseReplay
                 float goal = Target == run.Count - 1 ? run.Motor.GoalHeight :
                     Mathf.Min(run.Motor.GoalHeight - .10f, run.Layout[Target].position.y - run.Layout[0].position.y + .12f);
                 if (Target != run.Count - 1 && run.Motor.Height >= goal) { state = 3; wait = 0; }
-                else hands[hand] += Vector3.down * .35f * dt;
+                else hands[hand] += Vector3.down * (main ? .7f : .35f) * dt;
             }
             else
             {
                 var retreat = new Vector3(hands[hand].x, hands[hand].y, .12f);
-                hands[hand] = Vector3.MoveTowards(hands[hand], retreat, .65f * dt);
+                hands[hand] = Vector3.MoveTowards(hands[hand], retreat, approachSpeed * dt);
                 if (Vector3.Distance(hands[hand], retreat) < .001f && run.Motor.Grips.Held(hand) < 0) { Target++; state = 0; counted = false; reacquireAttempts = 0; }
             }
         }

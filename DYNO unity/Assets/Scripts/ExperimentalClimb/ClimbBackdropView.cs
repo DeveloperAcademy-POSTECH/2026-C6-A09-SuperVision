@@ -105,7 +105,7 @@ namespace SuperVision.ExperimentalClimb
                 FrontDepth = SurfaceMesh.bounds.max.z;
                 SummitLanding = new Vector3(0,SummitHeight,FloatingDemoCourse.Depth+.6f);
                 FitSummitHold();
-                BuildTutorialRock(course);
+                BuildJumpHold();
                 IsBuilt = true;
                 Apply();
                 return;
@@ -150,7 +150,6 @@ namespace SuperVision.ExperimentalClimb
         }
 
         public WideHoldSurface TutorialHold {get;private set;}
-        Mesh tutorialMesh;
         Material gaugeMaterial;
         Transform gauge;
         public void ShowCharge(SummitTopOut action, WideHoldSurface hold)
@@ -162,20 +161,10 @@ namespace SuperVision.ExperimentalClimb
             gauge.position=hold.transform.position+transform.up*.115f-transform.forward*.025f;
             gaugeMaterial.SetFloat("_Charge",action.ChargeSeconds);
         }
-        void BuildTutorialRock(FloatingDemoCourse course)
+        void BuildJumpHold()
         {
-            // A solid foot below the forest floor, a flat deck, and a front face towards the climber.
-            const float deck=.23f;
-            float front=FloatingDemoCourse.Depth;
-            var rock=new GameObject("Grounded jump tutorial rock").transform;
-            rock.SetParent(transform,false);
-            tutorialMesh=course.BuildIslands(2,true);
-            rock.gameObject.AddComponent<MeshFilter>().sharedMesh=tutorialMesh;
-            rock.gameObject.AddComponent<MeshRenderer>().sharedMaterial=surfaceMaterial;
-            rock.localScale=new Vector3(1.15f,1.45f,.75f);
-            rock.localPosition=new Vector3(0,deck-2*rock.localScale.y,front-FloatingDemoCourse.Depth*rock.localScale.z);
-            FloorReference=new Vector3(0,-1.15f,front);
-            TutorialHold=FitLongHold(deck,front);
+            FloorReference=new Vector3(0,-1.15f,FloatingDemoCourse.Depth);
+            TutorialHold=FitLongHold(FloatingDemoCourse.JumpDeck,FloatingDemoCourse.Depth);
             gauge=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             Destroy(gauge.GetComponent<Collider>());
             gauge.SetParent(transform,false);
@@ -310,7 +299,7 @@ namespace SuperVision.ExperimentalClimb
             // Keep the same thin contour at 0–50%, fade it out towards full immersion.
             outlineMaterial.SetFloat("_Opacity",Mathf.Min(1,(1-Opacity)*2)*.65f*reveal);
         }
-        void OnDestroy(){if(gaugeMaterial!=null)Destroy(gaugeMaterial);if(tutorialMesh!=null)Destroy(tutorialMesh);foreach(var mat in summitRevealMaterials) Destroy(mat);if(SurfaceMesh!=null)Destroy(SurfaceMesh);if(surfaceMaterial!=null)Destroy(surfaceMaterial);if(outlineMaterial!=null)Destroy(outlineMaterial);}
+        void OnDestroy(){if(gaugeMaterial!=null)Destroy(gaugeMaterial);foreach(var mat in summitRevealMaterials) Destroy(mat);if(SurfaceMesh!=null)Destroy(SurfaceMesh);if(surfaceMaterial!=null)Destroy(surfaceMaterial);if(outlineMaterial!=null)Destroy(outlineMaterial);}
     }
 }
 #endif

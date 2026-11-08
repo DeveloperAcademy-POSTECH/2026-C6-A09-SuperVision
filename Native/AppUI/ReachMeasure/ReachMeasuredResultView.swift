@@ -1,10 +1,33 @@
 import SwiftUI
 
+enum ReachResultActionState: Equatable {
+    case ready
+    case loading(String)
+    case blocked(String)
+
+    var canContinue: Bool {
+        if case .ready = self { return true }
+        return false
+    }
+
+    var loadingMessage: String? {
+        if case let .loading(message) = self { return message }
+        return nil
+    }
+
+    var blockedMessage: String? {
+        if case let .blocked(message) = self { return message }
+        return nil
+    }
+}
+
 struct ReachMeasuredResultView: View {
     let record: ReachRawRecord
     let result: ReachWorkspaceResult
     let buttonTitle: String
+    let actionState: ReachResultActionState
     let launchError: String?
+    let onRetrySave: (() -> Void)?
     let onContinue: () -> Void
     @State private var review = ReachPathReview.shared
 
@@ -44,12 +67,46 @@ struct ReachMeasuredResultView: View {
                 Text("원래 측정 공간을 벗어나 수치만 표시합니다.").font(.footnote)
             }
             Button(action: onContinue) {
-                Text(buttonTitle).font(.title3.bold()).frame(maxWidth: .infinity)
+                HStack(spacing: 8) {
+                    if actionState.loadingMessage != nil { ProgressView().controlSize(.small) }
+                    Text(actionState.loadingMessage == nil ? buttonTitle : "준비 중…")
+                }
+                .font(.title3.bold())
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .disabled(!actionState.canContinue)
             .accessibilityIdentifier("reach.finish-measurement")
+            if let message = actionState.loadingMessage {
+                Label(message, systemImage: "arrow.triangle.2.circlepath")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let message = actionState.blockedMessage {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(message, systemImage: "externaldrive.badge.exclamationmark")
+                        .font(.footnote)
+                    if let onRetrySave {
+                        Button("저장 다시 시도", action: onRetrySave)
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
             if let launchError {
-                Text(launchError).font(.footnote).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("게임을 시작하지 못했어요", systemImage: "exclamationmark.triangle")
+                        .font(.footnote.weight(.semibold))
+                    Text(launchError).font(.footnote)
+                    Text("측정 결과는 저장되어 있어요. 준비가 되면 다시 게임 시작하기를 눌러주세요.")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(24)

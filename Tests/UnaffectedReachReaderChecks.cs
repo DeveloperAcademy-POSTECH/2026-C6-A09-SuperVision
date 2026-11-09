@@ -25,9 +25,10 @@ public static class UnaffectedReachReaderChecks {
                 Check(refusedLegacy,"legacy midpoint still requires both joints");
                 string palm=Regex.Replace(hiddenJoints, "\"tracking\"\\s*:\\s*\\{", "\"tracking\":{\"positionSource\":\"trackedPalmCenter\",\"positionEstimated\":false,\"trackedKnuckleCount\":2,");
                 Check(ReachWorkspaceReader.ReadRaw(palm).forwardReach.recognitionHands[0].tracking.trackedKnuckleCount==2,"tracked palm accepts index and ring with middle joint occluded");
+                Check(ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2","\"trackedKnuckleCount\":1")).forwardReach.recognitionHands[0].tracking.trackedKnuckleCount==1,"one tracked knuckle supports recognition");
                 bool refusedPalm=false;
-                try {ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2","\"trackedKnuckleCount\":1"));} catch (InvalidDataException) {refusedPalm=true;}
-                Check(refusedPalm,"one knuckle cannot validate a measured palm");
+                try {ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2","\"trackedKnuckleCount\":0"));} catch (InvalidDataException) {refusedPalm=true;}
+                Check(refusedPalm,"zero knuckles cannot validate a measured palm");
                 Check(!raw.forwardReach.maximumExtensionVerified&&raw.forwardReach.forwardDistance>0&&raw.forwardReach.recognitionHands.Length==2,"guided pose, not verified extension");
                 Check(Array.TrueForAll(raw.arms,a=>a.observations.Length==0&&a.report==null),"no healthy movement ledger");
                 Check(model!=null&&model.hand==healthy&&model.frameID==raw.frame.id&&model.measurementID==raw.forwardReach.id,"model/source identity");
@@ -36,6 +37,25 @@ public static class UnaffectedReachReaderChecks {
                 var affectedRaw=ReachWorkspaceReader.ReadRaw(File.ReadAllText(Path.Combine(root,side+"-affected/raw.json")));
                 var affected=ReachWorkspaceReader.ReadFile(Path.Combine(root,side+"-affected/workspace.json"));
                 Check(affected.schemaVersion==2&&affected.modeledReach==null&&affectedRaw.forwardReach==null&&affected.AffectedArm.completionReasons.Length==3,"#69 result unchanged");
+                foreach (var file in new[] { "affected", "unaffected" }) {
+                    string json = File.ReadAllText(Path.Combine(root, side + "-" + file, "workspace.json"));
+                    var range = ReachWorkspaceReader.Read(json).reachRange;
+                    bool estimated = file == "unaffected";
+                    var points = estimated ? Array.ConvertAll(model.points, p => p.position) :
+                                             Array.ConvertAll(affected.AffectedArm.workspace.points, p => p.position);
+                    Check(range.hand == (estimated ? healthy : side) && range.frameID == (estimated ? result : affected).frame.id &&
+                          range.units == "m" && range.source == (estimated ? "kinematicEstimate" : "observedTrajectory"),
+                          "common range provenance " + file);
+                    Check(points.Length == range.positions.Length, "common range count");
+                    var legacy = ReachWorkspaceReader.Read(json.Replace("\"reachRange\"", "\"unusedLegacyTestField\"")).reachRange;
+                    for (int i = 0; i < points.Length; i++)
+                        if (!points[i].Vector.Equals(range.positions[i].Vector) || !points[i].Vector.Equals(legacy.positions[i].Vector))
+                            throw new InvalidDataException("Common range coordinate mismatch");
+                    bool rejected = false;
+                    try { ReachWorkspaceReader.Read(json.Replace("\"" + range.source + "\"", "\"wrongSource\"")); }
+                    catch (InvalidDataException) { rejected = true; }
+                    Check(rejected, "reject inconsistent common range");
+                }
                 Check(affected.attemptID!=result.attemptID&&affected.sessionID==result.sessionID,"separate attempts/common group");
                 foreach(string invalid in new[]{resultJson.Replace("\"clinicallyValidated\" : false","\"clinicallyValidated\" : true"),resultJson.Replace("unaffected-forward-kinematics-v1","affected-three-plane-v1")}) {
                     Check(invalid!=resultJson,"negative control changes JSON");

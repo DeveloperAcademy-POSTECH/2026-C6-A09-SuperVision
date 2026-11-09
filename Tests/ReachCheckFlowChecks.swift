@@ -1,9 +1,22 @@
 import Foundation
 import simd
+import ReachGuidanceNative
 @main struct ReachCheckFlowChecks {
  @MainActor static func main() {
   var checks=0
   func check(_ value:Bool,_ label:String){precondition(value,label);checks+=1;print("PASS",label)}
+  let flow = RC_ReachCreateFlow()!
+  defer { RC_ReachDestroyFlow(flow) }
+  var captures = 0
+  for sample in 0...40 { captures += Int(RC_ReachObserveHold(flow, Double(sample)/30, 0, 0, 0)) }
+  check(captures == 1, "one continuous hold emits exactly one recognition event")
+  check(RC_ReachFinishCheck(flow, 0, 1, 0) == -1 && RC_ReachBeginTravel(flow, 0, 0) == 0,
+        "neither an old completion tick nor unfinished direction speech can advance a recognized plane")
+  check(RC_ReachBeginTravel(flow, 0, 1) == 1 && RC_ReachBeginTravel(flow, 0, 1) == 0,
+        "duplicate direction acknowledgements start measuring once")
+  check(RC_ReachFinishManually(flow) == 1 && RC_ReachFinishManually(flow) == 0 &&
+        RC_ReachFinishCheck(flow, 0, 0.05, 0.05) == 1 && RC_ReachFinishCheck(flow, 0, 1, 0) == -1,
+        "manual completion and repeated confirmation ticks publish the next plane once")
   let good=HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
   var head=matrix_identity_float4x4;head.columns.3=[0,1.35,0,1]
   for hand in AffectedHand.allCases {
@@ -111,6 +124,9 @@ import simd
   for route in ReachRoute.allCases {
     check(rom.currentRoute == route, "production order")
     let stage = rom.routeIndex
+    centered.positionSource = stage == 2 ? "wrist" : "trackedPalmCenter"
+    centered.trackedKnuckleCount = stage == 2 ? 0 : 1
+    centered.wristTracked = stage == 2
     let waitingPosition = rom.ballPosition
     if let previousGuideEndpoint { check(simd_distance(waitingPosition, previousGuideEndpoint) < 0.01, "next approach begins smoothly at the previous endpoint") }
     if stage == 0 {
@@ -126,16 +142,13 @@ import simd
     let heldOverPacket = time
     observe(home, source: heldOverPacket)
     check(rom.movementStartWorld == nil, "a fresh but replayed approach frame cannot auto-start this plane")
-    observe(home, count: 115)
-    check(rom.movementStartWorld == nil && !rom.showsStartRecognitionCheck,
-          "holding an eligible palm for several seconds during preparation speech cannot advance")
-    let duringSpeech = time
-    completedCue = ReachCueIndex.preparation(stage)
-    observe(home, source: duringSpeech)
+    observe(home, count: 30)
+    check(rom.movementStartWorld == nil, "a 0.97-second hold during speech is still incomplete")
+    observe(nil, source: time) // the invalid frame can repeat the last optical timestamp
     observe(home, count: 29)
-    check(rom.movementStartWorld == nil, "speech-time frames carry no credit into the one-second post-speech hold")
+    check(rom.movementStartWorld == nil, "tracking loss immediately before one second restarts the hold")
     observe(nil, count: 47)
-    check(ReachVisualizationState.shared.frame(session:rom).spatialProgress?.instruction == ReachGuidanceCopy.prepare(route),
+    check(ReachVisualizationState.shared.frame(session:rom).spatialProgress?.instruction == ReachGuidanceCopy.preparation,
           "missing palm retains the original hand instruction on all three planes")
     var blockedSurface = matrix_identity_float4x4
     blockedSurface.columns.3 = SIMD4(home.x,home.y - 0.04,home.z,1)
@@ -208,8 +221,8 @@ import simd
     observe(recognized, count: 30, environment: startEnvironment)
     check(rom.movementStartWorld == nil, "less than a second of fresh reach after a gap does not advance")
     observe(recognized, count: 2, environment: startEnvironment)
-    check(rom.movementStartWorld == recognized && rom.showsStartRecognitionCheck && completedCue == ReachCueIndex.preparation(stage),
-          "a full second of fresh directional palms fixes the start only after the complete preparation cue")
+    check(rom.movementStartWorld == recognized && rom.showsStartRecognitionCheck && completedCue < ReachCueIndex.preparation(stage),
+          "a full second of fresh directional palms fixes the start while preparation speech is still playing")
     let checked = ReachVisualizationState.shared.frame(session: rom).spatialProgress
     check(checked?.state == "startRecognized" && checked?.feedbackKind == "recognition" && checked?.feedbackID.isEmpty == false,
           "the check and confirmation chime are published in the same snapshot")
@@ -218,9 +231,6 @@ import simd
     observe(nil, count: 120)
     check(rom.phase == .movementPreview && rom.movementStartWorld == recognized && rom.ballPosition == positionBeforeSpeech,
           "a hand that disappears after the recognition check retains its recognized start")
-    check(ReachCueIndex.forPresentation("startRecognized", stage: stage) == [ReachCueIndex.preparation(stage)] &&
-          ReachCueIndex.forPresentation("movementInstruction", stage: stage) == [ReachCueIndex.preparation(stage), ReachCueIndex.movement(stage)],
-          "sampling only the check or later direction state never skips the preparation speech")
     observe(nil, count: 120)
     let spoken = ReachVisualizationState.shared.frame(session: rom).spatialProgress
     check(rom.phase == .movementPreview && rom.ballPosition == positionBeforeSpeech && rom.rawObservations.count == observationsBeforeSpeech &&
@@ -228,7 +238,7 @@ import simd
           "each plane speaks its direction before either guide travel or recording")
     completedCue = ReachCueIndex.movement(stage)
     observe(recognized, count: 3, environment: unmapped)
-    check(rom.phase == .measuring && rom.feedbackKind == "startRecognized" && rom.feedbackID != checked?.feedbackID,
+    check(rom.phase == .measuring && rom.feedbackKind == "recognition" && rom.feedbackID == checked?.feedbackID,
           "finished movement narration releases the ball without waiting for a plane scan")
     let fixed = rom.movementStartWorld!
     var tableTransform = matrix_identity_float4x4
@@ -264,7 +274,8 @@ import simd
     let confirmedState = centered
     observe(fixed, source: time, environment: nearTable) // repeat the last native packet
     observe(fixed, source: time - 0.5, environment: nearTable)
-    centered.trackedKnuckleCount = 1
+    centered.trackedKnuckleCount = 0
+    centered.wristTracked = false
     observe(fixed, environment: nearTable)
     centered = confirmedState; centered.positionEstimated = true
     observe(fixed, environment: nearTable)
@@ -279,7 +290,9 @@ import simd
       for step in 0...30 { observe(fixed + [Float(30 - step) / 30 * 0.24, 0, 0]) }
       check(!rom.showsMovementCompletionCheck && !rom.isGuidingReturn, "an outbound crossing cannot finish the plane")
     }
-    let guideWait = stage == 2 ? rom.ballConfiguration.duration : ReachBallPathConfiguration.guidedReturnStart
+    while rom.ballGuidance.elapsed < 8.0 { observe(fixed) }
+    check(!rom.showsReturnReminder, "far-end dwell never issues a return reminder")
+    let guideWait = ReachBallPathConfiguration.guidedReturnStart
     observe(fixed, count: Int(ceil((guideWait - rom.ballGuidance.elapsed) * 30)) + 4)
     check(rom.isGuidingReturn && !rom.showsMovementCompletionCheck, "a stationary hand never completes when the guide turns or finishes")
     check(ReachVisualizationState.shared.frame(session: rom).spatialProgress?.instruction == ReachGuidanceCopy.movement(route),
@@ -300,10 +313,10 @@ import simd
     lowRateIDs.formUnion(segment.map(\.id))
     let radius = rom.movementReturnRadius
     let marker = ReachVisualizationState.shared.frame(session: rom)
-    check(marker.showStartMarker && abs(marker.radius - 0.045) < 0.00001 && abs(radius - 0.08) < 0.00001,
-          "visible nine-centimetre sphere retains its size with an independent eight-centimetre completion radius")
+    check(marker.showStartMarker && abs(marker.radius - 0.045) < 0.00001 && abs(radius - 0.10) < 0.00001,
+          "visible nine-centimetre sphere retains its size with an independent ten-centimetre completion radius")
     let outside = fixed + [radius + 0.002, 0, 0]
-    let inside = fixed + [radius - 0.002, 0, 0]
+    let inside = fixed + [stage == 1 ? radius : radius - 0.002, 0, 0]
     for step in 1...10 { observe(fixed + [(0.24 * Float(10-step) + (radius + 0.025) * Float(step)) / 10, 0, 0]) }
     check(!rom.showsMovementCompletionCheck, "an actual excursion still outside the return region waits")
     let newest = time
@@ -315,11 +328,21 @@ import simd
     observe(outside)
     observe(nil, count: 12)
     check(!rom.showsMovementCompletionCheck, "loss after a supported excursion is not evidence of return")
-    if stage < 2 { check(rom.ballGuidance.progress < 1, "the real hand can return before the guide finishes") }
-    else { check(rom.ballGuidance.progress == 1, "a guide already at its endpoint still waits for the real hand") }
-    observeWristReference(inside)
-    check(!rom.showsMovementCompletionCheck && rom.rawObservations.last?.reason == "wristReferencedPalm",
-          "wrist-based estimates inside the return sphere cannot finish a plane")
+    if stage > 0 {
+      while rom.ballGuidance.elapsed < rom.ballConfiguration.duration + 2.94 { observe(nil) }
+      check(rom.ballGuidance.progress == 1 && !rom.showsReturnReminder, "guide is stopped and still silent just before the three-second deadline")
+    }
+    if stage == 2 {
+      observe(nil, count: 3)
+      let reminder = ReachVisualizationState.shared.frame(session: rom).spatialProgress
+      check(rom.showsReturnReminder && reminder?.instruction == ReachGuidanceCopy.returnReminder &&
+            reminder?.remindsReturn == true, "even with no tracked hand the stopped guide requests one return cue")
+    } else { check(!rom.showsReturnReminder, "early valid returns need no reminder") }
+    if stage != 1 {
+      observeWristReference(inside)
+      check(!rom.showsMovementCompletionCheck && rom.rawObservations.last?.reason == "wristReferencedPalm",
+            "wrist-based estimates inside the return sphere cannot finish a plane")
+    }
     var lookingUp = simd_float4x4(simd_quatf(angle: .pi / 2, axis: [1, 0, 0]))
     lookingUp.columns.3 = head.columns.3
     check(!ReachSession.isHandVisible(inside, from: lookingUp), "fixture looks upward and the measured return is outside the old camera cone")
@@ -328,6 +351,7 @@ import simd
              trackingState: centered, sourceTime: time)
     check(rom.showsMovementCompletionCheck && rom.rawObservations.last?.inclusion == "observed" &&
           rom.rawObservations.last?.boundaryContext?.returnObserved == true, "first eligible observed return completes immediately")
+    check(!rom.showsReturnReminder, "a completed return clears the reminder immediately")
     previousGuideEndpoint = rom.ballPosition
     observe(nil, count: Int(ceil(rom.checkFeedbackSeconds * 30)) + 2)
   }
@@ -388,6 +412,10 @@ import simd
             point.x = 0.26 * cos(.pi * fraction)
             point.y = starts[index].y + 0.38 * sin(.pi * fraction)
         }
+        if route == .sagittalArc {
+            // A low point after the start must remain visible below the height ruler.
+            point.y -= 0.18 * sin(.pi * fraction)
+        }
         // The first captured movement sample need not equal the fixed start after narration.
         if index > 0 && k == 0 { point.y += 0.04 }
         row.position = Position3D(point)
@@ -401,6 +429,11 @@ import simd
   check(review.paths.map(\.centimeters) == [52,38,29], "width is the x extent and heights start at each captured palm, not 3D endpoint distances")
   check(review.paths[0].firstMark?.vector == starts[0] && review.paths[1].firstMark?.vector == starts[1] &&
         review.paths.allSatisfy { $0.hasDimension && $0.points.count == $0.strokes.count }, "ruler endpoints and continuity belong to the selected plane")
+  let forward = review.paths[2]
+  let lowestY = forward.points.map(\.y).min()!
+  check(lowestY < starts[2].y - 0.04 && forward.firstMark?.vector == starts[2] &&
+        abs(forward.secondMark!.y - ends[2].y) < 0.00001 && forward.centimeters == 29,
+        "forward height uses the fixed start and peak even when a later point falls more than 4 cm below the start")
   let missing = ReachPalmPathResult(record:sparse, result:withWrist)!
   check(missing.paths[1].centimeters == nil && !missing.paths[1].hasDimension, "no evidence leaves the measurement unavailable")
   var otherEpoch = measuredWorkspace

@@ -6,6 +6,9 @@ separate application's Documents/SyntheticPreviewRecords. Not a Unity player bui
 """
 import argparse, hashlib, json, plistlib, shutil, subprocess
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reach_guidance_native import guidance_flags
 
 
 def run(command):
@@ -65,7 +68,7 @@ def main():
                 code=code.replace(marker,marker+'.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PreviewLayoutProbe.record("'+ident+'", $0) }')
         (build/name).write_text(code)
     sdk=subprocess.check_output(['xcrun','--sdk','xrsimulator','--show-sdk-path'],text=True).strip()
-    run(['xcrun','swiftc','-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*(['-D','REACH_NATIVE_SPATIAL_PREVIEW'] if args.native_spatial else []),*[str(build/name) for name in names],str(Path(__file__).with_name('NativeReachTrailGeometry.swift')),str(Path(__file__).with_name('NativeSpatialPreview.swift')),str(Path(__file__).with_name('PreviewApp.swift')),str(Path(__file__).with_name('WindowUICases.swift')),'-o',str(app/'ReachFlowPreview')])
+    run(['xcrun','swiftc', *(guidance_flags(build, repo, sdk="xrsimulator", target="arm64-apple-xros26.0-simulator", revision=resolved) if 'import ReachGuidanceNative' in (build / 'ReachGeometry.swift').read_text() else []),'-parse-as-library','-D','DEBUG','-sdk',sdk,'-target','arm64-apple-xros26.0-simulator','-module-cache-path',str(output/'module-cache'),*(['-D','REACH_NATIVE_SPATIAL_PREVIEW'] if args.native_spatial else []),*[str(build/name) for name in names],str(Path(__file__).with_name('NativeReachTrailGeometry.swift')),str(Path(__file__).with_name('NativeSpatialPreview.swift')),str(Path(__file__).with_name('PreviewApp.swift')),str(Path(__file__).with_name('WindowUICases.swift')),'-o',str(app/'ReachFlowPreview')])
     info={'CFBundleIdentifier':'com.supervision.ReachNativeSpatialPreviewQA' if args.native_spatial else 'com.supervision.ReachFlowPreviewQA','CFBundleName':'ReachFlowPreview','CFBundleDisplayName':'Reach Swift QA · 합성 입력' if args.native_spatial else 'Reach QA · 합성 입력','CFBundleExecutable':'ReachFlowPreview','CFBundlePackageType':'APPL','CFBundleVersion':'1','CFBundleShortVersionString':'1.0','MinimumOSVersion':'26.0','UIDeviceFamily':[7],'UIApplicationSceneManifest':{'UIApplicationSupportsMultipleScenes':True},'UISupportedInterfaceOrientations':['UIInterfaceOrientationLandscapeLeft'],'LSRequiresIPhoneOS':True}
     with (app/'Info.plist').open('wb') as file:plistlib.dump(info,file)
     run(['xcrun','actool',str(repo/'Native/Assets/ReachMeasure.xcassets'),'--compile',str(app),'--platform','xrsimulator','--minimum-deployment-target','26.0','--target-device','vision','--output-partial-info-plist',str(output/'assets.plist')])

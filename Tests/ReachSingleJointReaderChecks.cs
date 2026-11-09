@@ -38,7 +38,8 @@ public static class ReachSingleJointReaderChecks {
                 .Replace("\"positionSource\":\"trackedPalmCenter\"", "\"trackedKnuckleCount\":2,\"positionSource\":\"trackedPalmCenter\"");
             var validPalm=First(ReachWorkspaceReader.ReadRaw(palm));
             Check(validPalm.tracking.trackedKnuckleCount==2 && validPalm.jointMethod=="trackedPalmCenter","two-knuckle palm records remain readable");
-            Refuse(palm.Replace("\"trackedKnuckleCount\":2", "\"trackedKnuckleCount\":1"),"single-knuckle palm cannot be observed");
+            Check(First(ReachWorkspaceReader.ReadRaw(palm.Replace("\"trackedKnuckleCount\":2", "\"trackedKnuckleCount\":1"))).tracking.trackedKnuckleCount==1,"single-knuckle palm is readable");
+            Refuse(palm.Replace("\"trackedKnuckleCount\":2", "\"trackedKnuckleCount\":0"),"missing observed knuckles");
             Refuse(palm.Replace("\"trackedKnuckleCount\":2,", ""),"missing palm joint count rejected");
             Refuse(palm.Replace("\"positionEstimated\":false", "\"positionEstimated\":true"),"predicted palm cannot be observed");
             var workspace=ReachWorkspaceReader.ReadFile(Path.Combine(root,"final/workspace.json"));

@@ -146,7 +146,8 @@ enum ReachPalmPath {
             }
             let recovering = lastRow.map { !$0.isPalmPathPoint } ?? false
             var connected = false
-            if let previous = lastPalm, let prevPoint = previous.position?.vector {
+            if let previous = lastPalm, let prevPoint = previous.position?.vector,
+               (previous.jointMethod == "wrist") == (row.jointMethod == "wrist") {
                 let dt = row.time - previous.time
                 let distance = simd_distance(point, prevPoint)
                 if previous.isWristReferencedPathPoint || row.isWristReferencedPathPoint {
@@ -281,7 +282,35 @@ struct ReachWorkspaceArm: Codable {
     // Directional boundary for reach amplification. Built only from a usable assumedRegion.
     var boundaryModel: ReachBoundaryModel? = nil
 }
+struct ReachRange: Codable, Equatable {
+    enum Source: String, Codable { case observedTrajectory, kinematicEstimate }
+    let hand: AffectedHand
+    let frameID: String
+    let units: String
+    let source: Source
+    let positions: [Position3D]
+}
+
 struct ReachWorkspaceResult: Codable {
+    var reachRange: ReachRange? = nil
+
+    /// Project the protocol-specific evidence into a common measurement-local range.
+    var derivedReachRange: ReachRange? {
+        guard let frame else { return nil }
+        switch measurementProtocol {
+        case .affectedThreePlaneV1:
+            guard let workspace = affectedArm?.workspace else { return nil }
+            return ReachRange(hand: workspace.hand, frameID: workspace.frameID, units: frame.units,
+                              source: .observedTrajectory, positions: workspace.points.map(\.position))
+        case .unaffectedForwardKinematicsV1:
+            guard let model = modeledReach else { return nil }
+            return ReachRange(hand: model.hand, frameID: model.frameID, units: frame.units,
+                              source: .kinematicEstimate, positions: model.points.map(\.position))
+        case nil:
+            return nil
+        }
+    }
+
     var schemaVersion = 1
     var measurementProtocol: ReachMeasurementProtocol? = nil
     var modeledReach: ReachKinematicEstimate? = nil
@@ -315,6 +344,7 @@ enum ReachWorkspaceBuilder {
                 result.modeledReach = try ReachKinematicBuilder.build(measurement,parameters:parameters)
             }
             result.arms = raw.arms.map { .init(hand:$0.hand,workflowStatus:$0.workflowStatus,completionReasons:[],workspace:nil) }
+            result.reachRange = result.derivedReachRange
             return result
         }
         for hand in AffectedHand.allCases {
@@ -383,6 +413,7 @@ enum ReachWorkspaceBuilder {
             }
             result.arms.append(.init(hand:hand,workflowStatus:arm?.workflowStatus ?? "notStarted",completionReasons:arm?.report?.routes ?? [],workspace:workspace,assumedRegion:assumed,boundaryModel:boundary))
         }
+        result.reachRange = result.derivedReachRange
         return result
     }
 }

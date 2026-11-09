@@ -225,13 +225,12 @@ namespace SuperVision.ExperimentalClimb {
                         run.Holds[i].GetComponent<SuperVision.Climbing.HoldFeedbackController>().SetCourseAccent(active||p.Completed?ChallengeAccent:Color.Lerp(ChallengeAccent,Color.gray,.65f));
                     }
                 }
-                if(!plan.IsAvailable(i))color=new Color(.55f,.57f,.55f,.45f);
                 if(run.Motor.Grips.Held(0)==i||run.Motor.Grips.Held(1)==i) {
-                    float remaining=Mathf.Max(0,plan.PullLimitFor(i)-run.Motor.Height);
+                    float remaining=Mathf.Max(0,run.RuntimePullLimitFor(i)-run.Motor.Height);
                     text+="\n"+(remaining<=.001f?"END":"PULL · "+Mathf.CeilToInt(remaining*100)+"cm");
                     if(remaining<=.001f){
                         color=new Color(1,.8f,.3f);
-                        if(!endpointReported[i]){endpointReported[i]=true;Debug.Log("[HoldEndpoint] hold="+i+" height="+run.Motor.Height+" limit="+plan.PullLimitFor(i));}
+                        if(!endpointReported[i]){endpointReported[i]=true;Debug.Log("[HoldEndpoint] hold="+i+" height="+run.Motor.Height+" limit="+run.RuntimePullLimitFor(i));}
                     }
                 }
                 if(labels==null)continue;

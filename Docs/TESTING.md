@@ -9,7 +9,7 @@
 5. Unity가 패키지를 로드하도록 둡니다. 현재 `Packages/manifest.json`에서 확인한 핵심 버전: `com.unity.xr.visionos 3.3.1`, `com.unity.xr.hands 1.7.3`, `com.unity.xr.interaction.toolkit 3.3.2`, `com.unity.render-pipelines.universal 17.3.0`.
 6. 프로젝트에서 `.meta`가 사라지거나 GUID가 바뀌지 않았는지 확인합니다.
 
-**Scene 주의:** 기본 `EditorBuildSettings.asset`에는 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`가 등록되어 있습니다. 측정 전용 Build Profile은 `ReachMeasurement_Preview` 하나만 override합니다.
+**Scene 주의:** 기본 `EditorBuildSettings.asset`과 `ReachMeasure-visionOS` Build Profile에는 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`가 모두 등록되어 있습니다. Forest 씬은 게임 시작 시 additive로 로드됩니다.
 
 ## 2. 환경별 테스트 매트릭스
 
@@ -87,7 +87,7 @@ Editor 가상 손은 실제 관절 유효성과 기기 추적을 검증하지 �
 
 ### Vision Pro에서 남은 확인
 
-- 측정 전용 profile은 `ReachMeasurement_Preview` 하나로 Device 대상으로 빌드합니다.
+- 측정 후 게임 시작까지 확인할 Device 빌드는 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`를 포함하는 `ReachMeasure-visionOS` profile로 빌드합니다. 순수 측정 검증은 별도 복제 profile을 사용합니다.
 - 선택 손의 파랑 손목·노랑 관절·초록 중간점이 실제 손을 따라가는지 확인합니다.
 - 손을 가리거나 관절 입력을 잃으면 점과 유효 입력이 중단되는지 확인합니다.
 - 1번에서는 머리를 돌려도 기록 궤적이 실공간에 유지되고, 누락 구간이 선으로 연결되지 않는지 확인합니다.

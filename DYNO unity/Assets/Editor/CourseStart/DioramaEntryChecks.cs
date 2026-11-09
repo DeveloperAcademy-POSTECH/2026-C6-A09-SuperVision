@@ -65,6 +65,10 @@ public static class DioramaEntryChecks
             if(controller==null){controller=UnityEngine.Object.FindFirstObjectByType<DevelopmentCourseController>();if(controller==null)return;Begin(now);}
             if(clearing)
             {
+                if (controller.CurrentPhase != DevelopmentCourseController.Phase.Title) {
+                    Check(now-clearAt<15, "Return transition stalled");
+                    return;
+                }
                 if(now-clearAt<.2)return;
                 Check(UnityEngine.Object.FindObjectsByType<DioramaEntrySequence>(FindObjectsSortMode.None).Length==0,"Orphan entry after cancellation");
                 Check(UnityEngine.Object.FindObjectsByType<MountainMapSceneView>(FindObjectsSortMode.None).Length==0,"Orphan map after cancellation");

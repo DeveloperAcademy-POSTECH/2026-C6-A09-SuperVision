@@ -10,6 +10,7 @@ struct ContentView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @State private var review = ReachPathReview.shared
     @State private var openingGame = false
+    @State private var gameLaunchProgress: String?
     @State private var gameLaunchError: String?
     @State private var showsRecognitionCheck = false
     private let recognizedColor = Color(red: 244/255, green: 1, blue: 217/255)
@@ -253,7 +254,7 @@ struct ContentView: View {
         if session.usesHeadFixedROM {
             return session.phase == .measuring
                 ? ReachGuidanceCopy.movement(session.currentRoute)
-                : ReachGuidanceCopy.prepare(session.currentRoute)
+                : ReachGuidanceCopy.preparation
         }
         if session.usesBallGuidance {
             return session.phase == .measuring ? "공을 눈으로 따라가세요." : (session.routeIndex > 0 ? "한 번 더 공을 향해 팔을 뻗어주세요" : "공을 향해 팔을 뻗어주세요")
@@ -304,7 +305,7 @@ struct ContentView: View {
         if session.isShowingDemonstration { return "공을 눈으로 따라가세요." }
         if session.showsStartRecognitionCheck || session.showsMovementCompletionCheck { return "✓" }
         if session.isAnnouncingMovement { return session.pendingMovementTrackingHint ?? ReachGuidanceCopy.movement(session.currentRoute) }
-        if session.isGuidingReturn { return ReachGuidanceCopy.movement(session.currentRoute) }
+        if session.isGuidingReturn { return session.showsReturnReminder ? ReachGuidanceCopy.returnReminder : ReachGuidanceCopy.movement(session.currentRoute) }
         if session.phase == .calibrating, let hint = session.visiblePreparationHint { return hint }
         if needsHandRecovery { return "환측 손을 다시 보여주세요" }
         return movementInstruction
@@ -438,19 +439,26 @@ struct ContentView: View {
     @ViewBuilder private var results: some View {
         if let raw = measurement.record, measurement.savedRecordCommitVerified,
            let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
-            let hasGame = Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true && !raw.isSynthetic
+            let hasGame = DYNOAppCapabilities.supportsMeasuredGame && !raw.isSynthetic
+            let actionState = resultActionState(hasGame: hasGame)
             ReachMeasuredResultView(record: raw, result: result,
-                                    buttonTitle: hasGame ? (openingGame ? "게임 준비 중…" : "게임 시작하기") : "측정 마치기",
-                                    launchError: gameLaunchError) {
-                guard !openingGame, !measurement.hasUnsavedData else { return }
+                                    buttonTitle: hasGame ? "게임 시작하기" : "측정 마치기",
+                                    actionState: actionState,
+                                    launchError: gameLaunchError,
+                                    onRetrySave: measurement.canRetrySave ? {
+                                        Task { _ = await measurement.retrySave() }
+                                    } : nil) {
+                guard actionState.canContinue else { return }
                 openingGame = true
-                gameLaunchError = nil
+                gameLaunchError = nil; gameLaunchProgress = nil
                 Task { @MainActor in
-                    defer { openingGame = false }
+                    defer { openingGame = false; gameLaunchProgress = nil }
                     if hasGame {
                         if let message = await openClimbingGame(result: result, openSpace: openSpace, dismissSpace: dismissSpace, didDismiss: {
                             review.leaveSpace()
                             session.spaceIsOpen = false
+                        }, progress: { message in
+                            gameLaunchProgress = message
                         }) {
                             gameLaunchError = message
                             return
@@ -466,7 +474,6 @@ struct ContentView: View {
                     if !hasGame { dismissWindow(id: "rehab-settings") }
                 }
             }
-            .disabled(measurement.hasUnsavedData || openingGame || (session.spaceIsOpen && !review.inOriginalSpace) || session.isOpening)
             .onAppear {
                 if !measurement.isViewingSavedRecord {
                     ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID)
@@ -485,6 +492,26 @@ struct ContentView: View {
         } else {
             Text("완료된 측정 결과가 없어요.").font(.headline)
         }
+    }
+    private func resultActionState(hasGame: Bool) -> ReachResultActionState {
+        if openingGame { return .loading(gameLaunchProgress ?? "클라이밍 환경을 준비하고 있어요.") }
+        switch measurement.storageState {
+        case .saving:
+            return .loading(measurement.storageMessage.isEmpty ? "측정 결과를 저장하고 있어요." : measurement.storageMessage)
+        case .failed:
+            return .blocked("측정 결과 저장이 완료되지 않았어요. 저장을 마친 뒤 게임을 시작할 수 있어요.")
+        case .idle, .saved:
+            break
+        }
+        if measurement.hasUnsavedData {
+            return .loading("측정 결과를 저장하고 있어요.")
+        }
+        guard hasGame else { return .ready }
+        if session.isOpening { return .loading("측정 공간 상태를 확인하고 있어요.") }
+        if session.spaceIsOpen && !review.inOriginalSpace {
+            return .loading("측정 공간을 정리하고 있어요.")
+        }
+        return .ready
     }
     private var failure: some View {
         ReachWindowHeading(title: "측정을 진행할 수 없어요", subtitle: session.errorMessage ?? "손 추적 상태를 확인해주세요.")
@@ -524,7 +551,7 @@ struct ContentView: View {
     // competing RealityKit/ARKit space alongside Unity's XR session.
     private func openMeasurementSpace() async -> OpenImmersiveSpaceAction.Result {
         // A sensor packet cannot distinguish a running game from the measurement space.
-        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
+        if DYNOAppCapabilities.supportsMeasuredGame {
             return await openSpace(id: "ReachMeasurementSpace")
         }
         let (data, received) = ReachUnityTransport.readSensors()

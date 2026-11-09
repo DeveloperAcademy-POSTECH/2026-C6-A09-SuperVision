@@ -9,7 +9,9 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;
+        public const float AdditionalHoldPullDistance=.30f;
         public IClimbLayout Layout {get;private set;}
+        public int AffectedHand {get;set;}=-1;
         public bool VisualsFitted {get;private set;}
         public readonly List<ClimbingHold> Holds=new List<ClimbingHold>();
         readonly List<HoldFeedbackController> feedback=new List<HoldFeedbackController>();
@@ -92,7 +94,7 @@ namespace SuperVision.ExperimentalClimb
         public int CourseUsed => UsedHoldCount+(Rope?.StoneRun?.UsedHoldCount ?? 0)+(Rope?.MainRun?.CourseUsed ?? 0);
         public int CourseCount => Count+(preparedRope?.StoneRun?.Count ?? 0)+(preparedRope?.MainRun?.CourseCount ?? 0);
         public float Height(int hold)=>Layout[hold].position.y;
-        public float Distance(int hold,Vector3 contact)=>contacts.Count==Holds.Count&&(!(Layout is PersonalizedCourse personal)||personal.IsAvailable(hold))?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
+        public float Distance(int hold,Vector3 contact)=>hold>=0&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
 #endif
@@ -121,8 +123,9 @@ namespace SuperVision.ExperimentalClimb
 #endif
             gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
-            if(layout is PersonalizedCourse personal){Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=personal.PullLimitFor;}
+            if(layout is PersonalizedCourse personal){AffectedHand=personal.Input.affectedSide=="left"?0:personal.Input.affectedSide=="right"?1:-1;Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=RuntimePullLimitFor;}
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
+            gameObject.AddComponent<HoldContactDiagnostic>().Run=this;
             RefreshFeedback();
         }
         public void ResetStageStart()
@@ -134,6 +137,11 @@ namespace SuperVision.ExperimentalClimb
             movingRoot.localPosition=Vector3.zero;
             HasGrabbed=false;
         }
+        // Keep planner reach proofs unchanged; only the runtime pull allowance grows.
+        // Evaluate the live cap each time because real-palm support can lower it.
+        public float RuntimePullLimitFor(int hold) => Layout is PersonalizedCourse personal
+            ? Mathf.Min(Layout.GoalHeight,personal.PullLimitFor(hold)+AdditionalHoldPullDistance)
+            : Layout.GoalHeight;
         public void SetPaused(bool paused)
         {
             if(IsPaused==paused)return;
@@ -244,8 +252,7 @@ namespace SuperVision.ExperimentalClimb
                 if(Layout is PersonalizedCourse generated && generated.Generated&&!Motor.Completed) {
                     for(int h=0;h<2;h++) {
                         int held=Motor.Grips.Held(h);var hand=h==0?left:right;
-                        if(!hand.measurementPalmKnown||(held<0&&hand.tracked&&!generated.MeasuredPalmSupported(h,hand.measurementPalm)))hand.tracked=false;
-                        if(held>=0&&hand.tracked)generated.ConstrainRealPull(held,h,Motor.Height,hand.measurementPalm);
+                        if((AffectedHand<0||h==AffectedHand)&&held>=0&&hand.tracked&&hand.measurementPalmKnown)generated.ConstrainRealPull(held,h,Motor.Height,hand.measurementPalm);
                         if(h==0)left=hand;else right=hand;
                     }
                 }
@@ -307,9 +314,8 @@ namespace SuperVision.ExperimentalClimb
             if(initializeVisibility)courseVisibility=new float[feedback.Count];
             for(int i=0;i<feedback.Count;i++)
             {
-                bool available=!(Layout is PersonalizedCourse personal)||personal.IsAvailable(i);
-                // Preview geometry stays present. Contact eligibility remains controlled by Distance().
-                float target=available?1f:.12f;
+                // Challenge progress is guidance, never a visibility or contact lock.
+                float target=1f;
                 courseVisibility[i]=initializeVisibility?target:Mathf.MoveTowards(courseVisibility[i],target,Time.unscaledDeltaTime/.65f);
                 bool held=Motor.Grips.Held(0)==i||Motor.Grips.Held(1)==i;
                 bool Near(int hand) {

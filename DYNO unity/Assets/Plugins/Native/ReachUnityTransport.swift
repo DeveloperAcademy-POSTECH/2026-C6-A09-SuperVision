@@ -10,6 +10,25 @@ public enum ReachUnityTransport {
     nonisolated(unsafe) private static var display = Data()
     nonisolated(unsafe) private static var displayVersion: UInt64 = 0
     nonisolated(unsafe) private static var controls: Int32 = 0
+    nonisolated(unsafe) private static var instructionImage = Data()
+    nonisolated(unsafe) private static var instructionRevision: Int64 = 0
+
+    public static func publishInstructionImage(_ image: Data) -> Int64 {
+        lock.withLock {
+            instructionImage = image
+            instructionRevision += 1
+            return instructionRevision
+        }
+    }
+
+    fileprivate static func copyInstructionImage(_ revision: Int64, _ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+        lock.lock(); defer { lock.unlock() }
+        guard revision == instructionRevision else { return 0 }
+        guard let output, capacity >= instructionImage.count else { return -Int32(instructionImage.count) }
+        instructionImage.copyBytes(to: output, count: instructionImage.count)
+        return Int32(instructionImage.count)
+    }
+
     public static func readSensors() -> (Data, Double) {
         lock.lock(); defer { lock.unlock() }; return (sensor, received)
     }
@@ -37,4 +56,9 @@ public enum ReachUnityTransport {
 @_cdecl("RC_ReachRenderVersion") public func rcReachRenderVersion() -> UInt64 { ReachUnityTransport.renderVersion() }
 @_cdecl("RC_ReachCopyRender") public func rcReachCopyRender(_ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
     ReachUnityTransport.copyRender(output, capacity)
+}
+
+@_cdecl("RC_ReachCopyInstructionImage")
+public func rcReachCopyInstructionImage(_ revision: Int64, _ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+    ReachUnityTransport.copyInstructionImage(revision, output, capacity)
 }

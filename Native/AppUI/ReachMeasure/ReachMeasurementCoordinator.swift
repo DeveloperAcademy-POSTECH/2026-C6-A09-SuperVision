@@ -113,7 +113,7 @@ final class ReachMeasurementCoordinator {
             guard simd_length(forward) > 0.1 else { recognizedHands = [:]; resetRecognitionHold(); return }
             let heading = simd_normalize(forward)
             recognizedHands = hands.filter { _, observation in
-                guard observation.tracking.positionSource == "trackedPalmCenter",
+                guard observation.tracking.isDirectGuidancePoint,
                       let palm = observation.position, ReachSession.isHandVisible(palm, from: head) else { return false }
                 let offset = SIMD2(palm.x - head.columns.3.x, palm.z - head.columns.3.z)
                 return simd_dot(offset, heading) >= 0.32 && palm.y - head.columns.3.y >= ReachSession.lowestReadyPalmHeight

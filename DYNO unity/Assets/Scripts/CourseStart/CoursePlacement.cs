@@ -72,13 +72,20 @@ namespace SuperVision.CourseStart
     {
         // Capture once as soon as tracking and a horizontal heading are available.
         // Head motion is expected; repeated reads do not prove source freshness.
+        public bool CanPlaceWithFallback(CourseHeadSample sample) =>
+            sample.valid && sample.hasHorizontalForward &&
+            (!sample.requiresFreshPose || sample.freshPose);
+
         public bool Observe(CourseHeadSample sample,out CourseHeadSample ready)
         {
             ready=sample;
-            // Floor classification can arrive late (and is absent in Simulator). Use it when
-            // available, but never prevent a playable course solely because it is unavailable;
-            // PlaceholderCourseView then uses its documented eye-height fallback.
-            return sample.valid&&sample.hasHorizontalForward&&(!sample.requiresFreshPose||sample.freshPose);
+            bool placementReady = CanPlaceWithFallback(sample);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            // Prefer an ARKit Floor plane during initial placement. Never substitute a desk
+            // or another unclassified horizontal plane before the timeout fallback path.
+            placementReady &= sample.hasFloor;
+#endif
+            return placementReady;
         }
     }
 }

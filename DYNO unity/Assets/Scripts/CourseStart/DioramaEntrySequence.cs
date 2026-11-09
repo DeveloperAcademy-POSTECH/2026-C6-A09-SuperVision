@@ -17,7 +17,7 @@ namespace SuperVision.CourseStart
         public float ProximityTurns { get; private set; }
         public Transform RockVisual => rock;
         public Vector3 TouchPoint => map != null ? map.transform.TransformPoint(map.ModelBounds.center) : Vector3.zero;
-        public const float FlightSeconds = .85f, ShrinkSeconds = 1.15f, GrowthSeconds = 3.6f, HoldRevealSeconds = .45f;
+        public const float FlightSeconds = .85f, ShrinkSeconds = 1.15f, GrowthSeconds = 3.6f, HoldRevealSeconds = 2.4f;
         PlaceholderCourseView course;
         MountainMapPublisher publisher;
         MountainMapSceneView map;
@@ -111,7 +111,7 @@ namespace SuperVision.CourseStart
             if(CurrentStage==Stage.Arriving)
             {
                 float t=Ease(age/.8f);
-                course.SetFloorReveal(t);course.SetEnvironmentReveal(t);
+                course.SetFloorReveal(1);course.SetEnvironmentReveal(1);
                 rockMaterial.SetFloat("_Opacity",t);
                 SetMiniature(0,Mathf.Max(.001f,1.30f*Ease(Mathf.InverseLerp(.25f,.8f,age))));
                 if(age>=.8f){rockMaterial.SetFloat("_ZWrite",1);rockMaterial.renderQueue=2000;Next(Stage.WaitingForTouch);}

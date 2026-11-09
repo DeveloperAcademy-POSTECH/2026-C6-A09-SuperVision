@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// The app root can be rebuilt when a measurement or game space closes. Keep the
+/// launch splash scoped to one app process rather than to one SwiftUI view instance.
+@MainActor
+enum DynoSplashPresentation {
+    private static var hasPresented = false
+
+    static func claim() -> Bool {
+        guard !hasPresented else { return false }
+        hasPresented = true
+        return true
+    }
+}
+
 struct DynoSplashView: View {
     @State private var isFloating = false
 

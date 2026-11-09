@@ -115,3 +115,16 @@ DTO는 공개 타입이다. Reader는 UI나 네이티브 추적을 시작하지 
 새 `arms[].assumedRegion`은 최대 도달 프로토콜의 경계 대리 표본, 방향별 패치, 방사상 내부 가정 및 inwardMargin을 제공한다. 기존 workspace의 관측 조회 의미는 그대로다. `AssumedReachRegionReader.QueryArm`은 observed/interpolated/excluded 근거를 우선하고 그 밖에서 assumedReachable/unknown을 구분한다. 축소 모델 내부·경계·외부는 `Query(region, ..., contracted:true)`로 별도 확인한다. 예전 파일의 선택 필드는 실제 null로 읽힌다. 새 예제와 전체 C#/Swift 계약·알고리즘 비교는 ASSUMED-REACH-REGION.md에 있다.
 
 독립 Unity 사용 시 Assets/Scripts/ReachWorkspace의 세 runtime C# 파일을 함께 가져온다. Reader 한 파일만 복사하면 선택 확장 타입을 찾을 수 없다. C# DTO는 읽기용이며, 원본 기록 보존/저장은 전체 모델을 유지하는 Swift IO 또는 원본 JSON 파일로 수행한다.
+
+## 건측·환측 공통 도달 범위 (#118)
+
+양팔 인식과 이후 세 동작의 결과는 같은 `sessionID`, 별도 `attemptID`의 `workspace.json`에 저장한다.
+두 파일 모두 `reachRange.hand`, `frameID`, `units`, `source`, `positions`를 제공한다.
+좌표는 `frame`의 측정 좌표계 기준 미터 단위이며, Unity에서는 `ReachWorkspaceReader.ReadFile(path).reachRange`로 읽는다.
+
+| 결과 | source | positions의 원본 |
+| --- | --- | --- |
+| 건측 추정 | `kinematicEstimate` | `modeledReach.points[].position` (모델이 생성한 자세별 점) |
+| 환측 실측 기반 | `observedTrajectory` | 해당 손의 `arms[].workspace.points[].position` (채택된 손 관측점) |
+
+기존 v2·v3 파일은 읽을 때 같은 필드를 복원한다. 원본 범위가 없는 중간 저장이나 양손을 함께 기록한 v1에서는 공통 범위가 비어 있다. 추정 모델의 가정·관절 각도와 환측의 구간·관측 근거는 각각 기존 필드에서 확인한다.

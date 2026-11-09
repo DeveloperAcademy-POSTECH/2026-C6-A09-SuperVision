@@ -3,6 +3,7 @@
 macOS + Xcode are required. All generated files live in a temporary directory.
 """
 from pathlib import Path
+from reach_guidance_native import guidance_flags
 import subprocess
 import tempfile
 import argparse
@@ -19,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix='ReachDataFlow-') as folder:
     names = ['ReachGeometry.swift', 'ReachEnvironment.swift', 'ReachWorkspace.swift',
              'AssumedReachRegion.swift', 'ReachWorkspaceStore.swift', 'ReachMeasurementCoordinator.swift']
     binary = temp / 'checks'
-    subprocess.run(['xcrun', 'swiftc', '-module-cache-path', str(temp / 'module-cache'),
+    subprocess.run(['xcrun', 'swiftc', *guidance_flags(temp), '-module-cache-path', str(temp / 'module-cache'),
                     *[str(source / name) for name in names], str(repo / 'Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift'),
                     str(temp / 'ReachSession.swift'),
                     str(repo / 'Tests/ReachDataFlowChecks.swift'), '-o', str(binary)], check=True)

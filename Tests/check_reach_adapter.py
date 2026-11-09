@@ -1,5 +1,6 @@
 """Run the real Swift transport/adapter and verify opt-in bounded diagnostic output."""
 from pathlib import Path
+from reach_guidance_native import guidance_flags
 import subprocess
 import tempfile
 
@@ -21,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix="ReachAdapter-") as folder:
         sources.append(str(copy))
     sources.append(str(repo/"Native/SwiftCore/ReachAmplification/ReachBoundaryModel.swift"))
     exe = root/"checks"
-    subprocess.run(["xcrun", "swiftc", "-parse-as-library", "-module-cache-path", str(root/"cache"),
+    subprocess.run(["xcrun", "swiftc", *guidance_flags(root), "-parse-as-library", "-module-cache-path", str(root/"cache"),
                     *sources, "-o", str(exe)], check=True)
     plain = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
     assert "[ReachDevice]" not in plain.stdout

@@ -7,7 +7,7 @@ start=s.index('@_cdecl("RC_DevelopmentPublishSession")')
 end=s.index('@_cdecl("RC_DevelopmentVolume")',start)
 source=s[start:end].replace('UserDefaults.standard','checkDefaults')
 swift='''import Foundation
-var developmentLauncherEnabled = true
+var measuredGameFlowEnabled = true
 let checkDefaults = UserDefaults(suiteName: "DYNO.MergePrep.ABI.Check")!
 checkDefaults.removePersistentDomain(forName: "DYNO.MergePrep.ABI.Check")
 '''+source+'''
@@ -25,7 +25,7 @@ precondition(checkDefaults.integer(forKey: "DYNO.Development.total") == 20)
 precondition(checkDefaults.integer(forKey: "DYNO.Development.duration") == 180)
 precondition(checkDefaults.integer(forKey: "DYNO.Development.ropePhase") == 0)
 precondition(!checkDefaults.bool(forKey: "DYNO.Development.showCheckpointFlag"))
-developmentLauncherEnabled = false
+measuredGameFlowEnabled = false
 callExtended()
 precondition(checkDefaults.float(forKey: "DYNO.Development.remaining") == 123.25)
 precondition(checkDefaults.integer(forKey: "DYNO.Development.duration") == 180)

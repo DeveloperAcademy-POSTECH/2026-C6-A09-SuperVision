@@ -23,11 +23,10 @@ import Observation
                 coordinator.activate(dismiss: { await dismissSpace() },
                     hideWindow: { dismissWindow(id: "rehab-settings") },
                     showWindow: {
-                        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
-                            openWindow(id: "rehab-settings", value: "rehab-settings")
-                        } else {
-                            openWindow(id: "rehab-settings")
-                        }
+                        // Measurement exports always register the typed settings
+                        // window.  This no longer depends on a development-launcher
+                        // plist switch, so Release resumes the same measured flow.
+                        openWindow(id: "rehab-settings", value: "rehab-settings")
                     })
             }
             .safeAreaInset(edge: .top) {
@@ -43,24 +42,29 @@ import Observation
 @MainActor private final class ReachUnityCoordinator {
     static let shared = ReachUnityCoordinator()
     let session = ReachSession()
+    private let instructionRenderer = ReachBallInstructionRenderer()
     lazy var measurement = ReachMeasurementCoordinator(session:session)
     private var lifecycle: Task<Void,Never>?
     private var runner: Task<Void,Never>?
     private var dismiss: (() async -> Void)?
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
-    private let guidanceVoice = ReachGuidanceVoice.shared
+    private var spokenAttempt: String?
+    private var completedCue = -1
     private var terminalHandled = false
     private var publishedReview: (key: String, selection: Int)?
-    private var sawSpace = false
     private var sawSystemSpace = false
+    private var systemSpaceDisconnectedSince: CFTimeInterval?
     func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
         self.dismiss = dismiss
         self.hideWindow = hideWindow; self.showWindow = showWindow
         if !session.spaceIsOpen { ReachMeasurementImmersion.setMeasuring(false) }
         if session.mainWindowHidden && session.active { hideWindow() }
         guard lifecycle == nil else { return }
-        guidanceVoice.bind(to: session, attemptID: { [weak self] in self?.measurement.record?.attemptID })
+        session.narrationFinished = { [weak self] cue in
+            guard let self, let frame = session.frameID, spokenAttempt == frame else { return false }
+            return completedCue >= cue
+        }
         lifecycle = Task {
             while !Task.isCancelled {
                 if session.active { terminalHandled = false }
@@ -73,20 +77,30 @@ import Observation
                     let frame = try? JSONDecoder().decode(UnitySensorFrame.self,from: data)
                     let now = CACurrentMediaTime()
                     measurement.observeHands(frame.map { HandTrackingService.observations(frame:$0,received:received,now:now) } ?? [:], now:now, head:frame.flatMap { $0.headValid ? unityMatrix($0.head) : nil })
+                    // Keep Unity narration completion in sync with the current
+                    // measurement attempt.  It is a presentation signal only:
+                    // transient provider restarts must not close the space.
                     let fresh = now-received >= 0 && now-received < 0.25
-                    let ready = fresh && frame?.immersiveReady == true
-                    if ready { sawSpace = true }
-                    // Unity can stop sending frames when the system closes its space.
-                    // Use UIKit's real connected scene lifecycle, not frame age, to end it.
+                    spokenAttempt = fresh ? frame?.narrationAttempt : nil
+                    completedCue = fresh ? frame?.completedCue ?? -1 : -1
+                    // A provider can briefly restart while visionOS changes spaces.
+                    // That is not a closed measurement session.  Only a sustained
+                    // UIKit immersive-scene disconnect closes the measurement.
                     let systemSpaceConnected = UIApplication.shared.connectedScenes.contains {
                         $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" && $0.activationState != .unattached
                     }
-                    if systemSpaceConnected { sawSystemSpace = true }
-                    if sawSystemSpace && !systemSpaceConnected && !session.isOpening {
-                        session.spaceClosed()
-                    } else if sawSpace && fresh && frame?.immersiveReady == false && !session.isOpening {
-                        session.spaceClosed()
-                    } else if session.active && runner == nil {
+                    if systemSpaceConnected {
+                        sawSystemSpace = true
+                        systemSpaceDisconnectedSince = nil
+                    } else if sawSystemSpace && !session.isOpening {
+                        if systemSpaceDisconnectedSince == nil { systemSpaceDisconnectedSince = now }
+                        if let disconnectedAt = systemSpaceDisconnectedSince, now - disconnectedAt >= 0.75 {
+                            session.spaceClosed()
+                        }
+                    }
+                    // Keep the sensor loop independent from lifecycle observation.
+                    // Otherwise a connected immersive scene prevents hand ticks.
+                    if session.active && runner == nil {
                         runner = Task { await session.run() }
                     }
                     if !terminalHandled && (session.phase == .completed || session.phase == .failed) {
@@ -120,7 +134,7 @@ import Observation
                     if ReachPathReview.shared.inOriginalSpace { ReachPathReview.shared.leaveSpace() }
                     runner?.cancel()
                     if let runner { await runner.value }
-                    runner = nil; sawSpace = false; sawSystemSpace = false
+                    runner = nil; sawSystemSpace = false; systemSpaceDisconnectedSince = nil
                     if !session.isOpening { ReachMeasurementImmersion.setMeasuring(false) }
                 }
                 // Hide as soon as the first Start opens spatial preparation. Keep the
@@ -154,15 +168,16 @@ import Observation
                 if let data = try? JSONEncoder().encode(packet) {
                     ReachUnityTransport.render(data)
                     publishedReview = (paths.key, review.selection)
+                    review.markRenderedInOriginalSpace()
                 }
             }
             return
         }
         publishedReview = nil
-        let packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
-        let interrupted = session.phase == .failed || (session.phase == .completed && session.report?.completed != true)
-        let liveAttempt = measurement.protocolStage == .affected && !measurement.isViewingSavedRecord && !interrupted
-        guidanceVoice.update(packet.spatialProgress, attemptID: liveAttempt ? measurement.record?.attemptID : nil)
+        var packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
+        if let state = packet.spatialProgress {
+            packet.spatialProgress?.panelRevision = instructionRenderer.revision(for: state)
+        }
         if let data = try? JSONEncoder().encode(packet) { ReachUnityTransport.render(data) }
     }
 }

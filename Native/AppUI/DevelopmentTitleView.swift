@@ -12,23 +12,82 @@ import UnityFramework
 import UIKit
 import ARKit
 
-// A single development entry point. Measurement implementation remains owned by ReachMeasure.
-struct DevelopmentTitleView: View {
+// A new immersive space can publish one usable frame while its providers are still
+// restarting.  Starting a course on that frame made the result-to-game transition
+// depend on an accidental narration delay.  Require a short continuous window of
+// fresh head-tracking frames instead of a fixed delay.
+private struct GameSpaceReadiness {
+    private var readySince: CFTimeInterval?
+    private(set) var waitingMessage = "게임 공간의 추적 신호를 기다리고 있어요."
+
+    mutating func accepts(_ frame: UnitySensorFrame?, received: CFTimeInterval,
+                          openedAt: CFTimeInterval, now: CFTimeInterval,
+                          recoveryPending: Bool) -> Bool {
+        if recoveryPending {
+            waitingMessage = "이전 게임을 정리하고 있어요. 잠시 후 다시 시도해 주세요."
+            readySince = nil
+            return false
+        }
+        guard received > openedAt else {
+            waitingMessage = "게임 공간에서 추적 신호가 아직 도착하지 않았어요."
+            readySince = nil
+            return false
+        }
+        guard now - received >= 0, now - received < 0.25 else {
+            waitingMessage = "게임 공간의 추적 신호가 잠시 끊겼어요. 정면을 바라봐 주세요."
+            readySince = nil
+            return false
+        }
+        guard let frame else {
+            waitingMessage = "게임 공간의 추적 정보를 읽지 못했어요."
+            readySince = nil
+            return false
+        }
+        guard frame.immersiveReady else {
+            waitingMessage = "게임 공간이 아직 활성화되지 않았어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
+            readySince = nil
+            return false
+        }
+        guard frame.headValid else {
+            waitingMessage = "머리 위치를 안정적으로 추적하지 못했어요. 편안히 앉아 정면을 바라봐 주세요."
+            readySince = nil
+            return false
+        }
+        if readySince == nil { readySince = now }
+        waitingMessage = "추적 신호를 안정화하고 있어요."
+        return now - (readySince ?? now) >= 0.5
+    }
+}
+
+// A single development entry point. It is deliberately excluded from every
+// Release configuration; the measured result-to-game transition below remains
+// available in all builds.
+#if DYNO_DEVELOPMENT_LAUNCHER
+@MainActor struct DevelopmentTitleView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
+    @ObservedObject private var authorization = StartupARAuthorization.shared
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
-    @State private var longReach = false
     @State private var phase = 0
     @State private var gameSessionPresent = false
     @State private var pending = false
     @State private var opening = false
-    @State private var showSplash = true
+    @State private var showSplash: Bool
+    @State private var authorizationTimedOut = false
     @State private var launchError: String?
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
+    init() {
+        _showSplash = State(initialValue: DynoSplashPresentation.claim())
+    }
+
     private var hiddenForGame: Bool { gameSessionPresent && !recovery.suspended }
+    private var authorizationBlocksLaunch: Bool {
+        authorization.requesting || authorization.denied || authorizationTimedOut
+    }
 
     var body: some View {
         Group {
@@ -44,18 +103,56 @@ struct DevelopmentTitleView: View {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("편안히 정면을 보고 리치를 선택하세요.")
-                        HStack(spacing: 16) {
-                            reachButton("짧은 리치", value: false)
-                            reachButton("긴 리치", value: true)
+                        Text("긴 코스 · 약 10.6m").foregroundStyle(.secondary)
+                        Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(opening || authorizationBlocksLaunch)
+                        Picker("개발용 잡기 방식", selection: $gripMode) {
+                            Text("터치로 잡기").tag(0)
+                            Text("주먹으로 잡기").tag(1)
+                        }.pickerStyle(.segmented).disabled(pending || opening)
+                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
+                            AppAudio.shared.playButton()
+                            Task { await startGame() }
                         }
-                        .disabled(opening)
-                        Button("게임 시작") { Task { await startGame() } }
-                            .buttonStyle(.borderedProminent).disabled(pending || opening)
+                        .disabled(pending || opening || authorizationBlocksLaunch)
+                        Button("부유섬 맵 테스트") {
+                            AppAudio.shared.playButton()
+                            Task { await startGame(command: 12) }
+                        }
+                        .disabled(pending || opening || authorizationBlocksLaunch)
+                        if authorization.requesting {
+                            ProgressView("손 추적과 주변 환경 권한을 확인하고 있어요…")
+                                .font(.footnote)
+                        }
+                        if authorizationTimedOut {
+                            VStack(spacing: 8) {
+                                Text("권한 요청이 오래 걸리고 있어요. 권한을 다시 확인해 주세요.")
+                                    .font(.footnote).foregroundStyle(.orange)
+                                Button("권한 요청 다시 시도") {
+                                    AppAudio.shared.playButton()
+                                    requestAuthorization(retry: true)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        if authorization.denied {
+                            VStack(spacing: 8) {
+                                Text("손 추적과 주변 환경 접근을 허용해야 측정과 게임을 이용할 수 있어요. 설정에서 DYNO의 권한을 확인해 주세요.")
+                                    .font(.footnote).foregroundStyle(.orange)
+                                Button("권한 다시 확인") {
+                                    AppAudio.shared.playButton()
+                                    requestAuthorization(retry: true)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
                         if let launchError { Text(launchError).foregroundStyle(.red).font(.footnote) }
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
                         }
+                        Text("측정 없이 내장 더미로 플레이합니다. 긴 코스 5개 중 하나를 무작위로 선택합니다.")
+                            .font(.footnote).foregroundStyle(.orange)
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
                         Text(UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
@@ -71,9 +168,15 @@ struct DevelopmentTitleView: View {
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
         .task {
-            try? await Task.sleep(for: .milliseconds(1400))
+            guard showSplash else { return }
+            // Let the splash appear before presenting system authorization sheets.
+            try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+            requestAuthorization()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Initial activation must follow the splash task's ordering too.
+            if phase == .active && !showSplash { requestAuthorization() }
         }
         .onReceive(clock) { _ in
             guard !opening else { return }
@@ -89,18 +192,38 @@ struct DevelopmentTitleView: View {
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
     }
-    private func reachButton(_ title: String, value: Bool) -> some View {
-        Button {
-            longReach = value
-        } label: {
-            Label(title, systemImage: longReach == value ? "checkmark.circle.fill" : "circle")
-                .frame(minWidth: 140, minHeight: 48)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.bordered)
-        .accessibilityAddTraits(longReach == value ? .isSelected : [])
-    }
 
+    // The development title intentionally waits for authorization after the
+    // three-second splash.  A stalled system request must not keep the app on
+    // the splash forever, so reveal the title after a bounded wait and leave
+    // its measurement/game actions disabled until the request is resolved.
+    private func requestAuthorization(retry: Bool = false) {
+        authorizationTimedOut = false
+        Task { @MainActor in
+            let timeout = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(12))
+                guard !Task.isCancelled, authorization.requesting else { return }
+                authorizationTimedOut = true
+                if showSplash {
+                    withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+                }
+                print("[StartupAuthorization] Request timed out; title remains available for retry")
+            }
+
+            if retry {
+                await authorization.retry()
+            } else {
+                await authorization.requestIfNeeded()
+            }
+            timeout.cancel()
+
+            guard !Task.isCancelled else { return }
+            authorizationTimedOut = false
+            if showSplash {
+                withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+            }
+        }
+    }
     private var retainedGamePanel: some View {
         VStack(spacing: 20) {
             Text(recovery.suspendedPhase == 8 ? "게임 결과가 남아 있어요" : "게임이 일시정지되었어요").font(.title.bold())
@@ -123,19 +246,11 @@ struct DevelopmentTitleView: View {
             if let error = recovery.resumeError { Text(error).font(.footnote).foregroundStyle(.secondary) }
         }.padding(30).frame(width: 540, height: 380).glassBackgroundEffect()
     }
-    @MainActor private func startGame() async {
+    @MainActor private func startGame(command: Int = 1) async {
         guard !opening && !pending else { return }
-        gripMode = 0
         opening = true; launchError = nil
         defer { opening = false }
-        #if !targetEnvironment(simulator)
-        let permission = await ARKitSession().requestAuthorization(for: [.handTracking])
-        guard permission[.handTracking] == .allowed else {
-            launchError = "손 추적을 허용해야 등반할 수 있어요. 설정의 개인정보 보호 및 보안에서 DYNO Floating Demo의 손 추적을 켜 주세요."
-            return
-        }
-        #endif
-        launchError = await openClimbingGame(result: nil, directCommand: longReach ? 15 : 12, openSpace: openSpace, dismissSpace: dismissSpace)
+        launchError = await openClimbingGame(result: nil, directCommand: command, openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
@@ -152,14 +267,22 @@ struct DevelopmentTitleView: View {
     }
 
 }
+#endif
 
 // Both title and measurement results enter the same mixed Unity game space.
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, directCommand: Int = 1, openSpace: OpenImmersiveSpaceAction,
-                                 dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil) async -> String? {
+                                 dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil,
+                                 progress: (String) -> Void = { _ in }) async -> String? {
     let defaults = UserDefaults.standard
     let recovery = DevelopmentSessionRecovery.shared
     guard recovery.beginTransition() else { return "게임 공간 전환이 진행 중이에요. 잠시 후 다시 시도해 주세요." }
     defer { recovery.endTransition() }
+    var lastProgress = ""
+    func reportProgress(_ message: String) {
+        guard lastProgress != message else { return }
+        lastProgress = message
+        progress(message)
+    }
     let right = result?.affectedSide != .left
     if let result {
         guard result.workflowStatus == "completed", !result.isSynthetic,
@@ -171,7 +294,14 @@ struct DevelopmentTitleView: View {
         } catch { return "측정 결과를 게임으로 전달하지 못했어요." }
     }
 
-    await prepareDevelopmentReturnToTitle()
+    // A completed measurement is not an active climbing game.  In particular, do
+    // not send command 2 here: it stops the hand provider while the next immersive
+    // space is opening.  The normal Title route still performs its game teardown.
+    if result == nil {
+        reportProgress("이전 게임을 정리하고 있어요.")
+        await prepareDevelopmentReturnToTitle()
+    }
+    reportProgress(result == nil ? "게임 공간을 열고 있어요." : "측정 공간을 정리하고 있어요.")
     await dismissSpace()
     didDismiss?()
     ReachMeasurementImmersion.setMeasuring(false)
@@ -181,32 +311,113 @@ struct DevelopmentTitleView: View {
     default: return "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
     }
     let openedAt = CACurrentMediaTime()
+    // This control starts Unity's hand provider.  It must happen before waiting
+    // for tracking; waiting for provider output first would be circular.
+    ReachUnityTransport.configure(right: right, running: true)
+    reportProgress("손과 머리 추적을 준비하고 있어요.")
+    print("[MeasuredGameTransition] Game space opened; waiting for stable tracking")
     var sentAt: Date?
-    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 8 : 32) {
+    var readiness = GameSpaceReadiness()
+    var preparationFailure: String?
+    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 20 : 45) {
         if let sentAt {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
                 if [2, 3, 5, 9].contains(phase) { return nil }
-                if phase == 4 { break }
+                if phase == 4 {
+                    let status = defaults.string(forKey: "DYNO.Personalized.status")?
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let status, !status.isEmpty {
+                        preparationFailure = "클라이밍 환경 준비가 중단됐어요.\n\(status)"
+                    } else {
+                        preparationFailure = "클라이밍 환경 준비가 중단됐어요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시도해 주세요."
+                    }
+                    break
+                }
+                if let status = defaults.string(forKey: "DYNO.Personalized.status")?
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !status.isEmpty {
+                    reportProgress(status)
+                }
             }
         } else {
             let (data, received) = ReachUnityTransport.readSensors()
-            if received > openedAt && CACurrentMediaTime() - openedAt > 0.2 && CACurrentMediaTime() - received < 0.25,
-               defaults.object(forKey: "DYNO.Development.recoveryCleanup") == nil,
-               let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data), frame.immersiveReady, frame.headValid {
-                ReachUnityTransport.configure(right: right, running: true)
+            let now = CACurrentMediaTime()
+            let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data)
+            if readiness.accepts(frame, received: received, openedAt: openedAt, now: now,
+                                 recoveryPending: defaults.object(forKey: "DYNO.Development.recoveryCleanup") != nil) {
                 recovery.gameRequested()
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()
+                defaults.set("", forKey: "DYNO.Personalized.status")
                 defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")
+                reportProgress("클라이밍 환경과 홀드를 준비하고 있어요.")
+                print("[MeasuredGameTransition] Stable tracking confirmed; start command sent")
                 // The title follows Unity phases directly. Keep measured results open until Unity accepts them.
                 if result == nil { return nil }
+            } else {
+                reportProgress(readiness.waitingMessage)
             }
         }
         try? await Task.sleep(for: .milliseconds(50))
     }
-    await prepareDevelopmentReturnToTitle()
+    if sentAt != nil {
+        await prepareDevelopmentReturnToTitle()
+    } else {
+        cancelPendingDevelopmentGameStart()
+    }
+    defaults.removeObject(forKey: "DYNO.Development.measuredGame")
     await dismissSpace()
     recovery.gameEnded()
-    return "게임 공간을 준비하지 못했어요. 앉은 자리에서 정면을 보고 다시 시도해 주세요."
+    print("[MeasuredGameTransition] Timed out before Unity accepted the game start")
+    return preparationFailure ?? "게임 공간을 준비하는 데 시간이 걸리고 있어요.\n\(readiness.waitingMessage)"
+}
+
+// Authorization can be requested in the title window. Data-provider ownership stays
+// with the existing measurement / Unity immersive sessions; this session never runs providers.
+@MainActor private final class StartupARAuthorization: ObservableObject {
+    static let shared = StartupARAuthorization()
+    @Published private(set) var requesting = false
+    @Published private(set) var denied = false
+    private var session = ARKitSession()
+    private var inFlight: Task<Void, Never>?
+    private var requestGeneration = 0
+
+    func requestIfNeeded() async {
+        if let inFlight { await inFlight.value; return }
+        requestGeneration += 1
+        let generation = requestGeneration
+        requesting = true
+        let authorizationSession = session
+        let task = Task { @MainActor [weak self] in
+            let types: [ARKitSession.AuthorizationType] = [.handTracking, .worldSensing]
+            let current = await authorizationSession.queryAuthorization(for: types)
+            let needed = types.filter { current[$0] == .notDetermined }
+            if !needed.isEmpty { _ = await authorizationSession.requestAuthorization(for: needed) }
+            let final = await authorizationSession.queryAuthorization(for: types)
+            guard let self, self.requestGeneration == generation else { return }
+            self.denied = types.contains { final[$0] == .denied }
+            self.requesting = false
+            self.inFlight = nil
+            print("[StartupAuthorization] Request completed; denied=\(self.denied)")
+        }
+        inFlight = task
+        await task.value
+        if requestGeneration == generation { inFlight = nil }
+    }
+
+    // If visionOS leaves an authorization request pending, ignore that stale
+    // attempt before asking again. The generation guard keeps its late result
+    // from overwriting the newer attempt's state.
+    func retry() async {
+        if requesting {
+            requestGeneration += 1
+            inFlight?.cancel()
+            inFlight = nil
+            requesting = false
+            denied = false
+            session = ARKitSession()
+            print("[StartupAuthorization] Retrying after a stalled request")
+        }
+        await requestIfNeeded()
+    }
 }

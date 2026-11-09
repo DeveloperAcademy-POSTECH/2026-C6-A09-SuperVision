@@ -50,7 +50,11 @@ struct DevelopmentLaunchRecovery: ViewModifier {
             if !isTitle && UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
                 openWindow(id: "rehab-settings", value: "rehab-settings"); dismissWindow(id: windowID)
             }
-            guard launchRecovery.recover(defaults: .standard) else { return }
+            // Gameplay controls are created as part of every normal game start.
+            // Treating their first appearance as an application relaunch clears
+            // the command we just sent and stops hand tracking.  Only the title
+            // surface owns process-start cleanup.
+            guard isTitle, launchRecovery.recover(defaults: .standard) else { return }
             DevelopmentSessionRecovery.shared.gameEnded()
             ReachUnityTransport.configure(right: true, running: false)
             if !isTitle { openWindow(id: "rehab-settings", value: "rehab-settings") }

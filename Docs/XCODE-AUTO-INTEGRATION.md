@@ -57,7 +57,7 @@ repository-root/
 
 1. Unity Hub로 **저장소 안의 `DYNO unity`**를 엽니다 (Unity `6000.3.27f1`).
 2. `File > Build Profiles > visionOS`에서 대상 SDK(Simulator/Device)를 확인합니다.
-3. 용도에 맞는 Scene List를 확인합니다. 측정 전용 profile은 `ReachMeasurement_Preview` 하나이며, Forest 포함 개발 export는 `ReachMeasurement_Preview`, `Lv_Forest_ClimbEnvironment`를 포함합니다.
+3. `ReachMeasure-visionOS` profile의 Scene List에 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`가 모두 포함되어 있는지 확인합니다. 후자는 게임 시작 시 additive로 로드됩니다.
 4. `Build`를 눌러 `.xcodeproj`가 들어갈 **새 출력 폴더**를 선택합니다. 생성된 Xcode 프로젝트는 Git에서 제외합니다.
 5. Unity Console에서 다음 형식의 로그를 확인합니다.
 
@@ -115,7 +115,7 @@ Unity 메뉴 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...
 - `ReachMeasurementPlugin.swift`는 `DYNO unity/Assets/Plugins/Native/`에 있으므로 Unity 네이티브 플러그인 경로로 UnityFramework에 포함되어야 합니다. `Native/SwiftCore`로 복사하지 마세요.
 - **새 네이티브 플러그인/C# 코드/Scene/재질 추가는 Unity 새 Build로 반영**합니다. 수동 Apply는 `Native/AppUI`와 `Native/SwiftCore`를 갱신하는 기능이므로 이 플러그인까지 자동 갱신한다고 가정하면 안 됩니다.
 - 기기 테스트에서 앱 타깃의 `RehabBridgeProbeViews.swift`, Framework 타깃의 `ReachMeasurementPlugin.swift`와 `RC_Measurement*` 심볼을 확인합니다.
-- 측정 테스트는 `ReachMeasurement_Preview`만 포함하는 `ReachMeasure-visionOS` profile을 사용합니다. Forest 포함 개발 export는 `ForestEnvironmentSceneSetup.MainAndForestScenes`를 사용합니다.
+- 측정부터 게임 시작까지 검증하는 export는 `ReachMeasure-visionOS` profile을 사용합니다. 이 profile은 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`를 함께 포함합니다.
 - 전체 절차와 실제 기기 미검증 범위는 [측정 실행 안내](MEASUREMENT-STEP1-KO.md), [테스트 가이드](TESTING.md)를 참고합니다.
 
 

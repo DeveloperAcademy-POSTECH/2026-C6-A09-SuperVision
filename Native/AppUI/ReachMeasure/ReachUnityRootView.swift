@@ -168,6 +168,7 @@ import Observation
                 if let data = try? JSONEncoder().encode(packet) {
                     ReachUnityTransport.render(data)
                     publishedReview = (paths.key, review.selection)
+                    review.markRenderedInOriginalSpace()
                 }
             }
             return

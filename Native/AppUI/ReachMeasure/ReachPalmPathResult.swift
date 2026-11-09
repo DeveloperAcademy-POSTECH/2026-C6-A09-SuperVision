@@ -60,14 +60,25 @@ struct ReachPalmPathResult: Encodable {
     static let shared = ReachPathReview()
     private(set) var result: ReachPalmPathResult?
     private(set) var inOriginalSpace = false
+    // `inOriginalSpace` reflects the current immersive-space lifecycle and can
+    // change after a result has already been drawn. Keep the presentation fact
+    // separately so the result window does not claim that it showed numbers
+    // only while the spatial path is still visible.
+    private(set) var wasRenderedInOriginalSpace = false
     var selection = 0
 
     func prepare(record: ReachRawRecord, result saved: ReachWorkspaceResult, inOriginalSpace: Bool) {
         if result?.key != record.attemptID + "/" + saved.generatedAt {
             result = ReachPalmPathResult(record: record, result: saved)
             selection = result?.paths.firstIndex { $0.centimeters != nil } ?? 0
+            wasRenderedInOriginalSpace = false
         }
         self.inOriginalSpace = inOriginalSpace && result != nil
+    }
+
+    func markRenderedInOriginalSpace() {
+        guard inOriginalSpace, result != nil else { return }
+        wasRenderedInOriginalSpace = true
     }
 
     func leaveSpace() { inOriginalSpace = false }

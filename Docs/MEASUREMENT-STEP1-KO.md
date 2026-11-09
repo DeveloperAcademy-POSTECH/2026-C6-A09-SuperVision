@@ -91,7 +91,7 @@ Unity 상단의 삼각형 **Play**를 누릅니다. 이 단계의 손은 실제 
 1. Unity Hub에서 해당 Editor 버전의 **Add modules**로 **visionOS Build Support**를 설치해야 합니다. 메뉴에 없으면 지원되는 macOS/Unity 설치 구성인지 확인하세요.
 2. Unity **File → Build Profiles**에서 visionOS 프로필을 엽니다.
 3. 활성 프로필에 **Override Global Scene List**가 켜져 있습니다. 일반 Scene 목록만 수정하면 적용되지 않을 수 있습니다.
-4. 측정 테스트용으로 Scene 목록을 **ReachMeasurement_Preview 하나만** 포함하도록 구성합니다. Fade/Scroll/Sphere 코스를 시작 Scene으로 두지 마세요. 기존 프로필을 보존하려면 복제한 프로필을 사용하세요.
+4. 측정 후 게임 시작까지 검증하는 `ReachMeasure-visionOS` 프로필은 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`를 함께 포함해야 합니다. 순수 측정만 분리해 확인하려면 프로필을 복제해 `ReachMeasurement_Preview`만 남겨 사용하세요. Fade/Scroll/Sphere 코스를 시작 Scene으로 두지 마세요.
 5. 실제 손 검증은 **Device** 대상으로 빌드합니다. visionOS Simulator의 손 입력을 실제 추적 검증으로 취급하지 마세요. 이 구현은 Unity Editor에서만 키보드 모의 손을 제공합니다.
 6. Xcode 출력은 별도 새 폴더에 생성합니다. `Native`와 `DYNO unity`가 형제인 현재 구조를 유지해야 기존 후처리가 SwiftUI 파일을 찾습니다.
 7. Xcode에서 팀/서명/연결된 Vision Pro를 설정합니다. 손 추적 권한 설명과 권한 허용이 필요합니다. 권한 거부 시 점을 가짜 위치로 대신 표시하지 않습니다.

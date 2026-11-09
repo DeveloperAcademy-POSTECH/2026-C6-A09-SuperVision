@@ -35,10 +35,10 @@ namespace SuperVision.ExperimentalClimb
             this.settings=settings;settings.Validate();Grips=grips;
             EdgeStart=start;EdgeEnd=end;landing=landingOffset;
         }
-        // Used only before a hand owns the edge; preserve sensor baselines while the wall moves.
+        // One hand may brush the edge while the other still climbs ordinary holds.
         public void UpdateApproach(Vector3 start,Vector3 end,Vector3 landingOffset)
         {
-            if(Grips.Held(0)>=0 || Grips.Held(1)>=0 || Pull>0 || Phase==Stage.Automatic || Completed)
+            if((Grips.Held(0)>=0 && Grips.Held(1)>=0) || Pull!=0 || Phase==Stage.Automatic || Completed)
                 throw new InvalidOperationException("Summit already engaged");
             EdgeStart=start;EdgeEnd=end;landing=landingOffset;
         }

@@ -14,6 +14,58 @@ public static class FloatingDemoChecks
     static DevelopmentCourseController controller;
     static ClimbCourseReplay replay,mainReplay,upperReplay,stoneReplay;
     static bool secondRest,mainJump,restoredIsland,sawSinglePalm;
+    static int approachPhase;
+    static double approachAt;
+    static bool ApproachRegression(ExperimentalClimbRun run,double now)
+    {
+        if(approachPhase>=5)return false;
+        if(approachAt==0)approachAt=now;
+        var hold=run.Holds[3];
+        var bounds=hold.GetComponent<OrientedHoldContact>().LocalBounds;
+        var p=bounds.center;p.z=bounds.min.z;
+        var point=run.transform.InverseTransformPoint(hold.transform.TransformPoint(p))-Vector3.forward*.09f;
+        var near=Frame(point,now);
+        run.SetSimulatedHands(approachPhase==2?near:default,
+            approachPhase==1||approachPhase==2||approachPhase==3?near:default);
+        if(now-approachAt<.65)return true;
+        float want=approachPhase==2?1:approachPhase==1||approachPhase==3?.3f:.6f;
+        var feedback=hold.GetComponent<SuperVision.Climbing.HoldFeedbackController>();
+        if(Mathf.Abs(feedback.ApproachScale-want)>.015f)
+            throw new Exception($"Approach size phase {approachPhase}, {feedback.ApproachScale}, wanted {want}");
+        if(run.Motor.Grips.Held(0)>=0 || run.Motor.Grips.Held(1)>=0)
+            throw new Exception("Proximity feedback acquired a distant hold");
+        approachAt=now;approachPhase++;
+        if(approachPhase==5)Debug.Log("COLOUR_APPROACH_PASS idle60 wrong30 both100 release60 fixed contacts");
+        return true;
+    }
+    static int brushPhase;
+    static double brushAt;
+    static bool brushPassed;
+    static bool BrushRegression(ExperimentalClimbRun run,double now)
+    {
+        if(brushPassed || (brushPhase==0 && !run.Motor.Completed))return false;
+        if(brushAt==0)brushAt=now;
+        var left=default(ClimbHandFrame);var right=default(ClimbHandFrame);
+        var normal=run.Holds[run.Count-1];
+        var contact=normal.GetComponent<OrientedHoldContact>();
+        var ordinary=run.transform.InverseTransformPoint(normal.transform.TransformPoint(contact.LocalBounds.center));
+        if(brushPhase==0 || brushPhase==2) {
+            left=Frame(run.transform.InverseTransformPoint(run.Wall.SummitHold.FrontPoint(.2f)),now);
+            if(brushPhase==2)right=Frame(run.transform.InverseTransformPoint(run.Wall.SummitHold.FrontPoint(.8f)),now);
+        }
+        else if(brushPhase==1 || brushPhase==4)left=Frame(ordinary,now);
+        run.SetSimulatedHands(left,right);
+        if(now-brushAt<.65)return true;
+        if(brushPhase==0 && (run.AvailableSummit.Grips.Held(0)<0 || run.Summit!=null))
+            throw new Exception("Single summit brush took ordinary hold ownership");
+        if((brushPhase==1 || brushPhase==4) && (run.Summit!=null || run.Motor.Grips.Held(0)!=run.Count-1))
+            throw new Exception("Cannot regrab ordinary final hold after summit contact");
+        if(brushPhase==2 && run.Summit==null)throw new Exception("Two-hand summit entry failed");
+        if(brushPhase==3 && run.Summit!=null)throw new Exception("Released summit did not return ownership");
+        brushAt=now;brushPhase++;
+        if(brushPhase==5) {brushPassed=true;Debug.Log("SUMMIT_BRUSH_REGRAB_PASS single brush, both release, goal-height regrab");}
+        return true;
+    }
     static float mainStroke;
     static int command = 12;
     static int jumps;
@@ -38,6 +90,12 @@ public static class FloatingDemoChecks
     }
     public static void Run()
     {
+        Application.logMessageReceived += (message,trace,type) => {
+            if(type==LogType.Exception && Application.isPlaying && !trace.Contains("UnityEditor.Search"))
+                EditorApplication.Exit(1);
+        };
+        UnityEditor.Build.Profile.BuildProfile.SetActiveBuildProfile(null);
+        EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         var camera = new GameObject("Replay camera").AddComponent<Camera>();
         camera.gameObject.AddComponent<AudioListener>();
@@ -105,6 +163,7 @@ public static class FloatingDemoChecks
                         view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);
                     previous = now;
                 }
+                if(ApproachRegression(view.ClimbRun,now)) {previous=now;return;}
                 if(view.ClimbRun.Rope==null && view.ClimbRun.Motor.Height>.3f)
                 {
                     if(Vector3.Distance(view.EnvironmentRoot.position,view.Backdrop.transform.parent.position)>.015f)
@@ -123,7 +182,7 @@ public static class FloatingDemoChecks
                 if(view.ClimbRun.Summit!=null && Mathf.Abs(view.ClimbRun.Summit.ChestHeight+.20f)>.001f)
                     throw new Exception("Demo ledge pull threshold");
                 if((view.ClimbRun.InTutorial && replay.Target>=7 && jumps<3) || flying) ReplayTutorial(view,now);
-                else if (view.ClimbRun.Rope == null) replay.Tick((float)(now-previous),now);
+                else if (view.ClimbRun.Rope == null) { if(!BrushRegression(view.ClimbRun,now)) replay.Tick((float)(now-previous),now); }
                 else if(view.ClimbRun.Rope.Phase==DemoRopeTraverse.Stage.Main)
                 {
                     if(mainReplay==null && (view.ClimbRun.Rope.Climbed!=DemoRopeTraverse.Knots ||
@@ -197,7 +256,7 @@ public static class FloatingDemoChecks
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             if (command == 12)
             {
-                command = 15; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
+                command = 15; approachPhase=0;approachAt=0;brushPassed=false;brushPhase=0;brushAt=0; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
                 replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restoredIsland=false; sawSinglePalm=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;

@@ -84,6 +84,19 @@ namespace SuperVision.Climbing
         private Color? courseAccent;
         private bool lightWhenHeld;
         private float gripLight, arrivalPulse;
+        private bool approachReady, correctNear, wrongNear;
+        private Vector3 approachAnchor, basePosition;
+        public float ApproachScale => !approachReady || visualRoot==null ? 1 : visualRoot.localScale.x/baseScale.x;
+        public void ConfigureApproachAnchor(Vector3 worldBack)
+        {
+            if(!lightWhenHeld || visualRoot==null) return;
+            basePosition=visualRoot.localPosition;
+            approachAnchor=visualRoot.InverseTransformPoint(worldBack);
+            approachReady=true;
+            visualRoot.localScale=baseScale*.6f;
+            visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
+        }
+        public void SetApproach(bool correct,bool wrong) { correctNear=correct; wrongNear=wrong; }
         public void PulseArrival() { arrivalPulse=1; ApplyStateColor(); }
         private float courseVisibility = 1f;
         private MaterialPropertyBlock propertyBlock;
@@ -227,7 +240,11 @@ namespace SuperVision.Climbing
             completedAt = -100f;
             presentationAlpha = 1f;
             if (scaleIsValid && visualRoot != null)
-                visualRoot.localScale = baseScale;
+            {
+                visualRoot.localScale = baseScale * (approachReady ? .6f : 1f);
+                if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
+            }
+            correctNear=wrongNear=false; gripLight=0;
             ApplyVisualProfile();
             EnsureChalkSurfaceShader();
             ApplyStateColor();
@@ -450,7 +467,7 @@ namespace SuperVision.Climbing
 
         private void LateUpdate()
         {
-            float nextLight=Mathf.MoveTowards(gripLight,lightWhenHeld && state==HoldFeedbackState.Holding ? 1 : 0,
+            float nextLight=Mathf.MoveTowards(gripLight,lightWhenHeld ? (state==HoldFeedbackState.Holding ? 1 : correctNear ? .65f : 0) : 0,
                 Time.unscaledDeltaTime*(state==HoldFeedbackState.Holding ? 12f : 4f));
             if(nextLight!=gripLight || arrivalPulse>0)
             {
@@ -481,8 +498,10 @@ namespace SuperVision.Climbing
                     break;
             }
 
-            float k = 1f - Mathf.Exp(-scaleResponseSpeed * Time.deltaTime);
+            if(approachReady) multiplier=state==HoldFeedbackState.Holding || correctNear ? 1f : wrongNear ? .3f : .6f;
+            float k = 1f - Mathf.Exp(-(approachReady ? 12f : scaleResponseSpeed) * Time.deltaTime);
             visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, baseScale * multiplier, k);
+            if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
             UpdateChalkResidue();
         }
 
@@ -1008,7 +1027,11 @@ namespace SuperVision.Climbing
             availableForActiveHand = true;
             HideChalkResidue();
             if (scaleIsValid && visualRoot != null)
-                visualRoot.localScale = baseScale;
+            {
+                visualRoot.localScale = baseScale * (approachReady ? .6f : 1f);
+                if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
+            }
+            correctNear=wrongNear=false; gripLight=0;
             ApplyStateColor();
         }
     }

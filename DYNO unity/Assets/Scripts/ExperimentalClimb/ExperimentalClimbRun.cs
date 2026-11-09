@@ -69,7 +69,7 @@ namespace SuperVision.ExperimentalClimb
             ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.41f : .41f+.59f*Rope.MainRun.StageProgress))
             : FirstStageProgress;
         float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
-        public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop;}
+        public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop; if(Motor!=null)Motor.KeepContactsAtGoal=true;}
         readonly HashSet<int> usedHolds=new HashSet<int>();
 
         GameObject holdPrefab;
@@ -178,6 +178,8 @@ namespace SuperVision.ExperimentalClimb
                 if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,mountOverlap);
                 else contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);
                 contacts.Add(contact);
+                var back=contact.LocalBounds.center; back.z=contact.LocalBounds.max.z;
+                feedback[i].ConfigureApproachAnchor(contact.transform.TransformPoint(back));
             }
             MinimumSummitHeight=Layout.Bounds.max.y;
             foreach(var contact in contacts) {
@@ -264,11 +266,19 @@ namespace SuperVision.ExperimentalClimb
                     else approachingSummit.UpdateApproach(a,b,landing);
                     approachingSummit.HeadHeight=headHeight;
                     approachingSummit.Step(left,right,now,Time.unscaledDeltaTime);
-                    if(approachingSummit.Grips.Held(0)>=0 || approachingSummit.Grips.Held(1)>=0) {
+                    if(approachingSummit.Grips.Held(0)>=0 && approachingSummit.Grips.Held(1)>=0) {
                         Summit=approachingSummit;Motor.Suspend();
                     }
                 }
             } else { Summit.HeadHeight=headHeight; Summit.Step(left,right,now,Time.unscaledDeltaTime); }
+            // A brush of the edge must not permanently take ordinary holds away.
+            if(Summit!=null && Summit.Phase!=SummitTopOut.Stage.Automatic &&
+                Summit.Phase!=SummitTopOut.Stage.Jumping && !Summit.Completed &&
+                Summit.Grips.Held(0)<0 && Summit.Grips.Held(1)<0)
+            {
+                Motor.ResumeFromSummit(Motor.Height-Summit.Offset.y);
+                Summit.ResetToCheckpoint(); Summit=null;
+            }
             movingRoot.localPosition=Vector3.down*Motor.Height+(Summit?.Offset??Vector3.zero);
             if(summitBackdrop!=null) summitBackdrop.ShowCharge(Summit,summitBackdrop.SummitHold);
             RefreshFeedback();
@@ -299,8 +309,14 @@ namespace SuperVision.ExperimentalClimb
                 float target=available?1f:.12f;
                 courseVisibility[i]=initializeVisibility?target:Mathf.MoveTowards(courseVisibility[i],target,Time.unscaledDeltaTime/.65f);
                 bool held=Motor.Grips.Held(0)==i||Motor.Grips.Held(1)==i;
+                bool Near(int hand) {
+                    var f=LatestHand(hand); double age=Time.realtimeSinceStartupAsDouble-f.sourceTime;
+                    return !IsPaused && f.tracked && age>=0 && age<=gripSettings.maximumGap && Distance(i,f.contact)<.13f;
+                }
+                if(Layout is FloatingDemoCourse demo && demo.HandFor(i)>=0)
+                    feedback[i].SetApproach(Near(demo.HandFor(i)),Near(1-demo.HandFor(i)));
                 feedback[i].SetCourseVisibility(courseVisibility[i]);
-                feedback[i].SetState(Motor.Completed&&i==Motor.FinalHold?HoldFeedbackState.Completed:held?HoldFeedbackState.Holding:usedHolds.Contains(i)?HoldFeedbackState.Completed:HoldFeedbackState.Target);
+                feedback[i].SetState(held?HoldFeedbackState.Holding:Motor.Completed&&i==Motor.FinalHold?HoldFeedbackState.Completed:usedHolds.Contains(i)?HoldFeedbackState.Completed:HoldFeedbackState.Target);
             }
         }
     }

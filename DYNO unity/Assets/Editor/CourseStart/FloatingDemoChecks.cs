@@ -129,6 +129,10 @@ public static class FloatingDemoChecks
                 controller.CurrentPhase == DevelopmentCourseController.Phase.Starting)
                 throw new Exception("Demo entered countdown");
             var view = controller.courseView;
+            if(controller.EntrySequence!=null && controller.EntrySequence.CurrentStage==DioramaEntrySequence.Stage.WaitingForTouch) {
+                var point=view.ClimbRun.transform.InverseTransformPoint(controller.EntrySequence.TouchPoint);
+                view.ClimbRun.SetSimulatedHands(Frame(point,now),default);
+            }
             if (controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
             {
                 if (replay == null)

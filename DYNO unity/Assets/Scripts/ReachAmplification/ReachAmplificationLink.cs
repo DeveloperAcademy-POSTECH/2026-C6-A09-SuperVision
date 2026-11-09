@@ -55,6 +55,7 @@ namespace SuperVision.ReachAmplification
         Transform realMarker;
         TextMesh label;
         Material debugMaterial;
+        public void SetDebugPresentation(bool visible) { if(debugRoot!=null)debugRoot.SetActive(visible); }
 
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpLoadLatest(int hand);

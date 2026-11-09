@@ -34,6 +34,8 @@ namespace SuperVision.ExperimentalClimb
         readonly List<Renderer> decorations = new List<Renderer>();
         readonly List<Material> summitRevealMaterials = new List<Material>();
         float lastSummitReveal = -1;
+        float introHoldReveal = 1;
+        public void SetIntroHoldReveal(float value) { introHoldReveal=Mathf.Clamp01(value); Apply(); }
         float reveal, requested;
         bool manualOpacity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -309,7 +311,7 @@ namespace SuperVision.ExperimentalClimb
         {
             if(surfaceMaterial==null)return;
             chalk?.SetReveal(reveal);
-            SetLongHoldReveal(reveal);
+            SetLongHoldReveal(Mathf.Min(reveal,introHoldReveal));
             surfaceMaterial.SetFloat("_Reveal",Demo == DemoTerrain.Islands ? 1.1f : reveal);
             surfaceMaterial.SetFloat("_Opacity",Demo == DemoTerrain.Islands ? reveal*Opacity : Opacity);
             // Until the reveal finishes this must remain genuinely transparent. Writing

@@ -82,6 +82,9 @@ namespace SuperVision.ExperimentalClimb
         ClimbHandFrame mockLeft,mockRight;
         ClimbHandFrame latestLeft,latestRight;
         public ClimbHandFrame LatestHand(int hand)=>hand==0?latestLeft:latestRight;
+        // Intro touch observes the same fresh hand samples while the climb motor is paused.
+        public ClimbHandFrame ReadPresentationHand(int hand) => UsedSimulatedInput
+            ? (hand==0 ? mockLeft : mockRight) : input.Read(hand);
         bool completionSent;
         public void PulseFirstHold() => feedback[0].PulseArrival();
         public int Count=>Holds.Count;

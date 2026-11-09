@@ -23,6 +23,12 @@ namespace SuperVision.CourseStart
         bool countdownCuePlayed, timeWarningPlayed;
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
+        [Tooltip("Disable to restore the pre-intro floating demo start without changing its course.")]
+        public bool dioramaEntryEnabled = true;
+        public DioramaEntrySequence EntrySequence { get; private set; }
+        void ClearEntrySequence() {
+            if(EntrySequence!=null){EntrySequence.Dispose();Destroy(EntrySequence.gameObject);EntrySequence=null;}
+        }
         int measuredHand = -1; // 0 left, 1 right; -1 uses the direct-game fixture.
 #if UNITY_EDITOR
         // Explicit legacy fixture for the old 32-hold regression suite only.
@@ -78,6 +84,7 @@ namespace SuperVision.CourseStart
         }
         bool PlacementStillValid()=>placement.StillUsable(ReadPlacementSample());
         void ClearPreparationAttempt() {
+            ClearEntrySequence();
             courseAudio?.StopClimb();
             if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
             courseView?.Clear();Countdown=0;CurrentPhase=Phase.Preparing;
@@ -297,7 +304,35 @@ namespace SuperVision.CourseStart
                 CurrentPhase=Phase.Dissolving;
                 controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);controls.SetDimmed(true);
                 float elapsed=0;
-                if (courseView.Demo != DemoTerrain.None)
+                if (courseView.Demo == DemoTerrain.Islands && dioramaEntryEnabled)
+                {
+                    // Preparation already fitted all contacts; only presentation changes here.
+                    controls.SetDimmed(false);
+                    var maps=GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
+                    var sceneMap=maps.BeginIntro();
+                    double mapDeadline=Time.realtimeSinceStartupAsDouble+3;
+                    while(sceneMap==null && Time.realtimeSinceStartupAsDouble<mapDeadline) {
+                        yield return null;sceneMap=maps.BeginIntro();
+                    }
+                    if(sceneMap==null){PreparationFailed("디오라마를 준비하지 못했어요. 다시 시작해 주세요.");yield break;}
+                    var introRoot=new GameObject("Diorama entry sequence");
+                    introRoot.transform.SetParent(transform,false);
+                    EntrySequence=introRoot.AddComponent<DioramaEntrySequence>();
+                    bool introReady=false;
+                    try{EntrySequence.Initialize(courseView,maps,sceneMap);introReady=true;}
+                    catch(Exception error){PreparationFailed(error.Message);}
+                    if(!introReady)yield break;
+                    courseAudio?.BeginClimb(forestOnly:true);
+                    while(!EntrySequence.Complete && PlacementStillValid()) {
+                        EntrySequence.Step(courseView.ClimbRun.ReadPresentationHand(0),courseView.ClimbRun.ReadPresentationHand(1),
+                            Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime);
+                        yield return null;
+                    }
+                    if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                    ClearEntrySequence();
+                    courseView.ClimbRun.ResetTrackedHands();
+                }
+                else if (courseView.Demo != DemoTerrain.None)
                 {
                     while (elapsed < .8f && PlacementStillValid())
                     {
@@ -495,6 +530,7 @@ namespace SuperVision.CourseStart
         }
         public void ReturnToTitle()
         {
+            ClearEntrySequence();
             if (resumePreparation != null) StopCoroutine(resumePreparation);
             resumePreparation = null; resumeReady = false; SystemSuspended = false; hasResumeAnchor = false;
             RestoreRetainedRendering();
@@ -502,6 +538,7 @@ namespace SuperVision.CourseStart
             courseAudio?.StopClimb();
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; } courseView?.Clear(); Countdown = 0; CurrentPhase = Phase.Title;
         }
+        void OnDestroy() { ClearEntrySequence(); }
     }
 }
 #endif

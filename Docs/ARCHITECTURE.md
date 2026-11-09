@@ -83,7 +83,7 @@ ReachMeasurement_Preview.unity (기존 클라이밍과 분리)
 | `Lv_Forest_ClimbEnvironment.unity` | 현재 사용 | 런타임 코스와 additive로 로드되는 편집 가능 Forest 환경 |
 
 - `ProjectSettings/EditorBuildSettings.asset`에는 `ReachMeasurement_Preview`와 `Lv_Forest_ClimbEnvironment`가 등록됩니다.
-- `ReachMeasure-visionOS` Build Profile은 측정 씬 하나만 override하며, Forest 포함 개발 export는 `ForestEnvironmentSceneSetup.MainAndForestScenes`를 사용합니다.
+- `ReachMeasure-visionOS` Build Profile은 측정 씬과 Forest 씬을 함께 포함합니다. Forest 씬은 `ForestEnvironmentSceneSetup.MainAndForestScenes` 계약에 따라 additive로 로드됩니다.
 
 ## 4. SwiftUI ↔ Unity 타깃 경계
 

@@ -39,7 +39,7 @@
 
 ## 실행과 내보내기
 1. 이 저장소의 `DYNO unity`를 Unity **6000.3.27f1**로 엽니다.
-2. Build Profiles에서 새 **ReachMeasure-visionOS** 프로필을 선택하고 활성화합니다. 이 프로필은 원래 클라이밍 프로필과 별도로 `Scenes/ReachMeasurement_Preview` 한 씬만 포함합니다. Editor 모의 입력은 `Tools > SuperVision > Measurement > Open Step 1 Preview`로 엽니다.
+2. Build Profiles에서 **ReachMeasure-visionOS** 프로필을 선택하고 활성화합니다. 이 프로필은 측정 시작 씬과 런타임에 additive로 열리는 `Lv_Forest_ClimbEnvironment`를 함께 포함합니다. Editor 모의 입력은 `Tools > SuperVision > Measurement > Open Step 1 Preview`로 엽니다.
 3. visionOS / Device SDK / Metal with Compositor로 **새 폴더**에 Build합니다. 후처리가 시작 창·원본 UI와 혼합 공간을 연결합니다. Xcode 생성 파일을 수동 수정하지 않습니다.
 4. Xcode에서 `Unity-VisionOS.xcodeproj`를 열고 Signing Team과 Vision Pro를 선택해 실행합니다. 이미 설치된 같은 Bundle ID 앱과 Team이 다르면 설치 단계에서 충돌하므로 동일한 Team을 사용하거나 별도 Bundle ID를 사용합니다.
 5. 시작 → 손 선택 → 안내 → 머리 기준 고정 → 손 인식 → 주변 공간 확인 → 세 동작 → 결과 → 후보 확인·저장을 기기에서 점검합니다.

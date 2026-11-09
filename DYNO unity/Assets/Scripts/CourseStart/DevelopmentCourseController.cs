@@ -82,10 +82,10 @@ namespace SuperVision.CourseStart
             if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
             courseView?.Clear();Countdown=0;CurrentPhase=Phase.Preparing;
         }
-        void PreparationFailed(string reason) {
+        void PreparationFailed(string code, string message, Exception error = null) {
             ClearPreparationAttempt();CurrentPhase=Phase.Error;preparation=null;
-            PersonalizedExperiment.Status(reason);
-            Debug.LogWarning("[DevelopmentCourse] "+reason);
+            PersonalizedExperiment.Status(message);
+            Debug.LogWarning("[DevelopmentCourse] preparation-failed code="+code+" message="+message+(error==null ? "" : " error="+error));
         }
         SpatialGameControls controls;
         Coroutine returnTransition;
@@ -241,9 +241,11 @@ namespace SuperVision.CourseStart
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[DevelopmentCourse] " + error.Message);
-                PersonalizedExperiment.Status(error.Message);
-                courseView?.Clear(); CurrentPhase = Phase.Error; preparation = null; yield break;
+                string code = courseView == null ? "course-view-missing" : "measurement-input";
+                string message = courseView == null
+                    ? "게임 화면을 준비하지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요."
+                    : "측정 결과를 게임에 적용하지 못했어요. 측정 결과를 다시 확인해 주세요.";
+                PreparationFailed(code, message, error); yield break;
             }
             double deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
             while(Time.realtimeSinceStartupAsDouble<deadline)
@@ -285,11 +287,12 @@ namespace SuperVision.CourseStart
                     referenceConfigured=true;
                     deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
                 }
+                PersonalizedExperiment.Status("클라이밍 환경을 만들고 있어요.");
                 bool built=false;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden;
                 // the finished world is revealed only after the transition cover is opaque.
                 try { courseView.Prepare(placement, measuredHand);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
-                catch(Exception error){PreparationFailed(error.Message);}
+                catch(Exception error){PreparationFailed("course-build", "클라이밍 환경을 만들지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", error);}
                 if(!built)yield break;
                 // Start the reveal clock only after both independent visual systems exist.
                 // This prevents a slow additive load from receiving an already-finished
@@ -300,11 +303,29 @@ namespace SuperVision.CourseStart
                     yield return null;
                 if (!courseView.IsEnvironmentReady || courseView.Backdrop == null || !courseView.Backdrop.IsBuilt)
                 {
-                    PreparationFailed("클라이밍 환경을 준비하지 못했어요. 잠시 후 다시 시작해 주세요.");
+                    string code;
+                    string message;
+                    if (!courseView.IsEnvironmentReady)
+                    {
+                        code = "environment-not-ready";
+                        message = "주변 공간과 배경을 만드는 데 시간이 더 필요해요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시작해 주세요.";
+                    }
+                    else if (courseView.Backdrop == null)
+                    {
+                        code = "backdrop-missing";
+                        message = "클라이밍 벽을 만들지 못했어요. 주변 공간 인식이 안정된 뒤 다시 시작해 주세요.";
+                    }
+                    else
+                    {
+                        code = "backdrop-not-built";
+                        message = "클라이밍 벽 모델 준비가 지연되고 있어요. 잠시 후 다시 시작해 주세요.";
+                    }
+                    PreparationFailed(code, message);
                     yield break;
                 }
                 // Fit every hold while it is still excluded from the camera. The veil is
                 // intentionally not shown during this potentially slow preparation.
+                PersonalizedExperiment.Status("홀드 위치를 준비하고 있어요.");
                 courseView.PrimeHoldReveal();
                 double holdVisualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
                 while (Time.realtimeSinceStartupAsDouble < holdVisualReadyDeadline &&
@@ -312,7 +333,7 @@ namespace SuperVision.CourseStart
                     yield return null;
                 if (!courseView.AreHoldVisualsReady)
                 {
-                    PreparationFailed("홀드 모델을 준비하지 못했어요. 잠시 후 다시 시작해 주세요.");
+                    PreparationFailed("hold-visual-timeout", "홀드 위치는 계산됐지만 화면 준비가 지연되고 있어요. 잠시 후 다시 시작해 주세요.");
                     yield break;
                 }
 
@@ -386,13 +407,13 @@ namespace SuperVision.CourseStart
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
-                if(UseGeneratedCourse&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("홀드 접점 준비를 완료하지 못했습니다. 다시 시작해 주세요.");yield break;}
+                if(UseGeneratedCourse&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("hold-contact-missing", "홀드 접점 준비를 완료하지 못했어요. 다시 시작해 주세요.");yield break;}
                 Countdown=0;
                 courseAudio?.BeginClimb();
                 controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
                 yield break;
             }
-            PreparationFailed("정면을 바라보고 공간 추적이 준비된 뒤 다시 시작해 주세요.");
+            PreparationFailed("placement-tracking-timeout", "머리 위치와 정면 방향을 안정적으로 확인하지 못했어요. 편안히 앉은 뒤 고개를 천천히 움직여 주변을 인식시킨 다음 다시 시작해 주세요.");
         }
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
         string lastPlacementWaitReason;

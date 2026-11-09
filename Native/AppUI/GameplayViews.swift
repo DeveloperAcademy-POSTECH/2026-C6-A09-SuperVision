@@ -206,8 +206,8 @@ fileprivate struct DevelopmentGameMenu: View {
                 GameResultsView(
                     summary: GameResultSummary(completed: game.completed, total: game.total,
                         remainingSeconds: game.remaining, didFinish: game.reason == 3),
-                    sourceDescription: (game.simulated ? "모의 입력/종료 · " : "") + (measuredGame ? "마비측 측정 결과 사용" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")),
-                    initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: []) {
+                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? "" : ((game.simulated ? " · " : "") + (personalized ? "개인화 A/B 실험" : "합성 측정 코스"))),
+                    initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: GameMovementCapture.shared.points) {
                     VStack(spacing: 8) {
                         HStack(spacing: 16) {
                             action("다시하기", "arrow.trianglehead.counterclockwise", 6)

@@ -230,6 +230,7 @@ private struct GameSpaceReadiness {
             let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data)
             if readiness.accepts(frame, received: received, openedAt: openedAt, now: now,
                                  recoveryPending: defaults.object(forKey: "DYNO.Development.recoveryCleanup") != nil) {
+                GameMovementCapture.shared.begin(result: result)
                 recovery.gameRequested()
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()

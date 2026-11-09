@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Retains the selected measurement only; never substitutes it for gameplay movement.
-/// Runtime gameplay traces are intentionally empty until an unamplified recording is supplied.
+/// Gameplay points come from GameMovementCapture’s unamplified, session-only observations.
 @MainActor enum GameResultMovement {
     static var initial: [GameResultPoint] = []
 }
@@ -12,7 +12,8 @@ struct GameResultsView<Actions: View>: View {
     let initialPoints: [GameResultPoint]
     let gamePoints: [GameResultPoint]
     @ViewBuilder let actions: () -> Actions
-    @State private var angle = -0.35
+    @State private var angle = 0.35
+    @State private var elevation = 0.35
     private let accent = Color(red: 0.73, green: 0.91, blue: 0.18)
 
     var body: some View {
@@ -36,12 +37,12 @@ struct GameResultsView<Actions: View>: View {
                 }.padding(24).frame(width: 330).frame(maxHeight: .infinity).background(.white.opacity(0.055), in: .rect(cornerRadius: 24))
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("오늘 사용한 움직임 범위").font(.headline)
+                    Text("나의 움직임 기록").font(.headline)
                     HStack(spacing: 18) {
-                        Label("초기 측정", systemImage: "circle.dotted").foregroundStyle(.white.opacity(0.75))
+                        Label("초기 측정", systemImage: "diamond").foregroundStyle(.purple)
                         Label("게임 중 손 위치", systemImage: "circle.fill").foregroundStyle(.cyan)
                     }.font(.caption)
-                    GameMovementPlot(initial: initialPoints, gameplay: gamePoints, angle: angle)
+                    GameMovementPlot(initial: initialPoints, gameplay: gamePoints, angle: $angle, elevation: $elevation)
                         .frame(maxWidth: .infinity).frame(height: 310)
                     if gamePoints.isEmpty {
                         Text("게임 중 움직임 기록이 없습니다").font(.callout).foregroundStyle(.secondary)
@@ -54,7 +55,9 @@ struct GameResultsView<Actions: View>: View {
 
                 }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.055), in: .rect(cornerRadius: 24))
             }
-            Text(sourceDescription).font(.caption).foregroundStyle(.secondary)
+            if !sourceDescription.isEmpty {
+                Text(sourceDescription).font(.caption).foregroundStyle(.secondary)
+            }
             HStack(spacing: 16) { actions() }
         }
         .padding(28).frame(width: 940, height: 680)
@@ -67,41 +70,89 @@ struct GameResultsView<Actions: View>: View {
 
 }
 
-/// Orthographic view of observed coordinates (metres, +y up, -z forward).
-/// Both layers share a scale. Independent points only: no hull or fabricated connections.
+/// An interactive 3D scatter chart projected into the result window.
+/// Grid and box are coordinate guides, never inferred measured boundaries.
 struct GameMovementPlot: View {
     let initial: [GameResultPoint]
     let gameplay: [GameResultPoint]
-    let angle: Double
+    @Binding var angle: Double
+    @Binding var elevation: Double
+    @State private var dragOrigin: (Double, Double)?
     var body: some View {
         Canvas { context, size in
-            let baseline = initial.filter(\.isFinite), observed = gameplay.filter(\.isFinite)
-            let all = baseline + observed
-            guard !all.isEmpty else { return }
-            let minX = all.map(\.x).min()!, maxX = all.map(\.x).max()!
-            let minY = all.map(\.y).min()!, maxY = all.map(\.y).max()!
-            let minZ = all.map(\.z).min()!, maxZ = all.map(\.z).max()!
-            let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2
-            // Radius remains constant while rotating so apparent range does not rescale.
-            let radius = max(0.15, all.map { sqrt(pow($0.x-cx, 2) + pow($0.y-cy, 2) + pow($0.z-cz, 2)) }.max()!)
-            let scale = min(size.width, size.height) * 0.43 / radius
-            func project(_ p: GameResultPoint) -> CGPoint {
-                let x = p.x-cx, y = p.y-cy, z = p.z-cz
-                return CGPoint(x: size.width/2 + (x*cos(angle) + z*sin(angle))*scale,
-                               y: size.height/2 - (y*0.94 - (-x*sin(angle)+z*cos(angle))*0.34)*scale)
+            let geometry = GameMovementPlotGeometry(points: initial + gameplay)
+            let lo = geometry.lower, hi = geometry.upper
+            let corners = [lo.x,hi.x].flatMap { x in
+                [lo.y,hi.y].flatMap { y in [lo.z,hi.z].map { z in GameResultPoint(x:x,y:y,z:z) } }
             }
-            for (points, color, diameter) in [(baseline, Color.white.opacity(0.55), 3.0), (observed, Color.cyan.opacity(0.8), 5.0)] {
-                for p in points {
-                    let q = project(p)
-                    context.fill(Path(ellipseIn: CGRect(x: q.x-diameter/2, y: q.y-diameter/2, width: diameter, height: diameter)), with: .color(color))
+            let bounds = corners.map { geometry.project($0,yaw:angle,pitch:elevation) }
+            let extentX = max(0.01,bounds.map { abs($0.x) }.max() ?? 1)
+            let extentY = max(0.01,bounds.map { abs($0.y) }.max() ?? 1)
+            let scale = min((size.width-60)/(2*extentX), (size.height-52)/(2*extentY))
+            func projected(_ p: GameResultPoint) -> CGPoint {
+                let q = geometry.project(p, yaw: angle, pitch: elevation)
+                return CGPoint(x: size.width/2 + q.x*scale, y: size.height/2 - q.y*scale)
+            }
+            func line(_ a: GameResultPoint, _ b: GameResultPoint, opacity: Double = 0.25) {
+                var path = Path(); path.move(to: projected(a)); path.addLine(to: projected(b))
+                context.stroke(path, with: .color(.white.opacity(opacity)), lineWidth: 1)
+            }
+            // Floor and rear plane give depth cues without filling the observed space.
+            for i in 0...4 {
+                let t = Double(i)/4, x = lo.x+(hi.x-lo.x)*t, z = lo.z+(hi.z-lo.z)*t
+                line(.init(x: x,y: lo.y,z: lo.z), .init(x: x,y: lo.y,z: hi.z))
+                line(.init(x: lo.x,y: lo.y,z: z), .init(x: hi.x,y: lo.y,z: z))
+            }
+            for x in [lo.x,hi.x] {
+                line(.init(x:x,y:lo.y,z:hi.z), .init(x:x,y:hi.y,z:hi.z))
+            }
+            line(.init(x:lo.x,y:hi.y,z:hi.z), .init(x:hi.x,y:hi.y,z:hi.z))
+            line(.init(x:lo.x,y:lo.y,z:hi.z), .init(x:hi.x,y:lo.y,z:hi.z))
+            var dots: [(GameMovementPlotGeometry.Mark, Color, Bool)] = []
+            dots += GameMovementPlotGeometry.marks(initial).map { ($0, Color.purple, true) }
+            dots += GameMovementPlotGeometry.marks(gameplay).map { ($0, Color.cyan, false) }
+            dots.sort { geometry.project($0.0.position,yaw:angle,pitch:elevation).depth > geometry.project($1.0.position,yaw:angle,pitch:elevation).depth }
+            for (mark,color,isInitial) in dots {
+                let q = projected(mark.position)
+                if isInitial {
+                    // Hollow diamonds remain distinguishable from gameplay circles without color.
+                    let radius = 4.5
+                    var diamond = Path()
+                    diamond.move(to:CGPoint(x:q.x,y:q.y-radius))
+                    diamond.addLine(to:CGPoint(x:q.x+radius,y:q.y))
+                    diamond.addLine(to:CGPoint(x:q.x,y:q.y+radius))
+                    diamond.addLine(to:CGPoint(x:q.x-radius,y:q.y))
+                    diamond.closeSubpath()
+                    context.stroke(diamond,with:.color(color.opacity(0.95)),lineWidth:1.5)
+                } else {
+                    let radius = min(5, 2.8 + log2(Double(mark.count))*0.45)
+                    let rect = CGRect(x:q.x-radius,y:q.y-radius,width:radius*2,height:radius*2)
+                    context.fill(Path(ellipseIn:rect),with:.color(color.opacity(0.95)))
+                    context.stroke(Path(ellipseIn:rect),with:.color(.white.opacity(0.3)),lineWidth:0.5)
                 }
             }
+            func label(_ text: String, at point: GameResultPoint, offset: CGSize) {
+                let p = projected(point)
+                context.draw(Text(text).font(.system(size:13,weight:.medium)).foregroundStyle(.white.opacity(0.8)),
+                             at:CGPoint(x:p.x+offset.width,y:p.y+offset.height))
+            }
+            label("위쪽", at:.init(x:lo.x,y:hi.y,z:hi.z), offset:.init(width:0,height:-14))
+            label("앞쪽", at:.init(x:lo.x,y:lo.y,z:lo.z), offset:.init(width:0,height:16))
+            label("좌우", at:.init(x:hi.x,y:lo.y,z:hi.z), offset:.init(width:20,height:0))
         }
+        .contentShape(Rectangle())
+        .gesture(DragGesture().onChanged { value in
+            if dragOrigin == nil { dragOrigin = (angle, elevation) }
+            guard let origin = dragOrigin else { return }
+            angle = origin.0 + value.translation.width * 0.008
+            elevation = min(1.1,max(-0.1,origin.1 + value.translation.height * 0.006))
+        }.onEnded { _ in dragOrigin = nil })
         .overlay {
             if !initial.contains(where: \.isFinite) && !gameplay.contains(where: \.isFinite) {
                 ContentUnavailableView("움직임 기록 없음", systemImage: "figure.climbing", description: Text("측정 기록이 연결되면 이곳에서 확인할 수 있어요"))
             }
         }
-        .accessibilityLabel("초기 측정 \(initial.filter(\.isFinite).count)개, 게임 중 손 위치 \(gameplay.filter(\.isFinite).count)개 관측점")
+        .accessibilityLabel("3차원 움직임 범위. 빈 마름모는 초기 측정, 채운 원은 게임 중 손 위치. 초기 측정 \(initial.filter(\.isFinite).count)개, 게임 중 손 위치 \(gameplay.filter(\.isFinite).count)개 관측점")
+        .accessibilityHint("드래그하여 회전하거나 아래 슬라이더로 보는 방향을 조절하세요")
     }
 }

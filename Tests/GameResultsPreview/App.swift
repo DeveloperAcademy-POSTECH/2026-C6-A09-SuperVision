@@ -16,6 +16,10 @@ struct DevelopmentLaunchRecovery: ViewModifier {
  var windowID:String
  func body(content:Content)->some View {content}
 }
+@MainActor final class GameMovementCapture {
+ static let shared = GameMovementCapture()
+ var points: [GameResultPoint] = []
+}
 @main struct CurrentGameResultsReview:App {
  init() {
   // Optional repository measurement fixture for visual QA only; never bundled in the product.
@@ -29,6 +33,18 @@ struct DevelopmentLaunchRecovery: ViewModifier {
       GameResultMovement.initial = points.compactMap { item in
           guard let p = item["position"] as? [String: Double], let x = p["x"], let y = p["y"], let z = p["z"] else { return nil }
           return GameResultPoint(x: x, y: y, z: z)
+      }
+  }
+  if ProcessInfo.processInfo.arguments.contains("--gameplay-fixture") {
+      // Explicit mock layer to inspect overlapping colors. Never used by the product capture.
+      // Explicit 3D trajectory fixture for the chart, not patient measurements.
+      GameResultMovement.initial = (0..<48).map { i in
+          let t = Double(i)/48 * 2 * Double.pi
+          return GameResultPoint(x: 0.42*cos(t), y: -0.25+0.32*sin(t), z: -0.5-0.20*sin(t+0.7))
+      }
+      GameMovementCapture.shared.points = (0..<72).map { i in
+          let t = Double(i)/72 * 2 * Double.pi
+          return GameResultPoint(x: 0.34*cos(t), y: -0.24+0.27*sin(t), z: -0.5-0.16*sin(t+0.7))
       }
   }
   let d=UserDefaults.standard

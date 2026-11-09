@@ -17,7 +17,7 @@ namespace SuperVision.CourseStart
         public float ProximityTurns { get; private set; }
         public Transform RockVisual => rock;
         public Vector3 TouchPoint => map != null ? map.transform.TransformPoint(map.ModelBounds.center) : Vector3.zero;
-        public const float FlightSeconds = .85f, ShrinkSeconds = .42f, GrowthSeconds = 1.35f, HoldRevealSeconds = .45f;
+        public const float FlightSeconds = .85f, ShrinkSeconds = 1.15f, GrowthSeconds = 3.6f, HoldRevealSeconds = .45f;
         PlaceholderCourseView course;
         MountainMapPublisher publisher;
         MountainMapSceneView map;
@@ -26,7 +26,7 @@ namespace SuperVision.CourseStart
         Vector3 finalMapPosition, finalMapScale, finalRockPosition, finalRockScale;
         Quaternion finalMapRotation, finalRockRotation, startMapRotation, flightRotation;
         Vector3 pedestalScale, pedestalPosition, pivot, miniatureBase, flightPosition, flightScale;
-        float age, pulseAge, turnAge;
+        float age, pulseAge, turnAge, touchGlow;
         bool turning, nearPreviously, disposed;
         readonly List<(Renderer renderer, Material[] original)> originals = new();
         readonly Dictionary<Material, Material> glowMaterials = new();
@@ -91,7 +91,7 @@ namespace SuperVision.CourseStart
         void Glow(float value)
         {
             foreach(var pair in glowColors)
-                pair.Key.SetColor("_BaseColor",Color.Lerp(pair.Value,Color.Lerp(pair.Value,Color.white,.55f)*1.3f,value));
+                pair.Key.SetColor("_BaseColor",Color.Lerp(pair.Value,Color.Lerp(pair.Value,Color.white,.16f),value));
         }
         static bool Fresh(ClimbHandFrame hand,double now) => hand.tracked && now>=hand.sourceTime && now-hand.sourceTime<=.12;
         float Distance(ClimbHandFrame hand,double now)
@@ -130,7 +130,8 @@ namespace SuperVision.CourseStart
                     SetMiniature(360*ProximityTurns);
                     if(turnAge>=1.1f){turning=false;SetMiniature(0);}
                 }
-                Glow(.20f+.65f*(.5f-.5f*Mathf.Cos(pulseAge*Mathf.PI*1.25f)));
+                touchGlow=.08f+.60f*(.5f-.5f*Mathf.Cos(pulseAge*Mathf.PI));
+                Glow(touchGlow);
                 if(distance<=.022f)
                 {
                     flightPosition=map.transform.position;flightRotation=map.transform.rotation;flightScale=map.transform.localScale;
@@ -144,7 +145,7 @@ namespace SuperVision.CourseStart
                 map.transform.SetPositionAndRotation(Vector3.Lerp(flightPosition,finalMapPosition,t)+Vector3.up*(.16f*Mathf.Sin(t*Mathf.PI)),
                     Quaternion.Slerp(flightRotation,finalMapRotation,t));
                 map.transform.localScale=Vector3.Lerp(flightScale,finalMapScale,t);
-                Glow(1-t);
+                Glow(touchGlow*(1-t));
                 if(age>=FlightSeconds)Next(Stage.Shrinking);
                 return;
             }

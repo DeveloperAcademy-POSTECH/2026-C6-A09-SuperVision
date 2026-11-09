@@ -41,10 +41,19 @@ public func personalizedSetting(_ setting: Int32) -> Float {
     case 1: return d.object(forKey: "DYNO.Personalized.amplification") == nil || d.bool(forKey: "DYNO.Personalized.amplification") ? 1 : 0
     case 2: return 0.4 // Fixed start-eye offset; ignore legacy chestDrop.
     case 3:
+#if DYNO_DEVELOPMENT_LAUNCHER
         return Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true &&
             d.bool(forKey: "DYNO.Personalized.syntheticExample") ? 1 : 0
+#else
+        return 0 // Never use a synthetic measurement fixture in Release.
+#endif
     case 4: return 1 // Legacy slot; course length is now a Unity code-only development setting.
-    case 5: return Float(min(3, max(0, d.integer(forKey: "DYNO.Personalized.fixture"))))
+    case 5:
+#if DYNO_DEVELOPMENT_LAUNCHER
+        return Float(min(3, max(0, d.integer(forKey: "DYNO.Personalized.fixture"))))
+#else
+        return 0 // Fixture selection is local Debug QA only.
+#endif
     case 6: return 0 // Reserved. Unity chooses and captures the seed once per new game.
     default: return 0
     }

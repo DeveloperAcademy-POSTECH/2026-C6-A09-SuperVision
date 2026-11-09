@@ -9,16 +9,18 @@ import Foundation
 import SwiftUI
 import UIKit
 
-// Title/game capability set by measurement-profile exports, including non-development builds.
-private var developmentLauncherEnabled: Bool {
-    Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true
+// These exported C symbols are the Unity ↔ Swift game bridge. Their historical
+// names stay ABI-compatible, but they are production features for both Debug and
+// Release measured-game flows, not the Debug-only direct launcher.
+private var measuredGameFlowEnabled: Bool {
+    Bundle.main.object(forInfoDictionaryKey: "MeasuredGameFlow") as? Bool == true
 }
 
 private let developmentTitleMailbox = DevelopmentTitleMailbox()
 
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
-    guard developmentLauncherEnabled else { return 0 }
+    guard measuredGameFlowEnabled else { return 0 }
     let command = developmentTitleMailbox.popCommand {
         ReachUnityTransport.configure(right: true, running: false)
     }
@@ -32,7 +34,7 @@ public func developmentPopCommand() -> Int32 {
 // Called by Unity on the frame after ReturnToTitle, after deferred Destroy has run.
 @_cdecl("RC_DevelopmentAcknowledgeTitleReturn")
 public func developmentAcknowledgeTitleReturn() {
-    guard developmentLauncherEnabled, developmentTitleMailbox.acknowledge() else { return }
+    guard measuredGameFlowEnabled, developmentTitleMailbox.acknowledge() else { return }
     // The app closes these windows only after accepting this acknowledgment.
     DispatchQueue.main.async { developmentOpenWindows.removeAll() }
 }
@@ -49,7 +51,7 @@ public func developmentInterruptionGeneration() -> Int32 {
 private var developmentRetainedPublication: DevelopmentRetainedSession?
 @_cdecl("RC_DevelopmentPublishRetention")
 public func developmentPublishRetention(_ session: Int32, _ generation: Int32, _ ready: Int32, _ suspended: Int32) {
-    guard developmentLauncherEnabled else { return }
+    guard measuredGameFlowEnabled else { return }
     let value = DevelopmentRetainedSession(session: session, generation: generation, ready: ready != 0, suspended: suspended != 0)
     guard value != developmentRetainedPublication else { return }
     developmentRetainedPublication = value
@@ -63,7 +65,7 @@ private var developmentOpenWindows = Set<String>()
 
 @_cdecl("RC_DevelopmentPublish")
 public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
-    guard developmentLauncherEnabled else { return }
+    guard measuredGameFlowEnabled else { return }
     if UserDefaults.standard.bool(forKey: "DYNO.Development.nativeRecovery") {
         // A late player frame must not reopen the abandoned game's controls.
         if phase == 0 { developmentPreviousPhase = 0 }
@@ -117,7 +119,7 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
 
 @_cdecl("RC_DevelopmentPublishSession")
 public func developmentPublishSession(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32) {
-    guard developmentLauncherEnabled else { return }
+    guard measuredGameFlowEnabled else { return }
     let d = UserDefaults.standard
     d.set(remaining, forKey: "DYNO.Development.remaining")
     d.set(Int(reason), forKey: "DYNO.Development.reason")
@@ -135,7 +137,7 @@ public func developmentVolume(_ channel: Int32) -> Float {
 
 @_cdecl("RC_DevelopmentGripMode")
 public func developmentGripMode() -> Int32 {
-    guard developmentLauncherEnabled else { return 0 }
+    guard measuredGameFlowEnabled else { return 0 }
     return Int32(UserDefaults.standard.integer(forKey: "DYNO.Development.gripMode"))
 }
 

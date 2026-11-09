@@ -26,8 +26,10 @@ public static class SuperVisionVisionOSPostprocessor
     private const string OldAppUIProjectPath = "SuperVision/RehabBridgeProbeViews.swift";
     private const string WindowMarker = "// SUPERVISION AUTO WINDOW GROUPS";
     private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
-    private const string AppDisplayName = "Dyno1105";
-    private const string AppBundleIdentifier = "com.dongsun3658.Dyno1105";
+    private const string AppDisplayName = "DYNO";
+    private const string AppBundleIdentifier = "com.SuperVision.DYNO";
+    // Direct dummy-course launcher code is compiled only in Xcode's Debug configuration.
+    private const string DevelopmentLauncherCompilationCondition = "DYNO_DEVELOPMENT_LAUNCHER";
     private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
         ? "DYNOExperimentIcon" : "DYNOAppIcon";
 
@@ -174,6 +176,7 @@ public static class SuperVisionVisionOSPostprocessor
         project.UpdateBuildProperty(appTarget, "SWIFT_INCLUDE_PATHS", new[] { "$(SRCROOT)/" + guidanceHeaders }, null);
 
         ConfigureAppIdentity(exportRoot, project, appTarget);
+        ConfigureDevelopmentLauncherCompilation(project, appTarget, frameworkTarget);
 
         // Validate App entrypoint before mutating project or copying anything.
         string oldEntry = File.ReadAllText(entrypoints[0]);
@@ -352,6 +355,25 @@ public static class SuperVisionVisionOSPostprocessor
         project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", AppIconName);
     }
 
+    private static void ConfigureDevelopmentLauncherCompilation(PBXProject project, string appTarget, string frameworkTarget)
+    {
+        // Keep the feature source in Git for repeatable local QA, while making the
+        // production binary incapable of compiling its entry points.  Define the
+        // condition on both targets because SwiftCore owns the synthetic-fixture
+        // bridge and AppUI owns the visible development launcher.
+        foreach (string target in new[] { appTarget, frameworkTarget })
+        {
+            string debugConfig = project.BuildConfigByName(target, "Debug");
+            if (string.IsNullOrEmpty(debugConfig))
+            {
+                continue;
+            }
+
+            project.SetBuildPropertyForConfig(debugConfig, "SWIFT_ACTIVE_COMPILATION_CONDITIONS",
+                "$(inherited) DEBUG " + DevelopmentLauncherCompilationCondition);
+        }
+    }
+
     private static bool SyncAssetCatalog(PBXProject project, string exportRoot, string source, string destinationPath, string targetGuid)
     {
         if (!Directory.Exists(source)) throw new DirectoryNotFoundException(source);
@@ -388,8 +410,11 @@ public static class SuperVisionVisionOSPostprocessor
     {
         string infoPath = Path.Combine(root, "Info.plist");
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
-        // Shared title/native dispatch capability; independent of Development Build.
-        plist.root.SetBoolean("DevelopmentLauncher", true);
+        // This is a production capability: real measurements can transition to the
+        // game in every build configuration.  It is intentionally distinct from
+        // the Debug-only development launcher compilation condition above.
+        plist.root.values.Remove("DevelopmentLauncher");
+        plist.root.SetBoolean("MeasuredGameFlow", true);
         plist.root.SetBoolean("PersonalizedCourseExperiment", Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1");
         plist.root.SetString("NSWorldSensingUsageDescription", "주변 면을 인식해 측정 경로와 홀드 후보가 물체와 겹치는지 확인합니다.");
         plist.root.SetString("NSHandsTrackingUsageDescription", "손목과 손가락 관절을 추적해 실제 손의 도달 위치를 측정합니다.");

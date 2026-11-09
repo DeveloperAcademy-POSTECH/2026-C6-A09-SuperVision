@@ -23,11 +23,10 @@ import Observation
                 coordinator.activate(dismiss: { await dismissSpace() },
                     hideWindow: { dismissWindow(id: "rehab-settings") },
                     showWindow: {
-                        if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
-                            openWindow(id: "rehab-settings", value: "rehab-settings")
-                        } else {
-                            openWindow(id: "rehab-settings")
-                        }
+                        // Measurement exports always register the typed settings
+                        // window.  This no longer depends on a development-launcher
+                        // plist switch, so Release resumes the same measured flow.
+                        openWindow(id: "rehab-settings", value: "rehab-settings")
                     })
             }
             .safeAreaInset(edge: .top) {

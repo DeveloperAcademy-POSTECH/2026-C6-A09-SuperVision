@@ -15,88 +15,44 @@ private enum ProbeKeys {
 
 struct RehabSettingsBridgePOCView: View {
     @State private var measurementRoute = ReachMeasurementWindowRoute.shared
-    @Environment(\.openImmersiveSpace) private var openImmersiveSpace
-    @AppStorage("RC.Measurement.active") private var measurementActive = false
-    @State private var mode = 2
-    @State private var message = "코스를 선택한 뒤 시작하세요"
-    @State private var isOpening = false
 
     var body: some View {
         if measurementRoute.resumesMeasurement {
             ReachUnityRootView(onReturnToTitle: { measurementRoute.resumesMeasurement = false })
-        } else if Bundle.main.object(forInfoDictionaryKey: "DevelopmentLauncher") as? Bool == true {
-            DevelopmentTitleView()
-        } else if measurementActive {
-            ReachUnityRootView()
         } else {
-            climbingBody
-        }
-    }
-
-    private var climbingBody: some View {
-        VStack(spacing: 18) {
-            Text("Rehab Climbing - Collaboration Baseline")
-                .font(.title2.bold())
-
-            Picker("코스 (기존 기술 검증용)", selection: $mode) {
-                Text("Fade").tag(1)
-                Text("Scroll").tag(2)
-                Text("Sphere").tag(3)
-            }
-            .pickerStyle(.segmented)
-
-            Button("선택한 코스 시작") {
-                AppAudio.shared.playButton()
-                UserDefaults.standard.removeObject(forKey: ProbeKeys.debugHold)
-                UserDefaults.standard.set(mode, forKey: ProbeKeys.pendingMode)
-                UserDefaults.standard.set(mode, forKey: ProbeKeys.lastMode)
-                message = "Unity에 코스 \(mode) 전달"
-                print("[ProbeUI] SwiftUI sent mode=\(mode)")
-            }
-            .buttonStyle(.borderedProminent)
-
-            Button(isOpening ? "Opening..." : "Unity 공간 열기/복귀") {
-                AppAudio.shared.playButton()
-                Task { await reopenImmersive() }
-            }
-            .disabled(isOpening)
-
-#if DEBUG && targetEnvironment(simulator)
-            Button("DEBUG · 다음 홀드 1개 성공") {
-                AppAudio.shared.playButton()
-                UserDefaults.standard.set(true, forKey: ProbeKeys.debugHold)
-                print("[ProbeUI] Debug hold requested (simulator only)")
-            }
-            .buttonStyle(.bordered)
-
-            Text("수동 디버그: Unity의 홀드 완료 이벤트를 발생시킵니다. Swift 거리 계산 검증은 아닙니다.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+#if DYNO_DEVELOPMENT_LAUNCHER
+            DevelopmentTitleView()
+#else
+            MeasuredGameLaunchView()
 #endif
-
-            Text(message).foregroundStyle(.secondary)
-            Text("실제 가동범위 측정·난이도·결과 보고서는 후속 개발 범위입니다.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         }
-        .padding(28)
-        .frame(width: 600)
-        .onAppear { print("[ProbeUI] Settings Window appeared") }
+    }
+}
+
+// The release app still presents the app-start logo once, but it does not expose
+// a title launcher or a synthetic course.  A process-scoped claim prevents this
+// view from returning during measurement/game space transitions.
+@MainActor private struct MeasuredGameLaunchView: View {
+    @State private var showSplash: Bool
+
+    init() {
+        _showSplash = State(initialValue: DynoSplashPresentation.claim())
     }
 
-    @MainActor
-    private func reopenImmersive() async {
-        guard !isOpening else { return }
-        isOpening = true
-        let result = await openImmersiveSpace(id: "CompositorSpace")
-        switch result {
-        case .opened: message = "Unity 공간 열기 성공"
-        case .userCancelled: message = "Unity 공간 열기 취소"
-        case .error: message = "Unity 공간 열기 오류"
-        @unknown default: message = "Unity 공간 열기 미확인 결과"
+    var body: some View {
+        Group {
+            if showSplash {
+                DynoSplashView()
+            } else {
+                ReachUnityRootView()
+            }
         }
-        print("[ProbeUI] openImmersiveSpace result=\(result)")
-        isOpening = false
+        .task {
+            guard showSplash else { return }
+            try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+        }
     }
 }
 

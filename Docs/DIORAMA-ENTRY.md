@@ -19,10 +19,14 @@ User-confirmed 2026-11-09: fill the interval between Game Start and the existing
 
 Return-to-title, lost immersive space, preparation retry and controller destruction dispose of temporary assets and release the map. Missing/stale/untracked hand samples cannot trigger the model. No automatic departure timeout is added.
 
-Initial tuning values (device comfort not yet verified): desk width 1.20 m, depth .78 m, top .52 m below initial head height; model base .59 m forward, original minimap scale ×1.30. Approach within18 cm of model bounds starts a1.1 s rotation, touch within2.2 cm starts departure. Flight .85 s with a16 cm vertical arc, shrink .42 s, growth1.35 s after .08 s at the point, hold fade .45 s. These are implementation defaults, not separately confirmed design requirements.
+Build 23 tuning values (updated after the build 22 device feedback; build 23 comfort confirmation pending): desk width 1.20 m, depth .78 m, top .52 m below initial head height; model base .59 m forward, original minimap scale ×1.30. Approach within18 cm of model bounds starts a1.1 s rotation, touch within2.2 cm starts departure. Flight .85 s with a16 cm vertical arc, shrink1.15 s, growth3.6 s after .08 s at the point, hold fade .45 s. These are implementation defaults, not separately confirmed design requirements.
 
 ## Validation entry points
 
 - `DioramaEntryChecks.Run`: invalid/stale samples, approach without touch, title cancellation during wait/flight, system interruption during growth, left/right touch with short/long reach, exact rock/minimap handoff, unchanged camera/timer, single map, legacy switch.
 - `FloatingDemoChecks.Run`: the existing short/long20 m synthetic climb now touches the intro before starting its ordinary route checks.
 - `DYNO_INTRO_CAPTURE=<absolute-directory>` enables Editor Metal frame capture in `DioramaEntryChecks`. The proof camera has a fixed20° downward head pose to show the tabletop; the product never moves the head. It is Editor synthetic input, not a Vision Pro recording.
+
+## Export after merge preparation
+
+Set `DYNO_FLOATING_DEMO=1` on the Unity export process to preserve this separate demo app identity. Without it, the shared exporter now uses the official DYNO identity and preserves Unity’s build number. This flag does not change gameplay routing. See [integration boundaries](FLOATING-DEVELOP-INTEGRATION.md).

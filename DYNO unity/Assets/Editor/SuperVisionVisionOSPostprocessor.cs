@@ -26,8 +26,8 @@ public static class SuperVisionVisionOSPostprocessor
     private const string OldAppUIProjectPath = "SuperVision/RehabBridgeProbeViews.swift";
     private const string WindowMarker = "// SUPERVISION AUTO WINDOW GROUPS";
     private const string PlainSplashWindowMarker = "// SUPERVISION SPLASH PLAIN WINDOW";
-    private const string AppDisplayName = "DYNO Floating Demo";
-    private const string AppBundleIdentifier = "dev.supervision.floatingdemo";
+    private const string AppDisplayName = "DYNO";
+    private const string AppBundleIdentifier = "com.SuperVision.DYNO";
     private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
         ? "DYNOExperimentIcon" : "DYNOAppIcon";
 
@@ -324,9 +324,12 @@ public static class SuperVisionVisionOSPostprocessor
         string infoPath = Path.Combine(exportRoot, "Info.plist");
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
         bool personalized = Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1";
-        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : AppDisplayName);
-        plist.root.SetString("CFBundleName", AppDisplayName);
-        plist.root.SetString("CFBundleVersion", "23");
+        bool floatingDemo = !personalized && Environment.GetEnvironmentVariable("DYNO_FLOATING_DEMO")=="1";
+        string displayName = floatingDemo ? "DYNO Floating Demo" : AppDisplayName;
+        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : displayName);
+        plist.root.SetString("CFBundleName", displayName);
+        // Normal exports keep the version selected in Unity Player Settings.
+        if (floatingDemo) plist.root.SetString("CFBundleVersion", "23");
         plist.root.values.Remove("CFBundlePrimaryIcon");
         PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")
             ? plist.root["CFBundleIcons"].AsDict()
@@ -336,7 +339,8 @@ public static class SuperVisionVisionOSPostprocessor
         File.WriteAllText(temporaryInfo, plist.WriteToString());
         File.Replace(temporaryInfo, infoPath, null);
 
-        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", personalized ? "com.dyno.personalized18" : AppBundleIdentifier);
+        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", personalized ? "com.dyno.personalized18" :
+            floatingDemo ? "dev.supervision.floatingdemo" : AppBundleIdentifier);
         project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", AppIconName);
     }
 

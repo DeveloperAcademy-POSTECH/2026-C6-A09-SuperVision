@@ -127,7 +127,7 @@ namespace SuperVision.CourseStart
         void Update()
         {
             // Deferred Destroy has finished. Complete the consumed request before reading another.
-            if (titleReturnAcknowledgment != null && Time.frameCount > titleReturnFrame &&
+            if (titleReturnAcknowledgment != null && CurrentPhase == Phase.Title && Time.frameCount > titleReturnFrame &&
                 Array.TrueForAll(titleReturnObjects, item => item == null)) {
                 var acknowledgment = titleReturnAcknowledgment;
                 titleReturnAcknowledgment = null;

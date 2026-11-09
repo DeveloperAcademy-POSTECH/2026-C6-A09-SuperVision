@@ -70,7 +70,8 @@ namespace SuperVision.ExperimentalClimb
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
             if(layout is PersonalizedCourse personal){AffectedHand=personal.Input.affectedSide=="left"?0:personal.Input.affectedSide=="right"?1:-1;Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=RuntimePullLimitFor;}
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
-            gameObject.AddComponent<HoldContactDiagnostic>().Run=this;
+            // Test overlay ("HOLD TEST"): Xcode Debug configuration only, never in Release builds.
+            if(SuperVision.ReachAmplification.ReachAmplificationLink.DebugBuild())gameObject.AddComponent<HoldContactDiagnostic>().Run=this;
             RefreshFeedback();
         }
         // Keep planner reach proofs unchanged; only the runtime pull allowance grows.

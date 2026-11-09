@@ -555,6 +555,7 @@ struct ReachAmplificationChecks {
         check(heldPhase != 2, "RC_ReachAmpSetHolding(1) stops the reach")
         rcReachAmpSetHolding(0)
         rcReachAmpEndReach(); rcReachAmpReset()
+        check(rcReachAmpShowsDebug() == 0, "debug displays off without the DEBUG condition (Release)")
         check(rcReachAmpUpdate(handStart.x, handStart.y, handStart.z, 10, 1, &out) >= 0 && SIMD3<Float>(out[0], out[1], out[2]) == .zero, "reset drops the offset")
         check(rcReachAmpUpdate(0, 0, 0, 10, 0, nil) == -1, "null output rejected")
 

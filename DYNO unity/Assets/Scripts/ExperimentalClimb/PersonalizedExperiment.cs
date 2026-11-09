@@ -137,7 +137,8 @@ namespace SuperVision.ExperimentalClimb {
         LineRenderer[] guides;Material guideMaterial;
         public void Initialize(ExperimentalClimbRun value,PersonalizedCourse course,Material source) {
             run=value;plan=course;
-            labels=GeneratedCourseDevelopment.ShowHoldMarkers?new TextMesh[run.Count]:null;
+            // Hold text markers and reach guides: development toggle, and never in Release builds.
+            labels=GeneratedCourseDevelopment.ShowHoldMarkers&&SuperVision.ReachAmplification.ReachAmplificationLink.DebugBuild()?new TextMesh[run.Count]:null;
             acceptedPulls=new float[plan.Count];endpointReported=new bool[plan.Count];
             run.Motor.Pulled+=(hold,before,after)=>acceptedPulls[hold]+=after-before;
             reachStarts=new Vector3[plan.Pairs.Length,2];startValid=new bool[plan.Pairs.Length,2];

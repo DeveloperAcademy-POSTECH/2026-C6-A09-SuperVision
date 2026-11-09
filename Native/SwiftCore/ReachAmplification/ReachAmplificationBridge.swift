@@ -195,6 +195,19 @@ public func rcReachAmpReset() {
     ReachAmplificationRuntime.lock.withLock { ReachAmplificationRuntime.amplifier.reset() }
 }
 
+/// 1 when the on-screen debug displays (status text above the glove, real-palm dot, HOLD TEST
+/// overlay, hold text markers) should be shown: the Xcode Debug configuration only. The
+/// postprocessor adds the DEBUG compilation condition to the Debug configuration of the app and
+/// UnityFramework targets, so any Release configuration returns 0. Amplification never depends on it.
+@_cdecl("RC_ReachAmpShowsDebug")
+public func rcReachAmpShowsDebug() -> Int32 {
+    #if DEBUG
+    return 1
+    #else
+    return 0
+    #endif
+}
+
 /// Boundary distance from (sx, sy, sz) along (dx, dy, dz), for hold placement and debug drawing.
 /// output[0] = distance (m), output[1] = confidence. Returns 1 known, 0 unknown/no model, -1 invalid.
 @_cdecl("RC_ReachAmpBoundaryRayDistance")

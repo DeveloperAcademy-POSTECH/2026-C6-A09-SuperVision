@@ -41,7 +41,7 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR
                 if (LegacyCourseForChecks) return false;
 #endif
-                return measuredHand < 0 && (courseView.Demo == DemoTerrain.None || personalizeIslands);
+                return measuredHand < 0 && courseView.Demo == DemoTerrain.None;
             }
         }
         // Capture the input source; every direct game still uses the generated course.
@@ -241,10 +241,17 @@ namespace SuperVision.CourseStart
             PlacementDiagnostics.Mark("prepare-begin");
 #endif
             yield return null;
+            FloatingReachInput floatingReach = null;
             try
             {
                 if (courseView == null) throw new InvalidOperationException("Course view missing");
-                if (UseGeneratedCourse)
+                if (personalizeIslands)
+                {
+                    workspaceSnapshot ??= PersonalizedExperiment.ReadBundledMeasurement();
+                    floatingReach = new FloatingReachInput(ReachWorkspaceReader.Read(workspaceSnapshot));
+                    courseView.PersonalizedWorkspaceJSON = workspaceSnapshot;
+                }
+                else if (UseGeneratedCourse)
                 {
                     if (workspaceSnapshot == null)
                         workspaceSnapshot = PersonalizedExperiment.ReadDefaultFixture();
@@ -288,12 +295,11 @@ namespace SuperVision.CourseStart
                 var cancellation = new System.Threading.CancellationTokenSource();
                 planningCancellation = cancellation;
                 var token = cancellation.Token;
-                bool validateLegacyMapping = !personalizeIslands;
                 var planning = System.Threading.Tasks.Task.Run(() => {
                     try {
                         var plan = new PersonalizedCourse(ReachWorkspaceReader.Read(workspace), seed, settings, token);
                         token.ThrowIfCancellationRequested();
-                        if (validateLegacyMapping) PersonalizedExperiment.ValidateMapping(workspace, plan);
+                        PersonalizedExperiment.ValidateMapping(workspace, plan);
                         return (plan, error: (Exception)null);
                     } catch (Exception error) { return (plan: (PersonalizedCourse)null, error); }
                 });
@@ -345,7 +351,7 @@ namespace SuperVision.CourseStart
                 bool built=false;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden;
                 // the finished world is revealed only after the transition cover is opaque.
-                try { courseView.Prepare(placement, measuredHand, preparedPlan);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                try { courseView.Prepare(placement, measuredHand, preparedPlan, floatingReach);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed("course-build", "클라이밍 환경을 만들지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", error);}
                 if(!built)yield break;
                 // Start the reveal clock only after both independent visual systems exist.

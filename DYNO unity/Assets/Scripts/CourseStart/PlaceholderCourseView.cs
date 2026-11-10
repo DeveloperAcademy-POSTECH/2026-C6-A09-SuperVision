@@ -100,7 +100,7 @@ namespace SuperVision.CourseStart
             valid = true, hasHorizontalForward = true, pose = placement
         }, measuredHand);
 
-        public void Prepare(CourseHeadSample placement, int measuredHand = -1, PersonalizedCourse preparedPlan = null)
+        public void Prepare(CourseHeadSample placement, int measuredHand = -1, PersonalizedCourse preparedPlan = null, FloatingReachInput floatingReach = null)
         {
             Clear();
             camera = Camera.main;
@@ -126,7 +126,7 @@ namespace SuperVision.CourseStart
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
             IClimbLayout layout;
             if (Demo != DemoTerrain.None)
-                layout = new FloatingDemoCourse(LongDemoReach, reachPlan: preparedPlan);
+                layout = new FloatingDemoCourse(LongDemoReach, reachPlan: floatingReach);
             else if (preparedPlan != null)
                 layout = preparedPlan;
             else if (string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON))
@@ -183,7 +183,7 @@ namespace SuperVision.CourseStart
                 Gloves = content.AddComponent<VirtualGlovePresenter>();
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
-                if (Demo == DemoTerrain.None || preparedPlan != null)
+                if (Demo == DemoTerrain.None || floatingReach != null)
                 {
                     Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
                     Transform amplificationFrame = content.transform;

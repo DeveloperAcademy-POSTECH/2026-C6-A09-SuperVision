@@ -8,6 +8,7 @@ namespace SuperVision.ExperimentalClimb {
     public static class PersonalizedExperiment {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_PersonalizedSetting(int setting);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedReadBundledMeasurement(byte[] buffer, int capacity);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedReadWorkspace(byte[] buffer,int capacity);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_PersonalizedStatus(string text);
 #endif
@@ -92,6 +93,18 @@ namespace SuperVision.ExperimentalClimb {
             var asset=Resources.Load<TextAsset>("GeneratedWorkspaces/"+name);
             if(asset==null)throw new InvalidOperationException("선택한 테스트 자료가 없습니다.");
             return asset.text;
+        }
+        public static string ReadBundledMeasurement()
+        {
+#if UNITY_EDITOR
+            return File.ReadAllText(Path.Combine(Application.dataPath, "..", "..",
+                "Native", "Assets", "DebugGameFixtures", "measured-right.json"));
+#elif UNITY_VISIONOS
+            var buffer = new byte[4 * 1024 * 1024];
+            int size = RC_PersonalizedReadBundledMeasurement(buffer, buffer.Length);
+            if (size > 0) return Encoding.UTF8.GetString(buffer, 0, size);
+#endif
+            throw new InvalidOperationException("내장 환측 측정 자료가 없습니다.");
         }
         public static string ReadWorkspace() {
 #if UNITY_VISIONOS && !UNITY_EDITOR

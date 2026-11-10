@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using SuperVision.ExperimentalClimb;
 using SuperVision.ReachData;
 using UnityEditor;
@@ -11,8 +10,10 @@ public static class PersonalizedFloatingChecks
     {
         try
         {
-            var data = ReachWorkspaceReader.Read(PersonalizedExperiment.ReadDefaultFixture());
-            var plan = new PersonalizedCourse(data, 42, new GeneratedCourseSettings());
+            var data = ReachWorkspaceReader.Read(PersonalizedExperiment.ReadBundledMeasurement());
+            var plan = new FloatingReachInput(data);
+            if (plan.Hand != 1 || data.GetArm("left").assumedRegion != null)
+                throw new Exception("Expected the recorded right-hand-only fixture");
             foreach (bool final in new[] { false, true })
             {
                 var baseline = new FloatingDemoCourse(mainCourse: true, finalIsland: final);
@@ -22,9 +23,12 @@ public static class PersonalizedFloatingChecks
                 {
                     var a = route[pair.A].position;
                     var delta = route[pair.B].position - a;
-                    var start = new Vector3(a.x, plan.EndHeight, a.z);
-                    if (!plan.MeasuredPalmSupported(pair.Hand, start + delta))
-                        throw new Exception("Unsupported personalized destination");
+                    var start = pair.Start;
+                    if (pair.Hand != plan.Hand) throw new Exception("Unexpected transition hand");
+                    int samples = Mathf.CeilToInt(delta.magnitude / .02f);
+                    for (int sample = 0; sample <= samples; sample++)
+                        if (!plan.Supports(start + delta * (sample / (float)samples)))
+                            throw new Exception("Unsupported personalized transition sample");
                     if (route.FacetFor(pair.A) == route.FacetFor(pair.B))
                         throw new Exception("Challenge must cross facets");
                     Debug.Log($"REACH_PAIR final={final} A={pair.A} B={pair.B} hand={pair.Hand} old={baseline[pair.B].position.y-baseline[pair.A].position.y:F3} new={delta.y:F3} supported={pair.SupportedRise:F3}");

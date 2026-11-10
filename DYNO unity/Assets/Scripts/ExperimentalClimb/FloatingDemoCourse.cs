@@ -1,10 +1,43 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using System.Collections.Generic;
 using UnityEngine;
+using SuperVision.ReachData;
 
 namespace SuperVision.ExperimentalClimb
 {
     public enum DemoTerrain { None, Islands, Cliff }
+
+    public sealed class FloatingReachInput
+    {
+        readonly AssumedReachRegionReader.PreparedQueries queries;
+        public Result Input { get; }
+        public int Hand { get; }
+        public List<Vector3> PreparationPalms { get; } = new();
+
+        public FloatingReachInput(Result input)
+        {
+            var arm = input?.GetArm(input.affectedSide);
+            if (input?.workflowStatus != "completed" || input.frame == null ||
+                arm?.workflowStatus != "completed" || arm.assumedRegion?.status != "partialCandidate")
+                throw new System.InvalidOperationException("완료된 환측 도달 범위와 증폭 경계가 필요합니다.");
+            Input = input;
+            Hand = input.affectedSide == "left" ? 0 : 1;
+            queries = new AssumedReachRegionReader.PreparedQueries(arm.assumedRegion);
+            var center = Flip(arm.assumedRegion.center.Vector);
+            PreparationPalms.Add(center);
+            foreach (var node in arm.assumedRegion.nodes)
+                foreach (float fraction in new[] { .40f, .65f, .85f })
+                {
+                    var point = Vector3.Lerp(center, Flip(node.position.Vector), fraction);
+                    if (Supports(point)) PreparationPalms.Add(point);
+                }
+        }
+
+        static Vector3 Flip(Vector3 point) => new Vector3(point.x, point.y, -point.z);
+
+        public bool Supports(Vector3 point) =>
+            queries.Query(Flip(point), Input.frame.id).State == "assumedReachable";
+    }
 
     public sealed class FloatingDemoCourse : IClimbLayout
     {
@@ -19,14 +52,15 @@ namespace SuperVision.ExperimentalClimb
         readonly Pose[] holds;
         readonly int[] groups;
         readonly bool[] challenge;
+        readonly Vector3[] translations;
         public bool MainCourse { get; }
         readonly bool approachStone;
         public const float ApproachStoneRise=.6f;
         public bool FinalIsland { get; }
         public int StartMetres => FinalIsland ? 10 : 0;
         public bool LongReach { get; }
-        public PersonalizedCourse ReachPlan { get; }
-        public List<(int A, int B, int Hand, float SupportedRise)> PersonalizedTransitions { get; } = new();
+        public FloatingReachInput ReachPlan { get; }
+        public List<(int A, int B, int Hand, float SupportedRise, Vector3 Start)> PersonalizedTransitions { get; } = new();
         public const float JumpDeck = 1.65f;
         public const float Depth = .46f;
         public int HandFor(int hold)
@@ -48,7 +82,8 @@ namespace SuperVision.ExperimentalClimb
         public Bounds Bounds { get; }
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
         public CliffFacet FacetFor(int i) => Facets[groups[i]];
-        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false,bool approachStone=false, PersonalizedCourse reachPlan=null)
+        public Vector3 TranslationFor(int hold) => translations[hold];
+        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false,bool approachStone=false, FloatingReachInput reachPlan=null)
         {
             this.approachStone=approachStone;
             LongReach=longReach;
@@ -57,6 +92,7 @@ namespace SuperVision.ExperimentalClimb
             holds=new Pose[approachStone ? 3 : mainCourse ? (finalIsland ? 34 : 30) : TutorialLine.Length];
             groups=new int[Count];
             challenge=new bool[Count];
+            translations = new Vector3[Count];
             int first=0;
             var rng=new System.Random(Seed+StartMetres);
             float height=.04f;
@@ -113,48 +149,60 @@ namespace SuperVision.ExperimentalClimb
 
         void PlacePersonalizedTransitions()
         {
-            // The authored lateral and depth layout is retained. Start the reach at
-            // the same post-pull body-relative height as the comparison course.
-            const float step = .01f;
+            // Prefer the authored X/Z and use a supported affected-hand
+            // preparation point and stroke to size each vertical gap.
+            const float step = .005f;
+            const float minimumRise = .10f;
             for (int group = 1; group < Facets.Count; group++)
             {
                 int b = Facets[group].First;
                 if (!challenge[b] || group % 3 != 2) continue;
                 int a = b - 1;
-                Vector3 from = holds[a].position;
-                Vector3 across = holds[b].position - from;
-                Vector3 start = new Vector3(from.x, ReachPlan.EndHeight, from.z);
+                Vector3 across = holds[b].position - holds[a].position;
+                Vector3 start = default;
                 float best = 0;
-                int hand = -1;
-                for (int h = 0; h < 2; h++)
+                float target = 0;
+                Vector3 targetDelta = default;
+                // Keep the authored horizontal direction where supported. For a
+                // short reach, narrow the lateral/depth gap before rejecting it.
+                for (int horizontal = 4; horizontal >= 0 && target < minimumRise; horizontal--)
                 {
-                    if (!ReachPlan.MeasuredPalmSupported(h, start)) continue;
-                    for (float rise = .15f; rise <= .65f; rise += step)
+                    Vector3 line = across * (horizontal / 4f);
+                    foreach (var preparation in ReachPlan.PreparationPalms)
                     {
-                        var delta = new Vector3(across.x, rise, across.z);
-                        if (!SupportsTransition(h, start, delta)) break;
-                        if (rise > best) { best = rise; hand = h; }
+                        for (float rise = .65f; rise > best + step; rise -= step)
+                        {
+                            float reserved = Mathf.Min(.55f, rise * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve);
+                            if (reserved < minimumRise) break;
+                            var delta = new Vector3(line.x, reserved, line.z);
+                            if (!SupportsTransition(preparation, new Vector3(line.x, rise, line.z)) ||
+                                !SupportsTransition(preparation, delta)) continue;
+                            best = rise;
+                            target = reserved;
+                            targetDelta = delta;
+                            start = preparation;
+                            break;
+                        }
                     }
                 }
-                // Keep a small reserve inside the measured support and enough
-                // separation for the two grip fronts and their mounting edges.
-                float target = Mathf.Min(.55f, best * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve);
-                if (hand < 0 || target < .15f || !SupportsTransition(hand, start, new Vector3(across.x, target, across.z)))
-                    throw new System.InvalidOperationException($"부유석 사이의 지원 경로가 부족합니다 ({a + 1} → {b + 1}).");
-                float offset = target - across.y;
-                // Carry the translation to the remaining groups so a corrected
-                // boundary never silently stretches the next authored connection.
+                if (target < minimumRise)
+                    throw new System.InvalidOperationException($"환측에서 지원되는 부유석 연결이 부족합니다 ({a + 1} → {b + 1}).");
+                Vector3 offset = targetDelta - across;
+                // Translate whole groups and preserve all later authored gaps.
                 for (int index = b; index < Count; index++)
-                    holds[index] = new Pose(holds[index].position + Vector3.up * offset, holds[index].rotation);
-                PersonalizedTransitions.Add((a, b, hand, best));
+                {
+                    holds[index] = new Pose(holds[index].position + offset, holds[index].rotation);
+                    translations[index] += offset;
+                }
+                PersonalizedTransitions.Add((a, b, ReachPlan.Hand, best, start));
             }
         }
 
-        bool SupportsTransition(int hand, Vector3 start, Vector3 delta)
+        bool SupportsTransition(Vector3 start, Vector3 delta)
         {
             int steps = Mathf.CeilToInt(delta.magnitude / .02f);
             for (int index = 1; index <= steps; index++)
-                if (!ReachPlan.MeasuredPalmSupported(hand, start + delta * (index / (float)steps)))
+                if (!ReachPlan.Supports(start + delta * (index / (float)steps)))
                     return false;
             return true;
         }
@@ -164,8 +212,14 @@ namespace SuperVision.ExperimentalClimb
             var vertices=new List<Vector3>();
             var colors=new List<Color>();
             var indices=new List<int>();
+            float visualBottom = float.NegativeInfinity;
+            float visualTop = float.PositiveInfinity;
             void Triangle(Vector3 a,Vector3 b,Vector3 c,Color tint)
             {
+                a.y = Mathf.Clamp(a.y, visualBottom, visualTop);
+                b.y = Mathf.Clamp(b.y, visualBottom, visualTop);
+                c.y = Mathf.Clamp(c.y, visualBottom, visualTop);
+                if (Vector3.Cross(b - a, c - a).sqrMagnitude < 1e-12f) return;
                 int start=vertices.Count;
                 vertices.Add(a); vertices.Add(b); vertices.Add(c);
                 for(int k=0;k<3;k++){indices.Add(start+k);colors.Add(tint);}
@@ -184,6 +238,18 @@ namespace SuperVision.ExperimentalClimb
             foreach(var f in Facets)
             {
                 int g=groups[f.First];
+                visualBottom = float.NegativeInfinity;
+                visualTop = float.PositiveInfinity;
+                if (ReachPlan != null && MainCourse)
+                {
+                    int next = f.First + f.Count;
+                    // Short measured gaps can be smaller than the decorative rock
+                    // tails. Keep separate silhouettes without moving grip anchors.
+                    if (PersonalizedTransitions.Exists(pair => pair.B == f.First))
+                        visualBottom = (this[f.First - 1].position.y + this[f.First].position.y) * .5f + .005f;
+                    if (PersonalizedTransitions.Exists(pair => pair.B == next))
+                        visualTop = (this[next - 1].position.y + this[next].position.y) * .5f - .005f;
+                }
                 var rng=new System.Random(Seed+g*71);
                 float Sample() => (float)rng.NextDouble();
                 bool broad=!approachStone && (!MainCourse || f.Count>=5 || f.First+f.Count==Count);
@@ -191,7 +257,7 @@ namespace SuperVision.ExperimentalClimb
                 float back=MainCourse ? (broad ? 1.2f+Sample()*1.5f : .52f+Sample()*.65f) : 3.65f;
                 float side=g%2==0 ? 1f : -1f;
                 if(MainCourse && !approachStone && f.First+f.Count==Count) width=2.6f;
-                float center=MainCourse ? side*width*(broad ? .36f : .23f) : 0;
+                float center=MainCourse ? side*width*(broad ? .36f : .23f) + translations[f.First].x : 0;
                 float top=f.First+f.Count==Count ? summit : f.Top;
                 float bottom=MainCourse ? f.Bottom : -1.19f;
                 float depth=f.Center.z;

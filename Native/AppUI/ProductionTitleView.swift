@@ -174,23 +174,23 @@ struct ProductionTitleView: View {
     private var mainMenu: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            VStack(spacing: 24) {
+            HStack(spacing: 32) {
                 TitleDioramaView()
-                    .frame(width: 470, height: 300)
+                    .frame(width: 250, height: 300)
 
                 VStack(spacing: 14) {
+                    menuButton("측정하기", systemImage: "ruler.fill", requiresPermission: true) {
+                        begin(.measurement)
+                    }
                     menuButton("게임하기", systemImage: "play.fill", requiresPermission: true) {
                         selectedProfile = nil
                         panel = .demoProfiles
                     }
-                    menuButton("측정하기", systemImage: "figure", requiresPermission: true) {
-                        begin(.measurement)
-                    }
-                    menuButton("설정", systemImage: "gear") {
+                    menuButton("설정하기", systemImage: "gear") {
                         panel = .settings
                     }
                 }
-                .frame(width: 470)
+                .frame(width: 400)
             }
             Spacer(minLength: 0)
         }

@@ -89,6 +89,13 @@ namespace SuperVision.CourseStart
                 }
                 renderer.sharedMaterials=animated;
             }
+            if(platform!=null) {
+                // Mount once at the normal miniature pose. Parenting preserves all
+                // original map motion, including arrival, touch rotation and flight.
+                SetMiniature(0);
+                platform.localScale=platformScale;
+                platform.SetParent(map.transform,true);
+            }
             SetMiniature(0,0.001f);
             course.SetCliffReveal(0);course.SetHoldReveal(0);
             CurrentStage=Stage.Arriving;
@@ -126,7 +133,6 @@ namespace SuperVision.CourseStart
                 float t=Ease(age/.8f);
                 course.SetFloorReveal(1);course.SetEnvironmentReveal(1);
                 rockMaterial.SetFloat("_Opacity",t);
-                if(platform!=null)platform.localScale=platformScale*Mathf.Max(.001f,t);
                 SetMiniature(0,Mathf.Max(.001f,1.30f*Ease(Mathf.InverseLerp(.25f,.8f,age))));
                 if(age>=.8f){rockMaterial.SetFloat("_ZWrite",1);rockMaterial.renderQueue=2000;Next(Stage.WaitingForTouch);}
                 return;
@@ -167,9 +173,8 @@ namespace SuperVision.CourseStart
             {
                 float t=Ease(age/ShrinkSeconds);
                 SetRockScale(Vector3.Lerp(pedestalScale,Vector3.one*.004f,t));
-                if(platform!=null)platform.localScale=platformScale*Mathf.Lerp(1,.004f,t);
                 if(age>=ShrinkSeconds) {
-                    if(platform!=null){platform.gameObject.SetActive(false);rock.gameObject.SetActive(true);}
+                    if(platform!=null)rock.gameObject.SetActive(true);
                     Next(Stage.Growing);
                 }
                 return;

@@ -26,12 +26,13 @@ public static class RockPlatformChecks
             var mat=ps[0].sharedMaterial;
             if(mat.GetTexture("_BaseMap")==null||mat.GetTexture("_BumpMap")==null||!mat.IsKeywordEnabled("_NORMALMAP"))throw new Exception("Platform texture mapping missing");
             float height=b.size.y*scale;
-            preview.camera.transform.position=new Vector3(width*.9f,height+width*.7f,-width*1.7f);
+            preview.camera.transform.position=new Vector3(width*1.5f,height+width*1.9f,-width*3.4f);
             preview.camera.transform.LookAt(new Vector3(0,height*.25f,0));
+            preview.camera.fieldOfView=48;
             preview.camera.nearClipPlane=.01f;preview.camera.farClipPlane=20;
             preview.camera.clearFlags=CameraClearFlags.SolidColor;preview.camera.backgroundColor=new Color(.19f,.23f,.21f);
-            preview.lights[0].intensity=1.5f;preview.lights[0].transform.rotation=Quaternion.Euler(50,-30,0);
-            preview.lights[1].intensity=.7f;preview.ambientColor=Color.gray;
+            preview.lights[0].intensity=2.5f;preview.lights[0].transform.rotation=Quaternion.Euler(50,-30,0);
+            preview.lights[1].intensity=1.3f;preview.ambientColor=Color.gray;
             preview.BeginPreview(new Rect(0,0,1200,900),GUIStyle.none);preview.Render(true);
             var rt=(RenderTexture)preview.EndPreview();var prior=RenderTexture.active;RenderTexture.active=rt;
             var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);

@@ -170,6 +170,7 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
 #endif
     @AppStorage("DYNO.Development.measuredGame") private var measuredGame = false
+    @AppStorage("DYNO.Development.bundledMeasurement") private var bundledMeasurement = false
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
@@ -238,7 +239,7 @@ fileprivate struct DevelopmentGameMenu: View {
                 GameResultsView(
                     summary: GameResultSummary(completed: game.completed, total: game.total,
                         remainingSeconds: game.remaining, didFinish: game.reason == 3, durationSeconds: game.duration),
-                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? "" : ((game.simulated ? " · " : "") + (game.duration == 300 ? "부유섬 테스트" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")))),
+                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? (bundledMeasurement ? "내장 측정 테스트 자료" : "") : ((game.simulated ? " · " : "") + (game.duration == 300 ? "부유섬 테스트" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")))),
                     initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: GameMovementCapture.shared.points) {
                     VStack(spacing: 8) {
                         HStack(spacing: 16) {

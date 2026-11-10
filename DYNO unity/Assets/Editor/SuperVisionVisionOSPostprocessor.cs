@@ -233,6 +233,10 @@ public static class SuperVisionVisionOSPostprocessor
             else coreCount++;
         }
 
+        SyncFolderReference(project, exportRoot,
+            Path.Combine(repoRoot, "Native/Assets/DebugGameFixtures"),
+            "SuperVision/DebugGameFixtures", appTarget);
+
         SyncAssetCatalog(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/" + AppIconName + ".xcassets"),
             "SuperVision/" + AppIconName + ".xcassets", appTarget);

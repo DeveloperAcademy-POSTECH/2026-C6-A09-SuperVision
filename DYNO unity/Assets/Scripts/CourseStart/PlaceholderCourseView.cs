@@ -1,6 +1,7 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering.Universal;
 using System.Collections.Generic;
 using System;
 using SuperVision.Climbing;
@@ -35,6 +36,8 @@ namespace SuperVision.CourseStart
         GameObject content;
         readonly List<(Material material, Color color)> colors = new List<(Material, Color)>();
         Camera camera;
+        UniversalAdditionalCameraData postProcessCamera;
+        bool previousPostProcessing;
         CameraClearFlags previousFlags;
         Color previousBackground;
         public float RevealProgress { get; private set; }
@@ -105,15 +108,46 @@ namespace SuperVision.CourseStart
             if (camera != null && forestEnvironment != null)
                 camera.clearFlags = RevealProgress > .001f ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             forestEnvironment?.SetReveal(RevealProgress);
+            UpdateForestPostProcessing();
             Backdrop?.SetReveal(RevealProgress);
             foreach (var item in colors) if (item.material != null) item.material.color = Color.Lerp(Color.black, item.color, RevealProgress);
             foreach (var hold in spawnedHolds) if (hold != null && hold.activeSelf != (RevealProgress >= 1f)) hold.SetActive(RevealProgress >= 1f);
         }
+        void LateUpdate()
+        {
+            // The XR camera can be replaced during an immersion transition.
+            if (forestEnvironment != null && RevealProgress > .001f) UpdateForestPostProcessing();
+        }
+
+        void UpdateForestPostProcessing()
+        {
+            var activeCamera = forestEnvironment != null && RevealProgress > .001f ? Camera.main : null;
+            var data = activeCamera != null ? activeCamera.GetComponent<UniversalAdditionalCameraData>() : null;
+            SetForestPostProcessingCamera(data);
+        }
+
+        void SetForestPostProcessingCamera(UniversalAdditionalCameraData data)
+        {
+            if (data == postProcessCamera) return;
+            RestoreCameraPostProcessing();
+            if (data == null) return;
+            postProcessCamera = data;
+            previousPostProcessing = data.renderPostProcessing;
+            data.renderPostProcessing = true;
+        }
+
+        void RestoreCameraPostProcessing()
+        {
+            if (postProcessCamera != null) postProcessCamera.renderPostProcessing = previousPostProcessing;
+            postProcessCamera = null;
+        }
+
         public void SetPaused(bool paused) { if (climbRun != null) climbRun.SetPaused(paused); }
         public void Clear()
         {
             if (content == null) return;
             environmentLoadVersion++;
+            RestoreCameraPostProcessing();
             if (camera != null) { camera.clearFlags = previousFlags; camera.backgroundColor = previousBackground; camera = null; }
             forestEnvironment?.Restore();
             if (forestEnvironmentScene.IsValid() && forestEnvironmentScene.isLoaded)
@@ -162,8 +196,10 @@ namespace SuperVision.CourseStart
             EnvironmentRoot = forestEnvironment.transform;
             forestEnvironment.AnchorToCliff(Backdrop);
             forestEnvironment.SetReveal(RevealProgress);
+            UpdateForestPostProcessing();
             if (camera != null && RevealProgress > .001f) camera.clearFlags = CameraClearFlags.Skybox;
         }
+        void OnDisable() { RestoreCameraPostProcessing(); }
         void OnDestroy() { Clear(); }
     }
 }

@@ -9,6 +9,7 @@ namespace SuperVision.VirtualGloves
     public sealed class VirtualGloveRig : MonoBehaviour
     {
         JointToTransformReference[] bones;
+        StableGlovePose stablePose;
         Renderer[] renderers;
         Material material;
         public bool Visible { get; private set; }
@@ -21,13 +22,18 @@ namespace SuperVision.VirtualGloves
             if (driver == null) throw new InvalidOperationException("XR Hands rig joint bindings missing");
             bones = driver.jointTransformReferences.Where(b => b.jointTransform != null)
                 .OrderBy(b => Depth(b.jointTransform)).ToArray();
+            stablePose = new StableGlovePose(bones);
             foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
             foreach (var collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             renderers = model.GetComponentsInChildren<Renderer>(true);
             material = new Material(template); material.name = "Runtime glove material"; material.color = color;
             foreach (var renderer in renderers)
             {
-                renderer.sharedMaterial = material;
+                // The modeled glove has separate fabric and rubber materials.
+                if (prefab.name != "LeftGlove_Tracked" &&
+                    prefab.name != "DYNO Left Glove Tracking" &&
+                    prefab.name != "DYNO Right Glove Tracking")
+                    renderer.sharedMaterial = material;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (renderer is SkinnedMeshRenderer skin) skin.updateWhenOffscreen = true;
             }
@@ -35,16 +41,9 @@ namespace SuperVision.VirtualGloves
         }
         public void Apply(IReadOnlyGlovePose pose, double now)
         {
-            bool valid = pose.Tracked && now >= pose.Timestamp && now - pose.Timestamp <= .15;
-            // visionOS does not supply Palm. All actual deforming finger joints must be valid.
-            foreach (var bone in bones)
-                if (bone.xrHandJointID != XRHandJointID.Palm && !pose.TryGetJoint(bone.xrHandJointID.ToIndex(), out _)) valid = false;
-            if (!valid) { SetVisible(false); return; }
-            foreach (var bone in bones)
-                if (pose.TryGetJoint(bone.xrHandJointID.ToIndex(), out var joint))
-                    bone.jointTransform.SetPositionAndRotation(joint.position, joint.rotation);
-            SetVisible(true);
+            SetVisible(stablePose != null && stablePose.Apply(pose, now));
         }
+
         public void SetVisible(bool visible)
         {
             Visible = visible;
@@ -52,7 +51,14 @@ namespace SuperVision.VirtualGloves
         }
         static int Depth(Transform bone) { int depth = 0; while (bone.parent != null) { depth++; bone = bone.parent; } return depth; }
         void OnDisable() => SetVisible(false);
-        void OnDestroy() { if (material != null) Destroy(material); }
+        void OnDestroy()
+        {
+            if (material == null) return;
+#if UNITY_EDITOR
+            if (!Application.isPlaying) { DestroyImmediate(material); return; }
+#endif
+            Destroy(material);
+        }
     }
 }
 #endif

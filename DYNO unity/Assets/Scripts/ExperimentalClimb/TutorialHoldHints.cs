@@ -1,0 +1,82 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+using UnityEngine;
+
+namespace SuperVision.ExperimentalClimb
+{
+    [DefaultExecutionOrder(120)]
+    public sealed class TutorialHoldHints : MonoBehaviour
+    {
+        const float MinimumReadTime=1.15f, FadeSeconds=.85f, OpenSeconds=.14f;
+        static readonly string[] Lessons={"grab","pull","color","wait","jump","ledge"};
+        int unlocked=-1, displayed=-1;
+        ExperimentalClimbRun run;
+        Transform panel;
+        Material material;
+        int next;
+        string shown;
+        float age, closing;
+
+        void Start()
+        {
+            run=GetComponent<ExperimentalClimbRun>();
+            panel=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
+            Destroy(panel.GetComponent<Collider>());
+            panel.SetParent(run.MovingRoot,false);
+            material=new Material(Resources.Load<Shader>("MinimapCallout"));
+            panel.GetComponent<Renderer>().sharedMaterial=material;
+            panel.gameObject.SetActive(false);
+        }
+
+        int CurrentLesson()
+        {
+            float climb=run.Motor.Height;
+            if(run.Rope!=null || next>=run.Count-1 || climb>run.Layout.GoalHeight-.30f) return 5;
+            if(run.Tutorial.Completed || climb>FloatingDemoCourse.JumpDeck+.25f) return 5;
+            if(run.Tutorial.ChargeSeconds>=SummitTopOut.FullCharge) return 4;
+            if(next>=7 || climb>=1.55f) return 3;
+            if(next>=3) return 2;
+            return next>=1 ? 1 : 0;
+        }
+
+        Vector2 LabelPosition(int lesson,bool missed)
+        {
+            if(!missed && lesson>=3)
+                return new Vector2(0,(lesson==5 ? run.Wall.SummitHeight : FloatingDemoCourse.JumpDeck)-.19f);
+            int index=missed ? Mathf.Clamp(next-1,0,run.Count-1) : lesson==2 ? 3 : lesson;
+            var hold=run.Layout[index].position;
+            return new Vector2(hold.x+(hold.x<0 ? .20f : -.20f),hold.y);
+        }
+
+        void LateUpdate()
+        {
+            if(run.IsPaused || !run.VisualsFitted) {panel.gameObject.SetActive(false);return;}
+            next=Mathf.Max(next,1+Mathf.Max(run.Motor.Grips.Held(0),run.Motor.Grips.Held(1)));
+            int current=CurrentLesson();
+            unlocked=Mathf.Max(unlocked,current);
+            bool expired=displayed<current || run.Rope!=null ||
+                (displayed==2 && next>3) || (displayed==1 && next>1);
+            if(shown==null && displayed<unlocked)
+            {
+                displayed++;
+                shown=Lessons[displayed];
+                var beside=LabelPosition(displayed,displayed<current);
+                age=closing=0;
+                material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+shown);
+                panel.localPosition=new Vector3(beside.x,beside.y,FloatingDemoCourse.Depth-.012f);
+            }
+            if(shown==null) {panel.gameObject.SetActive(false);return;}
+            panel.gameObject.SetActive(true);
+            age+=Time.unscaledDeltaTime;
+            if((closing>0 || expired || displayed<unlocked) && age>=MinimumReadTime)
+                closing=Mathf.Clamp01(closing+Time.unscaledDeltaTime/FadeSeconds);
+            // Leave the lettering at reading size during the first half of the exit.
+            float open=Mathf.SmoothStep(0,1,Mathf.Clamp01(age/OpenSeconds));
+            float size=open*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.50f,1,closing)));
+            panel.localScale=new Vector3(.008f+.26f*size,.008f+.037f*size,1);
+            material.color=Color.Lerp(Color.white,Color.black,Mathf.SmoothStep(0,1,closing));
+            if(closing>=1) {shown=null;panel.gameObject.SetActive(false);}
+        }
+        void OnDestroy(){if(material!=null) Destroy(material);}
+    }
+}
+#endif

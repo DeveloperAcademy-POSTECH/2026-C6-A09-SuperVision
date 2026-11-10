@@ -6,7 +6,7 @@ namespace SuperVision.ExperimentalClimb
     public struct ClimbHandFrame
     {
         public Vector3 wrist, contact, measurementPalm;
-        public bool measurementPalmKnown;
+        public bool measurementPalmKnown, wristKnown;
         public bool tracked, gripKnown, squeezed;
         public double sourceTime;
     }

@@ -340,8 +340,11 @@ public static class SuperVisionVisionOSPostprocessor
         string infoPath = Path.Combine(exportRoot, "Info.plist");
         var plist = new PlistDocument(); plist.ReadFromFile(infoPath);
         bool personalized = Environment.GetEnvironmentVariable("DYNO_PERSONALIZED")=="1";
-        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : AppDisplayName);
-        plist.root.SetString("CFBundleName", AppDisplayName);
+        bool floatingDemo = !personalized && Environment.GetEnvironmentVariable("DYNO_FLOATING_DEMO")=="1";
+        string displayName = floatingDemo ? "DYNO Floating Demo" : AppDisplayName;
+        plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : displayName);
+        plist.root.SetString("CFBundleName", displayName);
+        // Preserve the build number selected in Unity Player Settings.
         plist.root.values.Remove("CFBundlePrimaryIcon");
         PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")
             ? plist.root["CFBundleIcons"].AsDict()
@@ -351,7 +354,8 @@ public static class SuperVisionVisionOSPostprocessor
         File.WriteAllText(temporaryInfo, plist.WriteToString());
         File.Replace(temporaryInfo, infoPath, null);
 
-        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", personalized ? "com.dyno.personalized18" : AppBundleIdentifier);
+        project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", personalized ? "com.dyno.personalized18" :
+            floatingDemo ? "dev.supervision.floatingdemo" : AppBundleIdentifier);
         project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", AppIconName);
     }
 

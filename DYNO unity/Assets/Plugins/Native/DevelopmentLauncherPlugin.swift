@@ -25,7 +25,7 @@ public func developmentPopCommand() -> Int32 {
         ReachUnityTransport.configure(right: true, running: false)
     }
     // A new course starts transparent; pause/resume preserves the current menu choice.
-    if [1, 6, 9, 10].contains(command) {
+    if [1, 6, 9, 10, 12, 13, 15].contains(command) {
         UserDefaults.standard.set(0.0, forKey: "DYNO.Development.cliffOpacity")
     }
     return command
@@ -119,8 +119,19 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
 
 @_cdecl("RC_DevelopmentPublishSession")
 public func developmentPublishSession(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32) {
+    // Preserve develop's ABI and clear extended state when a legacy course starts.
+    developmentPublishSessionV2(remaining, reason, completed, total, simulated, 0, 180, 0)
+}
+
+// Version the extended snapshot instead of changing the shared five-argument ABI.
+// One publication avoids resetting the visible timer/rest state between calls.
+@_cdecl("RC_DevelopmentPublishSessionV2")
+public func developmentPublishSessionV2(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32, _ ropePhase: Int32, _ seconds: Int32, _ checkpointFlag: Int32) {
     guard measuredGameFlowEnabled else { return }
     let d = UserDefaults.standard
+    d.set(max(1, Int(seconds)), forKey: "DYNO.Development.duration")
+    d.set(checkpointFlag != 0, forKey: "DYNO.Development.showCheckpointFlag")
+    d.set(Int(ropePhase), forKey: "DYNO.Development.ropePhase")
     d.set(remaining, forKey: "DYNO.Development.remaining")
     d.set(Int(reason), forKey: "DYNO.Development.reason")
     d.set(Int(completed), forKey: "DYNO.Development.completed")

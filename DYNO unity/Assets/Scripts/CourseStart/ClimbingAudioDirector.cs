@@ -14,6 +14,8 @@ namespace SuperVision.CourseStart
         AudioSource ambienceSource;
         AudioSource effectsSource;
         float musicVolume = 1f;
+        float musicGain=1f;
+        AudioClip ropeMusic;
         float effectsVolume = 1f;
 
         void Awake()
@@ -23,10 +25,26 @@ namespace SuperVision.CourseStart
             effectsSource = CreateSource("Gameplay cues", false);
         }
 
-        public void BeginClimb(AudioClip optionalMusic = null)
+        public void BeginClimb(AudioClip optionalMusic = null, bool forestOnly = false)
         {
-            PlayLoop(musicSource, optionalMusic != null ? optionalMusic : Load("CottageCore"), 0.42f * musicVolume);
+            ropeMusic=optionalMusic != null ? optionalMusic : Load("CottageCore");
+            musicGain=forestOnly ? 0 : 1;
+            if (forestOnly) Stop(musicSource);
+            else PlayLoop(musicSource,ropeMusic,.42f*musicVolume);
             PlayLoop(ambienceSource, Load("Forest"), 0.34f * musicVolume);
+        }
+
+        public void SetRopeAscent(float metres)
+        {
+            if (metres <= 0)
+            {
+                if (musicSource.clip != null) Stop(musicSource);
+                musicGain=0;
+                return;
+            }
+            musicGain=Mathf.Max(musicGain,Mathf.SmoothStep(0,1,Mathf.Clamp01(metres/.8f)));
+            if (musicSource.clip == null) PlayLoop(musicSource,ropeMusic,0);
+            musicSource.volume=.42f*musicVolume*musicGain;
         }
 
         public void StopClimb()
@@ -51,7 +69,7 @@ namespace SuperVision.CourseStart
         {
             musicVolume = Mathf.Clamp01(music);
             effectsVolume = Mathf.Clamp01(effects);
-            if (musicSource != null) musicSource.volume = 0.42f * musicVolume;
+            if (musicSource != null) musicSource.volume = 0.42f * musicVolume * musicGain;
             if (ambienceSource != null) ambienceSource.volume = 0.34f * musicVolume;
             if (effectsSource != null) effectsSource.volume = effectsVolume;
         }

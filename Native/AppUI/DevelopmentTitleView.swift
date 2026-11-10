@@ -116,6 +116,11 @@ private struct GameSpaceReadiness {
                             Task { await startGame() }
                         }
                         .disabled(pending || opening || authorizationBlocksLaunch)
+                        Button("부유섬 맵 테스트") {
+                            AppAudio.shared.playButton()
+                            Task { await startGame(command: 12) }
+                        }
+                        .disabled(pending || opening || authorizationBlocksLaunch)
                         if authorization.requesting {
                             ProgressView("손 추적과 주변 환경 권한을 확인하고 있어요…")
                                 .font(.footnote)
@@ -146,8 +151,6 @@ private struct GameSpaceReadiness {
                         if !recoveryMessage.isEmpty {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text("측정 없이 내장 더미로 플레이합니다. 긴 코스 5개 중 하나를 무작위로 선택합니다.")
-                            .font(.footnote).foregroundStyle(.orange)
                     default:
                         Text("코스 준비에 실패했어요").foregroundStyle(.red)
                         Text(UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
@@ -241,11 +244,11 @@ private struct GameSpaceReadiness {
             if let error = recovery.resumeError { Text(error).font(.footnote).foregroundStyle(.secondary) }
         }.padding(30).frame(width: 540, height: 380).glassBackgroundEffect()
     }
-    @MainActor private func startGame() async {
+    @MainActor private func startGame(command: Int = 1) async {
         guard !opening && !pending else { return }
         opening = true; launchError = nil
         defer { opening = false }
-        launchError = await openClimbingGame(result: nil, openSpace: openSpace, dismissSpace: dismissSpace)
+        launchError = await openClimbingGame(result: nil, directCommand: command, openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
@@ -265,7 +268,7 @@ private struct GameSpaceReadiness {
 #endif
 
 // Both title and measurement results enter the same mixed Unity game space.
-@MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
+@MainActor func openClimbingGame(result: ReachWorkspaceResult?, directCommand: Int = 1, openSpace: OpenImmersiveSpaceAction,
                                  dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil,
                                  progress: (String) -> Void = { _ in }) async -> String? {
     let defaults = UserDefaults.standard
@@ -349,7 +352,7 @@ private struct GameSpaceReadiness {
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()
                 defaults.set("", forKey: "DYNO.Personalized.status")
-                defaults.set(result == nil ? 1 : (right ? 10 : 9), forKey: "DYNO.Development.command")
+                defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")
                 reportProgress("클라이밍 환경과 홀드를 준비하고 있어요.")
                 print("[MeasuredGameTransition] Stable tracking confirmed; start command sent")
                 // The title follows Unity phases directly. Keep measured results open until Unity accepts them.

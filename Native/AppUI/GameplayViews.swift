@@ -11,6 +11,10 @@ import UnityFramework
 fileprivate struct GameSnapshot {
     let phase: Int
     let countdown: Int
+    let checkpointFlag: Bool
+    let ropePhase: Int
+    var resting: Bool { ropePhase == 1 || ropePhase == 2 }
+    let duration: Double
     let remaining: Double
     let reason: Int
     let completed: Int
@@ -20,7 +24,10 @@ fileprivate struct GameSnapshot {
         let d = UserDefaults.standard
         phase = d.integer(forKey: "DYNO.Development.phase")
         countdown = d.integer(forKey: "DYNO.Development.countdown")
-        remaining = d.object(forKey: "DYNO.Development.remaining") == nil ? 180 : d.double(forKey: "DYNO.Development.remaining")
+        checkpointFlag = d.bool(forKey: "DYNO.Development.showCheckpointFlag")
+        ropePhase = d.integer(forKey: "DYNO.Development.ropePhase")
+        duration = d.object(forKey: "DYNO.Development.duration") == nil ? 180 : d.double(forKey: "DYNO.Development.duration")
+        remaining = d.object(forKey: "DYNO.Development.remaining") == nil ? duration : d.double(forKey: "DYNO.Development.remaining")
         reason = d.integer(forKey: "DYNO.Development.reason")
         completed = d.integer(forKey: "DYNO.Development.completed")
         total = d.integer(forKey: "DYNO.Development.total")
@@ -53,7 +60,7 @@ private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey
 // and can leave the following attempt with tracking disabled.
 @MainActor func cancelPendingDevelopmentGameStart() {
     let defaults = UserDefaults.standard
-    if [1, 9, 10].contains(defaults.integer(forKey: "DYNO.Development.command")) {
+    if [1, 9, 10, 12, 13, 15].contains(defaults.integer(forKey: "DYNO.Development.command")) {
         defaults.removeObject(forKey: "DYNO.Development.command")
     }
     defaults.removeObject(forKey: "DYNO.Development.measuredGame")
@@ -71,13 +78,25 @@ struct DevelopmentPausePanel: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle().stroke(.white.opacity(0.18), lineWidth: 3)
-                Circle().trim(from: 0, to: min(1, max(0, game.remaining / 180)))
+                Circle().trim(from: 0, to: min(1, max(0, game.remaining / game.duration)))
                     .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.1), value: game.remaining)
                 Text(game.time).font(.system(size: 22, weight: .semibold)).monospacedDigit()
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.12), value: game.time)
-            }.frame(width: 116, height: 116).padding(36)
+                if game.checkpointFlag {
+                    Image(systemName: "flag.fill").font(.caption).offset(y: -24)
+                        .accessibilityLabel("체크포인트 저장")
+                        .transition(.opacity)
+                }
+                if game.resting {
+                    Image(systemName: "pause.fill").font(.caption).offset(y: 24)
+                        .transition(.opacity.combined(with: .scale))
+                }
+            }.animation(.easeOut(duration: 0.18), value: game.checkpointFlag)
+                .scaleEffect(game.resting && !reduceMotion ? 1.08 : 1)
+                .animation(.easeInOut(duration: 0.25), value: game.resting)
+                .frame(width: 116, height: 116).padding(36)
                 .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
                 .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             Button {
@@ -184,6 +203,7 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
                     action("그만하기", "stop.fill", 5)
+                    if game.ropePhase > 0 { action("체크포인트부터", "flag", 14) }
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     Divider().padding(.vertical, 16)
                     if personalized {
@@ -217,8 +237,8 @@ fileprivate struct DevelopmentGameMenu: View {
             } else if game.phase == 8 && !cuesOnly {
                 GameResultsView(
                     summary: GameResultSummary(completed: game.completed, total: game.total,
-                        remainingSeconds: game.remaining, didFinish: game.reason == 3),
-                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? "" : ((game.simulated ? " · " : "") + (personalized ? "개인화 A/B 실험" : "합성 측정 코스"))),
+                        remainingSeconds: game.remaining, didFinish: game.reason == 3, durationSeconds: game.duration),
+                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? "" : ((game.simulated ? " · " : "") + (game.duration == 300 ? "부유섬 테스트" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")))),
                     initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: GameMovementCapture.shared.points) {
                     VStack(spacing: 8) {
                         HStack(spacing: 16) {

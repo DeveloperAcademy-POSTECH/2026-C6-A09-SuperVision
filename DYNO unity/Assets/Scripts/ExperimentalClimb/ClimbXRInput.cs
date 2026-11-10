@@ -32,12 +32,19 @@ namespace SuperVision.ExperimentalClimb
                 var hand=h==0?subsystem.leftHand:subsystem.rightHand;
                 bool updated=(flags&(h==0?XRHandSubsystem.UpdateSuccessFlags.LeftHandJoints:XRHandSubsystem.UpdateSuccessFlags.RightHandJoints))!=0;
                 var frame=new ClimbHandFrame{sourceTime=Time.realtimeSinceStartupAsDouble};
-                if(updated && hand.isTracked && hand.GetJoint(XRHandJointID.Wrist).TryGetPose(out var wrist) && hand.GetJoint(XRHandJointID.MiddleDistal).TryGetPose(out var finger))
+                if(updated && hand.isTracked && hand.GetJoint(XRHandJointID.Wrist).TryGetPose(out var wrist))
                 {
                     Vector3 worldWrist=origin!=null?origin.TransformPoint(wrist.position):wrist.position;
+                    frame.wrist=gameFrame.InverseTransformPoint(worldWrist);
+                    frame.wristKnown=true;
+                    if(!hand.GetJoint(XRHandJointID.MiddleDistal).TryGetPose(out var finger))
+                    {
+                        frames[h]=frame;
+                        continue;
+                    }
                     Vector3 worldContact=origin!=null?origin.TransformPoint(finger.position):finger.position;
                     if(ContactOffsetWorld!=null)worldContact+=ContactOffsetWorld(h);
-                    frame.wrist=gameFrame.InverseTransformPoint(worldWrist);frame.contact=gameFrame.InverseTransformPoint(worldContact);frame.tracked=true;
+                    frame.contact=gameFrame.InverseTransformPoint(worldContact);frame.tracked=true;
                     if(hand.GetJoint(XRHandJointID.MiddleProximal).TryGetPose(out var knuckle))
                     {
                         Vector3 palm=(wrist.position+knuckle.position)*.5f;

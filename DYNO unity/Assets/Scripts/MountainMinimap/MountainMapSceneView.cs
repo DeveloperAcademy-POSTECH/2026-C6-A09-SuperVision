@@ -15,6 +15,13 @@ namespace SuperVision.MountainMinimap
         readonly MinimapHeadFocus focus = new MinimapHeadFocus();
         MinimapProgressLabel label;
         public float FocusAlpha => focus.Alpha;
+        public bool IntroPresentation { get; private set; }
+        public Bounds ModelBounds => focusBounds;
+        public void SetIntroPresentation(bool value) {
+            IntroPresentation=value;
+            focus.Reset();
+            if(label!=null)label.SetAlpha(0);
+        }
         MountainMapGeometry geometry;
         Transform marker;
         Quaternion markerTargetRotation = Quaternion.identity;
@@ -101,6 +108,7 @@ namespace SuperVision.MountainMinimap
             UpdateHeadPose(head!=null ? new Pose(head.transform.position,head.transform.rotation) : Pose.identity,tracked && head!=null,Time.unscaledDeltaTime);
         }
         public void UpdateHeadPose(Pose head,bool tracked,float deltaTime) {
+            if(IntroPresentation) return;
             if(tracked) {
                 UpdateBillboard(head.position,deltaTime);
                 var bounds=focusBounds;

@@ -23,35 +23,8 @@ struct RehabSettingsBridgePOCView: View {
 #if DYNO_DEVELOPMENT_LAUNCHER
             DevelopmentTitleView()
 #else
-            MeasuredGameLaunchView()
+            ProductionTitleView()
 #endif
-        }
-    }
-}
-
-// The release app still presents the app-start logo once, but it does not expose
-// a title launcher or a synthetic course.  A process-scoped claim prevents this
-// view from returning during measurement/game space transitions.
-@MainActor private struct MeasuredGameLaunchView: View {
-    @State private var showSplash: Bool
-
-    init() {
-        _showSplash = State(initialValue: DynoSplashPresentation.claim())
-    }
-
-    var body: some View {
-        Group {
-            if showSplash {
-                DynoSplashView()
-            } else {
-                ReachUnityRootView()
-            }
-        }
-        .task {
-            guard showSplash else { return }
-            try? await Task.sleep(for: .milliseconds(1400))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
         }
     }
 }

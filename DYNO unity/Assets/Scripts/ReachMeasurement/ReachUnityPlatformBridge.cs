@@ -24,6 +24,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         public Surface[] planes=Array.Empty<Surface>(); public int handPermission,worldPermission; public string error="";
     }
     [Serializable] public class Display {
+        public long presentationID;
         public ReachSpatialProgressState spatialProgress;
         public bool hasResultReview;
         public ReachResultWorldView.Data resultReview;
@@ -54,6 +55,31 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [DllImport("__Internal")] static extern void RC_ReachStopSpeech();
     [DllImport("__Internal")] static extern int RC_ReachSpeechFinished();
     readonly ReachGuidanceNarration narration = new ReachGuidanceNarration(RC_ReachSpeak, RC_ReachStopSpeech, () => RC_ReachSpeechFinished() != 0);
+    [DllImport("__Internal")] static extern void RC_ReachPresentationReady(long id);
+    bool presentationPaused;
+    long acknowledgedPresentation;
+    Coroutine presentationRoutine;
+    void OnEnable() {
+        acknowledgedPresentation = 0;
+        presentationRoutine = StartCoroutine(AcknowledgePresentation());
+    }
+    System.Collections.IEnumerator AcknowledgePresentation() {
+        // Do not dismiss the native introduction merely because a packet arrived.
+        // Allow a frame with the ball and decoded instruction texture to render first.
+        var endOfFrame = new WaitForEndOfFrame();
+        while (true) {
+            yield return endOfFrame;
+            if (presentationPaused || display == null || display.presentationID <= 0 ||
+                display.presentationID == acknowledgedPresentation || !VisionOS.IsImmersiveSpaceReady() ||
+                headCamera == null || !headCamera.isActiveAndEnabled || target == null || !target.activeInHierarchy ||
+                !display.hasGuidanceBall || spatialProgress == null || display.spatialProgress == null ||
+                !spatialProgress.IsInstructionReady(display.spatialProgress.panelRevision)) continue;
+            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+            if (!head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || !tracked) continue;
+            RC_ReachPresentationReady(display.presentationID);
+            acknowledgedPresentation = display.presentationID;
+        }
+    }
     ulong lastRenderVersion = ulong.MaxValue;
     [DllImport("__Internal")] static extern ulong RC_ReachRenderVersion();
 #endif
@@ -373,12 +399,15 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     }
     void OnDisable() {
 #if UNITY_VISIONOS && !UNITY_EDITOR
+        if (presentationRoutine != null) StopCoroutine(presentationRoutine);
+        presentationRoutine = null;
         narration.Suspend();
 #endif
         spatialProgress?.Hide(); resultView?.Dispose(); resultView=null;
     }
     void OnApplicationPause(bool paused) {
 #if UNITY_VISIONOS && !UNITY_EDITOR
+        presentationPaused = paused;
         if(paused) RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
 #endif
     }

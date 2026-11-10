@@ -4,7 +4,7 @@ import Observation
 
 @MainActor @Observable
 final class ReachMeasurementCoordinator {
-    enum ProtocolStage { case choosingAffectedSide, recognizingBothHands, recognizingAffectedHand, affectedHandRecognized, recognizingUnaffectedHand, recognitionComplete, affected }
+    enum ProtocolStage { case choosingAffectedSide, recognizingBothHands, recognitionComplete, affected }
     // Changes only for an explicit fresh measurement entry, never during startup phases.
     private(set) var entryRequestID = UUID()
     private(set) var protocolStage: ProtocolStage = .affected
@@ -12,17 +12,10 @@ final class ReachMeasurementCoordinator {
     private var choosesSideAfterBothHands = false
     private var pendingBilateralReach: ReachForwardReachMeasurement?
     var selectedAffectedHand: AffectedHand?
-    private var sequentialRecognition = false
-    private var firstRecognizedHand: ReachRecognizedHand?
-    private var firstRecognitionTime: Double?
-    private var candidateHand: AffectedHand?
-    private var candidateSince: Double?
-    private var candidateSource: Double?
-    private var candidateTick: Double?
     private(set) var recognitionTime = 0.0
     // Runtime requests a short continuous both-hands acquisition. Legacy isolated
     // callers can retain single-pose capture without changing stored data semantics.
-    static let sequentialRecognitionHoldSeconds: Double = 1
+    static let recognitionHoldSeconds: Double = 1
     var bothHandsRecognitionHoldSeconds: Double = 0
     private var bothHandsValidSince: Double?
     private var previousRecognitionTimes: [AffectedHand:Double] = [:]
@@ -30,7 +23,6 @@ final class ReachMeasurementCoordinator {
     private func resetRecognitionHold() {
         bothHandsValidSince = nil; previousRecognitionTimes = [:]; lastValidRecognitionTime = nil
     }
-    private(set) var recognitionHint = "양손의 손바닥이 보이도록 해주세요."
     private(set) var forwardReach: ReachForwardReachMeasurement?
     private(set) var unaffectedRecord: ReachRawRecord?
     private(set) var unaffectedResult: ReachWorkspaceResult?
@@ -79,7 +71,7 @@ final class ReachMeasurementCoordinator {
             valid.positionSource = "trackedPalmCenter"
             valid.trackedKnuckleCount = 3
             valid.positionEstimated = false
-            self.observeHands(Dictionary(uniqueKeysWithValues: AffectedHand.allCases.filter { !self.sequentialRecognition || $0 == (self.protocolStage == .recognizingUnaffectedHand ? self.unaffectedHand : self.affectedHand) }.map {
+            self.observeHands(Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map {
                 ($0, ReachHandObservation(position:[$0.sign*0.12,1.23,-0.65],time:now,tracking:valid))
             }), now:now, head:head)
         }
@@ -100,15 +92,14 @@ final class ReachMeasurementCoordinator {
     }
     // Legacy simultaneous recognition API retained for older callers and compatibility tests.
     func beginWithUnaffected(demo: Bool) {
-        sequentialRecognition = false; choosesSideAfterBothHands = false
+        choosesSideAfterBothHands = false
         begin(demo: demo)
         startRecognition(demo: demo)
     }
     func beginBilateralRecognitionThenSelection(demo: Bool) {
         beginWithUnaffected(demo: demo)
         choosesSideAfterBothHands = true
-        bothHandsRecognitionHoldSeconds = max(Self.sequentialRecognitionHoldSeconds,bothHandsRecognitionHoldSeconds)
-        recognitionHint = "앉아서 양팔을 앞으로 뻗어주세요."
+        bothHandsRecognitionHoldSeconds = max(Self.recognitionHoldSeconds,bothHandsRecognitionHoldSeconds)
     }
     var bilateralReachCaptured: Bool { pendingBilateralReach != nil }
     func confirmAffectedSelection() {
@@ -127,12 +118,6 @@ final class ReachMeasurementCoordinator {
         protocolStage = .recognitionComplete; pendingBilateralReach = nil
         if let raw = record { unaffectedRecord = raw; enqueue(raw,mode:.final) }
     }
-    func beginSequentialRecognition(demo: Bool) {
-        beginWithUnaffected(demo: demo)
-        sequentialRecognition = true
-        protocolStage = .recognizingAffectedHand
-        recognitionHint = "마비측 팔을 앞으로 뻗어주세요."
-    }
     private func startRecognition(demo: Bool) {
         let groupID = record?.sessionID ?? UUID().uuidString
         worldEpochID = UUID().uuidString
@@ -143,19 +128,17 @@ final class ReachMeasurementCoordinator {
             workflowStatus:"inProgress",frame:nil,arms:AffectedHand.allCases.map { .init(hand:$0,workflowStatus:$0 == unaffectedHand ? "inProgress":"notStarted",observations:[],events:[],report:nil) })
         unaffectedRecord = nil; unaffectedResult = nil; result = nil
         storageState = .idle; storageMessage = ""; selectedResultHand = unaffectedHand
-        recognitionHint = "양손의 손바닥이 보이도록 해주세요."
         forwardReach = nil; pendingBilateralReach = nil; selectedAffectedHand = nil; recognizedHands = [:]; resetRecognitionHold()
-        firstRecognizedHand = nil; firstRecognitionTime = nil; resetCandidate()
-        protocolStage = sequentialRecognition ? .recognizingAffectedHand : .recognizingBothHands
+        protocolStage = .recognizingBothHands
         session.hand = unaffectedHand; session.prepare(demo: demo); session.waitingForBothHands = true
     }
     func observeHands(_ hands: [AffectedHand: ReachHandObservation], now: Double, head: simd_float4x4? = nil) {
         recognizedHands = hands; recognitionTime = now
         if session.usesHeadFixedROM {
             // Use level forward depth, so looking down cannot turn a lap pose into a reach.
-            guard let head else { recognizedHands = [:]; resetRecognitionHold(); resetCandidate(); return }
+            guard let head else { recognizedHands = [:]; resetRecognitionHold(); return }
             let forward = -SIMD2(head.columns.2.x, head.columns.2.z)
-            guard simd_length(forward) > 0.1 else { recognizedHands = [:]; resetRecognitionHold(); resetCandidate(); return }
+            guard simd_length(forward) > 0.1 else { recognizedHands = [:]; resetRecognitionHold(); return }
             let heading = simd_normalize(forward)
             recognizedHands = hands.filter { _, observation in
                 guard observation.tracking.isDirectGuidancePoint,
@@ -165,11 +148,8 @@ final class ReachMeasurementCoordinator {
             }
         }
         if choosesSideAfterBothHands && session.isUserPaused { resetRecognitionHold(); return }
-        if sequentialRecognition && protocolStage != .affected {
-            observeSequential(now: now, head: head); return
-        }
         guard protocolStage == .recognizingBothHands, session.active, session.spaceIsOpen,
-              AffectedHand.allCases.allSatisfy({ handIsValid($0) }) else { resetRecognitionHold(); resetCandidate(); return }
+              AffectedHand.allCases.allSatisfy({ handIsValid($0) }) else { resetRecognitionHold(); return }
         if session.phase == .positioning {
             if let head { session.confirmRecognitionReference(head) } else { session.confirmSeatReference() }
         }
@@ -186,7 +166,7 @@ final class ReachMeasurementCoordinator {
             monotonicTime:now,maximumSourceAge:session.configuration.staleSeconds,recognitionHands:pose)
         guard (try? measurement.validate()) != nil else {
             resetRecognitionHold()
-            recognitionHint = "양팔을 나란히 정면으로 뻗어주세요. 손 위치를 다시 확인합니다."; return
+            return
         }
         if bothHandsRecognitionHoldSeconds > 0 {
             if let previous = lastValidRecognitionTime, now-previous > session.configuration.staleSeconds { resetRecognitionHold() }
@@ -211,69 +191,6 @@ final class ReachMeasurementCoordinator {
         record?.forwardReach = measurement; record?.frame = measurement.frame
         record?.workflowStatus = "completed"; record?.updatedAt = measurement.capturedAt
         if let index = record?.arms.firstIndex(where: { $0.hand == measurement.hand }) { record?.arms[index].workflowStatus = "completed" }
-        if let raw = record { unaffectedRecord = raw; enqueue(raw,mode:.final) }
-    }
-    private func resetCandidate() {
-        candidateHand = nil; candidateSince = nil; candidateSource = nil; candidateTick = nil
-    }
-    private func observeSequential(now: Double, head: simd_float4x4?) {
-        guard session.active, session.spaceIsOpen, !session.isUserPaused else { resetCandidate(); return }
-        if protocolStage == .affectedHandRecognized {
-            if let time = firstRecognitionTime, now-time >= 0.9 {
-                protocolStage = .recognizingUnaffectedHand
-                recognitionHint = "반대쪽 팔을 앞으로 뻗어주세요. 마비측 팔은 내려도 괜찮아요."
-                resetCandidate()
-            }
-            return
-        }
-        guard protocolStage == .recognizingAffectedHand || protocolStage == .recognizingUnaffectedHand else { return }
-        let valid = AffectedHand.allCases.filter { handIsValid($0) }
-        let target: AffectedHand
-        if protocolStage == .recognizingAffectedHand {
-            guard valid.count == 1 else {
-                resetCandidate()
-                recognitionHint = valid.count > 1 ? "마비측 팔만 앞으로 뻗어주세요." : "마비측 팔을 앞으로 뻗어주세요."
-                return
-            }
-            target = valid[0]
-        } else {
-            target = unaffectedHand
-            guard valid.contains(target) else { resetCandidate(); return }
-        }
-        guard let observation = recognizedHands[target], let source = observation.time, let point = observation.position else { resetCandidate(); return }
-        if candidateHand != target || candidateTick.map({ now-$0 > session.configuration.staleSeconds }) == true { resetCandidate() }
-        // Cached polls cannot advance the recognition clock.
-        if let previous = candidateSource, source <= previous { return }
-        candidateHand = target; candidateSource = source; candidateTick = now
-        if candidateSince == nil { candidateSince = source }
-        guard source-candidateSince! >= max(Self.sequentialRecognitionHoldSeconds,bothHandsRecognitionHoldSeconds) else { return }
-        if protocolStage == .recognizingAffectedHand {
-            guard let head else { resetCandidate(); return }
-            session.confirmRecognitionReference(head)
-            guard session.measurementFrame(worldEpochID: worldEpochID) != nil else { resetCandidate(); return }
-            affectedSide = target == .left ? .left : .right
-            record?.affectedSide = affectedSide
-            record?.arms = AffectedHand.allCases.map { .init(hand:$0,workflowStatus:$0 == unaffectedHand ? "inProgress":"notStarted",observations:[],events:[],report:nil) }
-            selectedResultHand = unaffectedHand; session.hand = unaffectedHand
-            firstRecognizedHand = .init(hand:target,position:Position3D(session.headLocalPosition(point)),sourceTime:source,tracking:observation.tracking)
-            firstRecognitionTime = now; protocolStage = .affectedHandRecognized
-            resetCandidate(); return
-        }
-        guard let first = firstRecognizedHand, let firstTime = firstRecognitionTime,
-              let frame = session.measurementFrame(worldEpochID:worldEpochID) else { return }
-        let position = session.headLocalPosition(point)
-        let second = ReachRecognizedHand(hand:target,position:Position3D(position),sourceTime:source,tracking:observation.tracking)
-        let pose = [first,second].sorted { $0.hand.rawValue < $1.hand.rawValue }
-        var measurement = ReachForwardReachMeasurement(hand:target,position:Position3D(position),forwardDistance:-position.z,
-            headToHandDistance:simd_length(position),frame:frame,capturedAt:ISO8601DateFormatter().string(from:Date()),
-            monotonicTime:now,maximumSourceAge:session.configuration.staleSeconds,recognitionHands:pose)
-        measurement.recognitionProtocol = "sequential-affected-first-v1"
-        measurement.affectedRecognitionTime = firstTime
-        measurement.interpretation = "Arms recognized separately, affected first. User instructed to extend each arm forward; maximum extension is not verified."
-        guard (try? measurement.validate()) != nil else { resetCandidate(); return }
-        forwardReach = measurement; protocolStage = .recognitionComplete
-        record?.forwardReach = measurement; record?.frame = frame; record?.workflowStatus = "completed"; record?.updatedAt = measurement.capturedAt
-        if let index = record?.arms.firstIndex(where: { $0.hand == target }) { record?.arms[index].workflowStatus = "completed" }
         if let raw = record { unaffectedRecord = raw; enqueue(raw,mode:.final) }
     }
     private func startAffected(after measurement: ReachForwardReachMeasurement) {

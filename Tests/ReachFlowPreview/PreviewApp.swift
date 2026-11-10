@@ -14,6 +14,9 @@ import simd
 
 // QA-only target, never copied to Native or Unity Assets. No real sensor permissions.
 @MainActor enum ReachUnityTransport {
+    // No Unity renderer in QA; its native preview host owns the window handoff.
+    static func beginPresentation() -> Int64 { 0 }
+    static func presentationIsReady(_ id: Int64) -> Bool { false }
     static func configure(right: Bool, running: Bool) {}
     static func render(_ data: Data) {}
     static func publishInstructionImage(_ image: Data) -> Int64 { 0 }
@@ -95,7 +98,7 @@ final class PreviewDiskFault: @unchecked Sendable {
                 runner = Task { await session.run() }
             }
             if ProcessInfo.processInfo.arguments.contains("--flow-preview-reentry"), !reentryFinished {
-                if reentryAttempt == nil && [.recognizingUnaffectedHand,.choosingAffectedSide].contains(measurement.protocolStage) {
+                if reentryAttempt == nil && measurement.protocolStage == .choosingAffectedSide {
                     reentryAttempt = measurement.record?.attemptID
                     await closeSpaceForReentry?()
                     session.spaceClosed()

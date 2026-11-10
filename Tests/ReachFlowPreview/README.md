@@ -219,4 +219,4 @@ Production still requires a user selection and confirmation. Both reach observat
 are captured once, held in memory before selection, and saved via the existing
 unaffected record after confirmation. Leaving before selection does not save a guessed
 side. The affected introduction then uses the existing 5-second automatic guidance delay.
-The old sequential API remains covered as a compatibility path; it is not the product entry.
+The old sequential runtime flow was removed. Its stored data format remains readable.

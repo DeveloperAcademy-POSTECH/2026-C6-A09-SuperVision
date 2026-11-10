@@ -3,6 +3,8 @@ import UnityFramework
 import QuartzCore
 
 struct ContentView: View {
+    // The Unity host waits for its display acknowledgement; standalone QA owns its own window.
+    var waitsForUnityPresentation = false
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
     @Environment(\.dismissWindow) private var dismissWindow
@@ -15,10 +17,9 @@ struct ContentView: View {
     @State private var gameLaunchProgress: String?
     @State private var gameLaunchError: String?
     private let recognizedColor = Color(red: 244/255, green: 1, blue: 217/255)
-    @State private var showsRecognitionCheck = false
     @State private var showsTrackingDetails = false
 
-    // A fresh entry starts sequential recognition without a separate selection screen.
+    // Capture both hands before showing the affected-side selection.
     private var showsOnboarding: Bool {
         session.phase == .welcome || session.phase == .setup ||
         (measurement.protocolStage != .affected && session.active)
@@ -26,7 +27,7 @@ struct ContentView: View {
 
     private var showsAffectedIntroduction: Bool {
         measurement.protocolStage == .affected && session.active && session.routeIndex == 0 &&
-        !session.spatialGuidanceRequested
+        (!session.spatialGuidanceRequested || (waitsForUnityPresentation && !session.mainWindowHidden))
     }
 
     private var showsAffectedResult: Bool {
@@ -66,7 +67,7 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .background(showsOnboarding || session.active || showsAffectedResult ? Color.clear : ReachTheme.paper)
         .glassBackgroundEffect(in: .rect(cornerRadius: session.active && !showsOnboarding && !showsAffectedIntroduction ? 36 : 46), displayMode: showsAffectedResult ? .never : .always)
-        .opacity(session.active && session.spatialGuidanceRequested ? 0 : 1)
+        .opacity(session.active && (waitsForUnityPresentation ? session.mainWindowHidden : session.spatialGuidanceRequested) ? 0 : 1)
         .task(id: measurement.entryRequestID) {
             #if DEBUG
             // Explicit opt-in for repeatable simulator QA; never enabled by default.
@@ -108,24 +109,18 @@ struct ContentView: View {
 
     private var bothHandsRecognition: some View {
         VStack(spacing: 0) {
-            if measurement.protocolStage == .affectedHandRecognized || measurement.protocolStage == .recognitionComplete {
+            if measurement.protocolStage == .recognitionComplete {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 29))
                 Text("인식 완료").font(.system(size: 34, weight: .bold)).padding(.top, 20)
                 Spacer()
             } else {
-                Text(measurement.protocolStage == .recognizingBothHands ? "앉아서 양팔을 앞으로 뻗어주세요."
-                     : measurement.protocolStage == .recognizingAffectedHand ? "마비측 팔을 앞으로 뻗어주세요."
-                     : "반대쪽 팔을 앞으로 뻗어주세요.")
+                Text("앉아서 양팔을 앞으로 뻗어주세요.")
                     .font(.system(size: 34, weight: .bold))
                     .multilineTextAlignment(.center).frame(height: 96)
                 HStack(spacing: 96) {
-                    if [.recognizingBothHands,.recognizingAffectedHand].contains(measurement.protocolStage) || measurement.unaffectedHand == .left {
-                        recognitionHand(.left, asset: "ReachRecognizeLeft")
-                    }
-                    if [.recognizingBothHands,.recognizingAffectedHand].contains(measurement.protocolStage) || measurement.unaffectedHand == .right {
-                        recognitionHand(.right, asset: "ReachRecognizeRight")
-                    }
+                    recognitionHand(.left, asset: "ReachRecognizeLeft")
+                    recognitionHand(.right, asset: "ReachRecognizeRight")
                 }.padding(.top, 100)
                 Spacer(minLength: 0)
             }
@@ -133,15 +128,9 @@ struct ContentView: View {
         .padding(.horizontal, 30).padding(.top, 40).padding(.bottom, 30)
         .accessibilityIdentifier("reach.both-hands")
         .task(id: measurement.protocolStage) {
-            showsRecognitionCheck = false
-            if measurement.protocolStage == .affectedHandRecognized {
-                ReachRecognitionSound.shared.playOnce(id: (measurement.record?.attemptID ?? "") + "/affected-recognized")
-                return
-            }
             guard measurement.protocolStage == .recognitionComplete else { return }
             try? await Task.sleep(for: .milliseconds(650))
             guard !Task.isCancelled, measurement.protocolStage == .recognitionComplete else { return }
-            showsRecognitionCheck = true
             if let id = measurement.forwardReach?.id, !ReachRecognitionSound.shared.playOnce(id: id) {
                 try? await Task.sleep(for: .milliseconds(150))
                 if !Task.isCancelled && measurement.protocolStage == .recognitionComplete {
@@ -587,7 +576,7 @@ struct ContentView: View {
         session.usesHeadFixedROM = true
         session.checkFeedbackSeconds = 0.9
         session.usesSpatialCheckFeedback = true
-        measurement.bothHandsRecognitionHoldSeconds = ReachMeasurementCoordinator.sequentialRecognitionHoldSeconds
+        measurement.bothHandsRecognitionHoldSeconds = ReachMeasurementCoordinator.recognitionHoldSeconds
         session.demonstratesEachMovement = false
         session.usesBodyReferencedGuidance = true
         measurement.beginBilateralRecognitionThenSelection(demo:demo)

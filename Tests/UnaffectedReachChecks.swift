@@ -53,7 +53,17 @@ import simd
             flow.beginBilateralRecognitionThenSelection(demo:false); s.spaceIsOpen = true
             flow.selectedAffectedHand = selected; flow.confirmAffectedSelection()
             check(flow.protocolStage == .recognizingBothHands,"cannot select before bilateral capture")
-            for _ in 0..<24 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
+            for _ in 0..<20 {
+                now += 0.05; var single = hands(); single[.right] = nil
+                flow.observeHands(single,now:now,head:head)
+            }
+            check(!flow.bilateralReachCaptured,"one hand cannot satisfy bilateral acquisition")
+            for _ in 0..<20 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
+            check(!flow.bilateralReachCaptured,"bilateral acquisition waits a full second")
+            now += 0.05; flow.observeHands([:],now:now,head:head)
+            for _ in 0..<20 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
+            check(!flow.bilateralReachCaptured,"loss just before one second resets both-hands timer")
+            for _ in 0..<2 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
             check(flow.protocolStage == .choosingAffectedSide && flow.bilateralReachCaptured,"capture both arms before selection")
             check(!flow.hasUnsavedData && flow.unaffectedRecord == nil,"no guessed side or model saved before selection")
             now += 20
@@ -70,6 +80,26 @@ import simd
             check(flow.protocolStage == .affected && s.hand == selected,"save then enter selected affected protocol")
             let (raw,_) = try await store.load(store.root.appendingPathComponent(id))
             check(raw.forwardReach!.recognitionHands.count == 2 && raw.affectedSide == flow.affectedSide,"both measured positions survive disk save")
+            var legacySequential = raw
+            legacySequential.forwardReach!.recognitionProtocol = "sequential-affected-first-v1"
+            legacySequential.forwardReach!.affectedRecognitionTime = captured.monotonicTime-3
+            let first = legacySequential.forwardReach!.recognitionHands.firstIndex { $0.hand == selected }!
+            legacySequential.forwardReach!.recognitionHands[first].sourceTime = captured.monotonicTime-3
+            try legacySequential.forwardReach!.validate()
+            try await store.save(legacySequential,mode:.final)
+            let restoredLegacy = try await store.load(store.root.appendingPathComponent(id))
+            check(restoredLegacy.0.forwardReach?.recognitionProtocol == "sequential-affected-first-v1","old sequential records still save and restore")
+            var mislabeled = legacySequential.forwardReach!
+            mislabeled.recognitionProtocol = nil; mislabeled.affectedRecognitionTime = nil
+            check((try? mislabeled.validate()) == nil,"legacy simultaneous validation does not accept stale sequential evidence")
+            let entry = flow.entryRequestID
+            flow.reset()
+            check(flow.entryRequestID != entry && s.phase == .welcome,"reset requests fresh recognition in the same window")
+            let resetEntry = flow.entryRequestID
+            flow.beginBilateralRecognitionThenSelection(demo:false)
+            check(flow.entryRequestID == resetEntry && !flow.bilateralReachCaptured,"begin clears capture without invalidating its own startup task")
+            flow.reset(prepareNewEntry:false)
+            check(flow.entryRequestID == resetEntry,"game transition cannot reopen measurement")
         }
         let cancelledSession = ReachSession(), cancelledStore = ReachWorkspaceStore(root:root.appendingPathComponent("cancel-before-choice"))
         let cancelled = ReachMeasurementCoordinator(session:cancelledSession,store:cancelledStore)
@@ -78,58 +108,6 @@ import simd
         cancelledSession.spaceClosed(); _ = try await cancelled.completeArmOrSession().get()
         let cancelledList = try await cancelledStore.list()
         check(cancelledList.isEmpty,"leaving before selection does not persist a guessed side")
-        // #145 production sequential path; legacy simultaneous cases below stay unchanged.
-        for firstHand in AffectedHand.allCases {
-            let sequentialSession = ReachSession()
-            sequentialSession.usesHeadFixedROM = true
-            let sequential = ReachMeasurementCoordinator(session:sequentialSession,store:ReachWorkspaceStore(root:root.appendingPathComponent("sequential-"+firstHand.rawValue)))
-            sequential.beginSequentialRecognition(demo:false); sequentialSession.spaceIsOpen = true
-            var direct = valid; direct.positionSource = "trackedPalmCenter"; direct.positionEstimated = false; direct.trackedKnuckleCount = 3
-            func input(_ which: [AffectedHand]) -> [AffectedHand:ReachHandObservation] {
-                Dictionary(uniqueKeysWithValues:which.map { ($0,.init(position:world([$0.sign*0.18+Float(sin(now*10))*0.01,-0.3,-0.65]),time:now,tracking:direct)) })
-            }
-            for _ in 0..<20 { now += 0.05; sequential.observeHands(input(AffectedHand.allCases),now:now,head:head) }
-            check(sequential.protocolStage == .recognizingAffectedHand,"simultaneous hands never choose a side")
-            for _ in 0..<8 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
-            now += 0.05; sequential.observeHands([:],now:now,head:head)
-            for _ in 0..<8 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
-            check(sequential.protocolStage == .recognizingAffectedHand,"loss restarts continuous hold")
-            for _ in 0..<12 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
-            check(sequential.protocolStage == .recognizingAffectedHand,"0.95 seconds of moving hand is not enough")
-            for _ in 0..<2 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
-            check(sequential.protocolStage == .affectedHandRecognized && sequential.affectedHand == firstHand,"one second accepts moving qualifying hand")
-            now += 1; sequential.observeHands([:],now:now,head:head)
-            check(sequential.protocolStage == .recognizingUnaffectedHand,"first check transitions to other arm")
-            for _ in 0..<20 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
-            check(sequential.forwardReach == nil,"affected hand cannot satisfy unaffected stage")
-            for _ in 0..<20 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
-            check(sequential.forwardReach == nil,"unaffected also waits a full second")
-            now += 0.05; sequential.observeHands([:],now:now,head:head)
-            for _ in 0..<20 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
-            check(sequential.forwardReach == nil,"loss just before one second restarts unaffected hold")
-            for _ in 0..<2 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
-            check(sequential.forwardReach != nil,"unaffected recognized without affected hand")
-            let pose = sequential.forwardReach!
-            try pose.validate()
-            check(pose.recognitionProtocol == "sequential-affected-first-v1" && pose.affectedRecognitionTime! < pose.monotonicTime,"separate capture times retained")
-            var legacy = pose; legacy.recognitionProtocol = nil; legacy.affectedRecognitionTime = nil
-            check((try? legacy.validate()) == nil,"old simultaneous validator still rejects stale first hand")
-            let attempt = sequential.record!.attemptID
-            sequential.observeHands(input([firstHand]),now:now,head:head)
-            check(sequential.record!.attemptID == attempt,"duplicate observations cannot advance twice")
-            try await sequential.flush().get()
-            check(sequential.protocolStage == .affected && sequentialSession.hand == firstHand,"save then starts affected protocol")
-            try export(sequential.unaffectedRecord!,sequential.unaffectedResult!,"sequential-"+firstHand.rawValue)
-            let entry = sequential.entryRequestID
-            sequential.reset()
-            check(sequential.entryRequestID != entry && sequentialSession.phase == .welcome,"reset requests a fresh UI startup on the existing window")
-            let resetEntry = sequential.entryRequestID
-            sequential.beginSequentialRecognition(demo:false)
-            check(sequential.protocolStage == .recognizingAffectedHand && sequential.forwardReach == nil,"restart clears sequential state")
-            check(sequential.entryRequestID == resetEntry,"begin does not invalidate its own opening task")
-            sequential.reset(prepareNewEntry:false)
-            check(sequential.entryRequestID == resetEntry,"game transition reset does not reopen measurement")
-        }
         for side in ReachAffectedSide.allCases {
             let store = ReachWorkspaceStore(root:root.appendingPathComponent(side.rawValue)), s = ReachSession()
             let flow = ReachMeasurementCoordinator(session:s,store:store)

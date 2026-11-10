@@ -3,6 +3,11 @@ Shader "DYNO/ForestPanoramaFade"
     Properties
     {
         _MainTex("Panorama", 2D) = "black" {}
+        _SkyTex("Ascent sky panorama", 2D) = "black" {}
+        _HasSkyPanorama("Use ascent panorama", Float) = 0
+        _SkyRotationDegrees("Ascent sky rotation", Float) = 0
+        _SkyTint("Ascent sky tint", Color) = (0.5, 0.5, 0.5, 1)
+        _SkyExposure("Ascent sky exposure", Float) = 1
         _Reveal("Reveal", Range(0, 1)) = 0
         _SkyAscent("Sky ascent",Range(0,1))=0
         _RotationDegrees("Rotation", Float) = 0
@@ -29,11 +34,14 @@ Shader "DYNO/ForestPanoramaFade"
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+            TEXTURE2D(_SkyTex); SAMPLER(sampler_SkyTex);
             CBUFFER_START(UnityPerMaterial)
                 float _Reveal;
                 float _RotationDegrees, _SkyAscent;
                 float4 _Tint;
                 float _Exposure;
+                float _HasSkyPanorama, _SkyRotationDegrees, _SkyExposure;
+                float4 _SkyTint;
             CBUFFER_END
 
             Varyings vert(Attributes input)
@@ -57,6 +65,14 @@ Shader "DYNO/ForestPanoramaFade"
                     float bank=sin(uv.x*37.7)*.014+sin(uv.x*69.1)*.007;
                     half3 cloud=half3(.77,.84,.84);
                     half3 sky=lerp(half3(.93,.95,.96),half3(.24,.58,.88),smoothstep(-.12,.38,uv.y-.5+bank));
+                    if (_HasSkyPanorama > 0.5)
+                    {
+                        // Use the same latitude/longitude convention as the forest,
+                        // with an independently adjustable sky rotation and exposure.
+                        float2 skyUV = input.uv;
+                        skyUV.x = frac(skyUV.x + _SkyRotationDegrees / 360.0);
+                        sky = SAMPLE_TEXTURE2D(_SkyTex, sampler_SkyTex, skyUV).rgb * _SkyTint.rgb * _SkyExposure;
+                    }
                     float coverage=smoothstep(0,.5,_SkyAscent);
                     return half4(lerp(cloud,sky,smoothstep(.42,1,_SkyAscent)),coverage*_Reveal);
                 }

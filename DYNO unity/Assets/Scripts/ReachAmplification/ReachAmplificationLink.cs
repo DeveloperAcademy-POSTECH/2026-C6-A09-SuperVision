@@ -66,6 +66,7 @@ namespace SuperVision.ReachAmplification
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpUpdate(float x, float y, float z, double time, int tracked, float[] output);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpSetHolding(int holding);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpReset();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpShowsDebug();
 #endif
 
         /// gameFrame: course root (head at game start, horizontal forward). material: base for debug markers.
@@ -87,12 +88,34 @@ namespace SuperVision.ReachAmplification
             Active = Active && PareticHand >= 0;
             if (Active) { RC_ReachAmpConfigure(maxGain, onsetFraction, marginBase, marginExtra); RC_ReachAmpReset(); }
 #endif
-            Debug.Log(Active ? $"[ReachAmp] boundary loaded; amplifying {(PareticHand == 0 ? "left" : "right")} hand"
+            Debug.Log(Active ? $"[ReachAmp] boundary loaded from {BoundarySource(workspaceJSON, measuredHand)}; amplifying {(PareticHand == 0 ? "left" : "right")} hand"
                              : "[ReachAmp] off: no completed measurement with a usable boundary (or Editor)");
             // ClimbXRInput lives on the same course root (added by ExperimentalClimbRun.Initialize).
             var input = climb != null ? climb.GetComponent<ClimbXRInput>() : null;
             if (input != null) input.ContactOffsetWorld = ContactOffset;
-            if (showDebug) CreateDebug(material);
+            if (showDebug && DebugBuild()) CreateDebug(material);
+        }
+
+        /// On-screen debug displays (the status text above the glove, the real-palm dot, the HOLD
+        /// TEST overlay and the hold text markers) only in the Xcode Debug configuration; never in
+        /// Release builds. The Editor has no Swift and keeps them. Amplification never depends on it.
+        public static bool DebugBuild()
+        {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            return RC_ReachAmpShowsDebug() != 0;
+#else
+            return true;
+#endif
+        }
+
+        /// Where the boundary came from, for the console. The development title's direct game
+        /// uses the built-in synthetic course data (and its affected arm), not the user's measurement.
+        string BoundarySource(string workspaceJSON, int measuredHand)
+        {
+            if (measuredHand >= 0) return "the selected measurement";
+            if (workspaceJSON == null) return "the latest measurement";
+            return run != null && run.Layout is PersonalizedCourse course && course.Input != null && course.Input.isSynthetic
+                ? "built-in synthetic course data" : "the course data";
         }
 
         /// World offset for a hand's grab contact: the paretic glove offset, zero otherwise.

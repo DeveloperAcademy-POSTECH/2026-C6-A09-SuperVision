@@ -112,7 +112,7 @@
 - 홀드: 보이는 홀드 위치를 0.2초마다 Swift에 보내요 (반경 6cm). 뻗는 중에는 Swift가 무시해요.
 - **잡기 판정:** 환측 손의 접촉점(가운데손가락 끝마디)에 장갑과 같은 오프셋을 더해요 (`ClimbXRInput.ContactOffsetWorld`). **증폭된 장갑이 홀드에 닿으면 잡혀요.** 손목은 실제 값이라 상승량·빠른 당김 판정은 실제 움직임 기준이에요.
 - 환측 손이 홀드를 잡으면 `RC_ReachAmpSetHolding(1)`로 오프셋을 고정해요. 당기는 동안 장갑이 홀드에서 미끄러지지 않아요 (홀드와 손이 함께 움직임). 놓으면 `RC_ReachAmpSetHolding(0)`으로 서서히 실제 손으로 돌아와요. 일시정지·카운트다운·완료 때는 `RC_ReachAmpReset`으로 바로 없애요.
-- 디버그 표시: 실제 손바닥 위치(흰 점, 오프셋이 있을 때만)와 장갑 위의 `AMP L/R  G 1.23  reaching / offset 4.2 cm` 문구. 증폭이 꺼져 있으면 정면 아래에 `AMP OFF`가 보여요. 기본 폰트에 한글이 없어서 영어로 표시해요.
+- 디버그 표시: 실제 손바닥 위치(흰 점, 오프셋이 있을 때만)와 장갑 위의 `AMP L/R  G 1.23  reaching / offset 4.2 cm` 문구. 증폭이 꺼져 있으면 정면 아래에 `AMP OFF`가 보여요. 기본 폰트에 한글이 없어서 영어로 표시해요. **이 표시(장갑 위 문구, 흰 점, HOLD TEST, 홀드 위 문구)는 Xcode Debug 설정 빌드에서만 보이고, Release 설정이면 만들지 않아요** (`RC_ReachAmpShowsDebug`, #140). 증폭 계산은 두 설정에서 같아요. Release에서는 Xcode 콘솔의 `[ReachAmp] boundary loaded from …; amplifying … hand` 줄로 확인해요 (경계를 어디서 불러왔는지, 어느 손인지).
 
 ## 5. 남은 작업
 

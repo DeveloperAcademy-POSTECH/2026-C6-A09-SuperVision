@@ -286,6 +286,7 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | `RC_ReachAmpSetHolding(int)` | Unity → Swift | 1 잡음(오프셋 고정), 0 놓음(서서히 복귀) |
 | `RC_ReachAmpEndReach()` / `RC_ReachAmpReset()` | Unity → Swift | 잡지 않고 뻗기 종료 / 오프셋 즉시 제거 |
 | `RC_ReachAmpBoundaryRayDistance(...) -> int` | Unity → Swift | 홀드 배치·디버그용 경계 거리 |
+| `RC_ReachAmpShowsDebug() -> int` | Unity → Swift | 1: Xcode Debug 설정 빌드(화면 디버그 표시: 장갑 위 문구·흰 점·HOLD TEST·홀드 위 문구), 0: Release 설정(표시 안 함). 증폭과는 무관 |
 
 - 좌표: 측정 좌표계 (미터, 원점 = 측정 시작 머리, +x 오른쪽, +y 위, −z 앞). C#이 게임 시작 머리 기준으로 변환해요.
 - 스레드: 내부 `NSLock`. 고빈도 손 좌표는 이 C ABI로만 전달하고 UserDefaults는 쓰지 않아요.

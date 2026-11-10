@@ -59,7 +59,9 @@ Shader "DYNO/ForestPanoramaFade"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.uv;
-                uv.x = frac(uv.x + _RotationDegrees / 360.0);
+                // Let the Repeat sampler wrap U. frac() here creates a derivative jump
+                // and can select a coarse mip along a visible vertical seam.
+                uv.x += _RotationDegrees / 360.0;
                 if (_SkyAscent > 0)
                 {
                     float bank=sin(uv.x*37.7)*.014+sin(uv.x*69.1)*.007;
@@ -70,7 +72,7 @@ Shader "DYNO/ForestPanoramaFade"
                         // Use the same latitude/longitude convention as the forest,
                         // with an independently adjustable sky rotation and exposure.
                         float2 skyUV = input.uv;
-                        skyUV.x = frac(skyUV.x + _SkyRotationDegrees / 360.0);
+                        skyUV.x += _SkyRotationDegrees / 360.0;
                         sky = SAMPLE_TEXTURE2D(_SkyTex, sampler_SkyTex, skyUV).rgb * _SkyTint.rgb * _SkyExposure;
                     }
                     float coverage=smoothstep(0,.5,_SkyAscent);

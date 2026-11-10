@@ -21,7 +21,8 @@ namespace SuperVision.CourseStart
         PlaceholderCourseView course;
         MountainMapPublisher publisher;
         MountainMapSceneView map;
-        Transform rock;
+        Transform rock, platform;
+        Vector3 platformScale;
         Material rockMaterial;
         Vector3 finalMapPosition, finalMapScale, finalRockPosition, finalRockScale;
         Quaternion finalMapRotation, finalRockRotation, startMapRotation, flightRotation;
@@ -56,6 +57,18 @@ namespace SuperVision.CourseStart
             rock.SetPositionAndRotation(pedestalPosition,finalRockRotation);
             rock.localScale=Vector3.Scale(finalRockScale,pedestalScale);
             miniatureBase=course.ClimbRun.transform.TransformPoint(new Vector3(0,deskTop+.006f,.59f));
+            var platformPrefab=Resources.Load<GameObject>("DioramaRockPlatform");
+            if(platformPrefab!=null)
+            {
+                platform=Instantiate(platformPrefab,transform).transform;
+                platform.SetPositionAndRotation(miniatureBase-Vector3.up*.006f,finalRockRotation);
+                // Use the footprint diagonal so the square diorama fits inside the round top.
+                float footprint=new Vector2(map.ModelBounds.size.x*finalMapScale.x,map.ModelBounds.size.z*finalMapScale.z).magnitude*1.30f;
+                platformScale=Vector3.one*Mathf.Max(.4f,footprint*1.18f);
+                platform.localScale=platformScale*.001f;
+                // Keep the original cliff growth mesh for the later handoff only.
+                rock.gameObject.SetActive(false);
+            }
             startMapRotation=finalRockRotation*Quaternion.Euler(0,180,0);
             foreach(var renderer in map.GetComponentsInChildren<Renderer>(true))
             {
@@ -113,6 +126,7 @@ namespace SuperVision.CourseStart
                 float t=Ease(age/.8f);
                 course.SetFloorReveal(1);course.SetEnvironmentReveal(1);
                 rockMaterial.SetFloat("_Opacity",t);
+                if(platform!=null)platform.localScale=platformScale*Mathf.Max(.001f,t);
                 SetMiniature(0,Mathf.Max(.001f,1.30f*Ease(Mathf.InverseLerp(.25f,.8f,age))));
                 if(age>=.8f){rockMaterial.SetFloat("_ZWrite",1);rockMaterial.renderQueue=2000;Next(Stage.WaitingForTouch);}
                 return;
@@ -153,7 +167,11 @@ namespace SuperVision.CourseStart
             {
                 float t=Ease(age/ShrinkSeconds);
                 SetRockScale(Vector3.Lerp(pedestalScale,Vector3.one*.004f,t));
-                if(age>=ShrinkSeconds)Next(Stage.Growing);
+                if(platform!=null)platform.localScale=platformScale*Mathf.Lerp(1,.004f,t);
+                if(age>=ShrinkSeconds) {
+                    if(platform!=null){platform.gameObject.SetActive(false);rock.gameObject.SetActive(true);}
+                    Next(Stage.Growing);
+                }
                 return;
             }
             if(CurrentStage==Stage.Growing)
@@ -203,6 +221,7 @@ namespace SuperVision.CourseStart
             if(course!=null && course.Backdrop!=null)course.Backdrop.SetIntroHoldReveal(1);
             if(rock!=null){rock.gameObject.SetActive(false);Destroy(rock.gameObject);}
             if(rockMaterial!=null)Destroy(rockMaterial);
+            if(platform!=null){platform.gameObject.SetActive(false);Destroy(platform.gameObject);}
         }
         void OnDestroy()=>Dispose();
     }

@@ -289,6 +289,10 @@ private struct GameSpaceReadiness {
         } catch { return "측정 결과를 게임으로 전달하지 못했어요." }
     }
 
+    GameResultMovement.initial = result?.arm(right ? .right : .left)?.workspace?.points.map {
+        GameResultPoint(x: Double($0.position.x), y: Double($0.position.y), z: Double($0.position.z))
+    } ?? []
+
     // A completed measurement is not an active climbing game.  In particular, do
     // not send command 2 here: it stops the hand provider while the next immersive
     // space is opening.  The normal Title route still performs its game teardown.
@@ -340,6 +344,7 @@ private struct GameSpaceReadiness {
             let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data)
             if readiness.accepts(frame, received: received, openedAt: openedAt, now: now,
                                  recoveryPending: defaults.object(forKey: "DYNO.Development.recoveryCleanup") != nil) {
+                GameMovementCapture.shared.begin(result: result)
                 recovery.gameRequested()
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 sentAt = Date()

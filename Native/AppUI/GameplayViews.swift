@@ -108,7 +108,7 @@ struct DevelopmentGameMenuWindow: View {
     @State private var visible = false
     var body: some View {
         DevelopmentGameMenu(game: game)
-            .frame(width: 520, height: 600)
+            .frame(width: game.phase == 8 ? 940 : 520, height: game.phase == 8 ? 680 : 600)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .animation(.easeInOut(duration: 0.25), value: visible)
@@ -215,34 +215,40 @@ fileprivate struct DevelopmentGameMenu: View {
                 }.frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
                     .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             } else if game.phase == 8 && !cuesOnly {
-                VStack(spacing: 24) {
-                    Text(game.ending).font(.largeTitle.bold())
-                    Text("플레이 시간 \(Int(max(0, 180 - game.remaining)))초").font(.title3)
-                    Text("당긴 홀드 \(game.completed) / \(game.total)").foregroundStyle(.secondary)
-                    let input = measuredGame ? "마비측 측정 결과 사용" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")
-                    Text(game.simulated ? "모의 입력/종료 · " + input : input).font(.footnote).foregroundStyle(.secondary)
-                    action("다시하기", "arrow.trianglehead.counterclockwise", 6)
-                        .disabled(titleReturn.errorMessage != nil)
-                    Button("타이틀로") {
-                        AppAudio.shared.playButton()
-                        Task {
-                            let recovery = DevelopmentSessionRecovery.shared
-                            guard recovery.beginTransition() else { return }
-                            defer { recovery.endTransition() }
-                            await titleReturn.perform {
-                                recovery.gameEnded()
-                                for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
-                                await dismissSpace()
-                                openWindow(id: "rehab-settings", value: "rehab-settings")
-                            }
-                            if titleReturn.errorMessage != nil { await recovery.recoverToTitle() }
+                GameResultsView(
+                    summary: GameResultSummary(completed: game.completed, total: game.total,
+                        remainingSeconds: game.remaining, didFinish: game.reason == 3),
+                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? "" : ((game.simulated ? " · " : "") + (personalized ? "개인화 A/B 실험" : "합성 측정 코스"))),
+                    initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: GameMovementCapture.shared.points) {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 16) {
+                            action("다시하기", "arrow.trianglehead.counterclockwise", 6)
+                                .disabled(titleReturn.errorMessage != nil)
+                            Button {
+                                AppAudio.shared.playButton()
+                                Task {
+                                    let recovery = DevelopmentSessionRecovery.shared
+                                    guard recovery.beginTransition() else { return }
+                                    defer { recovery.endTransition() }
+                                    await titleReturn.perform {
+                                        recovery.gameEnded()
+                                        for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
+                                        await dismissSpace()
+                                        openWindow(id: "rehab-settings", value: "rehab-settings")
+                                    }
+                                    if titleReturn.errorMessage != nil { await recovery.recoverToTitle() }
+                                }
+                            } label: {
+                                Label("타이틀로", systemImage: "house.fill").font(.system(size: 19, weight: .bold))
+                                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending || titleReturn.isPending)
                         }
-                    }.buttonStyle(.bordered).disabled(pending || titleReturn.isPending)
-                    if titleReturn.isPending { ProgressView("종료 확인 중…") }
-                    if let message = titleReturn.errorMessage {
-                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                        if titleReturn.isPending { ProgressView("종료 확인 중…") }
+                        if let message = titleReturn.errorMessage {
+                            Text(message).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
-                }.padding(32).frame(width: 520, height: 600).glassBackgroundEffect(in: .rect(cornerRadius: 30))
+                }
             }
         }
         .id(game.phase)

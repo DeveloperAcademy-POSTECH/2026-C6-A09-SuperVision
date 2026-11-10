@@ -16,6 +16,7 @@ import simd
 @MainActor enum ReachUnityTransport {
     static func configure(right: Bool, running: Bool) {}
     static func render(_ data: Data) {}
+    static func publishInstructionImage(_ image: Data) -> Int64 { 0 }
     static func readSensors() -> (Data,Double) { (Data(),0) }
 }
 final class PreviewDiskFault: @unchecked Sendable {
@@ -132,4 +133,10 @@ final class PreviewDiskFault: @unchecked Sendable {
         }
             .immersionStyle(selection:.constant(.mixed),in:.mixed)
     }
+}
+
+// The measurement QA target has no Unity gameplay space.
+@MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
+    dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil) async -> String? {
+    "Unity 게임은 이 측정 전용 QA 앱에서 실행하지 않습니다."
 }

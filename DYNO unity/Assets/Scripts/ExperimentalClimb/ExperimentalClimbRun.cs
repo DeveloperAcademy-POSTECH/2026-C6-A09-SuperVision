@@ -95,9 +95,6 @@ namespace SuperVision.ExperimentalClimb
         public int CourseCount => Count+(preparedRope?.StoneRun?.Count ?? 0)+(preparedRope?.MainRun?.CourseCount ?? 0);
         public float Height(int hold)=>Layout[hold].position.y;
         public float Distance(int hold,Vector3 contact)=>hold>=0&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
-#if UNITY_VISIONOS && !UNITY_EDITOR
-        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
-#endif
         public bool AcceptsHand(int hold,int hand) => !(Layout is FloatingDemoCourse route) ||
             route.HandFor(hold)<0 || route.HandFor(hold)==hand;
         public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
@@ -118,9 +115,7 @@ namespace SuperVision.ExperimentalClimb
                 feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();
-#if UNITY_VISIONOS && !UNITY_EDITOR
-            settings.autoGrab=RC_DevelopmentGripMode()==0;
-#endif
+            settings.autoGrab = true;
             gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
             if(layout is PersonalizedCourse personal){AffectedHand=personal.Input.affectedSide=="left"?0:personal.Input.affectedSide=="right"?1:-1;Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=RuntimePullLimitFor;}

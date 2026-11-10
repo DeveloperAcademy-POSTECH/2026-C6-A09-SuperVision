@@ -88,6 +88,12 @@ public static class FloatingDemoChecks
     {
         if (SessionState.GetBool(Key,false)) EditorApplication.update += Tick;
     }
+    public static void RunPersonalized()
+    {
+        SessionState.SetBool("DYNO.Floating.PersonalizedReplay", true);
+        Run();
+    }
+
     public static void Run()
     {
         Application.logMessageReceived += (message,trace,type) => {
@@ -120,6 +126,11 @@ public static class FloatingDemoChecks
             {
                 controller = UnityEngine.Object.FindFirstObjectByType<DevelopmentCourseController>();
                 if (controller == null) return;
+                if (SessionState.GetBool("DYNO.Floating.PersonalizedReplay", false))
+                {
+                    command = 16;
+                    SessionState.EraseBool("DYNO.Floating.PersonalizedReplay");
+                }
                 controller.HandleCommand(command);
                 deadline = now+580;
             }
@@ -157,8 +168,13 @@ public static class FloatingDemoChecks
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
                     if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
-                        prepared.MainRun.Count != 30 || Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.2f)>.001f)
+                        prepared.MainRun.Count != 30 || (command != 16 && Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.2f)>.001f))
                         throw new Exception("Tutorial sequence or main course length mismatch");
+                    if (command == 16 &&
+                        (!(prepared.MainRun.Layout is FloatingDemoCourse personalized) ||
+                         personalized.PersonalizedTransitions.Count == 0 || view.Amplification == null))
+                        throw new Exception("Personalized route or shared amplification link missing");
+
                     if(ClipSource("Forest")==null || ClipSource("CottageCore")!=null)
                         throw new Exception("Course must start with forest only");
                     VerifyHandPresentation(view);

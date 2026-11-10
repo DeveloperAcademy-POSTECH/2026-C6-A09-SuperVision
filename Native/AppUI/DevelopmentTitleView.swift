@@ -67,7 +67,6 @@ private struct GameSpaceReadiness {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
-    @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @ObservedObject private var authorization = StartupARAuthorization.shared
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
@@ -103,14 +102,10 @@ private struct GameSpaceReadiness {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("긴 코스 · 약 10.6m").foregroundStyle(.secondary)
+                        Text("기존 개인화 코스 · 약 10.6m").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
                             .buttonStyle(.borderedProminent)
                             .disabled(opening || authorizationBlocksLaunch)
-                        Picker("개발용 잡기 방식", selection: $gripMode) {
-                            Text("터치로 잡기").tag(0)
-                            Text("주먹으로 잡기").tag(1)
-                        }.pickerStyle(.segmented).disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
                             AppAudio.shared.playButton()
                             Task { await startGame() }
@@ -118,7 +113,7 @@ private struct GameSpaceReadiness {
                         .disabled(pending || opening || authorizationBlocksLaunch)
                         Button("부유섬 맵 테스트") {
                             AppAudio.shared.playButton()
-                            Task { await startGame(command: 12) }
+                            Task { await startGame(command: 16) }
                         }
                         .disabled(pending || opening || authorizationBlocksLaunch)
                         if authorization.requesting {
@@ -248,13 +243,8 @@ private struct GameSpaceReadiness {
         guard !opening && !pending else { return }
         opening = true; launchError = nil
         defer { opening = false }
-        do {
-            let fixture = command == 1 ? try DebugMeasuredGameInput.load() : nil
-            launchError = await openClimbingGame(result: fixture, directCommand: command,
-                usesBundledMeasurement: fixture != nil, openSpace: openSpace, dismissSpace: dismissSpace)
-        } catch {
-            launchError = "내장 측정 자료를 준비하지 못했어요. 앱을 다시 빌드한 뒤 시도해 주세요."
-        }
+        launchError = await openClimbingGame(result: nil, directCommand: command,
+            openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }

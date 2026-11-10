@@ -34,12 +34,14 @@ namespace SuperVision.CourseStart
         // Explicit legacy fixture for the old 32-hold regression suite only.
         public bool LegacyCourseForChecks;
 #endif
+        bool personalizeIslands;
+        System.Threading.CancellationTokenSource planningCancellation;
         bool UseGeneratedCourse {
             get {
 #if UNITY_EDITOR
                 if (LegacyCourseForChecks) return false;
 #endif
-                return measuredHand < 0 && courseView.Demo == DemoTerrain.None;
+                return measuredHand < 0 && (courseView.Demo == DemoTerrain.None || personalizeIslands);
             }
         }
         // Capture the input source; every direct game still uses the generated course.
@@ -160,10 +162,11 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             if(command!=0)PlacementDiagnostics.Mark("command", command);
 #endif
-            if (command == 1 || command == 9 || command == 10 || command == 12 || command == 13 || command == 15) {
+            if (command == 1 || command == 9 || command == 10 || command == 12 || command == 13 || command == 15 || command == 16) {
                 ReturnToTitle();
+                personalizeIslands = command == 16;
                 courseView.LongDemoReach = command == 15;
-                courseView.Demo = command == 12 || command == 15 ? DemoTerrain.Islands : command == 13 ? DemoTerrain.Cliff : DemoTerrain.None;
+                courseView.Demo = command == 12 || command == 15 || personalizeIslands ? DemoTerrain.Islands : command == 13 ? DemoTerrain.Cliff : DemoTerrain.None;
                 measuredHand = command == 9 || command == 10 ? command - 9 : -1;
                 workspaceSnapshot = null;
                 referenceConfigured = false;
@@ -265,6 +268,46 @@ namespace SuperVision.CourseStart
                     : "측정 결과를 게임에 적용하지 못했어요. 측정 결과를 다시 확인해 주세요.";
                 PreparationFailed(code, message, error); yield break;
             }
+            PersonalizedCourse preparedPlan = null;
+            if (UseGeneratedCourse)
+            {
+                if (!referenceConfigured)
+                {
+                    courseView.PersonalizedWorkspaceJSON = workspaceSnapshot;
+                    courseView.generatedSettings.upper = PersonalizedExperiment.UpperDifficulty;
+                    courseView.courseSeed = PersonalizedExperiment.CourseSeed;
+                    referenceConfigured = true;
+                }
+                var workspace = workspaceSnapshot;
+                var seed = courseView.courseSeed;
+                var settings = new GeneratedCourseSettings {
+                    upper = courseView.generatedSettings.upper,
+                    lowerGoal = courseView.generatedSettings.lowerGoal,
+                    upperGoal = courseView.generatedSettings.upperGoal
+                };
+                var cancellation = new System.Threading.CancellationTokenSource();
+                planningCancellation = cancellation;
+                var token = cancellation.Token;
+                bool validateLegacyMapping = !personalizeIslands;
+                var planning = System.Threading.Tasks.Task.Run(() => {
+                    try {
+                        var plan = new PersonalizedCourse(ReachWorkspaceReader.Read(workspace), seed, settings, token);
+                        token.ThrowIfCancellationRequested();
+                        if (validateLegacyMapping) PersonalizedExperiment.ValidateMapping(workspace, plan);
+                        return (plan, error: (Exception)null);
+                    } catch (Exception error) { return (plan: (PersonalizedCourse)null, error); }
+                });
+                while (!planning.IsCompleted) yield return null;
+                planningCancellation = null;
+                cancellation.Dispose();
+                var result = planning.Result;
+                if (result.error != null)
+                {
+                    PreparationFailed("course-planning", "도달 범위에 맞는 코스를 준비하지 못했어요.", result.error);
+                    yield break;
+                }
+                preparedPlan = result.plan;
+            }
             double deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
             while(Time.realtimeSinceStartupAsDouble<deadline)
             {
@@ -298,18 +341,11 @@ namespace SuperVision.CourseStart
                     }
                 }
                 if(!ready)break;
-                if(UseGeneratedCourse && !referenceConfigured) {
-                    courseView.PersonalizedWorkspaceJSON=workspaceSnapshot;
-                    courseView.generatedSettings.upper=PersonalizedExperiment.UpperDifficulty;
-                    courseView.courseSeed=PersonalizedExperiment.CourseSeed;
-                    referenceConfigured=true;
-                    deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
-                }
                 PersonalizedExperiment.Status("클라이밍 환경을 만들고 있어요.");
                 bool built=false;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden;
                 // the finished world is revealed only after the transition cover is opaque.
-                try { courseView.Prepare(placement, measuredHand);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                try { courseView.Prepare(placement, measuredHand, preparedPlan);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed("course-build", "클라이밍 환경을 만들지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", error);}
                 if(!built)yield break;
                 // Start the reveal clock only after both independent visual systems exist.
@@ -388,7 +424,12 @@ namespace SuperVision.CourseStart
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.HideEntryVeil();
 
-                courseView.ClimbRun.PrepareRopeTraverse();
+                try { courseView.ClimbRun.PrepareRopeTraverse(); }
+                catch (Exception error)
+                {
+                    PreparationFailed("floating-route", "도달 범위에 맞는 부유섬 연결을 준비하지 못했어요.", error);
+                    yield break;
+                }
                 if (courseView.Demo == DemoTerrain.Islands && dioramaEntryEnabled)
                 {
                     // Preparation already fitted all contacts; only presentation changes here.
@@ -609,6 +650,7 @@ namespace SuperVision.CourseStart
         IEnumerator ReturnToTitleSequence()
         {
             if (preparation != null) { StopCoroutine(preparation); preparation = null; }
+            CancelPlanning();
             ClearEntrySequence();
             CurrentPhase = Phase.Dissolving;
             courseAudio?.StopClimb();
@@ -679,12 +721,24 @@ namespace SuperVision.CourseStart
             resumePreparation = null; resumeReady = false; SystemSuspended = false; hasResumeAnchor = false;
             RestoreRetainedRendering();
             if (preparation != null) StopCoroutine(preparation);
+            CancelPlanning();
             courseAudio?.StopClimb();
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; }
             if (environmentAlreadyCleared) courseView?.DisposeEntryVeil(); else courseView?.Clear();
             Countdown = 0; CurrentPhase = Phase.Title;
         }
-        void OnDestroy() { ClearEntrySequence(); }
+        void CancelPlanning()
+        {
+            planningCancellation?.Cancel();
+            planningCancellation?.Dispose();
+            planningCancellation = null;
+        }
+
+        void OnDestroy()
+        {
+            CancelPlanning();
+            ClearEntrySequence();
+        }
     }
 }
 #endif

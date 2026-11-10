@@ -39,6 +39,45 @@ import simd
             try ReachWorkspaceIO.encoder().encode(syntheticRaw).write(to:folder.appendingPathComponent("raw.json"))
             try ReachWorkspaceIO.encoder().encode(syntheticResult).write(to:folder.appendingPathComponent("workspace.json"))
         }
+        // #145 production sequential path; legacy simultaneous cases below stay unchanged.
+        for firstHand in AffectedHand.allCases {
+            let sequentialSession = ReachSession()
+            sequentialSession.usesHeadFixedROM = true
+            let sequential = ReachMeasurementCoordinator(session:sequentialSession,store:ReachWorkspaceStore(root:root.appendingPathComponent("sequential-"+firstHand.rawValue)))
+            sequential.beginSequentialRecognition(demo:false); sequentialSession.spaceIsOpen = true
+            var direct = valid; direct.positionSource = "trackedPalmCenter"; direct.positionEstimated = false; direct.trackedKnuckleCount = 3
+            func input(_ which: [AffectedHand]) -> [AffectedHand:ReachHandObservation] {
+                Dictionary(uniqueKeysWithValues:which.map { ($0,.init(position:world([$0.sign*0.18,-0.3,-0.65]),time:now,tracking:direct)) })
+            }
+            for _ in 0..<20 { now += 0.05; sequential.observeHands(input(AffectedHand.allCases),now:now,head:head) }
+            check(sequential.protocolStage == .recognizingAffectedHand,"simultaneous hands never choose a side")
+            for _ in 0..<8 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
+            now += 0.05; sequential.observeHands([:],now:now,head:head)
+            for _ in 0..<8 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
+            check(sequential.protocolStage == .recognizingAffectedHand,"loss restarts continuous hold")
+            for _ in 0..<12 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
+            check(sequential.protocolStage == .affectedHandRecognized && sequential.affectedHand == firstHand,"first qualifying hand sets affected side")
+            now += 1; sequential.observeHands([:],now:now,head:head)
+            check(sequential.protocolStage == .recognizingUnaffectedHand,"first check transitions to other arm")
+            for _ in 0..<20 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
+            check(sequential.forwardReach == nil,"affected hand cannot satisfy unaffected stage")
+            for _ in 0..<15 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
+            check(sequential.forwardReach != nil,"unaffected recognized without affected hand")
+            let pose = sequential.forwardReach!
+            try pose.validate()
+            check(pose.recognitionProtocol == "sequential-affected-first-v1" && pose.affectedRecognitionTime! < pose.monotonicTime,"separate capture times retained")
+            var legacy = pose; legacy.recognitionProtocol = nil; legacy.affectedRecognitionTime = nil
+            check((try? legacy.validate()) == nil,"old simultaneous validator still rejects stale first hand")
+            let attempt = sequential.record!.attemptID
+            sequential.observeHands(input([firstHand]),now:now,head:head)
+            check(sequential.record!.attemptID == attempt,"duplicate observations cannot advance twice")
+            try await sequential.flush().get()
+            check(sequential.protocolStage == .affected && sequentialSession.hand == firstHand,"save then starts affected protocol")
+            try export(sequential.unaffectedRecord!,sequential.unaffectedResult!,"sequential-"+firstHand.rawValue)
+            sequential.reset()
+            sequential.beginSequentialRecognition(demo:false)
+            check(sequential.protocolStage == .recognizingAffectedHand && sequential.forwardReach == nil,"restart clears sequential state")
+        }
         for side in ReachAffectedSide.allCases {
             let store = ReachWorkspaceStore(root:root.appendingPathComponent(side.rawValue)), s = ReachSession()
             let flow = ReachMeasurementCoordinator(session:s,store:store)

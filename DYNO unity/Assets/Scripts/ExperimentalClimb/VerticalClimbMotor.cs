@@ -21,6 +21,7 @@ namespace SuperVision.ExperimentalClimb
         public float Height { get; private set; }
         public int Owner { get; private set; } = -1;
         public bool Completed { get; private set; }
+        public bool KeepContactsAtGoal { get; set; }
         public float GoalHeight { get; }
         public int FinalHold { get; }
         public IClimbGripProvider Grips => grips;
@@ -54,9 +55,23 @@ namespace SuperVision.ExperimentalClimb
             grips.Suspend();Owner=-1;
             for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;observedHeld[h]=-1;}
         }
+        public void ResetToCheckpoint()
+        {
+            Completed=false;
+            ResumeFromLauncher(0);
+        }
+        public void ResumeFromSummit(float height)
+        {
+            Suspend(); Completed=false; Height=Mathf.Max(0,height);
+        }
+        public void ResumeFromLauncher(float height)
+        {
+            Suspend();
+            Height=Mathf.Clamp(height,0,GoalHeight);
+        }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now)
         {
-            if(Completed) return;
+            if(Completed && !KeepContactsAtGoal) return;
             var frames=new[]{left,right};var moves=new[]{Motion(0,left,now),Motion(1,right,now)};
             var oldHeld=new[]{grips.Held(0),grips.Held(1)};
             for(int h=0;h<2;h++)grips.Step(h,frames[h],moves[h],contacts);

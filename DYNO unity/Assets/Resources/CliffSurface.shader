@@ -7,6 +7,7 @@ Shader "DYNO/CliffSurface"
   _TextureTiling("Texture tiling (metres)",Range(.05,8))=.75
   _TextureBlendSharpness("Projection blend sharpness",Range(1,16))=6
   _NormalStrength("Normal strength",Range(0,1))=.32
+  _TerrainColors("Terrain colors",Range(0,1))=0
   _Opacity("Opacity",Range(0,1))=1 _Reveal("Reveal",Range(0,1))=1
   _RevealBottomY("Reveal bottom",Float)=0 _RevealTopY("Reveal top",Float)=1 _RevealFeather("Reveal feather",Range(.001,.3))=.08
   _Unlit("Unlit",Float)=0 _ZWrite("Depth write",Float)=1 _Cull("Cull mode",Float)=0
@@ -23,17 +24,18 @@ Shader "DYNO/CliffSurface"
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-   struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
-   struct Varyings { float4 positionCS:SV_POSITION; float3 normalOS:TEXCOORD0; float3 positionOS:TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
+   struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; half4 tint:COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+   struct Varyings { float4 positionCS:SV_POSITION; float3 normalOS:TEXCOORD0; float3 positionOS:TEXCOORD1; half3 tint:TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
    TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
    CBUFFER_START(UnityPerMaterial)
    float4 _BaseColor; float _Opacity, _Reveal, _RevealBottomY, _RevealTopY, _RevealFeather, _Unlit, _ZWrite;
-   float _TextureTiling, _TextureBlendSharpness, _NormalStrength;
+   float _TextureTiling, _TextureBlendSharpness, _NormalStrength, _TerrainColors;
    CBUFFER_END
    Varyings vert(Attributes input) {
     Varyings o; UNITY_SETUP_INSTANCE_ID(input); UNITY_TRANSFER_INSTANCE_ID(input,o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
     VertexPositionInputs positionInputs=GetVertexPositionInputs(input.positionOS.xyz);
+    o.tint=lerp(half3(1,1,1),input.tint.rgb,_TerrainColors);
     o.positionCS=positionInputs.positionCS;o.positionOS=input.positionOS.xyz;o.normalOS=input.normalOS;return o;
    }
    float3 TriplanarWeights(float3 normalOS) {
@@ -79,7 +81,7 @@ Shader "DYNO/CliffSurface"
     float height = saturate((i.positionOS.y - _RevealBottomY) / max(.001, _RevealTopY - _RevealBottomY));
     float sweep = 1 - smoothstep(_Reveal - _RevealFeather, _Reveal + _RevealFeather, height);
     sweep *= smoothstep(0, .025, _Reveal);
-    return half4(albedo*shade,_Opacity*sweep);
+    return half4(albedo*shade*i.tint,_Opacity*sweep);
    }
    ENDHLSL
   }

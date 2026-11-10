@@ -23,6 +23,12 @@ namespace SuperVision.CourseStart
         bool countdownCuePlayed, timeWarningPlayed;
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
+        [Tooltip("Disable to restore the pre-intro floating demo start without changing its course.")]
+        public bool dioramaEntryEnabled = true;
+        public DioramaEntrySequence EntrySequence { get; private set; }
+        void ClearEntrySequence() {
+            if(EntrySequence!=null){EntrySequence.Dispose();Destroy(EntrySequence.gameObject);EntrySequence=null;}
+        }
         int measuredHand = -1; // 0 left, 1 right; -1 uses the direct-game fixture.
 #if UNITY_EDITOR
         // Explicit legacy fixture for the old 32-hold regression suite only.
@@ -33,7 +39,7 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR
                 if (LegacyCourseForChecks) return false;
 #endif
-                return measuredHand < 0;
+                return measuredHand < 0 && courseView.Demo == DemoTerrain.None;
             }
         }
         // Capture the input source; every direct game still uses the generated course.
@@ -78,6 +84,7 @@ namespace SuperVision.CourseStart
         }
         bool PlacementStillValid()=>placement.StillUsable(ReadPlacementSample());
         void ClearPreparationAttempt() {
+            ClearEntrySequence();
             courseAudio?.StopClimb();
             if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
             courseView?.Clear();Countdown=0;CurrentPhase=Phase.Preparing;
@@ -95,7 +102,7 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
-        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSession(float remaining, int reason, int completed, int total, int simulated);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSessionV2(float remaining, int reason, int completed, int total, int simulated, int ropePhase, int seconds, int checkpointFlag);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentInterruptionGeneration();
@@ -120,7 +127,7 @@ namespace SuperVision.CourseStart
         void Update()
         {
             // Deferred Destroy has finished. Complete the consumed request before reading another.
-            if (titleReturnAcknowledgment != null && Time.frameCount > titleReturnFrame &&
+            if (titleReturnAcknowledgment != null && CurrentPhase == Phase.Title && Time.frameCount > titleReturnFrame &&
                 Array.TrueForAll(titleReturnObjects, item => item == null)) {
                 var acknowledgment = titleReturnAcknowledgment;
                 titleReturnAcknowledgment = null;
@@ -131,7 +138,7 @@ namespace SuperVision.CourseStart
             if (titleReturnAcknowledgment == null) ReadNativeCommands();
 #endif
             if (courseView != null) foreach (var source in courseView.GetComponentsInChildren<AudioSource>())
-                source.volume = effectsVolume;
+                if (source.gameObject != gameObject) source.volume = effectsVolume;
         }
         // Run after the climb motor so a final pull and timeout in one frame have a stable order.
         void LateUpdate()
@@ -141,8 +148,9 @@ namespace SuperVision.CourseStart
             RefreshHandPresentation();
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
-            RC_DevelopmentPublishSession(RemainingSeconds, EndReason, courseView?.ClimbRun?.UsedHoldCount ?? 0,
-                courseView?.ClimbRun?.Count ?? 0, SimulatedEnd ? 1 : 0);
+            RC_DevelopmentPublishSessionV2(RemainingSeconds, EndReason, courseView?.ClimbRun?.CourseUsed ?? 0,
+                courseView?.ClimbRun?.CourseCount ?? 0, SimulatedEnd ? 1 : 0,
+                courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (rope.Resting ? 1 : (int)rope.Phase + 1) : 0, courseView?.Demo == DemoTerrain.None ? 180 : 300, courseView?.ClimbRun?.CurrentTraverse?.ShowCheckpointFlag==true ? 1 : 0);
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
@@ -152,9 +160,11 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             if(command!=0)PlacementDiagnostics.Mark("command", command);
 #endif
-            if (command == 1 || command == 9 || command == 10) {
+            if (command == 1 || command == 9 || command == 10 || command == 12 || command == 13 || command == 15) {
                 ReturnToTitle();
-                measuredHand = command == 1 ? -1 : command - 9;
+                courseView.LongDemoReach = command == 15;
+                courseView.Demo = command == 12 || command == 15 ? DemoTerrain.Islands : command == 13 ? DemoTerrain.Cliff : DemoTerrain.None;
+                measuredHand = command == 9 || command == 10 ? command - 9 : -1;
                 workspaceSnapshot = null;
                 referenceConfigured = false;
                 if (courseView != null) courseView.PersonalizedWorkspaceJSON = null;
@@ -167,12 +177,21 @@ namespace SuperVision.CourseStart
             else if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
             else if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
             else if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
+            else if (command == 14 && CurrentPhase == Phase.Paused && courseView.ClimbRun?.Rope != null)
+            {
+                courseView.ClimbRun.Rope.ReturnToCheckpoint();
+                Resume();
+            }
             else if (command == 11) PrepareSystemResume();
         }
         public void AdvanceSession(float delta)
         {
             if (SystemSuspended) return;
             if (CurrentPhase == Phase.Playing) {
+                var rope=courseView?.ClimbRun?.Rope;
+                if (rope != null) courseAudio?.SetRopeAscent(rope.Ascent);
+                if (courseView?.ClimbRun?.CurrentTraverse?.Resting == true) return;
+                if(courseView?.ClimbRun?.Layout is FloatingDemoCourse && rope == null && !courseView.ClimbRun.HasGrabbed) return;
                 float previousRemaining = RemainingSeconds;
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
                 if (!timeWarningPlayed && previousRemaining > 10f && RemainingSeconds <= 10f)
@@ -206,9 +225,8 @@ namespace SuperVision.CourseStart
         {
             if (CurrentPhase != Phase.Title) return;
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
-            // Do not carry a previous start's fallback notice into this new attempt.
             PersonalizedExperiment.Status("");
-            RemainingSeconds = 180; EndReason = 0; SimulatedEnd = false;
+            RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             preparation = StartCoroutine(Prepare());
         }
@@ -230,7 +248,7 @@ namespace SuperVision.CourseStart
                     if (ReachWorkspaceReader.Read(workspaceSnapshot).workflowStatus != "completed")
                         throw new InvalidOperationException("측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.");
                 }
-                else if (measuredHand < 0)
+                else if (measuredHand < 0 && courseView.Demo == DemoTerrain.None)
                 {
                     if (syntheticInput == null) throw new InvalidOperationException("Development input missing");
                     // Only the legacy Editor regression uses this seeded layout.
@@ -370,6 +388,48 @@ namespace SuperVision.CourseStart
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.HideEntryVeil();
 
+                courseView.ClimbRun.PrepareRopeTraverse();
+                if (courseView.Demo == DemoTerrain.Islands && dioramaEntryEnabled)
+                {
+                    // Preparation already fitted all contacts; only presentation changes here.
+                    controls.SetDimmed(false);
+                    var maps=GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
+                    var sceneMap=maps.BeginIntro();
+                    double mapDeadline=Time.realtimeSinceStartupAsDouble+3;
+                    while(sceneMap==null && Time.realtimeSinceStartupAsDouble<mapDeadline) {
+                        yield return null;sceneMap=maps.BeginIntro();
+                    }
+                    if(sceneMap==null){PreparationFailed("diorama-missing", "디오라마를 준비하지 못했어요. 다시 시작해 주세요.");yield break;}
+                    var introRoot=new GameObject("Diorama entry sequence");
+                    introRoot.transform.SetParent(transform,false);
+                    EntrySequence=introRoot.AddComponent<DioramaEntrySequence>();
+                    bool introReady=false;
+                    try{EntrySequence.Initialize(courseView,maps,sceneMap);introReady=true;}
+                    catch(Exception error){PreparationFailed("diorama-build", error.Message, error);}
+                    if(!introReady)yield break;
+                    courseAudio?.BeginClimb(forestOnly:true);
+                    while(!EntrySequence.Complete && PlacementStillValid()) {
+                        EntrySequence.Step(courseView.ClimbRun.ReadPresentationHand(0),courseView.ClimbRun.ReadPresentationHand(1),
+                            Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime);
+                        yield return null;
+                    }
+                    if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                    ClearEntrySequence();
+                    courseView.ClimbRun.ResetTrackedHands();
+                }
+                else if (courseView.Demo != DemoTerrain.None)
+                {
+                    while (elapsed < .8f && PlacementStillValid())
+                    {
+                        elapsed += Time.unscaledDeltaTime;
+                        courseView.SetReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/.8f)));
+                        yield return null;
+                    }
+                    if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                    courseView.SetReveal(1);
+                }
+                else
+                {
                 // The procedural rock has a height-based reveal shader, so this restores
                 // the original floor-to-summit sweep without reintroducing per-asset
                 // animation into the forest itself.
@@ -407,9 +467,11 @@ namespace SuperVision.CourseStart
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                }
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 if(UseGeneratedCourse&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("hold-contact-missing", "홀드 접점 준비를 완료하지 못했어요. 다시 시작해 주세요.");yield break;}
                 Countdown=0;
-                courseAudio?.BeginClimb();
+                courseAudio?.BeginClimb(forestOnly: courseView.Demo != DemoTerrain.None);
                 controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
                 yield break;
             }
@@ -546,6 +608,8 @@ namespace SuperVision.CourseStart
 
         IEnumerator ReturnToTitleSequence()
         {
+            if (preparation != null) { StopCoroutine(preparation); preparation = null; }
+            ClearEntrySequence();
             CurrentPhase = Phase.Dissolving;
             courseAudio?.StopClimb();
             courseView.SetPaused(true);
@@ -610,6 +674,7 @@ namespace SuperVision.CourseStart
         }
         void CompleteReturnToTitle(bool environmentAlreadyCleared = false)
         {
+            ClearEntrySequence();
             if (resumePreparation != null) StopCoroutine(resumePreparation);
             resumePreparation = null; resumeReady = false; SystemSuspended = false; hasResumeAnchor = false;
             RestoreRetainedRendering();
@@ -619,6 +684,7 @@ namespace SuperVision.CourseStart
             if (environmentAlreadyCleared) courseView?.DisposeEntryVeil(); else courseView?.Clear();
             Countdown = 0; CurrentPhase = Phase.Title;
         }
+        void OnDestroy() { ClearEntrySequence(); }
     }
 }
 #endif

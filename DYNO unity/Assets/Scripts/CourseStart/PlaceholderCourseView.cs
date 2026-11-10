@@ -19,6 +19,8 @@ namespace SuperVision.CourseStart
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
         public string PersonalizedWorkspaceJSON;
         public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
+        public DemoTerrain Demo { get; set; }
+        public bool LongDemoReach { get; set; }
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall;
@@ -122,7 +124,7 @@ namespace SuperVision.CourseStart
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            IClimbLayout layout = string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
+            IClimbLayout layout = Demo != DemoTerrain.None ? (IClimbLayout)new FloatingDemoCourse(LongDemoReach) : string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
                 new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
             if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
             // Align the generated cliff's lowest edge to the captured real floor. This keeps
@@ -132,7 +134,7 @@ namespace SuperVision.CourseStart
                 ? placement.floorY
                 : placement.pose.position.y - Mathf.Clamp(groundStyle.eyeClearance, .8f, 1.4f);
             var coursePosition = placement.pose.position;
-            coursePosition.y = GroundWorldY - cliffBaseLocalY;
+            coursePosition.y = Demo == DemoTerrain.None ? GroundWorldY - cliffBaseLocalY : placement.pose.position.y;
             PlacementPose = placement.pose;
             CoursePose = new Pose(coursePosition, placement.pose.rotation);
             content.transform.SetPositionAndRotation(CoursePose.position, CoursePose.rotation);
@@ -148,6 +150,7 @@ namespace SuperVision.CourseStart
             // The additive forest has no camera, AR session or XR Origin.
             if (string.IsNullOrWhiteSpace(environmentSceneName))
                 throw new InvalidOperationException("Forest environment scene name is missing.");
+            Backdrop.Demo = Demo;
             Backdrop.Configure(climbRun, cliffStyle, showDevelopmentWall, groundStyle);
             climbRun.EnableSummit(Backdrop);
             // Do not merely hide active holds: a model swap can submit a renderer during its
@@ -170,6 +173,8 @@ namespace SuperVision.CourseStart
                 Gloves = content.AddComponent<VirtualGlovePresenter>();
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
+                if (Demo == DemoTerrain.None)
+                {
                 Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
                 Transform amplificationFrame = content.transform;
                 if (measuredHand >= 0)
@@ -181,6 +186,7 @@ namespace SuperVision.CourseStart
                 }
                 Amplification.Initialize(amplificationFrame, climbRun, material, PersonalizedWorkspaceJSON, measuredHand);
                 Gloves.SetMapping(Amplification);
+                }
             }
             SetReveal(0);
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
@@ -259,7 +265,11 @@ namespace SuperVision.CourseStart
                 // Each hold uses a short overlapping window, producing a continuous
                 // bottom-to-top wave instead of individual on/off pops.
                 float local = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(order * .64f, order * .64f + .36f, holdReveal));
-                hold.transform.localScale = baseScale * Mathf.Lerp(.28f, 1, local);
+                if (Demo != DemoTerrain.None)
+                {
+                    hold.GetComponent<HoldFeedbackController>().SetPresentationAlpha(local);
+                }
+                hold.transform.localScale = Demo == DemoTerrain.None ? baseScale * Mathf.Lerp(.28f, 1, local) : baseScale;
                 // This is the first place a hold is ever returned to the camera-visible
                 // layer. It makes the final hold sweep immune to transient model renders.
                 SetLayerRecursively(hold, local > .001f ? 0 : IntroHiddenHoldLayer);
@@ -438,11 +448,12 @@ namespace SuperVision.CourseStart
             }
 
             forestEnvironment.PlaceAt(content.transform.position, content.transform.rotation);
-            forestEnvironment.FollowCourse(content.transform);
+            forestEnvironment.FollowCourse(Demo == DemoTerrain.None ? content.transform : Backdrop.transform.parent);
             EnvironmentRoot = forestEnvironment.transform;
             forestEnvironment.AnchorToCliff(Backdrop);
             forestEnvironment.SetFloorReveal(floorReveal);
             forestEnvironment.SetEnvironmentReveal(environmentReveal);
+            if(Demo==DemoTerrain.Islands) forestEnvironment.BindSkyCourse(climbRun);
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (camera != null && environmentReveal > .001f) camera.clearFlags = CameraClearFlags.Skybox;
 #endif

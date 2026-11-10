@@ -82,6 +82,22 @@ namespace SuperVision.Climbing
         private float completedAt = -100f;
         private float presentationAlpha = 1f;
         private Color? courseAccent;
+        private bool lightWhenHeld;
+        private float gripLight, arrivalPulse;
+        private bool approachReady, correctNear, wrongNear;
+        private Vector3 approachAnchor, basePosition;
+        public float ApproachScale => !approachReady || visualRoot==null ? 1 : visualRoot.localScale.x/baseScale.x;
+        public void ConfigureApproachAnchor(Vector3 worldBack)
+        {
+            if(!lightWhenHeld || visualRoot==null) return;
+            basePosition=visualRoot.localPosition;
+            approachAnchor=visualRoot.InverseTransformPoint(worldBack);
+            approachReady=true;
+            visualRoot.localScale=baseScale*.6f;
+            visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
+        }
+        public void SetApproach(bool correct,bool wrong) { correctNear=correct; wrongNear=wrong; }
+        public void PulseArrival() { arrivalPulse=1; ApplyStateColor(); }
         private float courseVisibility = 1f;
         private MaterialPropertyBlock propertyBlock;
         private Material contactDustMaterial;
@@ -138,9 +154,10 @@ namespace SuperVision.Climbing
         public HoldFeedbackState State => state;
 
         /// <summary>Optional per-instance course marker. Model refresh, chalk and grab feedback retain it.</summary>
-        public void SetCourseAccent(Color? accent)
+        public void SetCourseAccent(Color? accent,bool lightWhenHeld=false)
         {
             courseAccent = accent;
+            this.lightWhenHeld=lightWhenHeld;
             ApplyStateColor();
         }
 
@@ -223,7 +240,11 @@ namespace SuperVision.Climbing
             completedAt = -100f;
             presentationAlpha = 1f;
             if (scaleIsValid && visualRoot != null)
-                visualRoot.localScale = baseScale;
+            {
+                visualRoot.localScale = baseScale * (approachReady ? .6f : 1f);
+                if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
+            }
+            correctNear=wrongNear=false; gripLight=0;
             ApplyVisualProfile();
             EnsureChalkSurfaceShader();
             ApplyStateColor();
@@ -446,6 +467,14 @@ namespace SuperVision.Climbing
 
         private void LateUpdate()
         {
+            float nextLight=Mathf.MoveTowards(gripLight,lightWhenHeld ? (state==HoldFeedbackState.Holding ? 1 : correctNear ? .65f : 0) : 0,
+                Time.unscaledDeltaTime*(state==HoldFeedbackState.Holding ? 12f : 4f));
+            if(nextLight!=gripLight || arrivalPulse>0)
+            {
+                gripLight=nextLight;
+                arrivalPulse=Mathf.MoveTowards(arrivalPulse,0,Time.unscaledDeltaTime/.42f);
+                ApplyStateColor();
+            }
             if (!scaleIsValid || visualRoot == null)
             {
                 UpdateChalkResidue();
@@ -469,8 +498,10 @@ namespace SuperVision.Climbing
                     break;
             }
 
-            float k = 1f - Mathf.Exp(-scaleResponseSpeed * Time.deltaTime);
+            if(approachReady) multiplier=state==HoldFeedbackState.Holding || correctNear ? 1f : wrongNear ? .3f : .6f;
+            float k = 1f - Mathf.Exp(-(approachReady ? 12f : scaleResponseSpeed) * Time.deltaTime);
             visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, baseScale * multiplier, k);
+            if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
             UpdateChalkResidue();
         }
 
@@ -494,9 +525,13 @@ namespace SuperVision.Climbing
             if (courseAccent.HasValue)
                 color = Color.Lerp(courseAccent.Value, Color.white,
                     state == HoldFeedbackState.Holding ? 0.35f : state == HoldFeedbackState.Completed ? 0.15f : 0f);
+            if(lightWhenHeld && courseAccent.HasValue)
+                color=Color.Lerp(courseAccent.Value*.55f,courseAccent.Value*1.28f,gripLight);
+            color=Color.Lerp(color,Color.white,arrivalPulse*.80f);
             if (!availableForActiveHand)
                 color = Color.Lerp(color, new Color(0.10f, 0.12f, 0.14f, 1f), 0.78f);
             color = Color.Lerp(new Color(.27f, .28f, .26f, color.a), color, courseVisibility);
+            if(lightWhenHeld) color.a=1;
             color.a *= presentationAlpha;
 
             foreach (Renderer renderer in visualRenderers)
@@ -655,7 +690,28 @@ namespace SuperVision.Climbing
             else
                 origin += contactDustParticles.transform.forward * 0.035f;
 
-            for (int i = 0; i < 120; i++)
+            EmitChalk(contactDustParticles, dustSimulationFrame, origin, 120);
+        }
+
+        // Long holds share the same chalk artwork, lifetime, and motion space.
+        public ParticleSystem CreateTouchDust(Transform parent, Transform frame)
+        {
+            var emitter=Instantiate(contactDustParticles,parent,false);
+            emitter.name="Long hold touch dust";
+            emitter.gameObject.layer=parent.gameObject.layer;
+            emitter.gameObject.SetActive(true);
+            emitter.transform.localScale=Vector3.one;
+            emitter.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main=emitter.main;
+            main.customSimulationSpace=frame;
+            main.simulationSpace=ParticleSystemSimulationSpace.Custom;
+            emitter.GetComponent<ParticleSystemRenderer>().forceRenderingOff=false;
+            return emitter;
+        }
+
+        public static void EmitChalk(ParticleSystem emitter, Transform frame, Vector3 origin, int count)
+        {
+            for (int i = 0; i < count; i++)
             {
                 Vector3 spread = Random.insideUnitSphere * 0.032f;
                 ParticleSystem.EmitParams dust = new ParticleSystem.EmitParams
@@ -669,12 +725,12 @@ namespace SuperVision.Climbing
                     startSize = UnityEngine.Random.Range(0.004f, 0.011f),
                     startColor = new Color(1f, 0.98f, 0.93f, 0.70f)
                 };
-                if (dustSimulationFrame != null)
+                if (frame != null)
                 {
-                    dust.position = dustSimulationFrame.InverseTransformPoint(dust.position);
-                    dust.velocity = dustSimulationFrame.InverseTransformVector(dust.velocity);
+                    dust.position = frame.InverseTransformPoint(dust.position);
+                    dust.velocity = frame.InverseTransformVector(dust.velocity);
                 }
-                contactDustParticles.Emit(dust, 1);
+                emitter.Emit(dust, 1);
             }
         }
 
@@ -971,7 +1027,11 @@ namespace SuperVision.Climbing
             availableForActiveHand = true;
             HideChalkResidue();
             if (scaleIsValid && visualRoot != null)
-                visualRoot.localScale = baseScale;
+            {
+                visualRoot.localScale = baseScale * (approachReady ? .6f : 1f);
+                if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
+            }
+            correctNear=wrongNear=false; gripLight=0;
             ApplyStateColor();
         }
     }

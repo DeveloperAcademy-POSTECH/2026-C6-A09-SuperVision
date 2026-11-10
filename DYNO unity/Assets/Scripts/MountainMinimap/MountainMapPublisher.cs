@@ -13,6 +13,18 @@ namespace SuperVision.MountainMinimap
         MountainMapSceneView view;
         public MountainMapProgress Progress { get; private set; }
         public Transform MapRoot => view != null ? view.transform : null;
+        public bool IntroActive { get; private set; }
+        public MountainMapSceneView BeginIntro() {
+            if(view==null) return null;
+            IntroActive=true;
+            view.SetIntroPresentation(true);
+            view.gameObject.SetActive(true);
+            return view;
+        }
+        public void EndIntro() {
+            IntroActive=false;
+            if(view!=null)view.SetIntroPresentation(false);
+        }
         void Awake() { controller = GetComponent<DevelopmentCourseController>(); }
         void LateUpdate()
         {
@@ -34,11 +46,11 @@ namespace SuperVision.MountainMinimap
             }
             Progress = new MountainMapProgress(run != null ? run.ProgressFraction * run.Layout.GoalHeight : 0, run?.Layout?.GoalHeight ?? 0);
             if (view != null) {
-                view.gameObject.SetActive(Progress.valid && controller.courseView.RevealProgress >= 1);
+                view.gameObject.SetActive(Progress.valid && (IntroActive || controller.courseView.RevealProgress >= 1));
                 view.ShowProgress(Progress.fraction);
             }
         }
-        void Clear() { if (view != null) { view.gameObject.SetActive(false); Destroy(view.gameObject); } view = null; }
+        void Clear() { IntroActive=false; if (view != null) { view.gameObject.SetActive(false); Destroy(view.gameObject); } view = null; }
         void OnDisable() { Clear(); previous = null; Progress = default; }
     }
 }

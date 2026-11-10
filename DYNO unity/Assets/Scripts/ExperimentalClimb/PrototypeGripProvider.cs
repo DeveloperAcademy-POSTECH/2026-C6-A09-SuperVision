@@ -40,6 +40,7 @@ namespace SuperVision.ExperimentalClimb
             status[hand]="CONTACT TOO FAR";
             for(int i=0;i<contacts.Count;i++)
             {
+                if (contacts is ExperimentalClimbRun run && !run.AcceptsHand(i,hand)) continue;
                 float distance=contacts.Distance(i,frame.contact);
                 nearestDistance[hand]=UnityEngine.Mathf.Min(nearestDistance[hand],distance);
                 if(blocked[hand].Contains(i)&&distance<=settings.contactPadding)blockedNear=true;

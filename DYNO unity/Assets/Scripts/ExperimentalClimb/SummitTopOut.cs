@@ -11,7 +11,7 @@ namespace SuperVision.ExperimentalClimb
         public float PullDistance => Mathf.Max(.001f,EdgeStart.y-ChestHeight);
         public float ChestHeight {get;}
         public float TravelSeconds {get;}
-        public enum Stage { Waiting, Pulling, Automatic, Landed }
+        public enum Stage { Waiting, Pulling, Automatic, Landed, Jumping }
         public Stage Phase { get; private set; }
         public Vector3 EdgeStart { get; private set; }
         public Vector3 EdgeEnd { get; private set; }
@@ -21,6 +21,7 @@ namespace SuperVision.ExperimentalClimb
         public bool Completed => Phase == Stage.Landed;
         public int Count => 1;
         public IClimbGripProvider Grips { get; }
+        public event Action<int,Vector3> ContactBegan;
         readonly ClimbPrototypeSettings settings;
         readonly ClimbHandFrame[] previous = new ClimbHandFrame[2];
         readonly bool[] baseline = new bool[2];
@@ -34,17 +35,19 @@ namespace SuperVision.ExperimentalClimb
             this.settings=settings;settings.Validate();Grips=grips;
             EdgeStart=start;EdgeEnd=end;landing=landingOffset;
         }
-        // Used only before a hand owns the edge; preserve sensor baselines while the wall moves.
+        // One hand may brush the edge while the other still climbs ordinary holds.
         public void UpdateApproach(Vector3 start,Vector3 end,Vector3 landingOffset)
         {
-            if(Grips.Held(0)>=0 || Grips.Held(1)>=0 || Pull>0 || Phase==Stage.Automatic || Completed)
+            if((Grips.Held(0)>=0 && Grips.Held(1)>=0) || Pull!=0 || Phase==Stage.Automatic || Completed)
                 throw new InvalidOperationException("Summit already engaged");
             EdgeStart=start;EdgeEnd=end;landing=landingOffset;
         }
         public float Height(int hold)=>EdgeStart.y;
         public Vector3 Point(float t)=>Vector3.Lerp(EdgeStart,EdgeEnd,Mathf.Clamp01(t))+Offset;
+        public Func<Vector3,float> SurfaceDistance { private get; set; }
         public float Distance(int hold,Vector3 p)
         {
+            if (SurfaceDistance != null) return SurfaceDistance(p);
             // Strict 60cm horizontal extent; padding must not extend beyond either endpoint.
             Vector3 a=Point(0),b=Point(1);
             if(p.x<a.x || p.x>b.x)return float.PositiveInfinity;
@@ -68,13 +71,83 @@ namespace SuperVision.ExperimentalClimb
             m.valid=stable[h]>=settings.stableSeconds;m.delta=delta;m.downSpeed=Mathf.Max(0,-delta.y/(float)dt);return m;
         }
         bool Pulling(ClimbMotion m)=>m.valid&&m.delta.magnitude>0&&m.downSpeed>=settings.minimumPullSpeed&&-m.delta.y/m.delta.magnitude>=settings.minimumDownFraction;
+        // The local demo has an assistive floor. Both long holds border a landable deck.
+        public bool JumpEnabled { get; set; }
+        public bool LaunchPastHolds { get; set; }
+        public float HeadHeight { get; set; }
+        public const float WeakCharge=.4f, YellowCharge=.9f, FullCharge=1.4f;
+        public float MinimumPull { get; set; }
+        public float ChargeSeconds { get; private set; }
+        public float JumpHeight { get; private set; }
+        public bool GaugeVisible => JumpEnabled && chargeStart>=0 && Phase==Stage.Pulling;
+        readonly ChargedJumpPull chargedPull=new ChargedJumpPull();
+        bool pullArmed;
+        float armedHeight;
+        float jumpTime;
+        Vector3 launchOffset;
+        double chargeStart=-1, lastDescent=-1;
+        float strokeTier;
+        readonly Vector3[] raised=new Vector3[2];
+        void ClearCharge()
+        {
+            pullArmed=false; chargeStart=-1; ChargeSeconds=0; lastDescent=-1; strokeTier=0;
+        }
+        void BeginJump(float height)
+        {
+            launchOffset=Offset; JumpHeight=height; jumpTime=0;
+            Phase=Stage.Jumping; Suspend();
+        }
+        void Fly(float dt)
+        {
+            bool full=JumpHeight>.5f;
+            jumpTime+=Mathf.Clamp(dt,0,.05f);
+            if(!full)
+            {
+                float t=Mathf.Clamp01(jumpTime/.40f);
+                Offset=launchOffset+Vector3.down*(JumpHeight*4*t*(1-t));
+                if(t>=1) {Offset=launchOffset; Phase=Stage.Waiting;}
+                return;
+            }
+
+            // Integrate a brief push from rest, then a constant downward acceleration.
+            // The assistive floor receives the player just below the apex.
+            const float push=.14f, coast=.50f, settle=.28f, drop=.08f;
+            var end=LaunchPastHolds ? launchOffset+Vector3.down*JumpHeight : landing;
+            float peak=Mathf.Max(0,launchOffset.y-end.y)+drop;
+            float liftSpeed=2*peak/(push+coast);
+            float rise;
+            if(jumpTime<push)
+                rise=.5f*(liftSpeed/push)*jumpTime*jumpTime;
+            else if(jumpTime<push+coast)
+            {
+                float t=jumpTime-push;
+                rise=liftSpeed*(.5f*push+t-.5f*t*t/coast);
+            }
+            else
+                rise=peak-drop*Mathf.SmoothStep(0,1,(jumpTime-push-coast)/settle);
+            float forward=Mathf.SmoothStep(0,1,jumpTime/(push+coast+settle));
+            Offset=Vector3.Lerp(launchOffset,end,forward);
+            Offset=new Vector3(Offset.x,launchOffset.y-rise,Offset.z);
+            if(jumpTime>=push+coast+settle) {Offset=end; Phase=Stage.Landed;}
+        }
+        public void RebaseAfterRelease()
+        {
+            Suspend(); Pull=0; Offset=Vector3.zero;
+        }
+        public void ResetToCheckpoint()
+        {
+            RebaseAfterRelease();
+            Travel=0;JumpHeight=0;jumpTime=0;
+            Phase=Stage.Waiting;
+        }
         public void Suspend()
         {
-            Grips.Suspend();for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}
+            ClearCharge(); Grips.Suspend();for(int h=0;h<2;h++){baseline[h]=false;stable[h]=0;}
         }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
             if(Completed)return;
+            if(Phase==Stage.Jumping) { Fly(dt); return; }
             if(Phase==Stage.Automatic) {
                 if(!Finite(dt)||dt<=0)return;
                 Travel=Mathf.Min(TravelSeconds,Travel+Mathf.Min(dt,.05f));
@@ -86,15 +159,82 @@ namespace SuperVision.ExperimentalClimb
                 return;
             }
             var frames=new[]{left,right};var moves=new[]{Motion(0,left,now),Motion(1,right,now)};
+            if(pullArmed)
+            {
+                var result=chargedPull.Step(left,right,now);
+                if(result==ChargedJumpPull.Result.Launch) BeginJump(armedHeight);
+                else if(result==ChargedJumpPull.Result.Cancel) { Suspend(); Phase=Stage.Waiting; }
+                else if(result==ChargedJumpPull.Result.Waiting && Pulling(moves[0]) && Pulling(moves[1]))
+                {
+                    // An intentional slow pull on the surface can still climb the ledge.
+                    if (Distance(0,left.contact)<=settings.maximumGripSlack && Distance(0,right.contact)<=settings.maximumGripSlack)
+                        ApplyOrdinaryPull(moves);
+                }
+                if(pullArmed && armedHeight>.5f) ChargeSeconds=(float)(now-chargeStart);
+                return;
+            }
+            // Once the stroke starts, the wrists must be allowed to leave the hold.
+            // Allow each hand to reach the chest in its own frame.
+            if(JumpEnabled && chargeStart>=0 && moves[0].valid && moves[1].valid)
+            {
+                if(Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>.06f)
+                {
+                    // Keep the tier from the beginning of this stroke even if the hands
+                    // cross a charge boundary on their way down from overhead.
+                    if(lastDescent<0 || now-lastDescent>.10) strokeTier=ChargeSeconds;
+                    lastDescent=now;
+                }
+                if(strokeTier>=WeakCharge &&
+                   (raised[0].y-left.wrist.y>.018f || raised[1].y-right.wrist.y>.018f) &&
+                   Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>=.18f)
+                {
+                    chargedPull.Arm(left,right,now,HeadHeight);
+                    armedHeight=strokeTier>=FullCharge?1f:.30f;
+                    ChargeSeconds=strokeTier;
+                    pullArmed=true;
+                    return;
+                }
+            }
             bool wasBoth=Grips.Held(0)>=0&&Grips.Held(1)>=0;
-            for(int h=0;h<2;h++)Grips.Step(h,frames[h],moves[h],this);
+            for(int h=0;h<2;h++)
+            {
+                bool wasHeld=Grips.Held(h)>=0;
+                Grips.Step(h,frames[h],moves[h],this);
+                if(!wasHeld && Grips.Held(h)>=0) ContactBegan?.Invoke(h,frames[h].contact);
+            }
             bool both=Grips.Held(0)>=0&&Grips.Held(1)>=0;
             Phase=both?Stage.Pulling:Stage.Waiting;
-            if(!both||!wasBoth||!Pulling(moves[0])||!Pulling(moves[1]))return;
+            if(!both) { ClearCharge(); return; }
+            if(JumpEnabled)
+            {
+                if(left.wrist.y>=HeadHeight && right.wrist.y>=HeadHeight)
+                {
+                    if(chargeStart<0) { chargeStart=now; raised[0]=left.wrist; raised[1]=right.wrist; }
+                    for(int h=0;h<2;h++) if(frames[h].wrist.y>=raised[h].y) raised[h]=frames[h].wrist;
+                    ChargeSeconds=(float)(now-chargeStart);
+                    if(ChargeSeconds>=FullCharge)
+                    {
+                        chargedPull.Arm(left,right,now,HeadHeight);
+                        armedHeight=1f;
+                        pullArmed=true;
+                    }
+                }
+                else if(Mathf.Min(left.wrist.y,right.wrist.y)<HeadHeight-.035f) ClearCharge();
+                if(moves[0].valid && moves[1].valid && moves[0].delta.y>0 && moves[1].delta.y>0)
+                {
+                    Pull=Mathf.Max(MinimumPull,Pull-Mathf.Min(moves[0].delta.y,moves[1].delta.y));
+                    Offset=Vector3.down*Pull;
+                }
+            }
+            if(!wasBoth||!Pulling(moves[0])||!Pulling(moves[1]))return;
+            ApplyOrdinaryPull(moves);
+        }
+        void ApplyOrdinaryPull(ClimbMotion[] moves)
+        {
             // Common movement, never the sum. A stationary hand cannot earn bilateral rise.
             Pull+=Mathf.Min(-moves[0].delta.y,-moves[1].delta.y);
             Offset=Vector3.down*Pull;
-            if(Point(.5f).y<=ChestHeight){Phase=Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
+            if(Point(.5f).y<=ChestHeight){Phase=LaunchPastHolds?Stage.Landed:Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
         }
     }
 }

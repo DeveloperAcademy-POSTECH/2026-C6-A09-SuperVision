@@ -27,15 +27,16 @@ def main():
     app=output/'ReachFlowPreview.app';app.mkdir()
     names=['ReachUnityRootView.swift','ReachVisualization.swift','ReachDeviceDiagnostics.swift','ReachGeometry.swift','ReachEnvironment.swift','ReachWorkspace.swift','AssumedReachRegion.swift','ReachWorkspaceStore.swift','ReachMeasurementCoordinator.swift','ReachSession.swift','HandTrackingService.swift','ContentView.swift','ReachTheme.swift','ReachFeedback.swift','MovementSketch.swift','MovementInstructionVideo.swift','ReachMeasurementImmersion.swift']
     if not args.ref:
-        names += ['ReachBallInstructionCard.swift', 'ReachPalmPathResult.swift', 'DYNOAppCapabilities.swift']
+        names += ['ReachBallInstructionCard.swift', 'ReachPalmPathResult.swift', 'DYNOAppCapabilities.swift',
+                  'GameMovementCapture.swift', 'GameMovementRecord.swift', 'GameResultSummary.swift']
     result_names = ['ROMCalibration.swift', 'ROMResultRenderer.swift', 'ReachROMResult.swift', 'ReachMeasuredResultView.swift']
     # Historical --ref previews still build their own source set.
     if not args.ref or subprocess.run(['git', 'cat-file', '-e', args.ref + ':Native/AppUI/ReachMeasure/ReachROMResult.swift'], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
         names += result_names
     names += ['ReachBoundaryModel.swift']
     def source_path(name):
-        if name == "DYNOAppCapabilities.swift":
-            return "Native/AppUI/"+name
+        if name in ['DYNOAppCapabilities.swift', 'GameMovementCapture.swift', 'GameMovementRecord.swift', 'GameResultSummary.swift']:
+            return 'Native/AppUI/'+name
         return 'Native/SwiftCore/ReachAmplification/'+name if name == 'ReachBoundaryModel.swift' else 'Native/AppUI/ReachMeasure/'+name
     resolved=subprocess.check_output(['git','rev-parse',args.ref+'^{commit}'],cwd=repo,text=True).strip() if args.ref else None
     hashes={}

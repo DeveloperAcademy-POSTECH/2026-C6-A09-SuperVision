@@ -29,6 +29,7 @@ Shader "SuperVision/Climbing/Hold Chalk Surface"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
             Cull Back
+            Blend SrcAlpha OneMinusSrcAlpha
             ZWrite On
 
             HLSLPROGRAM
@@ -132,7 +133,7 @@ Shader "SuperVision/Climbing/Hold Chalk Surface"
                 half diffuse = saturate(dot(surfaceNormal, mainLight.direction));
                 half3 ambient = SampleSH(surfaceNormal);
                 half3 lighting = ambient + mainLight.color * (diffuse * mainLight.shadowAttenuation);
-                return half4(albedo * lighting, 1.0h);
+                return half4(albedo * lighting, _BaseColor.a);
             }
             ENDHLSL
         }

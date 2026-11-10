@@ -34,7 +34,10 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
     }
     readonly List<XRHandSubsystem> handSystems=new List<XRHandSubsystem>();
-    VisionOSLoader loader; bool originalHandsRunning; int lastControl=-1;
+    VisionOSLoader loader;
+    SuperVision.CourseStart.DevelopmentCourseController course;
+    float nextHandRecovery;
+    bool originalHandsRunning; int lastControl=-1;
     XRHandSubsystem hands; Camera headCamera; Transform trackingSpace; ARPlaneManager planes;
     double handsAt=double.NegativeInfinity; Hand left=new Hand(),right=new Hand();
     int handPermission,worldPermission; float publishAt,planeAt; float diagnosticAt; Surface[] surfaces=Array.Empty<Surface>();
@@ -135,6 +138,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #if UNITY_VISIONOS && !UNITY_EDITOR
         RC_MeasurementSetActive(1);
         loader=XRGeneralSettings.Instance?.Manager?.activeLoader as VisionOSLoader;
+        course=FindFirstObjectByType<SuperVision.CourseStart.DevelopmentCourseController>();
         originalHandsRunning=loader!=null && loader.handSubsystem!=null && loader.handSubsystem.running;
         if((RC_ReachReadControl()&1)==0 && loader!=null) loader.StopHandSubsystem();
 #endif
@@ -190,11 +194,21 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     void Update() {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         int control=RC_ReachReadControl();
-        if(control!=lastControl && loader!=null) {
+        if (course != null && course.courseView != null && course.courseView.Demo != SuperVision.ExperimentalClimb.DemoTerrain.None &&
+            !course.SystemSuspended && (course.CurrentPhase == SuperVision.CourseStart.DevelopmentCourseController.Phase.Preparing ||
+            course.CurrentPhase == SuperVision.CourseStart.DevelopmentCourseController.Phase.Countdown ||
+            course.CurrentPhase == SuperVision.CourseStart.DevelopmentCourseController.Phase.Playing))
+            control |= 1;
+        var activeLoader = XRGeneralSettings.Instance?.Manager?.activeLoader as VisionOSLoader;
+        if (loader != activeLoader) { loader = activeLoader; lastControl = -1; }
+        bool needsRestart = (control & 1) != 0 && loader != null &&
+            (loader.handSubsystem == null || !loader.handSubsystem.running) && Time.unscaledTime >= nextHandRecovery;
+        if((control!=lastControl || needsRestart) && loader!=null) {
             RC_ReachResetWristReferences();
             if((control&1)!=0) {
                 if(loader.handSubsystem==null) loader.CreateHandSubsystem();
                 loader.StartHandSubsystem();
+                nextHandRecovery = Time.unscaledTime + 1f;
             } else loader.StopHandSubsystem();
             lastControl=control;
         }

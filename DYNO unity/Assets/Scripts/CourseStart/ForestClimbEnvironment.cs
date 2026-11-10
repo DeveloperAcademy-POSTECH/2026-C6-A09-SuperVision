@@ -12,6 +12,7 @@ namespace SuperVision.CourseStart
     /// ClimbEnvironmentAnchor in Lv_Forest_ClimbEnvironment.unity.
     /// </summary>
     [AddComponentMenu("SuperVision/Environment/Forest Climb Environment")]
+    [DefaultExecutionOrder(200)]
     [DisallowMultipleComponent]
     public sealed class ForestClimbEnvironment : MonoBehaviour
     {
@@ -76,10 +77,33 @@ namespace SuperVision.CourseStart
             if (groundOverlayMesh != null) Destroy(groundOverlayMesh);
         }
 
+        ExperimentalClimbRun demoRun;
+        public void BindSkyCourse(ExperimentalClimbRun run)
+        {
+            demoRun=run;
+            // These five set-dressing meshes expose their open undersides above the forest floor.
+            foreach(var r in sceneryRenderers)
+                if(r!=null && (r.name.EndsWith("boulder") || r.name.EndsWith("outcrop")))
+                    r.gameObject.SetActive(false);
+        }
         void LateUpdate()
         {
             if (courseAnchor != null)
                 transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
+            if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
+            {
+                float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
+                panoramaMaterial.SetFloat("_SkyAscent",ascent);
+                // At rest the authored skybox is the sole forest background. The rope
+                // layer contains only clouds/sky, with coverage driven by actual ascent.
+                bool cloudsVisible=ascent>0;
+                if(panoramaDome.activeSelf!=cloudsVisible) panoramaDome.SetActive(cloudsVisible);
+                panoramaDome.transform.position=Camera.main.transform.position;
+                // The cloud transition changes the sky colour while its apparent distance stays constant.
+                panoramaDome.transform.localScale=Vector3.one*80;
+                if(visualRoot.activeSelf!=(ascent<.5f)) visualRoot.SetActive(ascent<.5f);
+                return;
+            }
             if (panoramaDome == null || environmentReveal <= .001f || Camera.main == null) return;
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (environmentReveal >= .999f) return;
@@ -137,7 +161,11 @@ namespace SuperVision.CourseStart
         {
             environmentReveal = Mathf.Clamp01(value);
             EnsurePanoramaDome();
-            if (panoramaMaterial != null) panoramaMaterial.SetFloat("_Reveal", Mathf.SmoothStep(0, 1, environmentReveal));
+            if (panoramaMaterial != null)
+            {
+                panoramaMaterial.SetFloat("_SkyAscent",0);
+                panoramaMaterial.SetFloat("_Reveal", Mathf.SmoothStep(0, 1, environmentReveal));
+            }
             // At either endpoint, the normal skybox provides the same image. Leaving the
             // transparent dome enabled at full reveal submits a second panoramic draw for
             // every uncovered pixel, so keep it only for the actual cross-fade interval.

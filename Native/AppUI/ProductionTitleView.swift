@@ -47,7 +47,6 @@ struct ProductionTitleView: View {
     private enum PendingAction: Equatable {
         case measurement
         case demo(DemoCourseProfile)
-        case permissionCheck
     }
 
     private enum AuthorizationRequestOutcome {
@@ -59,10 +58,8 @@ struct ProductionTitleView: View {
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var authorization = StartupARAuthorization.shared
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
-    @AppStorage("DYNO.Personalized.amplification") private var amplification = true
     @AppStorage("DYNO.Development.musicVolume") private var musicVolume = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effectsVolume = 0.8
     @AppStorage("DYNO.Release.demoHeightProfile") private var savedProfile = DemoCourseProfile.medium.rawValue
@@ -78,10 +75,10 @@ struct ProductionTitleView: View {
     @State private var openingGame = false
     @State private var gameSessionPresent = false
     @State private var showSplash: Bool
-    @State private var miniMapFloating = false
     @State private var startupAuthorizationFinished = false
 
     private let clock = Timer.publish(every: 0.15, on: .main, in: .common).autoconnect()
+    private let brandAccent = Color(.sRGB, red: 184.0 / 255.0, green: 1, blue: 0, opacity: 1)
 
     init() {
         _showSplash = State(initialValue: DynoSplashPresentation.claim())
@@ -95,14 +92,11 @@ struct ProductionTitleView: View {
     private var permissionReady: Bool {
         !authorization.requesting && !authorizing && !authorizationDelayed && !authorization.denied
     }
-    private var savedDemoProfile: DemoCourseProfile {
-        DemoCourseProfile(rawValue: savedProfile) ?? .medium
-    }
 
     var body: some View {
         Group {
             if hiddenForGame {
-                Color.clear.frame(width: 760, height: 720)
+                Color.clear
             } else if showSplash {
                 DynoSplashView()
                     .transition(.opacity)
@@ -112,6 +106,10 @@ struct ProductionTitleView: View {
                 titleSurface
             }
         }
+        // Keep the window size stable while the splash fades out and the
+        // permission panel is replaced by the title; only opacity should change.
+        .frame(width: 760, height: 720)
+        .preferredColorScheme(.dark)
         .allowsHitTesting(!hiddenForGame)
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
         .modifier(DevelopmentLaunchRecovery(isTitle: true))
@@ -146,74 +144,64 @@ struct ProductionTitleView: View {
             Task { await requestStartupAuthorization() }
         }
         .onReceive(clock) { _ in updateGamePresence() }
+        .alert("게임을 시작할 수 없어요", isPresented: Binding(
+            get: { launchError != nil },
+            set: { if !$0 { launchError = nil } }
+        )) {
+            Button("확인", role: .cancel) { launchError = nil }
+        } message: {
+            Text(launchError ?? "")
+        }
     }
 
     private var titleSurface: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.07, green: 0.09, blue: 0.10), Color(red: 0.15, green: 0.18, blue: 0.14)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            switch panel {
-            case .title:
-                mainMenu
-            case .demoProfiles:
-                demoProfilePicker
-            case .settings:
-                settingsPanel
-            }
-
+        Group {
             if showsAuthorizationOverlay {
                 authorizationOverlay
+            } else {
+                switch panel {
+                case .title:
+                    mainMenu
+                case .demoProfiles:
+                    demoProfilePicker
+                case .settings:
+                    settingsPanel
+                }
             }
         }
-        .frame(width: 760, height: 720)
     }
 
     private var mainMenu: some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 18)
-            HStack(spacing: 18) {
-                floatingMiniMap
-                if !permissionReady {
-                    permissionStatusWindow
-                }
-            }
-            Text("DYNO")
-                .font(.system(size: 42, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-            Text("내 움직임으로 완성하는 클라이밍 코스")
-                .font(.headline)
-                .foregroundStyle(.white.opacity(0.72))
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(spacing: 24) {
+                TitleDioramaView()
+                    .frame(width: 470, height: 300)
 
-            VStack(spacing: 14) {
-                menuButton("게임하기", systemImage: "play.fill", requiresPermission: true) {
-                    selectedProfile = selectedProfile ?? savedDemoProfile
-                    panel = .demoProfiles
+                VStack(spacing: 14) {
+                    menuButton("게임하기", systemImage: "play.fill", requiresPermission: true) {
+                        selectedProfile = nil
+                        panel = .demoProfiles
+                    }
+                    menuButton("측정하기", systemImage: "figure", requiresPermission: true) {
+                        begin(.measurement)
+                    }
+                    menuButton("설정", systemImage: "gear") {
+                        panel = .settings
+                    }
                 }
-                menuButton("측정하기", systemImage: "figure.stand", requiresPermission: true) {
-                    begin(.measurement)
-                }
-                menuButton("설정", systemImage: "gearshape.fill") {
-                    panel = .settings
-                }
+                .frame(width: 470)
             }
-            .padding(.top, 8)
-            .frame(width: 470)
-
-            if let launchError {
-                Text(launchError)
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 520)
-            }
-            Spacer(minLength: 20)
+            Spacer(minLength: 0)
         }
         .padding(34)
+        .overlay(alignment: .topTrailing) {
+            if !permissionReady {
+                permissionStatusWindow
+                    .padding(.top, 26)
+                    .padding(.trailing, 20)
+            }
+        }
     }
 
     private var startupAuthorizationSurface: some View {
@@ -228,8 +216,7 @@ struct ProductionTitleView: View {
         }
         .padding(36)
         .frame(width: 520, height: 300)
-        .background(.regularMaterial, in: .rect(cornerRadius: 34))
-        .overlay { RoundedRectangle(cornerRadius: 34).stroke(.white.opacity(0.14)) }
+        .glassBackgroundEffect(in: .rect(cornerRadius: 34), displayMode: .always)
     }
 
     private var permissionStatusWindow: some View {
@@ -247,7 +234,7 @@ struct ProductionTitleView: View {
 
             Text(permissionStatusMessage)
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.72))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !(authorization.requesting || authorizing) {
@@ -260,13 +247,11 @@ struct ProductionTitleView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color(red: 0.55, green: 0.82, blue: 0.10))
             }
         }
         .padding(18)
         .frame(width: 290, alignment: .leading)
-        .background(.regularMaterial, in: .rect(cornerRadius: 24))
-        .overlay { RoundedRectangle(cornerRadius: 24).stroke(Color.orange.opacity(0.42)) }
+        .glassBackgroundEffect(in: .rect(cornerRadius: 24), displayMode: .always)
         .accessibilityElement(children: .combine)
     }
 
@@ -284,54 +269,11 @@ struct ProductionTitleView: View {
         authorization.denied ? "설정에서 권한 허용하기" : "권한 수락하러 가기"
     }
 
-    private var floatingMiniMap: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .stroke(Color.green.opacity(0.38), lineWidth: 1.5)
-                }
-            VStack(spacing: 7) {
-                Image(systemName: "mountain.2.fill")
-                    .font(.system(size: 70, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(colors: [.green, Color(red: 0.72, green: 1, blue: 0)], startPoint: .bottom, endPoint: .top)
-                    )
-                HStack(spacing: 5) {
-                    Image(systemName: "figure.climbing")
-                    Text("코스 미리보기")
-                }
-                .font(.caption.bold())
-                .foregroundStyle(.white.opacity(0.82))
-            }
-        }
-        .frame(width: 190, height: 160)
-        .shadow(color: .black.opacity(0.35), radius: 20, y: 12)
-        .offset(y: reduceMotion ? 0 : (miniMapFloating ? -8 : 8))
-        .animation(
-            reduceMotion ? nil : .easeInOut(duration: 1.7).repeatForever(autoreverses: true),
-            value: miniMapFloating
-        )
-        .task {
-            guard !reduceMotion else { return }
-            // Keep the title decoration independent of gameplay and sensor state.
-            miniMapFloating = true
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("코스 미리보기")
-    }
-
     private var demoProfilePicker: some View {
-        VStack(spacing: 18) {
-            Text("체험 게임")
-                .font(.largeTitle.bold())
-            Text("키 구간을 선택해 주세요")
-                .font(.title3.weight(.semibold))
-            Text("현재 모든 구간은 같은 예시 코스로 제공됩니다.\n실측 데이터를 준비하면 각 구간별 코스로 바뀝니다.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        VStack(spacing: 0) {
+            panelHeader("본인의 키를 선택해주세요")
+
+            Spacer(minLength: 24)
 
             VStack(spacing: 13) {
                 ForEach(DemoCourseProfile.allCases) { profile in
@@ -339,89 +281,83 @@ struct ProductionTitleView: View {
                         AppAudio.shared.playButton()
                         selectedProfile = profile
                     } label: {
-                        HStack {
-                            Text(profile.title).font(.title3.bold())
-                            Spacer()
-                            if selectedProfile == profile {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(Color(red: 0.72, green: 1, blue: 0))
-                            }
-                        }
-                        .padding(.horizontal, 24)
-                        .frame(height: 72)
-                        .background(selectedProfile == profile ? Color.green.opacity(0.20) : Color.white.opacity(0.10), in: .rect(cornerRadius: 20))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 20)
-                                .stroke(selectedProfile == profile ? Color(red: 0.72, green: 1, blue: 0) : .white.opacity(0.12), lineWidth: selectedProfile == profile ? 2 : 1)
-                        }
+                        Text(profile.title)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(selectedProfile == profile ? brandAccent : .primary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 24)
+                            .frame(height: 72)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: 20))
+                    .controlSize(.large)
+                    .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 20))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20)
+                            .strokeBorder(selectedProfile == profile ? brandAccent.opacity(0.3) : .clear, lineWidth: 2)
+                            .allowsHitTesting(false)
+                    }
+                    .accessibilityAddTraits(selectedProfile == profile ? [.isSelected] : [])
                 }
             }
             .frame(width: 500)
 
-            Button("시작하기") {
+            Spacer(minLength: 24)
+
+            Button {
                 guard let selectedProfile else { return }
                 begin(.demo(selectedProfile))
+            } label: {
+                Text("시작하기")
+                    .font(.title3.bold())
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .tint(Color(red: 0.55, green: 0.82, blue: 0.10))
+            .frame(width: 500)
             .disabled(selectedProfile == nil || busy || !permissionReady)
-
-            Button("뒤로") { panel = .title }
-                .buttonStyle(.bordered)
         }
         .padding(38)
         .frame(width: 610, height: 600)
-        .background(.regularMaterial, in: .rect(cornerRadius: 38))
-        .overlay { RoundedRectangle(cornerRadius: 38).stroke(.white.opacity(0.14)) }
+        .glassBackgroundEffect(in: .rect(cornerRadius: 38), displayMode: .always)
     }
 
     private var settingsPanel: some View {
         VStack(spacing: 22) {
-            HStack {
-                Button("뒤로") { panel = .title }
-                    .buttonStyle(.bordered)
-                Spacer()
-                Text("설정").font(.title.bold())
-                Spacer()
-                Color.clear.frame(width: 56, height: 1)
-            }
+            panelHeader("설정")
+                .padding(.bottom, 36)
             settingSlider("배경음", value: $musicVolume)
             settingSlider("효과음", value: $effectsVolume)
-            Toggle("움직임 증폭", isOn: $amplification)
-                .toggleStyle(.switch)
-                .padding(.top, 4)
             Divider()
             HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("공간 인식 권한").font(.headline)
-                    Text(permissionDescription).font(.footnote).foregroundStyle(.secondary)
-                }
+                Text("현재 버전 \(appVersion)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Spacer()
-                Button(authorization.denied ? "설정에서 권한 허용하기" : "권한 확인") {
-                    if authorization.denied {
-                        openAppSettings()
-                    } else {
-                        begin(.permissionCheck)
-                    }
-                }
-                    .buttonStyle(.bordered)
-                    .disabled(busy)
-            }
-            Divider()
-            HStack {
-                Text("앱 버전").foregroundStyle(.secondary)
-                Spacer()
-                Text(appVersion).monospacedDigit()
             }
             Spacer()
         }
         .padding(32)
-        .frame(width: 610, height: 540)
-        .background(.regularMaterial, in: .rect(cornerRadius: 38))
-        .overlay { RoundedRectangle(cornerRadius: 38).stroke(.white.opacity(0.14)) }
+        .frame(width: 610, height: 600)
+        .glassBackgroundEffect(in: .rect(cornerRadius: 38), displayMode: .always)
+    }
+
+    private func panelHeader(_ title: String) -> some View {
+        ZStack(alignment: .leading) {
+            Text(title)
+                .font(.title2.weight(.semibold))
+                .frame(maxWidth: .infinity)
+
+            Button {
+                AppAudio.shared.playButton()
+                panel = .title
+            } label: {
+                Label("Back", systemImage: "chevron.backward")
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+        }
     }
 
     private var authorizationOverlay: some View {
@@ -449,8 +385,7 @@ struct ProductionTitleView: View {
         }
         .padding(32)
         .frame(width: 500, height: 270)
-        .background(.thickMaterial, in: .rect(cornerRadius: 32))
-        .overlay { RoundedRectangle(cornerRadius: 32).stroke(.white.opacity(0.16)) }
+        .glassBackgroundEffect(in: .rect(cornerRadius: 32), displayMode: .always)
     }
 
     private func menuButton(_ title: String, systemImage: String, requiresPermission: Bool = false, action: @escaping () -> Void) -> some View {
@@ -458,40 +393,36 @@ struct ProductionTitleView: View {
             AppAudio.shared.playButton()
             action()
         }) {
-            Label(title, systemImage: systemImage)
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: systemImage)
+                    .symbolRenderingMode(.monochrome)
+                    .imageScale(.medium)
+            }
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.white)
-        .background(Color.white.opacity(0.16), in: .capsule)
-        .overlay { Capsule().stroke(.white.opacity(0.14)) }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
         .disabled(busy || (requiresPermission && !permissionReady))
     }
 
     private func settingSlider(_ title: String, value: Binding<Double>) -> some View {
         HStack(spacing: 16) {
             Text(title).font(.headline).frame(width: 76, alignment: .leading)
-            Slider(value: value, in: 0...1)
-                .tint(Color(red: 0.72, green: 1, blue: 0))
-            Text("\(Int((value.wrappedValue * 100).rounded()))%")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .trailing)
+            Image(systemName: "speaker.fill")
+                .accessibilityHidden(true)
+            Slider(value: value, in: 0...1) {
+                Text(title)
+            }
+            .tint(.white)
         }
     }
 
-    private var permissionDescription: String {
-        if authorization.requesting { return "확인 중" }
-        if authorization.denied { return "허용이 필요함" }
-        return "게임 또는 측정 시작 시 확인"
-    }
-
     private var appVersion: String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "v\(version) (\(build))"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
     }
 
     private func begin(_ action: PendingAction) {
@@ -532,7 +463,10 @@ struct ProductionTitleView: View {
         let deadline = Date().addingTimeInterval(15)
         while authorization.requesting, Date() < deadline {
             try? await Task.sleep(for: .milliseconds(100))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                authorizing = false
+                return .delayed
+            }
         }
         authorizing = false
         guard !authorization.requesting else {
@@ -554,10 +488,6 @@ struct ProductionTitleView: View {
             savedProfile = profile.rawValue
             demoFixture = profile.fixtureName
             await launchDemoCourse()
-        case .permissionCheck:
-            // The settings panel remains visible; this action only refreshes the
-            // system authorization state.
-            break
         }
     }
 
@@ -565,13 +495,13 @@ struct ProductionTitleView: View {
         guard !openingGame else { return }
         openingGame = true
         launchProgress = "이전 게임을 정리하고 있어요."
-        defer { openingGame = false }
         launchError = await openClimbingGame(
             result: nil,
             openSpace: openSpace,
             dismissSpace: dismissSpace,
             progress: { launchProgress = $0 }
         )
+        openingGame = false
         if launchError == nil {
             gameSessionPresent = true
         }

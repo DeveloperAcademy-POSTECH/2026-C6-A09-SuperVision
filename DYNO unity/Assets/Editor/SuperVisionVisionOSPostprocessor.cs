@@ -239,6 +239,15 @@ public static class SuperVisionVisionOSPostprocessor
         SyncFolderReference(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/AppAudio"),
             "SuperVision/AppAudio", appTarget);
+        // Render the same prefab inside the native title's layout. Re-export on
+        // every build so prefab edits also update the bundled native preview.
+        const string titleDioramaPath = "SuperVision/Resources/TitleDiorama.json";
+        TitleDioramaExporter.Export(Path.Combine(exportRoot, titleDioramaPath));
+        if (!project.ContainsFileByProjectPath(titleDioramaPath))
+        {
+            string guid = project.AddFile(titleDioramaPath, titleDioramaPath, PBXSourceTree.Source);
+            project.AddFileToBuild(appTarget, guid);
+        }
         if (measurementOnly)
         {
             string videoSource = Path.Combine(repoRoot, "Native/Assets/ReachInstructionVideos");

@@ -14,6 +14,9 @@ final class DevelopmentTitleMailbox {
     private var consumedRecovery: String?
     private var pendingRecovery = false
     private(set) var ownsWindows = false
+    // The consumed request is a native recovery cleanup: the player has already
+    // left the game, so Unity skips the exit sequence. Cleared by acknowledge().
+    var isRecoveryCleanup: Bool { pending != nil && pendingRecovery }
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 

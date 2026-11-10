@@ -112,7 +112,8 @@ namespace SuperVision.CourseStart
         {
             ObserveSystemInterruption(UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady(), RC_DevelopmentInterruptionGeneration());
             int command = RC_DevelopmentPopCommand();
-            if (command == 2) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn);
+            // 16 is the native recovery cleanup of a game the player already left.
+            if (command == 2 || command == 16) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn, command == 16);
             else HandleCommand(command);
             effectsVolume = RC_DevelopmentVolume(1);
             courseAudio?.SetVolumes(RC_DevelopmentVolume(0), effectsVolume);
@@ -587,12 +588,15 @@ namespace SuperVision.CourseStart
             }
             resumePreparation = null;
         }
-        public void RequestReturnToTitle(Action acknowledgment)
+        // immediate: native recovery after the player left the game (for example a
+        // measurement is starting). Skip the ten-second exit sequence: the course is
+        // cleared and the camera hidden by SuspendForSystem is restored in this frame.
+        public void RequestReturnToTitle(Action acknowledgment, bool immediate = false)
         {
             titleReturnObjects = new UnityEngine.Object[] { courseView?.ClimbRun?.gameObject, controls };
             titleReturnAcknowledgment = acknowledgment;
             titleReturnFrame = Time.frameCount;
-            ReturnToTitleWithTransition();
+            if (immediate) ReturnToTitle(); else ReturnToTitleWithTransition();
         }
 
         bool CanAnimateReturn => courseView != null && courseView.IsPrepared && courseView.IsEnvironmentReady &&

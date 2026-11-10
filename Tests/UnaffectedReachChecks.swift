@@ -47,6 +47,37 @@ import simd
             try ReachWorkspaceIO.encoder().encode(syntheticRaw).write(to:folder.appendingPathComponent("raw.json"))
             try ReachWorkspaceIO.encoder().encode(syntheticResult).write(to:folder.appendingPathComponent("workspace.json"))
         }
+        for selected in AffectedHand.allCases {
+            let s = ReachSession(), store = ReachWorkspaceStore(root:root.appendingPathComponent("bilateral-first-"+selected.rawValue))
+            let flow = ReachMeasurementCoordinator(session:s,store:store)
+            flow.beginBilateralRecognitionThenSelection(demo:false); s.spaceIsOpen = true
+            flow.selectedAffectedHand = selected; flow.confirmAffectedSelection()
+            check(flow.protocolStage == .recognizingBothHands,"cannot select before bilateral capture")
+            for _ in 0..<24 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
+            check(flow.protocolStage == .choosingAffectedSide && flow.bilateralReachCaptured,"capture both arms before selection")
+            check(!flow.hasUnsavedData && flow.unaffectedRecord == nil,"no guessed side or model saved before selection")
+            now += 20
+            flow.observeHands([:],now:now,head:head)
+            flow.selectedAffectedHand = selected; flow.confirmAffectedSelection()
+            let captured = flow.forwardReach!
+            check(captured.monotonicTime < now-10 && captured.recognitionHands.count == 2,"selection reuses capture-time bilateral evidence")
+            check(flow.affectedHand == selected && captured.hand != selected,"selected affected side determines opposite modeled arm")
+            check(abs(captured.forwardDistance-0.65)<0.00001,"stored reach comes from original pose")
+            let id = flow.record!.attemptID
+            flow.confirmAffectedSelection()
+            check(flow.record?.attemptID == id,"confirmation cannot enqueue twice")
+            try await flow.flush().get()
+            check(flow.protocolStage == .affected && s.hand == selected,"save then enter selected affected protocol")
+            let (raw,_) = try await store.load(store.root.appendingPathComponent(id))
+            check(raw.forwardReach!.recognitionHands.count == 2 && raw.affectedSide == flow.affectedSide,"both measured positions survive disk save")
+        }
+        let cancelledSession = ReachSession(), cancelledStore = ReachWorkspaceStore(root:root.appendingPathComponent("cancel-before-choice"))
+        let cancelled = ReachMeasurementCoordinator(session:cancelledSession,store:cancelledStore)
+        cancelled.beginBilateralRecognitionThenSelection(demo:false); cancelledSession.spaceIsOpen = true
+        for _ in 0..<24 { now += 0.05; cancelled.observeHands(hands(),now:now,head:head) }
+        cancelledSession.spaceClosed(); _ = try await cancelled.completeArmOrSession().get()
+        let cancelledList = try await cancelledStore.list()
+        check(cancelledList.isEmpty,"leaving before selection does not persist a guessed side")
         // #145 production sequential path; legacy simultaneous cases below stay unchanged.
         for firstHand in AffectedHand.allCases {
             let sequentialSession = ReachSession()

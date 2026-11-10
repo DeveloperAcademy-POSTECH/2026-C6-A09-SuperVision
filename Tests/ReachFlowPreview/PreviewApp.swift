@@ -68,6 +68,7 @@ final class PreviewDiskFault: @unchecked Sendable {
         if ProcessInfo.processInfo.arguments.contains("--flow-preview-ui-cases") {
             await runWindowUICases(); return
         }
+        var choiceShownAt: Date?
         var lastPhase = ""
         var reentryAttempt: String?
         var reentryFinished = false
@@ -75,6 +76,15 @@ final class PreviewDiskFault: @unchecked Sendable {
         defer { runner?.cancel() }
         note("QA source UI / simulated input / no Unity player")
         while !Task.isCancelled {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("--flow-preview-select-left") || arguments.contains("--flow-preview-select-right") || arguments.contains("--flow-preview-reentry") {
+                if measurement.protocolStage == .choosingAffectedSide {
+                    if choiceShownAt == nil { choiceShownAt = Date() }
+                    let elapsed = Date().timeIntervalSince(choiceShownAt!)
+                    if elapsed >= 2 { measurement.selectedAffectedHand = arguments.contains("--flow-preview-select-right") ? .right : .left }
+                    if elapsed >= 3 { measurement.confirmAffectedSelection() }
+                } else { choiceShownAt = nil }
+            }
             if ProcessInfo.processInfo.arguments.contains("--flow-preview-autoplay"), session.canRequestSpatialGuidance { session.requestSpatialGuidance() }
             if measurement.needsRunnerRestart {
                 runner?.cancel(); if let runner { await runner.value }; runner = nil
@@ -85,7 +95,7 @@ final class PreviewDiskFault: @unchecked Sendable {
                 runner = Task { await session.run() }
             }
             if ProcessInfo.processInfo.arguments.contains("--flow-preview-reentry"), !reentryFinished {
-                if reentryAttempt == nil && measurement.protocolStage == .recognizingUnaffectedHand {
+                if reentryAttempt == nil && [.recognizingUnaffectedHand,.choosingAffectedSide].contains(measurement.protocolStage) {
                     reentryAttempt = measurement.record?.attemptID
                     await closeSpaceForReentry?()
                     session.spaceClosed()

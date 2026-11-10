@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var openingGame = false
     @State private var gameLaunchProgress: String?
     @State private var gameLaunchError: String?
+    private let recognizedColor = Color(red: 244/255, green: 1, blue: 217/255)
     @State private var showsRecognitionCheck = false
     @State private var showsTrackingDetails = false
 
@@ -39,7 +40,9 @@ struct ContentView: View {
                 results
             } else if showsOnboarding {
                 Group {
-                    if measurement.protocolStage != .affected && session.active {
+                    if measurement.protocolStage == .choosingAffectedSide {
+                        affectedSideSelection
+                    } else if measurement.protocolStage != .affected && session.active {
                         bothHandsRecognition
                     } else {
                         setup
@@ -105,22 +108,22 @@ struct ContentView: View {
 
     private var bothHandsRecognition: some View {
         VStack(spacing: 0) {
-            if measurement.protocolStage == .affectedHandRecognized || (measurement.protocolStage == .recognitionComplete && showsRecognitionCheck) {
+            if measurement.protocolStage == .affectedHandRecognized || measurement.protocolStage == .recognitionComplete {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 29))
                 Text("인식 완료").font(.system(size: 34, weight: .bold)).padding(.top, 20)
                 Spacer()
             } else {
-                Text(measurement.protocolStage == .recognizingAffectedHand
-                     ? (measurement.recognitionHint == "마비측 팔만 앞으로 뻗어주세요." ? measurement.recognitionHint : "마비측 팔을 앞으로 뻗어주세요.")
+                Text(measurement.protocolStage == .recognizingBothHands ? "앉아서 양팔을 앞으로 뻗어주세요."
+                     : measurement.protocolStage == .recognizingAffectedHand ? "마비측 팔을 앞으로 뻗어주세요."
                      : "반대쪽 팔을 앞으로 뻗어주세요.")
                     .font(.system(size: 34, weight: .bold))
                     .multilineTextAlignment(.center).frame(height: 96)
                 HStack(spacing: 96) {
-                    if measurement.protocolStage == .recognizingAffectedHand || measurement.unaffectedHand == .left {
+                    if [.recognizingBothHands,.recognizingAffectedHand].contains(measurement.protocolStage) || measurement.unaffectedHand == .left {
                         recognitionHand(.left, asset: "ReachRecognizeLeft")
                     }
-                    if measurement.protocolStage == .recognizingAffectedHand || measurement.unaffectedHand == .right {
+                    if [.recognizingBothHands,.recognizingAffectedHand].contains(measurement.protocolStage) || measurement.unaffectedHand == .right {
                         recognitionHand(.right, asset: "ReachRecognizeRight")
                     }
                 }.padding(.top, 100)
@@ -153,6 +156,76 @@ struct ContentView: View {
             .scaleEffect(x: hand == .right ? -1 : 1, y: 1)
             .accessibilityLabel("\(hand.title), \(measurement.handIsValid(hand) ? "인식 완료" : "인식 대기")")
             .accessibilityIdentifier("reach.hand-" + hand.rawValue)
+    }
+
+    private var affectedSideSelection: some View {
+        VStack(spacing: 0) {
+            Text("마비측을 선택해주세요.")
+                .font(.system(size: 28, weight: .bold))
+                .multilineTextAlignment(.center).frame(height: 82)
+            Spacer(minLength: 0)
+            HStack(spacing: 30) {
+                ForEach(AffectedHand.allCases) { hand in
+                    Button {
+                        measurement.selectedAffectedHand = hand
+                    } label: {
+                        VStack(spacing: 35.762) {
+                            VStack(spacing: 0) {
+                                HStack {
+                                    Spacer()
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 29)).foregroundStyle(recognizedColor)
+                                        .opacity(measurement.selectedAffectedHand == hand ? 1 : 0)
+                                }.frame(height: 29)
+                                Text(hand == .left ? "왼손" : "오른손")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundStyle(measurement.selectedAffectedHand == hand ? recognizedColor : .white.opacity(0.7)).frame(height: 29)
+                            }
+                            Image(measurement.selectedAffectedHand == hand ? "ReachSelectHandActive" : "ReachSelectHand").resizable().scaledToFit()
+                                .frame(width: 190.080, height: 221.363)
+                                .offset(x: 6.77, y: -0.33)
+                                .frame(width: 238.411, height: 272.989)
+                                .scaleEffect(x: hand == .right ? -1 : 1, y: 1)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: 28))
+                    .frame(width: 360, height: 410)
+                    .overlay {
+                        if measurement.selectedAffectedHand == hand {
+                            RoundedRectangle(cornerRadius: 28)
+                                .strokeBorder(recognizedColor, lineWidth: 2)
+                                .background(recognizedColor.opacity(0.1), in: .rect(cornerRadius: 28))
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityLabel(hand == .left ? "왼손" : "오른손")
+                    .accessibilityIdentifier("reach.select-" + hand.rawValue)
+                    .accessibilityAddTraits(measurement.selectedAffectedHand == hand ? [.isSelected] : [])
+                }
+            }
+            Spacer(minLength: 0)
+            if let error = session.errorMessage {
+                Text(error).font(.callout).foregroundStyle(ReachTheme.amber)
+            }
+            if case .failed = measurement.storageState { storageStatus }
+            Button { measurement.confirmAffectedSelection() } label: {
+                Text("확인").font(.system(size: 24, weight: .bold))
+                    .frame(maxWidth: .infinity).frame(height: 72)
+                    .foregroundStyle(measurement.selectedAffectedHand == nil ? .white.opacity(0.35) : ReachTheme.ink)
+                    .background(.white.opacity(measurement.selectedAffectedHand == nil ? 0.04 : 0.12), in: .capsule)
+                    .contentShape(.capsule)
+            }
+                .buttonStyle(.plain).hoverEffect()
+                .disabled(measurement.selectedAffectedHand == nil || session.isOpening || measurement.hasUnsavedData)
+                .accessibilityIdentifier("reach.confirm-side")
+        }
+        .padding(40)
+        .accessibilityIdentifier("reach.affected-side")
     }
 
     private var setup: some View {
@@ -517,7 +590,7 @@ struct ContentView: View {
         measurement.bothHandsRecognitionHoldSeconds = ReachMeasurementCoordinator.sequentialRecognitionHoldSeconds
         session.demonstratesEachMovement = false
         session.usesBodyReferencedGuidance = true
-        measurement.beginSequentialRecognition(demo:demo)
+        measurement.beginBilateralRecognitionThenSelection(demo:demo)
         measurement.needsRunnerRestart = true
         ReachMeasurementImmersion.setMeasuring(true)
         switch await openMeasurementSpace() {

@@ -19,6 +19,7 @@ final class ReachMeasurementCoordinator {
     private(set) var recognitionTime = 0.0
     // Runtime requests a short continuous both-hands acquisition. Legacy isolated
     // callers can retain single-pose capture without changing stored data semantics.
+    static let sequentialRecognitionHoldSeconds: Double = 1
     var bothHandsRecognitionHoldSeconds: Double = 0
     private var bothHandsValidSince: Double?
     private var previousRecognitionTimes: [AffectedHand:Double] = [:]
@@ -212,7 +213,7 @@ final class ReachMeasurementCoordinator {
         if let previous = candidateSource, source <= previous { return }
         candidateHand = target; candidateSource = source; candidateTick = now
         if candidateSince == nil { candidateSince = source }
-        guard source-candidateSince! >= max(0.6,bothHandsRecognitionHoldSeconds) else { return }
+        guard source-candidateSince! >= max(Self.sequentialRecognitionHoldSeconds,bothHandsRecognitionHoldSeconds) else { return }
         if protocolStage == .recognizingAffectedHand {
             guard let head else { resetCandidate(); return }
             session.confirmRecognitionReference(head)

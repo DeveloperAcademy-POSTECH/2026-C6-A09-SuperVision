@@ -7,6 +7,14 @@ import simd
         let exportRoot = CommandLine.arguments.count > 2 ? URL(fileURLWithPath:CommandLine.arguments[2],isDirectory:true) : nil
         var count = 0
         func check(_ value: Bool, _ name: String) { precondition(value,name); count += 1; print("PASS \(name)") }
+        var countdown = ReachIntroductionCountdown()
+        check(countdown.secondsRemaining == 5,"introduction starts at five seconds")
+        check(!countdown.advance(seconds:4,active:true,ready:true),"introduction cannot start early")
+        check(!countdown.advance(seconds:30,active:false,ready:true) && countdown.secondsRemaining == 1,"background or pause does not consume countdown")
+        check(!countdown.advance(seconds:1,active:true,ready:false) && countdown.secondsRemaining == 0,"elapsed delay cannot bypass readiness")
+        check(countdown.advance(seconds:0,active:true,ready:true),"ready introduction automatically requests guidance")
+        check(!countdown.advance(seconds:1,active:true,ready:true),"guidance requested only once")
+        check(ReachIntroductionCountdown().secondsRemaining == 5,"new introduction resets delay")
         let valid = HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
         var head = matrix_identity_float4x4; head.columns.3 = [0,1.35,0,1]
         var now = 100.0
@@ -47,7 +55,7 @@ import simd
             sequential.beginSequentialRecognition(demo:false); sequentialSession.spaceIsOpen = true
             var direct = valid; direct.positionSource = "trackedPalmCenter"; direct.positionEstimated = false; direct.trackedKnuckleCount = 3
             func input(_ which: [AffectedHand]) -> [AffectedHand:ReachHandObservation] {
-                Dictionary(uniqueKeysWithValues:which.map { ($0,.init(position:world([$0.sign*0.18,-0.3,-0.65]),time:now,tracking:direct)) })
+                Dictionary(uniqueKeysWithValues:which.map { ($0,.init(position:world([$0.sign*0.18+Float(sin(now*10))*0.01,-0.3,-0.65]),time:now,tracking:direct)) })
             }
             for _ in 0..<20 { now += 0.05; sequential.observeHands(input(AffectedHand.allCases),now:now,head:head) }
             check(sequential.protocolStage == .recognizingAffectedHand,"simultaneous hands never choose a side")
@@ -56,12 +64,19 @@ import simd
             for _ in 0..<8 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
             check(sequential.protocolStage == .recognizingAffectedHand,"loss restarts continuous hold")
             for _ in 0..<12 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
-            check(sequential.protocolStage == .affectedHandRecognized && sequential.affectedHand == firstHand,"first qualifying hand sets affected side")
+            check(sequential.protocolStage == .recognizingAffectedHand,"0.95 seconds of moving hand is not enough")
+            for _ in 0..<2 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
+            check(sequential.protocolStage == .affectedHandRecognized && sequential.affectedHand == firstHand,"one second accepts moving qualifying hand")
             now += 1; sequential.observeHands([:],now:now,head:head)
             check(sequential.protocolStage == .recognizingUnaffectedHand,"first check transitions to other arm")
             for _ in 0..<20 { now += 0.05; sequential.observeHands(input([firstHand]),now:now,head:head) }
             check(sequential.forwardReach == nil,"affected hand cannot satisfy unaffected stage")
-            for _ in 0..<15 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
+            for _ in 0..<20 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
+            check(sequential.forwardReach == nil,"unaffected also waits a full second")
+            now += 0.05; sequential.observeHands([:],now:now,head:head)
+            for _ in 0..<20 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
+            check(sequential.forwardReach == nil,"loss just before one second restarts unaffected hold")
+            for _ in 0..<2 { now += 0.05; sequential.observeHands(input([sequential.unaffectedHand]),now:now,head:head) }
             check(sequential.forwardReach != nil,"unaffected recognized without affected hand")
             let pose = sequential.forwardReach!
             try pose.validate()

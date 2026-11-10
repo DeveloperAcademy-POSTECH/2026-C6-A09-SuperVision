@@ -872,3 +872,17 @@ struct ReachMeasurementHandResolver {
         return alternate.map { ($0, reference.rawValue, true) }
     }
 }
+
+/// Presentation delay only; requesting guidance still uses the session's original gates.
+struct ReachIntroductionCountdown {
+    let duration: Double = 5
+    private(set) var elapsed: Double = 0
+    private var fired = false
+    var secondsRemaining: Int { max(0, Int(ceil(duration-elapsed-0.000001))) }
+    mutating func advance(seconds: Double, active: Bool, ready: Bool) -> Bool {
+        guard !fired, active, seconds.isFinite, seconds >= 0 else { return false }
+        elapsed = min(duration, elapsed + seconds)
+        guard elapsed + 0.000001 >= duration, ready else { return false }
+        fired = true; return true
+    }
+}

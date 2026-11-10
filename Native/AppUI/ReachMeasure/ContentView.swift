@@ -9,6 +9,8 @@ struct ContentView: View {
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @State private var review = ReachPathReview.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var introductionSecondsRemaining = 5
     @State private var openingGame = false
     @State private var gameLaunchProgress: String?
     @State private var gameLaunchError: String?
@@ -106,21 +108,22 @@ struct ContentView: View {
             if measurement.protocolStage == .affectedHandRecognized || (measurement.protocolStage == .recognitionComplete && showsRecognitionCheck) {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 29))
-                Text("인식 완료").font(.system(size: 28, weight: .bold)).padding(.top, 20)
+                Text("인식 완료").font(.system(size: 34, weight: .bold)).padding(.top, 20)
                 Spacer()
             } else {
-                Text(measurement.protocolStage == .recognizingAffectedHand ? "마비측 팔을 앞으로 뻗어주세요." : "반대쪽 팔을 앞으로 뻗어주세요.")
-                    .font(.system(size: 28, weight: .bold))
-                    .multilineTextAlignment(.center).frame(height: 82)
-                HStack(spacing: 112) {
+                Text(measurement.protocolStage == .recognizingAffectedHand
+                     ? (measurement.recognitionHint == "마비측 팔만 앞으로 뻗어주세요." ? measurement.recognitionHint : "마비측 팔을 앞으로 뻗어주세요.")
+                     : "반대쪽 팔을 앞으로 뻗어주세요.")
+                    .font(.system(size: 34, weight: .bold))
+                    .multilineTextAlignment(.center).frame(height: 96)
+                HStack(spacing: 96) {
                     if measurement.protocolStage == .recognizingAffectedHand || measurement.unaffectedHand == .left {
                         recognitionHand(.left, asset: "ReachRecognizeLeft")
                     }
                     if measurement.protocolStage == .recognizingAffectedHand || measurement.unaffectedHand == .right {
                         recognitionHand(.right, asset: "ReachRecognizeRight")
                     }
-                }.padding(.top, 160)
-                Text(measurement.recognitionHint).font(.callout).padding(.top,20)
+                }.padding(.top, 100)
                 Spacer(minLength: 0)
             }
         }
@@ -146,7 +149,7 @@ struct ContentView: View {
     }
 
     private func recognitionHand(_ hand: AffectedHand, asset: String) -> some View {
-        Image(measurement.protocolStage == .recognitionComplete || measurement.handIsValid(hand) ? asset + "Active" : asset).resizable().scaledToFit().frame(width: 209, height: 243)
+        Image(measurement.protocolStage == .recognitionComplete || measurement.handIsValid(hand) ? asset + "Active" : asset).resizable().scaledToFit().frame(width: 250, height: 290)
             .scaleEffect(x: hand == .right ? -1 : 1, y: 1)
             .accessibilityLabel("\(hand.title), \(measurement.handIsValid(hand) ? "인식 완료" : "인식 대기")")
             .accessibilityIdentifier("reach.hand-" + hand.rawValue)
@@ -230,7 +233,7 @@ struct ContentView: View {
     // while the underlying checks continue unchanged. Media readiness is deferred.
     private var affectedIntroduction: some View {
         VStack(spacing: 0) {
-            Text("공을 따라 움직이며\n마비측의 움직임 범위를 측정할 차례입니다.")
+            Text("공을 따라 움직이며\n\(measurement.affectedHand == .left ? "왼팔" : "오른팔")의 움직임 범위를 측정할 차례입니다.")
                 .font(.system(size: 28, weight: .bold))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -245,17 +248,26 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityIdentifier("reach.introduction-illustration")
-            Button { session.requestSpatialGuidance() } label: {
-                Text("측정 시작").font(.system(size: 24, weight: .bold))
-                    .frame(maxWidth: .infinity).frame(height: 72)
-                    .background(.white.opacity(0.12), in: .capsule)
-                    .contentShape(.capsule)
-            }
-            .buttonStyle(.plain).hoverEffect().disabled(!session.canRequestSpatialGuidance)
-            .accessibilityIdentifier("reach.measurement-start")
+            Text(introductionSecondsRemaining > 0 ? "\(introductionSecondsRemaining)초 후 안내를 시작해요" : "측정 준비 상태를 확인하고 있어요")
+                .font(.system(size: 20, weight: .semibold))
+                .frame(maxWidth: .infinity).frame(height: 72)
+                .accessibilityIdentifier("reach.measurement-countdown")
         }
         .padding(.horizontal, 30).padding(.top, 40).padding(.bottom, 30)
         .accessibilityIdentifier("reach.affected-introduction")
+        .task(id: measurement.record?.attemptID) {
+            var countdown = ReachIntroductionCountdown()
+            introductionSecondsRemaining = countdown.secondsRemaining
+            while !Task.isCancelled && showsAffectedIntroduction {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard !Task.isCancelled, showsAffectedIntroduction else { return }
+                let start = countdown.advance(seconds: 0.1,
+                    active: scenePhase == .active && session.spaceIsOpen && !session.isUserPaused,
+                    ready: session.canRequestSpatialGuidance)
+                introductionSecondsRemaining = countdown.secondsRemaining
+                if start { session.requestSpatialGuidance(); return }
+            }
+        }
     }
 
     private var displayedMovementInstruction: String {
@@ -502,7 +514,7 @@ struct ContentView: View {
         session.usesHeadFixedROM = true
         session.checkFeedbackSeconds = 0.9
         session.usesSpatialCheckFeedback = true
-        measurement.bothHandsRecognitionHoldSeconds = 0.6
+        measurement.bothHandsRecognitionHoldSeconds = ReachMeasurementCoordinator.sequentialRecognitionHoldSeconds
         session.demonstratesEachMovement = false
         session.usesBodyReferencedGuidance = true
         measurement.beginSequentialRecognition(demo:demo)

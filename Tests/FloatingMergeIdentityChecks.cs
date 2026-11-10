@@ -34,7 +34,7 @@ public static class FloatingMergeIdentityChecks
                 string expectedName = personal ? "DYNO Generated 18" : mode == "demo" ? "DYNO Floating Demo" : "DYNO";
                 Check(project.GetBuildPropertyForAnyConfig(target, "PRODUCT_BUNDLE_IDENTIFIER") == expectedID, mode + " bundle");
                 Check(plist.root["CFBundleDisplayName"].AsString() == expectedName, mode + " name");
-                Check(plist.root["CFBundleVersion"].AsString() == (mode == "demo" ? "23" : "742"), mode + " version");
+                Check(plist.root["CFBundleVersion"].AsString() == "742", mode + " version");
             }
             Debug.Log("FLOATING_MERGE_IDENTITY_CHECKS_PASSED: normal, demo, personalized, precedence, repeated postprocess");
             EditorApplication.Exit(0);

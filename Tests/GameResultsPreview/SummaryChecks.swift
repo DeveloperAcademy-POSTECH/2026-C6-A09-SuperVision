@@ -13,6 +13,15 @@ import Foundation
         precondition(GameResultSummary(completed: 0, total: 0, remainingSeconds: .nan, didFinish: false).timeBonus == 0)
         precondition(GameResultSummary(completed: 0, total: 0, remainingSeconds: .infinity, didFinish: false).timeBonus == 0)
         precondition(GameResultSummary(completed: 0, total: 0, remainingSeconds: 999, didFinish: false).timeBonus == 180)
+        let island = GameResultSummary(completed: 12, total: 12, remainingSeconds: 240.9,
+                                       didFinish: true, durationSeconds: 300)
+        precondition(island.timeBonus == 240 && island.score == 410)
+        precondition(GameResultSummary(completed: 0, total: 0, remainingSeconds: 999,
+                                      didFinish: false, durationSeconds: 300).timeBonus == 300)
+        precondition(GameResultSummary(completed: 0, total: 0, remainingSeconds: 240,
+                                      didFinish: false, durationSeconds: 180).timeBonus == 180)
+        precondition(GameResultSummary(completed: 0, total: 0, remainingSeconds: 20,
+                                      didFinish: false, durationSeconds: .nan).timeBonus == 0)
         precondition(!GameResultPoint(x: .nan, y: 0, z: 0).isFinite)
         precondition(!GameResultPoint(x: 0, y: .infinity, z: 0).isFinite)
         precondition(GameResultPoint(x: -0.2, y: 0.3, z: -0.5).isFinite)

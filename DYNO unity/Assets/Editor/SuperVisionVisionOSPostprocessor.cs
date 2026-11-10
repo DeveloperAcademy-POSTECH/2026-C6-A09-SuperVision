@@ -344,8 +344,7 @@ public static class SuperVisionVisionOSPostprocessor
         string displayName = floatingDemo ? "DYNO Floating Demo" : AppDisplayName;
         plist.root.SetString("CFBundleDisplayName", personalized ? "DYNO Generated 18" : displayName);
         plist.root.SetString("CFBundleName", displayName);
-        // Normal exports keep the version selected in Unity Player Settings.
-        if (floatingDemo) plist.root.SetString("CFBundleVersion", "23");
+        // Preserve the build number selected in Unity Player Settings.
         plist.root.values.Remove("CFBundlePrimaryIcon");
         PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")
             ? plist.root["CFBundleIcons"].AsDict()

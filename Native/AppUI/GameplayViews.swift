@@ -237,7 +237,7 @@ fileprivate struct DevelopmentGameMenu: View {
             } else if game.phase == 8 && !cuesOnly {
                 GameResultsView(
                     summary: GameResultSummary(completed: game.completed, total: game.total,
-                        remainingSeconds: game.remaining, didFinish: game.reason == 3),
+                        remainingSeconds: game.remaining, didFinish: game.reason == 3, durationSeconds: game.duration),
                     sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? "" : ((game.simulated ? " · " : "") + (game.duration == 300 ? "부유섬 테스트" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")))),
                     initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: GameMovementCapture.shared.points) {
                     VStack(spacing: 8) {

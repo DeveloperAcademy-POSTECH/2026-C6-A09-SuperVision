@@ -74,9 +74,15 @@ import simd
             try await sequential.flush().get()
             check(sequential.protocolStage == .affected && sequentialSession.hand == firstHand,"save then starts affected protocol")
             try export(sequential.unaffectedRecord!,sequential.unaffectedResult!,"sequential-"+firstHand.rawValue)
+            let entry = sequential.entryRequestID
             sequential.reset()
+            check(sequential.entryRequestID != entry && sequentialSession.phase == .welcome,"reset requests a fresh UI startup on the existing window")
+            let resetEntry = sequential.entryRequestID
             sequential.beginSequentialRecognition(demo:false)
             check(sequential.protocolStage == .recognizingAffectedHand && sequential.forwardReach == nil,"restart clears sequential state")
+            check(sequential.entryRequestID == resetEntry,"begin does not invalidate its own opening task")
+            sequential.reset(prepareNewEntry:false)
+            check(sequential.entryRequestID == resetEntry,"game transition reset does not reopen measurement")
         }
         for side in ReachAffectedSide.allCases {
             let store = ReachWorkspaceStore(root:root.appendingPathComponent(side.rawValue)), s = ReachSession()

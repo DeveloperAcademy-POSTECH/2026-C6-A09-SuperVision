@@ -15,7 +15,7 @@ struct ContentView: View {
     @State private var showsRecognitionCheck = false
     @State private var showsTrackingDetails = false
 
-    // Figma 690:1060: enter directly at side selection; no extra welcome step.
+    // A fresh entry starts sequential recognition without a separate selection screen.
     private var showsOnboarding: Bool {
         session.phase == .welcome || session.phase == .setup ||
         (measurement.protocolStage != .affected && session.active)
@@ -62,7 +62,7 @@ struct ContentView: View {
         .background(showsOnboarding || session.active || showsAffectedResult ? Color.clear : ReachTheme.paper)
         .glassBackgroundEffect(in: .rect(cornerRadius: session.active && !showsOnboarding && !showsAffectedIntroduction ? 36 : 46), displayMode: showsAffectedResult ? .never : .always)
         .opacity(session.active && session.spatialGuidanceRequested ? 0 : 1)
-        .task {
+        .task(id: measurement.entryRequestID) {
             #if DEBUG
             // Explicit opt-in for repeatable simulator QA; never enabled by default.
             if ProcessInfo.processInfo.arguments.contains("--demo"), session.phase == .welcome {
@@ -155,10 +155,22 @@ struct ContentView: View {
     private var setup: some View {
         VStack(spacing: 24) {
             Text("마비측 팔을 앞으로 뻗어주세요.").font(.system(size:28,weight:.bold))
-            ProgressView("손 인식을 준비하고 있어요")
-            if let error = session.errorMessage {
+            if measurement.hasUnsavedData {
+                if measurement.canRetrySave {
+                    Text(measurement.storageMessage).font(.callout)
+                    Button("저장 후 다시 시작") {
+                        Task {
+                            if case .success = await measurement.retrySave() { await start(demo: session.isDemo) }
+                        }
+                    }
+                } else {
+                    ProgressView("이전 측정 기록을 저장하고 있어요")
+                }
+            } else if let error = session.errorMessage {
                 Text(error).font(.callout)
-                Button("다시 시도") { Task { await start(demo:false) } }
+                Button("다시 시도") { Task { await start(demo: session.isDemo) } }
+            } else {
+                ProgressView(session.isOpening ? "측정 공간을 준비하고 있어요" : "손 인식을 준비하고 있어요")
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
@@ -363,7 +375,7 @@ struct ContentView: View {
             case .completed:
                 Button("측정 다시하기") { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             case .failed:
-                Button("설정으로 돌아가기") { session.phase = .setup }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
+                Button("설정으로 돌아가기") { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             default:
                 EmptyView()
             }
@@ -417,7 +429,7 @@ struct ContentView: View {
                         review.leaveSpace()
                         session.spaceIsOpen = false
                     }
-                    measurement.reset()
+                    measurement.reset(prepareNewEntry: false)
                     ReachMeasurementWindowRoute.shared.resumesMeasurement = false
                     if !hasGame { dismissWindow(id: "rehab-settings") }
                 }
@@ -465,7 +477,23 @@ struct ContentView: View {
         ReachWindowHeading(title: "측정을 진행할 수 없어요", subtitle: session.errorMessage ?? "손 추적 상태를 확인해주세요.")
     }
     private func start(demo: Bool) async {
-        guard !session.isOpening, !session.spaceIsOpen, !measurement.hasUnsavedData else { return }
+        guard !session.isOpening else { return }
+        // A recreated window must not restart an active measurement, but a fresh
+        // entry may need to close the previous immersive space before opening again.
+        guard session.phase == .welcome || session.phase == .setup else { return }
+        session.isOpening = true
+        defer { session.isOpening = false }
+        if session.spaceIsOpen {
+            await dismissSpace()
+            session.spaceClosed()
+        }
+        if measurement.hasUnsavedData {
+            if case .failure = await measurement.flush() {
+                session.errorMessage = "이전 측정 기록을 저장한 뒤 다시 시작해주세요."
+                return
+            }
+        }
+        guard !Task.isCancelled else { return }
         ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
         session.usesBallGuidance = true
         session.usesHandPlacementPreparation = true
@@ -478,9 +506,8 @@ struct ContentView: View {
         session.demonstratesEachMovement = false
         session.usesBodyReferencedGuidance = true
         measurement.beginSequentialRecognition(demo:demo)
-        session.isOpening = true
+        measurement.needsRunnerRestart = true
         ReachMeasurementImmersion.setMeasuring(true)
-        defer { session.isOpening = false }
         switch await openMeasurementSpace() {
         case .opened:
             ReachDeviceDiagnostics.event("space opened")
@@ -490,7 +517,9 @@ struct ContentView: View {
             ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "공간 열기를 취소했어요. 다시 시작할 수 있어요."
         case .error:
             ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "측정 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시작해주세요."
-        @unknown default: ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup
+        @unknown default:
+            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup
+            session.errorMessage = "측정 공간을 열지 못했어요. 다시 시도해주세요."
         }
     }
 

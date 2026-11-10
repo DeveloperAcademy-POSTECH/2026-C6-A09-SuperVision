@@ -5,6 +5,8 @@ import Observation
 @MainActor @Observable
 final class ReachMeasurementCoordinator {
     enum ProtocolStage { case recognizingBothHands, recognizingAffectedHand, affectedHandRecognized, recognizingUnaffectedHand, recognitionComplete, affected }
+    // Changes only for an explicit fresh measurement entry, never during startup phases.
+    private(set) var entryRequestID = UUID()
     private(set) var protocolStage: ProtocolStage = .affected
     private(set) var recognizedHands: [AffectedHand: ReachHandObservation] = [:]
     private var sequentialRecognition = false
@@ -418,10 +420,11 @@ final class ReachMeasurementCoordinator {
         record?.frame = fresh
     }
     var selectedReport: ReachReport? { record?.arms.first { $0.hand == selectedResultHand }?.report }
-    func reset() {
+    func reset(prepareNewEntry: Bool = true) {
         guard !hasUnsavedData else { storageMessage = "저장 중이거나 실패한 데이터가 있어요. 저장을 완료한 뒤 처음으로 돌아가주세요."; return }
         protocolStage = .affected; session.waitingForBothHands = false; recognizedHands = [:]; forwardReach = nil; unaffectedRecord = nil; unaffectedResult = nil
         record = nil; result = nil; isViewingSavedRecord = false; savedRecordCommitVerified = true
         storageState = .idle; storageMessage = ""; session.reset()
+        if prepareNewEntry { entryRequestID = UUID() }
     }
 }

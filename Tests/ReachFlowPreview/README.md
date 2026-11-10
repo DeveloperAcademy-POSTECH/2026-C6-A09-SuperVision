@@ -201,3 +201,11 @@ a storage error can expand the footer to keep the existing error details/retry a
 See `Docs/REACH-WINDOW-UI-REFINEMENT.md` for the Figma comparison, actual captures and
 Vision Pro limitations. No Step 4 measurement definition or automatic preparation change
 is included.
+
+### Re-entry regression
+
+Launch with `--demo --flow-preview-reentry` to close the QA immersive space during
+unaffected-hand recognition, checkpoint the interrupted attempt, and reset the same
+SwiftUI window. The product entry request must run again and reach the affected
+protocol with a new attempt. Success is written to Documents/reentry-result.json;
+no Unity or real hand input is used. A missing success file is a failed run.

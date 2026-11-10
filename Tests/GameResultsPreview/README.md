@@ -12,7 +12,7 @@ repository measurement fixture for the initial point layer; launch with `--empty
 to check the missing-data layout. An explicit `--gameplay-fixture` argument adds a mock second layer to inspect overlapping colors; it never enters product capture. Requires the installed visionOS SDK.
 
 Scoring policy v2: used holds × 10 + successful completion 50 + full remaining seconds × 1.
-Remaining time is clamped to the game’s 0–180 second timer; fractional seconds are discarded. Existing retry/title commands and recovery are retained.
+Remaining time is clamped to the selected course duration (180 seconds for the existing course, 300 seconds for the floating course); fractional seconds are discarded. Existing retry/title commands and recovery are retained.
 The selected measured arm's observed workspace points form the initial layer.
 Gameplay uses the existing Unity sensor packets, selected affected hand only, at up to
 10 Hz. Only Playing-phase, fresh, valid observations are included. Tracking loss,

@@ -66,7 +66,8 @@ import UnityFramework
         record.remainingSeconds = d.double(forKey: "DYNO.Development.remaining")
         record.endReason = d.integer(forKey: "DYNO.Development.reason")
         record.simulated = d.bool(forKey: "DYNO.Development.simulatedEnd")
-        record.score = GameResultSummary(completed: record.completedHolds, total: record.totalHolds, remainingSeconds: record.remainingSeconds, didFinish: record.endReason == 3).score
+        record.score = GameResultSummary(completed: record.completedHolds, total: record.totalHolds, remainingSeconds: record.remainingSeconds, didFinish: record.endReason == 3,
+            durationSeconds: d.object(forKey: "DYNO.Development.duration") == nil ? 180 : d.double(forKey: "DYNO.Development.duration")).score
         points = record.samples.map { GameResultPoint(x: Double($0.position[0]), y: Double($0.position[1]), z: Double($0.position[2])) }
         result = record
         finalizedID = record.id

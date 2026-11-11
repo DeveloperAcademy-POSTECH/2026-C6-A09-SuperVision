@@ -32,6 +32,7 @@ namespace SuperVision.CourseStart
 
         void ConfigurePlanes()
         {
+            if (CourseRuntimePlatform.IsSimulator) return;
             if (planes == null) planes = GetComponent<ARPlaneManager>() ?? gameObject.AddComponent<ARPlaneManager>();
             planes.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.NotAxisAligned;
             if (!planes.enabled) planes.enabled = true;
@@ -40,6 +41,7 @@ namespace SuperVision.CourseStart
         public static bool TryGetFloor(Transform head, out float floorY)
         {
             floorY = 0;
+            if (CourseRuntimePlatform.IsSimulator) return false;
             if (head == null) return false;
             var origin = head.GetComponentInParent<XROrigin>();
             var root = origin != null ? origin.gameObject : head.root.gameObject;

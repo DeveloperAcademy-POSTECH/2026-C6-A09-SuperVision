@@ -17,8 +17,8 @@ public static class GloveEditorAssets
             view.gloveMaterial.SetFloat("_Smoothness", .25f);
             AssetDatabase.CreateAsset(view.gloveMaterial, "Assets/Materials/VirtualGlove.mat");
         }
-        view.leftGlovePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "Left Hand Tracking.prefab");
-        view.rightGlovePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "Right Hand Tracking.prefab");
+        view.leftGlovePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Hand/DYNO Left Glove Tracking.prefab");
+        view.rightGlovePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Hand/DYNO Right Glove Tracking.prefab");
         if (view.leftGlovePrefab == null || view.rightGlovePrefab == null) throw new InvalidOperationException("XR Hands sample rigs missing");
     }
 }

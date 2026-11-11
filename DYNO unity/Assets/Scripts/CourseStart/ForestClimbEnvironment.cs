@@ -58,6 +58,31 @@ namespace SuperVision.CourseStart
         readonly List<Renderer> sceneryRenderers = new List<Renderer>();
         readonly List<Volume> sceneryVolumes = new List<Volume>();
         float floorReveal, environmentReveal;
+        DYNOCameraGrassInstances[] grassInstances;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+        readonly HashSet<Renderer> treeRenderers = new HashSet<Renderer>();
+        DYNOCameraTreeInstances[] treeInstances;
+        bool debugHideGrass, debugHideTrees;
+        float originalTreeDistance, originalDetailDistance;
+        public void SetDebugVegetation(bool hideGrass, bool hideTrees)
+        {
+            if (debugHideGrass == hideGrass && debugHideTrees == hideTrees) return;
+            debugHideGrass = hideGrass; debugHideTrees = hideTrees;
+            UpdateVisualVisibility();
+        }
+#endif
+        UnityEngine.Rendering.Universal.UniversalAdditionalCameraData gradingCamera;
+        bool previousPostProcessing;
+
+        void UpdateGrading(bool visible)
+        {
+            var camera = visible && Camera.main != null
+                ? Camera.main.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() : null;
+            if (camera == gradingCamera) return;
+            if (gradingCamera != null) gradingCamera.renderPostProcessing = previousPostProcessing;
+            gradingCamera = camera;
+            if (camera != null) { previousPostProcessing = camera.renderPostProcessing; camera.renderPostProcessing = true; }
+        }
 
         void OnEnable()
         {
@@ -88,6 +113,7 @@ namespace SuperVision.CourseStart
         }
         void LateUpdate()
         {
+            UpdateGrading(environmentReveal >= .999f);
             if (courseAnchor != null)
                 transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
             if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
@@ -185,6 +211,7 @@ namespace SuperVision.CourseStart
 
         public void Restore()
         {
+            UpdateGrading(false);
             if (!isApplied) return;
             original.Apply();
             isApplied = false;
@@ -241,7 +268,16 @@ namespace SuperVision.CourseStart
                 return;
             }
             visualRoot = authoredRoot.gameObject;
+            grassInstances = visualRoot.GetComponentsInChildren<DYNOCameraGrassInstances>(true);
             floorTerrain = visualRoot.GetComponentInChildren<Terrain>(true);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+            treeInstances = visualRoot.GetComponentsInChildren<DYNOCameraTreeInstances>(true);
+            foreach (var name in new[] { "tree_01_fuller", "tree_02" }) {
+                var tree = visualRoot.transform.Find(name);
+                if (tree != null) foreach (var renderer in tree.GetComponentsInChildren<Renderer>(true)) treeRenderers.Add(renderer);
+            }
+            if (floorTerrain != null) { originalTreeDistance = floorTerrain.treeDistance; originalDetailDistance = floorTerrain.detailObjectDistance; }
+#endif
             if (floorTerrain == null)
                 Debug.LogError("Forest environment scene is missing Terrain_Blockout.", this);
 
@@ -393,6 +429,13 @@ namespace SuperVision.CourseStart
         {
             if (visualRoot == null) return;
             bool active = floorReveal > .001f || environmentReveal > .001f;
+            UpdateGrading(environmentReveal >= .999f);
+            if (grassInstances != null)
+                foreach (var grass in grassInstances) if (grass != null) grass.Visible = environmentReveal > .88f
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+                    && !debugHideGrass
+#endif
+                    ;
             if (visualRoot.activeSelf != active) visualRoot.SetActive(active);
             if (!active) return;
 
@@ -417,13 +460,24 @@ namespace SuperVision.CourseStart
             {
                 floorTerrain.drawHeightmap = terrainReveal > .001f;
                 floorTerrain.drawTreesAndFoliage = environmentReveal > .72f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+                floorTerrain.treeDistance = debugHideTrees ? 0 : originalTreeDistance;
+                floorTerrain.detailObjectDistance = debugHideGrass ? 0 : originalDetailDistance;
+#endif
             }
 
             bool showScenery = environmentReveal > .88f;
-            foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = showScenery;
-            // The forest profile applies a hard global grade. Keep it off during mixed-space
-            // entry so the panorama reaches its authored colour instead of ending washed out.
-            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = false;
+            foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = showScenery
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+                && (!debugHideTrees || !treeRenderers.Contains(renderer))
+#endif
+                ;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+            if (treeInstances != null) foreach (var trees in treeInstances) if (trees != null) trees.enabled = !debugHideTrees;
+#endif
+            // Use the designer's grade only once fully immersed; mixed-space entry/exit
+            // retains its existing colour path and camera settings are restored on teardown.
+            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = environmentReveal >= .999f;
         }
 
         struct RenderState

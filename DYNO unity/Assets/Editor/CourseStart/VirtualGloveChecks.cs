@@ -24,6 +24,7 @@ public static class VirtualGloveChecks
         var pose = new GlovePose(); double now = Time.realtimeSinceStartupAsDouble;
         pose.Reset(true, now);
         var driver = rigs[0].GetComponentInChildren<XRHandSkeletonDriver>();
+        bool authored = rigs[0].GetComponentInChildren<AuthoredGloveVisual>(true) != null;
         foreach (var bone in driver.jointTransformReferences)
             if (bone.jointTransform != null && bone.xrHandJointID != XRHandJointID.Palm)
                 pose.SetJoint(bone.xrHandJointID.ToIndex(), new Pose(bone.jointTransform.position + new Vector3(.03f,.05f,.08f), bone.jointTransform.rotation));
@@ -33,8 +34,11 @@ public static class VirtualGloveChecks
         foreach (var bone in driver.jointTransformReferences)
             if (pose.TryGetJoint(bone.xrHandJointID.ToIndex(), out var expected))
             {
-                Check(Vector3.Distance(bone.jointTransform.position, expected.position) < .00001f, "1:1 world position");
-                Check(Quaternion.Angle(bone.jointTransform.rotation, expected.rotation) < .01f, "1:1 joint rotation");
+                if (!authored || bone.xrHandJointID == XRHandJointID.Wrist)
+                {
+                    Check(Vector3.Distance(bone.jointTransform.position, expected.position) < .00001f, "Tracking anchor world position");
+                    Check(Quaternion.Angle(bone.jointTransform.rotation, expected.rotation) < .01f, "Tracking anchor rotation");
+                }
             }
         Check(rigs[0].GetComponentsInChildren<Collider>().Length == 0, "Display must not add colliders");
         foreach (var behaviour in rigs[0].GetComponentsInChildren<MonoBehaviour>())
@@ -86,7 +90,9 @@ public static class VirtualGloveChecks
         {
             Check(presenter.IsVisible(h), "Controller resume restores fresh glove");
             foreach (var bone in rigs[h].GetComponentInChildren<XRHandSkeletonDriver>().jointTransformReferences)
-                if (bone.jointTransform != null && poses[h].TryGetJoint(bone.xrHandJointID.ToIndex(), out var expected))
+                if (bone.jointTransform != null &&
+                    (rigs[h].GetComponentInChildren<AuthoredGloveVisual>(true) == null || bone.xrHandJointID == XRHandJointID.Wrist) &&
+                    poses[h].TryGetJoint(bone.xrHandJointID.ToIndex(), out var expected))
                     Check(Vector3.Distance(bone.jointTransform.position, expected.position) < .00001f, "Resume uses latest pose");
         }
         Debug.Log("NATIVE_MENU_HAND_TRANSITIONS_PASSED playing/pause/tracking/render/resume/latest-pose");

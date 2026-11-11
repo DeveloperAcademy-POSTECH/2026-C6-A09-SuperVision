@@ -58,6 +58,19 @@ namespace SuperVision.CourseStart
         readonly List<Renderer> sceneryRenderers = new List<Renderer>();
         readonly List<Volume> sceneryVolumes = new List<Volume>();
         float floorReveal, environmentReveal;
+        DYNOCameraGrassInstances[] grassInstances;
+        UnityEngine.Rendering.Universal.UniversalAdditionalCameraData gradingCamera;
+        bool previousPostProcessing;
+
+        void UpdateGrading(bool visible)
+        {
+            var camera = visible && Camera.main != null
+                ? Camera.main.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() : null;
+            if (camera == gradingCamera) return;
+            if (gradingCamera != null) gradingCamera.renderPostProcessing = previousPostProcessing;
+            gradingCamera = camera;
+            if (camera != null) { previousPostProcessing = camera.renderPostProcessing; camera.renderPostProcessing = true; }
+        }
 
         void OnEnable()
         {
@@ -88,6 +101,7 @@ namespace SuperVision.CourseStart
         }
         void LateUpdate()
         {
+            UpdateGrading(environmentReveal >= .999f);
             if (courseAnchor != null)
                 transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
             if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
@@ -185,6 +199,7 @@ namespace SuperVision.CourseStart
 
         public void Restore()
         {
+            UpdateGrading(false);
             if (!isApplied) return;
             original.Apply();
             isApplied = false;
@@ -241,6 +256,7 @@ namespace SuperVision.CourseStart
                 return;
             }
             visualRoot = authoredRoot.gameObject;
+            grassInstances = visualRoot.GetComponentsInChildren<DYNOCameraGrassInstances>(true);
             floorTerrain = visualRoot.GetComponentInChildren<Terrain>(true);
             if (floorTerrain == null)
                 Debug.LogError("Forest environment scene is missing Terrain_Blockout.", this);
@@ -393,6 +409,9 @@ namespace SuperVision.CourseStart
         {
             if (visualRoot == null) return;
             bool active = floorReveal > .001f || environmentReveal > .001f;
+            UpdateGrading(environmentReveal >= .999f);
+            if (grassInstances != null)
+                foreach (var grass in grassInstances) if (grass != null) grass.Visible = environmentReveal > .88f;
             if (visualRoot.activeSelf != active) visualRoot.SetActive(active);
             if (!active) return;
 
@@ -421,9 +440,9 @@ namespace SuperVision.CourseStart
 
             bool showScenery = environmentReveal > .88f;
             foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = showScenery;
-            // The forest profile applies a hard global grade. Keep it off during mixed-space
-            // entry so the panorama reaches its authored colour instead of ending washed out.
-            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = false;
+            // Use the designer's grade only once fully immersed; mixed-space entry/exit
+            // retains its existing colour path and camera settings are restored on teardown.
+            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = environmentReveal >= .999f;
         }
 
         struct RenderState

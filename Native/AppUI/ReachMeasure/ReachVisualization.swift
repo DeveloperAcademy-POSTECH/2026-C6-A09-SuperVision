@@ -24,6 +24,7 @@ struct ReachDisplayPoint: Codable, Equatable {
     init(_ p: SIMD3<Float>) { x=p.x; y=p.y; z=p.z }
 }
 struct UnityDisplayFrame: Encodable {
+    var presentationID: Int64 = 0 // Display handoff only; never a measurement input.
     var hasTarget=false, hasPalm=false, hasStart=false
     var showStartMarker=false
     var target: ReachDisplayPoint?; var palm: ReachDisplayPoint?; var start: ReachDisplayPoint?

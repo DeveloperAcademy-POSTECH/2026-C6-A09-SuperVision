@@ -7,6 +7,14 @@ import simd
         let exportRoot = CommandLine.arguments.count > 2 ? URL(fileURLWithPath:CommandLine.arguments[2],isDirectory:true) : nil
         var count = 0
         func check(_ value: Bool, _ name: String) { precondition(value,name); count += 1; print("PASS \(name)") }
+        var countdown = ReachIntroductionCountdown()
+        check(countdown.secondsRemaining == 5,"introduction starts at five seconds")
+        check(!countdown.advance(seconds:4,active:true,ready:true),"introduction cannot start early")
+        check(!countdown.advance(seconds:30,active:false,ready:true) && countdown.secondsRemaining == 1,"background or pause does not consume countdown")
+        check(!countdown.advance(seconds:1,active:true,ready:false) && countdown.secondsRemaining == 0,"elapsed delay cannot bypass readiness")
+        check(countdown.advance(seconds:0,active:true,ready:true),"ready introduction automatically requests guidance")
+        check(!countdown.advance(seconds:1,active:true,ready:true),"guidance requested only once")
+        check(ReachIntroductionCountdown().secondsRemaining == 5,"new introduction resets delay")
         let valid = HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
         var head = matrix_identity_float4x4; head.columns.3 = [0,1.35,0,1]
         var now = 100.0
@@ -39,6 +47,67 @@ import simd
             try ReachWorkspaceIO.encoder().encode(syntheticRaw).write(to:folder.appendingPathComponent("raw.json"))
             try ReachWorkspaceIO.encoder().encode(syntheticResult).write(to:folder.appendingPathComponent("workspace.json"))
         }
+        for selected in AffectedHand.allCases {
+            let s = ReachSession(), store = ReachWorkspaceStore(root:root.appendingPathComponent("bilateral-first-"+selected.rawValue))
+            let flow = ReachMeasurementCoordinator(session:s,store:store)
+            flow.beginBilateralRecognitionThenSelection(demo:false); s.spaceIsOpen = true
+            flow.selectedAffectedHand = selected; flow.confirmAffectedSelection()
+            check(flow.protocolStage == .recognizingBothHands,"cannot select before bilateral capture")
+            for _ in 0..<20 {
+                now += 0.05; var single = hands(); single[.right] = nil
+                flow.observeHands(single,now:now,head:head)
+            }
+            check(!flow.bilateralReachCaptured,"one hand cannot satisfy bilateral acquisition")
+            for _ in 0..<20 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
+            check(!flow.bilateralReachCaptured,"bilateral acquisition waits a full second")
+            now += 0.05; flow.observeHands([:],now:now,head:head)
+            for _ in 0..<20 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
+            check(!flow.bilateralReachCaptured,"loss just before one second resets both-hands timer")
+            for _ in 0..<2 { now += 0.05; flow.observeHands(hands(),now:now,head:head) }
+            check(flow.protocolStage == .choosingAffectedSide && flow.bilateralReachCaptured,"capture both arms before selection")
+            check(!flow.hasUnsavedData && flow.unaffectedRecord == nil,"no guessed side or model saved before selection")
+            now += 20
+            flow.observeHands([:],now:now,head:head)
+            flow.selectedAffectedHand = selected; flow.confirmAffectedSelection()
+            let captured = flow.forwardReach!
+            check(captured.monotonicTime < now-10 && captured.recognitionHands.count == 2,"selection reuses capture-time bilateral evidence")
+            check(flow.affectedHand == selected && captured.hand != selected,"selected affected side determines opposite modeled arm")
+            check(abs(captured.forwardDistance-0.65)<0.00001,"stored reach comes from original pose")
+            let id = flow.record!.attemptID
+            flow.confirmAffectedSelection()
+            check(flow.record?.attemptID == id,"confirmation cannot enqueue twice")
+            try await flow.flush().get()
+            check(flow.protocolStage == .affected && s.hand == selected,"save then enter selected affected protocol")
+            let (raw,_) = try await store.load(store.root.appendingPathComponent(id))
+            check(raw.forwardReach!.recognitionHands.count == 2 && raw.affectedSide == flow.affectedSide,"both measured positions survive disk save")
+            var legacySequential = raw
+            legacySequential.forwardReach!.recognitionProtocol = "sequential-affected-first-v1"
+            legacySequential.forwardReach!.affectedRecognitionTime = captured.monotonicTime-3
+            let first = legacySequential.forwardReach!.recognitionHands.firstIndex { $0.hand == selected }!
+            legacySequential.forwardReach!.recognitionHands[first].sourceTime = captured.monotonicTime-3
+            try legacySequential.forwardReach!.validate()
+            try await store.save(legacySequential,mode:.final)
+            let restoredLegacy = try await store.load(store.root.appendingPathComponent(id))
+            check(restoredLegacy.0.forwardReach?.recognitionProtocol == "sequential-affected-first-v1","old sequential records still save and restore")
+            var mislabeled = legacySequential.forwardReach!
+            mislabeled.recognitionProtocol = nil; mislabeled.affectedRecognitionTime = nil
+            check((try? mislabeled.validate()) == nil,"legacy simultaneous validation does not accept stale sequential evidence")
+            let entry = flow.entryRequestID
+            flow.reset()
+            check(flow.entryRequestID != entry && s.phase == .welcome,"reset requests fresh recognition in the same window")
+            let resetEntry = flow.entryRequestID
+            flow.beginBilateralRecognitionThenSelection(demo:false)
+            check(flow.entryRequestID == resetEntry && !flow.bilateralReachCaptured,"begin clears capture without invalidating its own startup task")
+            flow.reset(prepareNewEntry:false)
+            check(flow.entryRequestID == resetEntry,"game transition cannot reopen measurement")
+        }
+        let cancelledSession = ReachSession(), cancelledStore = ReachWorkspaceStore(root:root.appendingPathComponent("cancel-before-choice"))
+        let cancelled = ReachMeasurementCoordinator(session:cancelledSession,store:cancelledStore)
+        cancelled.beginBilateralRecognitionThenSelection(demo:false); cancelledSession.spaceIsOpen = true
+        for _ in 0..<24 { now += 0.05; cancelled.observeHands(hands(),now:now,head:head) }
+        cancelledSession.spaceClosed(); _ = try await cancelled.completeArmOrSession().get()
+        let cancelledList = try await cancelledStore.list()
+        check(cancelledList.isEmpty,"leaving before selection does not persist a guessed side")
         for side in ReachAffectedSide.allCases {
             let store = ReachWorkspaceStore(root:root.appendingPathComponent(side.rawValue)), s = ReachSession()
             let flow = ReachMeasurementCoordinator(session:s,store:store)

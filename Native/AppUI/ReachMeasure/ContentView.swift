@@ -3,21 +3,23 @@ import UnityFramework
 import QuartzCore
 
 struct ContentView: View {
+    // The Unity host waits for its display acknowledgement; standalone QA owns its own window.
+    var waitsForUnityPresentation = false
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @State private var review = ReachPathReview.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var introductionSecondsRemaining = 5
     @State private var openingGame = false
     @State private var gameLaunchProgress: String?
     @State private var gameLaunchError: String?
-    @State private var showsRecognitionCheck = false
     private let recognizedColor = Color(red: 244/255, green: 1, blue: 217/255)
-    @State private var chosenHand: AffectedHand?
     @State private var showsTrackingDetails = false
 
-    // Figma 690:1060: enter directly at side selection; no extra welcome step.
+    // Capture both hands before showing the affected-side selection.
     private var showsOnboarding: Bool {
         session.phase == .welcome || session.phase == .setup ||
         (measurement.protocolStage != .affected && session.active)
@@ -25,7 +27,7 @@ struct ContentView: View {
 
     private var showsAffectedIntroduction: Bool {
         measurement.protocolStage == .affected && session.active && session.routeIndex == 0 &&
-        !session.spatialGuidanceRequested
+        (!session.spatialGuidanceRequested || (waitsForUnityPresentation && !session.mainWindowHidden))
     }
 
     private var showsAffectedResult: Bool {
@@ -39,7 +41,9 @@ struct ContentView: View {
                 results
             } else if showsOnboarding {
                 Group {
-                    if measurement.protocolStage != .affected && session.active {
+                    if measurement.protocolStage == .choosingAffectedSide {
+                        affectedSideSelection
+                    } else if measurement.protocolStage != .affected && session.active {
                         bothHandsRecognition
                     } else {
                         setup
@@ -63,16 +67,18 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .background(showsOnboarding || session.active || showsAffectedResult ? Color.clear : ReachTheme.paper)
         .glassBackgroundEffect(in: .rect(cornerRadius: session.active && !showsOnboarding && !showsAffectedIntroduction ? 36 : 46), displayMode: showsAffectedResult ? .never : .always)
-        .opacity(session.active && session.spatialGuidanceRequested ? 0 : 1)
-        .task {
+        .opacity(session.active && (waitsForUnityPresentation ? session.mainWindowHidden : session.spatialGuidanceRequested) ? 0 : 1)
+        .task(id: measurement.entryRequestID) {
             #if DEBUG
             // Explicit opt-in for repeatable simulator QA; never enabled by default.
             if ProcessInfo.processInfo.arguments.contains("--demo"), session.phase == .welcome {
-                chosenHand = .right
                 try? await Task.sleep(for: .milliseconds(700))
                 await start(demo: true)
             }
             #endif
+            if session.phase == .welcome || session.phase == .setup {
+                await start(demo: false)
+            }
         }
     }
 
@@ -103,30 +109,28 @@ struct ContentView: View {
 
     private var bothHandsRecognition: some View {
         VStack(spacing: 0) {
-            if measurement.protocolStage == .recognitionComplete && showsRecognitionCheck {
+            if measurement.protocolStage == .recognitionComplete {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 29))
-                Text("인식 완료").font(.system(size: 28, weight: .bold)).padding(.top, 20)
+                Text("인식 완료").font(.system(size: 34, weight: .bold)).padding(.top, 20)
                 Spacer()
             } else {
-                Text("앉아서 양 팔을 앞으로 뻗어주세요.")
-                    .font(.system(size: 28, weight: .bold))
-                    .multilineTextAlignment(.center).frame(height: 82)
-                HStack(spacing: 112) {
+                Text("앉아서 양팔을 앞으로 뻗어주세요.")
+                    .font(.system(size: 34, weight: .bold))
+                    .multilineTextAlignment(.center).frame(height: 96)
+                HStack(spacing: 96) {
                     recognitionHand(.left, asset: "ReachRecognizeLeft")
                     recognitionHand(.right, asset: "ReachRecognizeRight")
-                }.padding(.top, 160)
+                }.padding(.top, 100)
                 Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, 30).padding(.top, 40).padding(.bottom, 30)
         .accessibilityIdentifier("reach.both-hands")
         .task(id: measurement.protocolStage) {
-            showsRecognitionCheck = false
             guard measurement.protocolStage == .recognitionComplete else { return }
             try? await Task.sleep(for: .milliseconds(650))
             guard !Task.isCancelled, measurement.protocolStage == .recognitionComplete else { return }
-            showsRecognitionCheck = true
             if let id = measurement.forwardReach?.id, !ReachRecognitionSound.shared.playOnce(id: id) {
                 try? await Task.sleep(for: .milliseconds(150))
                 if !Task.isCancelled && measurement.protocolStage == .recognitionComplete {
@@ -137,13 +141,13 @@ struct ContentView: View {
     }
 
     private func recognitionHand(_ hand: AffectedHand, asset: String) -> some View {
-        Image(measurement.protocolStage == .recognitionComplete || measurement.handIsValid(hand) ? asset + "Active" : asset).resizable().scaledToFit().frame(width: 209, height: 243)
+        Image(measurement.protocolStage == .recognitionComplete || measurement.handIsValid(hand) ? asset + "Active" : asset).resizable().scaledToFit().frame(width: 250, height: 290)
             .scaleEffect(x: hand == .right ? -1 : 1, y: 1)
             .accessibilityLabel("\(hand.title), \(measurement.handIsValid(hand) ? "인식 완료" : "인식 대기")")
             .accessibilityIdentifier("reach.hand-" + hand.rawValue)
     }
 
-    private var setup: some View {
+    private var affectedSideSelection: some View {
         VStack(spacing: 0) {
             Text("마비측을 선택해주세요.")
                 .font(.system(size: 28, weight: .bold))
@@ -152,8 +156,7 @@ struct ContentView: View {
             HStack(spacing: 30) {
                 ForEach(AffectedHand.allCases) { hand in
                     Button {
-                        chosenHand = hand
-                        measurement.affectedSide = hand == .left ? .left : .right
+                        measurement.selectedAffectedHand = hand
                     } label: {
                         VStack(spacing: 35.762) {
                             VStack(spacing: 0) {
@@ -161,13 +164,13 @@ struct ContentView: View {
                                     Spacer()
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 29)).foregroundStyle(recognizedColor)
-                                        .opacity(chosenHand == hand ? 1 : 0)
+                                        .opacity(measurement.selectedAffectedHand == hand ? 1 : 0)
                                 }.frame(height: 29)
                                 Text(hand == .left ? "왼손" : "오른손")
                                     .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(chosenHand == hand ? recognizedColor : .white.opacity(0.7)).frame(height: 29)
+                                    .foregroundStyle(measurement.selectedAffectedHand == hand ? recognizedColor : .white.opacity(0.7)).frame(height: 29)
                             }
-                            Image(chosenHand == hand ? "ReachSelectHandActive" : "ReachSelectHand").resizable().scaledToFit()
+                            Image(measurement.selectedAffectedHand == hand ? "ReachSelectHandActive" : "ReachSelectHand").resizable().scaledToFit()
                                 .frame(width: 190.080, height: 221.363)
                                 .offset(x: 6.77, y: -0.33)
                                 .frame(width: 238.411, height: 272.989)
@@ -181,7 +184,7 @@ struct ContentView: View {
                     .buttonBorderShape(.roundedRectangle(radius: 28))
                     .frame(width: 360, height: 410)
                     .overlay {
-                        if chosenHand == hand {
+                        if measurement.selectedAffectedHand == hand {
                             RoundedRectangle(cornerRadius: 28)
                                 .strokeBorder(recognizedColor, lineWidth: 2)
                                 .background(recognizedColor.opacity(0.1), in: .rect(cornerRadius: 28))
@@ -191,7 +194,7 @@ struct ContentView: View {
                     }
                     .accessibilityLabel(hand == .left ? "왼손" : "오른손")
                     .accessibilityIdentifier("reach.select-" + hand.rawValue)
-                    .accessibilityAddTraits(chosenHand == hand ? [.isSelected] : [])
+                    .accessibilityAddTraits(measurement.selectedAffectedHand == hand ? [.isSelected] : [])
                 }
             }
             Spacer(minLength: 0)
@@ -199,19 +202,42 @@ struct ContentView: View {
                 Text(error).font(.callout).foregroundStyle(ReachTheme.amber)
             }
             if case .failed = measurement.storageState { storageStatus }
-            Button { Task { await start(demo: false) } } label: {
+            Button { measurement.confirmAffectedSelection() } label: {
                 Text("확인").font(.system(size: 24, weight: .bold))
                     .frame(maxWidth: .infinity).frame(height: 72)
-                    .foregroundStyle(chosenHand == nil ? .white.opacity(0.35) : ReachTheme.ink)
-                    .background(.white.opacity(chosenHand == nil ? 0.04 : 0.12), in: .capsule)
+                    .foregroundStyle(measurement.selectedAffectedHand == nil ? .white.opacity(0.35) : ReachTheme.ink)
+                    .background(.white.opacity(measurement.selectedAffectedHand == nil ? 0.04 : 0.12), in: .capsule)
                     .contentShape(.capsule)
             }
                 .buttonStyle(.plain).hoverEffect()
-                .disabled(chosenHand == nil || session.isOpening || measurement.hasUnsavedData)
+                .disabled(measurement.selectedAffectedHand == nil || session.isOpening || measurement.hasUnsavedData)
                 .accessibilityIdentifier("reach.confirm-side")
         }
         .padding(40)
         .accessibilityIdentifier("reach.affected-side")
+    }
+
+    private var setup: some View {
+        VStack(spacing: 24) {
+            Text("마비측 팔을 앞으로 뻗어주세요.").font(.system(size:28,weight:.bold))
+            if measurement.hasUnsavedData {
+                if measurement.canRetrySave {
+                    Text(measurement.storageMessage).font(.callout)
+                    Button("저장 후 다시 시작") {
+                        Task {
+                            if case .success = await measurement.retrySave() { await start(demo: session.isDemo) }
+                        }
+                    }
+                } else {
+                    ProgressView("이전 측정 기록을 저장하고 있어요")
+                }
+            } else if let error = session.errorMessage {
+                Text(error).font(.callout)
+                Button("다시 시도") { Task { await start(demo: session.isDemo) } }
+            } else {
+                ProgressView(session.isOpening ? "측정 공간을 준비하고 있어요" : "손 인식을 준비하고 있어요")
+            }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 
     private var needsHandRecovery: Bool {
@@ -269,7 +295,7 @@ struct ContentView: View {
     // while the underlying checks continue unchanged. Media readiness is deferred.
     private var affectedIntroduction: some View {
         VStack(spacing: 0) {
-            Text("공을 따라 움직이며\n마비측의 움직임 범위를 측정할 차례입니다.")
+            Text("공을 따라 움직이며\n\(measurement.affectedHand == .left ? "왼팔" : "오른팔")의 움직임 범위를 측정할 차례입니다.")
                 .font(.system(size: 28, weight: .bold))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -284,17 +310,26 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityIdentifier("reach.introduction-illustration")
-            Button { session.requestSpatialGuidance() } label: {
-                Text("측정 시작").font(.system(size: 24, weight: .bold))
-                    .frame(maxWidth: .infinity).frame(height: 72)
-                    .background(.white.opacity(0.12), in: .capsule)
-                    .contentShape(.capsule)
-            }
-            .buttonStyle(.plain).hoverEffect().disabled(!session.canRequestSpatialGuidance)
-            .accessibilityIdentifier("reach.measurement-start")
+            Text(introductionSecondsRemaining > 0 ? "\(introductionSecondsRemaining)초 후 안내를 시작해요" : "측정 준비 상태를 확인하고 있어요")
+                .font(.system(size: 20, weight: .semibold))
+                .frame(maxWidth: .infinity).frame(height: 72)
+                .accessibilityIdentifier("reach.measurement-countdown")
         }
         .padding(.horizontal, 30).padding(.top, 40).padding(.bottom, 30)
         .accessibilityIdentifier("reach.affected-introduction")
+        .task(id: measurement.record?.attemptID) {
+            var countdown = ReachIntroductionCountdown()
+            introductionSecondsRemaining = countdown.secondsRemaining
+            while !Task.isCancelled && showsAffectedIntroduction {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard !Task.isCancelled, showsAffectedIntroduction else { return }
+                let start = countdown.advance(seconds: 0.1,
+                    active: scenePhase == .active && session.spaceIsOpen && !session.isUserPaused,
+                    ready: session.canRequestSpatialGuidance)
+                introductionSecondsRemaining = countdown.secondsRemaining
+                if start { session.requestSpatialGuidance(); return }
+            }
+        }
     }
 
     private var displayedMovementInstruction: String {
@@ -414,7 +449,7 @@ struct ContentView: View {
             case .completed:
                 Button("측정 다시하기") { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             case .failed:
-                Button("설정으로 돌아가기") { session.phase = .setup }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
+                Button("설정으로 돌아가기") { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             default:
                 EmptyView()
             }
@@ -468,9 +503,8 @@ struct ContentView: View {
                         review.leaveSpace()
                         session.spaceIsOpen = false
                     }
-                    measurement.reset() // 게임이 정상적으로 시작되면 측정을 초기화
-                    chosenHand = nil // 손 선택 초기화
-                    ReachMeasurementWindowRoute.shared.resumesMeasurement = false // false면 창의 내용이 build 유형에 따라 바뀜
+                    measurement.reset(prepareNewEntry: false)
+                    ReachMeasurementWindowRoute.shared.resumesMeasurement = false
                     if !hasGame { dismissWindow(id: "rehab-settings") }
                 }
             }
@@ -517,8 +551,23 @@ struct ContentView: View {
         ReachWindowHeading(title: "측정을 진행할 수 없어요", subtitle: session.errorMessage ?? "손 추적 상태를 확인해주세요.")
     }
     private func start(demo: Bool) async {
-        guard !session.isOpening, !session.spaceIsOpen, !measurement.hasUnsavedData else { return }
-        measurement.affectedSide = chosenHand == .right ? .right : .left
+        guard !session.isOpening else { return }
+        // A recreated window must not restart an active measurement, but a fresh
+        // entry may need to close the previous immersive space before opening again.
+        guard session.phase == .welcome || session.phase == .setup else { return }
+        session.isOpening = true
+        defer { session.isOpening = false }
+        if session.spaceIsOpen {
+            await dismissSpace()
+            session.spaceClosed()
+        }
+        if measurement.hasUnsavedData {
+            if case .failure = await measurement.flush() {
+                session.errorMessage = "이전 측정 기록을 저장한 뒤 다시 시작해주세요."
+                return
+            }
+        }
+        guard !Task.isCancelled else { return }
         ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
         session.usesBallGuidance = true
         session.usesHandPlacementPreparation = true
@@ -527,16 +576,12 @@ struct ContentView: View {
         session.usesHeadFixedROM = true
         session.checkFeedbackSeconds = 0.9
         session.usesSpatialCheckFeedback = true
-        measurement.bothHandsRecognitionHoldSeconds = 0.6
+        measurement.bothHandsRecognitionHoldSeconds = ReachMeasurementCoordinator.recognitionHoldSeconds
         session.demonstratesEachMovement = false
         session.usesBodyReferencedGuidance = true
-        measurement.beginWithUnaffected(demo:demo)
-        session.isOpening = true
+        measurement.beginBilateralRecognitionThenSelection(demo:demo)
+        measurement.needsRunnerRestart = true
         ReachMeasurementImmersion.setMeasuring(true)
-        defer { session.isOpening = false }
-        // A game kept after its space closed unexpectedly keeps Unity's camera off
-        // (DevelopmentCourseController.SuspendForSystem), which also hides the ball.
-        // Release has no resume screen, so the kept game is discarded here.
         let recovery = DevelopmentSessionRecovery.shared
         if recovery.suspended { await recovery.recoverToTitle() }
         switch await openMeasurementSpace() {
@@ -557,7 +602,9 @@ struct ContentView: View {
             ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "공간 열기를 취소했어요. 다시 시작할 수 있어요."
         case .error:
             ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "측정 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시작해주세요."
-        @unknown default: ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup
+        @unknown default:
+            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup
+            session.errorMessage = "측정 공간을 열지 못했어요. 다시 시도해주세요."
         }
     }
 

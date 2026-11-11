@@ -67,6 +67,8 @@ private struct GameSpaceReadiness {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
+    @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
+    @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @ObservedObject private var authorization = StartupARAuthorization.shared
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
@@ -98,6 +100,7 @@ private struct GameSpaceReadiness {
                 DynoSplashView()
                     .transition(.opacity)
             } else {
+                ScrollView {
                 VStack(spacing: 20) {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
@@ -106,6 +109,10 @@ private struct GameSpaceReadiness {
                         Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
                             .buttonStyle(.borderedProminent)
                             .disabled(opening || authorizationBlocksLaunch)
+                        HStack {
+                            Toggle("잔디 끄기", isOn: $hideGrass)
+                            Toggle("나무 끄기", isOn: $hideTrees)
+                        }.disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
                             AppAudio.shared.playButton()
                             Task { await startGame() }
@@ -148,6 +155,7 @@ private struct GameSpaceReadiness {
                     }
                 }
                 .padding(30)
+                }
                 .frame(width: 540, height: 380)
                 .glassBackgroundEffect()
             }
@@ -265,7 +273,18 @@ private struct GameSpaceReadiness {
     let defaults = UserDefaults.standard
     let recovery = DevelopmentSessionRecovery.shared
     guard recovery.beginTransition() else { return "게임 공간 전환이 진행 중이에요. 잠시 후 다시 시도해 주세요." }
-    defer { recovery.endTransition() }
+    let entryStarted = CACurrentMediaTime()
+    let entryID = UUID().uuidString.prefix(8)
+    func markEntry(_ stage: String) {
+        let elapsed = Int((CACurrentMediaTime() - entryStarted) * 1000)
+        print("[GameEntryTiming] native entry=\(entryID) stage=\(stage) elapsedMs=\(elapsed) utc=\(Date().ISO8601Format())")
+    }
+    markEntry("entry-request")
+    defer {
+        markEntry("recovery-release-start")
+        recovery.endTransition()
+        markEntry("native-transition-end")
+    }
     var lastProgress = ""
     func reportProgress(_ message: String) {
         guard lastProgress != message else { return }
@@ -298,17 +317,21 @@ private struct GameSpaceReadiness {
     if result == nil || bundledMeasurement {
         reportProgress("이전 게임을 정리하고 있어요.")
         await prepareDevelopmentReturnToTitle()
+        markEntry("previous-game-cleared")
     }
     reportProgress(result == nil ? "게임 공간을 열고 있어요." : "측정 공간을 정리하고 있어요.")
     await dismissSpace()
+    markEntry("previous-space-dismissed")
     didDismiss?()
     ReachMeasurementImmersion.setMeasuring(false)
+    markEntry("space-open-start")
     switch await openSpace(id: "CompositorSpace") {
     case .opened: break
     case .userCancelled: return "게임 공간 열기를 취소했어요. 다시 시작할 수 있어요."
     default: return "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
     }
     let openedAt = CACurrentMediaTime()
+    markEntry("space-opened-tracking-wait")
     // This control starts Unity's hand provider.  It must happen before waiting
     // for tracking; waiting for provider output first would be circular.
     ReachUnityTransport.configure(right: right, running: true)
@@ -321,7 +344,10 @@ private struct GameSpaceReadiness {
         if let sentAt {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
-                if [2, 3, 5, 9].contains(phase) { return nil }
+                if [2, 3, 5, 9].contains(phase) {
+                    markEntry("unity-phase-accepted-\(phase)")
+                    return nil
+                }
                 if phase == 4 {
                     let status = defaults.string(forKey: "DYNO.Personalized.status")?
                         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -348,6 +374,7 @@ private struct GameSpaceReadiness {
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 defaults.set(bundledMeasurement, forKey: "DYNO.Development.bundledMeasurement")
                 sentAt = Date()
+                markEntry("tracking-ready-start-command")
                 defaults.set("", forKey: "DYNO.Personalized.status")
                 defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")
                 reportProgress("클라이밍 환경과 홀드를 준비하고 있어요.")

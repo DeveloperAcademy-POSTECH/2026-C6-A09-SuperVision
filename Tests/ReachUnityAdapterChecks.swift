@@ -5,6 +5,22 @@ import simd
 
 @main struct AdapterChecks {
     @MainActor static func main() async throws {
+        let firstPresentation = ReachUnityTransport.beginPresentation()
+        precondition(!ReachUnityTransport.presentationIsReady(firstPresentation))
+        rcReachPresentationReady(firstPresentation + 1)
+        precondition(!ReachUnityTransport.presentationIsReady(firstPresentation), "Unknown acknowledgements must not hide the introduction")
+        rcReachPresentationReady(firstPresentation)
+        precondition(ReachUnityTransport.presentationIsReady(firstPresentation))
+        rcReachPresentationReady(firstPresentation)
+        precondition(ReachUnityTransport.presentationIsReady(firstPresentation), "Duplicate acknowledgement is idempotent")
+        let nextPresentation = ReachUnityTransport.beginPresentation()
+        rcReachPresentationReady(firstPresentation)
+        precondition(!ReachUnityTransport.presentationIsReady(firstPresentation))
+        precondition(!ReachUnityTransport.presentationIsReady(nextPresentation), "A prior attempt cannot dismiss the new introduction")
+        rcReachPresentationReady(nextPresentation)
+        precondition(ReachUnityTransport.presentationIsReady(nextPresentation))
+        precondition(!ReachUnityTransport.presentationIsReady(0))
+        print("PASS: presentation handoff waits for matching Unity acknowledgement; stale, unknown and duplicate signals")
         let matrix: [Float] = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,1.35,0,1]
         func hand(_ tracked: Bool, _ wrist: Bool, _ knuckle: Bool, skeleton: Bool = true, age: Float = 0, count: Int = 3, timestamp: Double = 100) -> [String:Any] {
             ["sourceAge":age,"sourceTime":timestamp-Double(age),"trackedKnuckleCount":count,"trackedPalmCenter":["x":0.1,"y":1.24,"z":-0.5],"tracked":tracked,"skeletonKnown":true,"skeletonAvailable":tracked && skeleton,"wristValid":wrist,"knuckleValid":knuckle,

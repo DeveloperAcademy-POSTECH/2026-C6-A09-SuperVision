@@ -46,6 +46,42 @@ namespace SuperVision.CourseStart
         }
         // Capture the input source; every direct game still uses the generated course.
         Coroutine preparation;
+        CourseEntryTiming entryTiming;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentForestFlags();
+        readonly System.Collections.Generic.List<float> forestFrameTimes = new System.Collections.Generic.List<float>();
+        int forestFlags = -1;
+        double forestPollAt, forestWindowAt;
+        void MeasureForestPerformance()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now >= forestPollAt) {
+                forestPollAt = now + .5;
+                int flags = RC_DevelopmentForestFlags();
+                if (flags != forestFlags) {
+                    forestFlags = flags; forestFrameTimes.Clear(); forestWindowAt = now;
+                    Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[ForestPerf] settings grass={0} trees={1}", (flags & 1) == 0, (flags & 2) == 0);
+                }
+                courseView?.SetDebugVegetation((flags & 1) != 0, (flags & 2) != 0);
+            }
+#if DEVELOPMENT_BUILD
+            if (CurrentPhase != Phase.Playing || SystemSuspended || courseView == null || !courseView.IsEnvironmentReady) {
+                forestFrameTimes.Clear(); forestWindowAt = now; return;
+            }
+            forestFrameTimes.Add(Time.unscaledDeltaTime * 1000f);
+            if (now - forestWindowAt < 10 || forestFrameTimes.Count == 0) return;
+            float sum = 0;
+            foreach (float ms in forestFrameTimes) sum += ms;
+            forestFrameTimes.Sort();
+            int p95 = Mathf.Clamp(Mathf.CeilToInt(forestFrameTimes.Count * .95f) - 1, 0, forestFrameTimes.Count - 1);
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null,
+                "[ForestPerf] grass={0} trees={1} frames={2} avgFps={3:F1} avgFrameMs={4:F1} p95FrameMs={5:F1} windowSec={6:F1}",
+                (forestFlags & 1) == 0, (forestFlags & 2) == 0, forestFrameTimes.Count,
+                sum > 0 ? 1000f * forestFrameTimes.Count / sum : 0, sum / forestFrameTimes.Count, forestFrameTimes[p95], now - forestWindowAt);
+            forestFrameTimes.Clear(); forestWindowAt = now;
+#endif
+        }
+#endif
         bool referenceConfigured;
         string workspaceSnapshot;
         CourseHeadSample placement;
@@ -92,6 +128,7 @@ namespace SuperVision.CourseStart
             courseView?.Clear();Countdown=0;CurrentPhase=Phase.Preparing;
         }
         void PreparationFailed(string code, string message, Exception error = null) {
+            entryTiming?.Mark("failed:" + code);
             ClearPreparationAttempt();CurrentPhase=Phase.Error;preparation=null;
             PersonalizedExperiment.Status(message);
             Debug.LogWarning("[DevelopmentCourse] preparation-failed code="+code+" message="+message+(error==null ? "" : " error="+error));
@@ -146,6 +183,9 @@ namespace SuperVision.CourseStart
         // Run after the climb motor so a final pull and timeout in one frame have a stable order.
         void LateUpdate()
         {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            MeasureForestPerformance();
+#endif
             if (!SystemSuspended && CanRetainSession) CaptureResumeAnchor();
             AdvanceSession(Time.unscaledDeltaTime);
             RefreshHandPresentation();
@@ -231,6 +271,8 @@ namespace SuperVision.CourseStart
         public void Begin()
         {
             if (CurrentPhase != Phase.Title) return;
+            entryTiming = new CourseEntryTiming();
+            entryTiming.Mark("start-command");
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             PersonalizedExperiment.Status("");
             RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; EndReason = 0; SimulatedEnd = false;
@@ -331,6 +373,9 @@ namespace SuperVision.CourseStart
             double deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
             while(Time.realtimeSinceStartupAsDouble<deadline)
             {
+                // Read forest data while floor/head evidence settles. Activation and
+                // all placement-dependent work still wait for the existing safety gate.
+                courseView.PreloadEnvironment(entryTiming);
                 var gate=new CoursePlacementGate();
                 bool ready=false;
                 while(Time.realtimeSinceStartupAsDouble<deadline) {
@@ -353,6 +398,7 @@ namespace SuperVision.CourseStart
                     {
                         placement = fallbackSample;
                         ready = true;
+                        entryTiming.Mark("placement-floor-fallback");
                         int centimeters = Mathf.RoundToInt(Mathf.Clamp(courseView.groundStyle.eyeClearance, .8f, 1.4f) * 100f);
                         PersonalizedExperiment.Status($"바닥을 찾지 못해 기본 설정으로 공간을 배치합니다 · 바닥 높이: 머리에서 {centimeters}cm 아래");
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
@@ -361,6 +407,9 @@ namespace SuperVision.CourseStart
                     }
                 }
                 if(!ready)break;
+                if (CourseRuntimePlatform.IsSimulator && !placement.hasFloor)
+                    entryTiming.Mark("placement-simulator-default-floor");
+                entryTiming.Mark("placement-ready");
                 PersonalizedExperiment.Status("클라이밍 환경을 만들고 있어요.");
                 bool built=false;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden;
@@ -368,13 +417,21 @@ namespace SuperVision.CourseStart
                 try { courseView.Prepare(placement, measuredHand, preparedPlan, floatingReach);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
                 catch(Exception error){PreparationFailed("course-build", "클라이밍 환경을 만들지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", error);}
                 if(!built)yield break;
+                entryTiming.Mark("course-created");
                 // Start the reveal clock only after both independent visual systems exist.
                 // This prevents a slow additive load from receiving an already-finished
                 // reveal value and popping in at a different moment on each launch.
                 double visualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
-                while (Time.realtimeSinceStartupAsDouble < visualReadyDeadline &&
-                    (!courseView.IsEnvironmentReady || courseView.Backdrop == null || !courseView.Backdrop.IsBuilt))
+                bool backdropReadyLogged = false;
+                while (Time.realtimeSinceStartupAsDouble < visualReadyDeadline)
+                {
+                    if (!backdropReadyLogged && courseView.Backdrop != null && courseView.Backdrop.IsBuilt) {
+                        backdropReadyLogged = true;
+                        entryTiming.Mark("backdrop-ready");
+                    }
+                    if (courseView.IsEnvironmentReady && backdropReadyLogged) break;
                     yield return null;
+                }
                 if (!courseView.IsEnvironmentReady || courseView.Backdrop == null || !courseView.Backdrop.IsBuilt)
                 {
                     string code;
@@ -400,6 +457,7 @@ namespace SuperVision.CourseStart
                 // Fit every hold while it is still excluded from the camera. The veil is
                 // intentionally not shown during this potentially slow preparation.
                 PersonalizedExperiment.Status("홀드 위치를 준비하고 있어요.");
+                entryTiming.Mark("environment-and-backdrop-ready");
                 courseView.PrimeHoldReveal();
                 double holdVisualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
                 while (Time.realtimeSinceStartupAsDouble < holdVisualReadyDeadline &&
@@ -412,7 +470,10 @@ namespace SuperVision.CourseStart
                 }
 
                 CurrentPhase=Phase.Dissolving;
+                entryTiming.Mark("holds-ready-cover-start");
+                entryTiming.Mark("controls-initialize-start");
                 controls=gameObject.AddComponent<SpatialGameControls>();controls.Initialize(this,courseView.material);controls.SetDimmed(true);
+                entryTiming.Mark("controls-initialize-complete");
                 // Replace per-asset growth with a single centre-out white cover. At full
                 // coverage, no generated mesh, terrain, skybox, or hold can be seen while
                 // its visibility flips to the final state.
@@ -421,28 +482,40 @@ namespace SuperVision.CourseStart
                 // as the room gently whitening rather than a full-screen white flash.
                 const float coverSeconds=2.2f;
                 courseView.SetFloorReveal(0); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(0);
+                entryTiming.Mark("cover-animation-start");
+                double coverStarted = Time.realtimeSinceStartupAsDouble;
                 while(elapsed<coverSeconds && PlacementStillValid()) {
-                    elapsed+=Time.unscaledDeltaTime;
+                    elapsed=(float)(Time.realtimeSinceStartupAsDouble-coverStarted);
                     courseView.CoverWithEntryVeil(Mathf.Clamp01(elapsed/coverSeconds));
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                entryTiming.Mark("cover-animation-complete");
 
                 // Commit only the environment while the cover is opaque. The cliff and
                 // holds deliberately remain hidden so their familiar build-up starts in
                 // the already-settled forest, not behind the white transition veil.
+                entryTiming.Mark("environment-visibility-start");
                 courseView.SetFloorReveal(1); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(1);
+                entryTiming.Mark("environment-visibility-complete");
                 yield return null;
+                // This measures the next Unity frame, not GPU/display completion.
+                entryTiming.Mark("environment-next-frame");
 
                 elapsed=0;
                 const float revealSeconds=1.15f;
+                entryTiming.Mark("forest-reveal-start");
+                // The previous frame can include expensive first-use rendering. Never
+                // charge its delta to an animation that is only starting now.
+                double revealStarted = Time.realtimeSinceStartupAsDouble;
                 while(elapsed<revealSeconds && PlacementStillValid()) {
-                    elapsed+=Time.unscaledDeltaTime;
+                    elapsed=(float)(Time.realtimeSinceStartupAsDouble-revealStarted);
                     courseView.RevealThroughEntryVeil(Mathf.Clamp01(elapsed/revealSeconds));
                     yield return null;
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.HideEntryVeil();
+                entryTiming.Mark("forest-reveal-complete");
 
                 try { courseView.ClimbRun.PrepareRopeTraverse(); }
                 catch (Exception error)
@@ -469,6 +542,7 @@ namespace SuperVision.CourseStart
                     catch(Exception error){PreparationFailed("diorama-build", error.Message, error);}
                     if(!introReady)yield break;
                     courseAudio?.BeginClimb(forestOnly:true);
+                    entryTiming.Mark("diorama-interaction-start");
                     while(!EntrySequence.Complete && PlacementStillValid()) {
                         EntrySequence.Step(courseView.ClimbRun.ReadPresentationHand(0),courseView.ClimbRun.ReadPresentationHand(1),
                             Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime);
@@ -477,6 +551,7 @@ namespace SuperVision.CourseStart
                     if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                     ClearEntrySequence();
                     courseView.ClimbRun.ResetTrackedHands();
+                    entryTiming.Mark("diorama-interaction-complete");
                 }
                 else if (courseView.Demo != DemoTerrain.None)
                 {
@@ -496,6 +571,7 @@ namespace SuperVision.CourseStart
                 // animation into the forest itself.
                 elapsed=0;
                 const float cliffRevealSeconds=4.2f;
+                entryTiming.Mark("cliff-reveal-start");
                 while(elapsed<cliffRevealSeconds && PlacementStillValid()) {
                     elapsed+=Time.unscaledDeltaTime;
                     courseView.SetCliffReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/cliffRevealSeconds)));
@@ -504,11 +580,13 @@ namespace SuperVision.CourseStart
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.SetCliffReveal(1);
+                entryTiming.Mark("cliff-reveal-complete");
 
                 // Holds are already fitted but camera-hidden. Reveal them only after the
                 // whole rock face is visible, in the existing bottom-to-top overlap wave.
                 elapsed=0;
                 const float holdRevealSeconds=2.4f;
+                entryTiming.Mark("holds-reveal-start");
                 while(elapsed<holdRevealSeconds && PlacementStillValid()) {
                     elapsed+=Time.unscaledDeltaTime;
                     courseView.SetHoldReveal(Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/holdRevealSeconds)));
@@ -516,8 +594,10 @@ namespace SuperVision.CourseStart
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.SetHoldReveal(1);
+                entryTiming.Mark("holds-reveal-complete");
 
                 elapsed=0;
+                entryTiming.Mark("countdown-start");
                 while(elapsed<3.6f && PlacementStillValid()) {
                     if(elapsed<3){
                         if(!countdownCuePlayed) { countdownCuePlayed = true; courseAudio?.PlayStartCountdown(); }
@@ -534,6 +614,7 @@ namespace SuperVision.CourseStart
                 Countdown=0;
                 courseAudio?.BeginClimb(forestOnly: courseView.Demo != DemoTerrain.None);
                 controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
+                entryTiming.Mark("game-playing");
                 yield break;
             }
             PreparationFailed("placement-tracking-timeout", "머리 위치와 정면 방향을 안정적으로 확인하지 못했어요. 편안히 앉은 뒤 고개를 천천히 움직여 주변을 인식시킨 다음 다시 시작해 주세요.");

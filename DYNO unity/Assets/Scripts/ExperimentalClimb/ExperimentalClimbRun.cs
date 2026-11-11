@@ -71,8 +71,20 @@ namespace SuperVision.ExperimentalClimb
         public float ProgressFraction => Layout is FloatingDemoCourse
             ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.41f : .41f+.59f*Rope.MainRun.StageProgress))
             : FirstStageProgress;
-        float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
-        public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop; if(Motor!=null)Motor.KeepContactsAtGoal=true;}
+        float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Mathf.Clamp01(Motor.Height/Layout.GoalHeight) : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
+        public void EnableSummit(ClimbBackdropView backdrop)
+        {
+            summitBackdrop = backdrop;
+            if (Motor == null) return;
+            Motor.KeepContactsAtGoal = true;
+            if (Layout is FloatingDemoCourse route && route.MainCourse && backdrop.SummitHold != null)
+            {
+                // At the extra ceiling, both bar contacts are at or below the last
+                // ordinary hold's height at the original goal.
+                float summitGripHeight = Mathf.Max(backdrop.SummitEdgeStart.y, backdrop.SummitEdgeEnd.y);
+                Motor.SetSummitApproachRise(Mathf.Max(0, summitGripHeight - route[Motor.FinalHold].position.y));
+            }
+        }
         readonly HashSet<int> usedHolds=new HashSet<int>();
 
         GameObject holdPrefab;

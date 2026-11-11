@@ -59,6 +59,21 @@ namespace SuperVision.CourseStart
         readonly List<Volume> sceneryVolumes = new List<Volume>();
         float floorReveal, environmentReveal;
         DYNOCameraGrassInstances[] grassInstances;
+        public DYNOCameraGrassInstances.RenderStats GrassRenderStats
+        {
+            get
+            {
+                var total = new DYNOCameraGrassInstances.RenderStats();
+                if (grassInstances != null)
+                    foreach (var grass in grassInstances)
+                        if (grass != null)
+                        {
+                            var stats = grass.LastGameStats;
+                            total.clusters += stats.clusters; total.instances += stats.instances; total.draws += stats.draws;
+                        }
+                return total;
+            }
+        }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
         readonly HashSet<Renderer> treeRenderers = new HashSet<Renderer>();
         DYNOCameraTreeInstances[] treeInstances;

@@ -72,10 +72,12 @@ namespace SuperVision.CourseStart
             foreach (float ms in forestFrameTimes) sum += ms;
             forestFrameTimes.Sort();
             int p95 = Mathf.Clamp(Mathf.CeilToInt(forestFrameTimes.Count * .95f) - 1, 0, forestFrameTimes.Count - 1);
+            var grassStats = courseView.GrassRenderStats;
             Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null,
-                "[ForestPerf] grass={0} trees={1} frames={2} avgFps={3:F1} avgFrameMs={4:F1} p95FrameMs={5:F1} windowSec={6:F1}",
+                "[ForestPerf] grass={0} trees={1} frames={2} avgFps={3:F1} avgFrameMs={4:F1} p95FrameMs={5:F1} windowSec={6:F1} grassClustersLast={7} grassInstancesLast={8} grassDrawsLast={9}",
                 (forestFlags & 1) == 0, (forestFlags & 2) == 0, forestFrameTimes.Count,
-                sum > 0 ? 1000f * forestFrameTimes.Count / sum : 0, sum / forestFrameTimes.Count, forestFrameTimes[p95], now - forestWindowAt);
+                sum > 0 ? 1000f * forestFrameTimes.Count / sum : 0, sum / forestFrameTimes.Count, forestFrameTimes[p95], now - forestWindowAt,
+                grassStats.clusters, grassStats.instances, grassStats.draws);
             forestFrameTimes.Clear(); forestWindowAt = now;
 #endif
         }

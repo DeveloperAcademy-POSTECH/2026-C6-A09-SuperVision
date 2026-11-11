@@ -60,6 +60,7 @@ namespace SuperVision.CourseStart
         float floorReveal, cliffReveal, holdReveal, environmentReveal;
         public bool IsPrepared => content != null;
         public bool IsEnvironmentReady => forestEnvironment != null && EnvironmentRoot != null;
+        public DYNOCameraGrassInstances.RenderStats GrassRenderStats => forestEnvironment != null ? forestEnvironment.GrassRenderStats : default;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
         public void SetDebugVegetation(bool hideGrass, bool hideTrees) => forestEnvironment?.SetDebugVegetation(hideGrass, hideTrees);
 #endif

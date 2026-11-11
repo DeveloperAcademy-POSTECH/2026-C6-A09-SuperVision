@@ -162,13 +162,15 @@ public func developmentCliffOpacity() -> Float {
 // device-local development tuning must not affect production rendering.
 @_cdecl("RC_DevelopmentSkyMistSetting")
 public func developmentSkyMistSetting(_ setting: Int32) -> Float {
-    let fallback: Float = setting == 0 ? 5 : 0.4
+    let fallback: Float = setting == 0 ? -60 : 0
 #if DYNO_DEVELOPMENT_LAUNCHER
     if setting == 2 {
         let d = UserDefaults.standard
         return d.integer(forKey: "DYNO.Development.phase") == 6 && d.bool(forKey: "DYNO.Development.menuPresent") ? 1 : 0
     }
-    let key = setting == 0 ? "DYNO.Development.skyMistUpperDegrees" : "DYNO.Development.skyMistOpacity"
+    // A new tuning baseline: do not silently reuse the old +5°/40% saved values.
+    // Subsequent adjustments still persist normally on this device.
+    let key = setting == 0 ? "DYNO.Development.skyMistUpperDegrees.v2" : "DYNO.Development.skyMistOpacity.v2"
     let value = (UserDefaults.standard.object(forKey: key) as? NSNumber)?.floatValue ?? fallback
     guard value.isFinite else { return fallback }
     return setting == 0 ? min(10, max(-60, value)) : min(1, max(0, value))
@@ -178,16 +180,20 @@ public func developmentSkyMistSetting(_ setting: Int32) -> Float {
 }
 
 @_cdecl("RC_DevelopmentSkyMistApplied")
-public func developmentSkyMistApplied(_ upperDegrees: Float, _ opacity: Float) {
+public func developmentSkyMistApplied(_ upperDegrees: Float, _ opacity: Float, _ ascent: Float, _ visible: Int32) {
 #if DYNO_DEVELOPMENT_LAUNCHER
-    guard upperDegrees.isFinite, opacity.isFinite else { return }
+    guard upperDegrees.isFinite, opacity.isFinite, ascent.isFinite else { return }
     let d = UserDefaults.standard
     let now = Date().timeIntervalSince1970
     if now - d.double(forKey: "DYNO.Development.skyMistAppliedAt") < 1,
        abs(d.double(forKey: "DYNO.Development.skyMistAppliedUpperDegrees") - Double(upperDegrees)) < 0.001,
-       abs(d.double(forKey: "DYNO.Development.skyMistAppliedOpacity") - Double(opacity)) < 0.001 { return }
+       abs(d.double(forKey: "DYNO.Development.skyMistAppliedOpacity") - Double(opacity)) < 0.001,
+       abs(d.double(forKey: "DYNO.Development.skyMistAppliedAscent") - Double(ascent)) < 0.001,
+       d.bool(forKey: "DYNO.Development.skyMistAppliedVisible") == (visible != 0) { return }
     d.set(Double(upperDegrees), forKey: "DYNO.Development.skyMistAppliedUpperDegrees")
     d.set(Double(opacity), forKey: "DYNO.Development.skyMistAppliedOpacity")
+    d.set(Double(ascent), forKey: "DYNO.Development.skyMistAppliedAscent")
+    d.set(visible != 0, forKey: "DYNO.Development.skyMistAppliedVisible")
     d.set(now, forKey: "DYNO.Development.skyMistAppliedAt")
 #endif
 }

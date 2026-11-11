@@ -9,6 +9,8 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;
+        [Tooltip("Estimated shoulder line = current head height minus this offset (metres); not a measured shoulder joint.")]
+        [Range(0f, .5f)] public float estimatedShoulderDrop = .20f;
         public const float AdditionalHoldPullDistance=.30f;
         public IClimbLayout Layout {get;private set;}
         public int AffectedHand {get;set;}=-1;
@@ -216,7 +218,7 @@ namespace SuperVision.ExperimentalClimb
             float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;
             if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < FloatingDemoCourse.JumpDeck + .25f))
             {
-                Tutorial.HeadHeight=headHeight;
+                Tutorial.HeadHeight=headHeight; Tutorial.EstimatedShoulderDrop=estimatedShoulderDrop;
                 if(!launcherEngaged)
                 {
                     var hold=summitBackdrop.TutorialHold;
@@ -275,13 +277,13 @@ namespace SuperVision.ExperimentalClimb
                             BindLongHold(approachingSummit,summitBackdrop.SummitHold);
                     }
                     else approachingSummit.UpdateApproach(a,b,landing);
-                    approachingSummit.HeadHeight=headHeight;
+                    approachingSummit.HeadHeight=headHeight; approachingSummit.EstimatedShoulderDrop=estimatedShoulderDrop;
                     approachingSummit.Step(left,right,now,Time.unscaledDeltaTime);
                     if(approachingSummit.Grips.Held(0)>=0 && approachingSummit.Grips.Held(1)>=0) {
                         Summit=approachingSummit;Motor.Suspend();
                     }
                 }
-            } else { Summit.HeadHeight=headHeight; Summit.Step(left,right,now,Time.unscaledDeltaTime); }
+            } else { Summit.HeadHeight=headHeight; Summit.EstimatedShoulderDrop=estimatedShoulderDrop; Summit.Step(left,right,now,Time.unscaledDeltaTime); }
             // A brush of the edge must not permanently take ordinary holds away.
             if(Summit!=null && Summit.Phase!=SummitTopOut.Stage.Automatic &&
                 Summit.Phase!=SummitTopOut.Stage.Jumping && !Summit.Completed &&

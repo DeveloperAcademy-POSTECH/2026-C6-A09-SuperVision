@@ -64,8 +64,9 @@ namespace SuperVision.CourseStart
         [System.Runtime.InteropServices.DllImport("__Internal")]
         static extern float RC_DevelopmentSkyMistSetting(int setting);
         [System.Runtime.InteropServices.DllImport("__Internal")]
-        static extern void RC_DevelopmentSkyMistApplied(float upperDegrees, float opacity);
-        float nextMistSettingsRead;
+        static extern void RC_DevelopmentSkyMistApplied(float upperDegrees, float opacity, float ascent, int visible);
+        double nextMistSettingsRead;
+        double nextMistSettingsReport;
 #endif
         bool previewSkyMistWhilePaused;
 
@@ -79,6 +80,19 @@ namespace SuperVision.CourseStart
                 panoramaMaterial.SetFloat("_LowerSkyFogTopDegrees", Mathf.Clamp(upperDegrees, -60, 10));
             if (!float.IsNaN(opacity) && !float.IsInfinity(opacity))
                 panoramaMaterial.SetFloat("_LowerSkyFogOpacity", Mathf.Clamp01(opacity));
+        }
+
+        void ReportSkyMistSettings()
+        {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            // Report after the dome's visibility and _SkyAscent are updated, rather
+            // than claiming that stored material settings prove a visible change.
+            if (panoramaMaterial == null || Time.realtimeSinceStartupAsDouble < nextMistSettingsReport) return;
+            nextMistSettingsReport = Time.realtimeSinceStartupAsDouble + .1;
+            RC_DevelopmentSkyMistApplied(panoramaMaterial.GetFloat("_LowerSkyFogTopDegrees"),
+                panoramaMaterial.GetFloat("_LowerSkyFogOpacity"), panoramaMaterial.GetFloat("_SkyAscent"),
+                panoramaDome != null && panoramaDome.activeInHierarchy ? 1 : 0);
+#endif
         }
 
         void OnEnable()
@@ -113,13 +127,11 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
             // Unscaled polling stays active while the game is paused. Re-created
             // environments receive the persisted values without another UI event.
-            if (panoramaMaterial != null && Time.unscaledTime >= nextMistSettingsRead)
+            if (panoramaMaterial != null && Time.realtimeSinceStartupAsDouble >= nextMistSettingsRead)
             {
-                nextMistSettingsRead = Time.unscaledTime + .1f;
+                nextMistSettingsRead = Time.realtimeSinceStartupAsDouble + .1;
                 ApplySkyMistSettings(RC_DevelopmentSkyMistSetting(0), RC_DevelopmentSkyMistSetting(1));
                 previewSkyMistWhilePaused = RC_DevelopmentSkyMistSetting(2) > .5f;
-                RC_DevelopmentSkyMistApplied(panoramaMaterial.GetFloat("_LowerSkyFogTopDegrees"),
-                    panoramaMaterial.GetFloat("_LowerSkyFogOpacity"));
             }
 #endif
             if (courseAnchor != null)
@@ -138,8 +150,10 @@ namespace SuperVision.CourseStart
                 // The cloud transition changes the sky colour while its apparent distance stays constant.
                 panoramaDome.transform.localScale=Vector3.one*80;
                 if(visualRoot.activeSelf!=(ascent<.5f)) visualRoot.SetActive(ascent<.5f);
+                ReportSkyMistSettings();
                 return;
             }
+            ReportSkyMistSettings();
             if (panoramaDome == null || environmentReveal <= .001f || Camera.main == null) return;
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (environmentReveal >= .999f) return;

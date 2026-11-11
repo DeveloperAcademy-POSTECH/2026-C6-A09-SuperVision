@@ -8,8 +8,8 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ChargedJumpPull
     {
         public enum Result { Waiting, Drawing, Launch, Cancel }
-        const float BelowHeadMargin=.015f, MinimumTravel=.035f;
-        float headAtCharge;
+        const float BelowReferenceMargin=.015f, MinimumTravel=.035f;
+        float referenceAtCharge;
         readonly Hand[] hands={new Hand(),new Hand()};
         double started;
         sealed class Hand
@@ -27,7 +27,7 @@ namespace SuperVision.ExperimentalClimb
                 drop=0; continuous=true; started=done=false; downwardSamples=0;
             }
 
-            public bool Read(ClimbHandFrame f,double now,float head)
+            public bool Read(ClimbHandFrame f,double now,float reference)
             {
                 if((!f.tracked && !f.wristKnown) || !(now>=f.sourceTime && now-f.sourceTime<=.12))
                 {
@@ -49,7 +49,7 @@ namespace SuperVision.ExperimentalClimb
                     drop=Mathf.Max(0,drop+delta.y);
                     if(delta.y>.0001f) downwardSamples++;
                     if(drop>.012f && delta.y/dt>=.15) started=true;
-                    done=drop>=MinimumTravel && f.wrist.y<=head-BelowHeadMargin && downwardSamples>=2;
+                    done=drop>=MinimumTravel && f.wrist.y<=reference-BelowReferenceMargin && downwardSamples>=2;
                 }
                 else
                 {
@@ -61,15 +61,15 @@ namespace SuperVision.ExperimentalClimb
                 return true;
             }
         }
-        public void Arm(ClimbHandFrame left,ClimbHandFrame right,double now,float head)
+        public void Arm(ClimbHandFrame left,ClimbHandFrame right,double now,float reference)
         {
-            headAtCharge=head;
+            referenceAtCharge=reference;
             hands[0].Arm(left,now); hands[1].Arm(right,now);
             started=-1;
         }
         public Result Step(ClimbHandFrame left,ClimbHandFrame right,double now)
         {
-            if(!hands[0].Read(left,now,headAtCharge) || !hands[1].Read(right,now,headAtCharge)) return Result.Cancel;
+            if(!hands[0].Read(left,now,referenceAtCharge) || !hands[1].Read(right,now,referenceAtCharge)) return Result.Cancel;
             if(started<0 && (hands[0].started || hands[1].started)) started=now;
             if(started>=0 && now-started>2) return Result.Cancel;
             if(started>=0 && hands[0].done && hands[1].done) return Result.Launch;

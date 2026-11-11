@@ -182,11 +182,13 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
     @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 0.0
 #if DYNO_DEVELOPMENT_LAUNCHER
-    @AppStorage("DYNO.Development.skyMistUpperDegrees") private var skyMistUpperDegrees = 5.0
-    @AppStorage("DYNO.Development.skyMistOpacity") private var skyMistOpacity = 0.4
-    @AppStorage("DYNO.Development.skyMistAppliedUpperDegrees") private var skyMistAppliedUpperDegrees = 5.0
-    @AppStorage("DYNO.Development.skyMistAppliedOpacity") private var skyMistAppliedOpacity = 0.4
+    @AppStorage("DYNO.Development.skyMistUpperDegrees.v2") private var skyMistUpperDegrees = -60.0
+    @AppStorage("DYNO.Development.skyMistOpacity.v2") private var skyMistOpacity = 0.0
+    @AppStorage("DYNO.Development.skyMistAppliedUpperDegrees") private var skyMistAppliedUpperDegrees = -60.0
+    @AppStorage("DYNO.Development.skyMistAppliedOpacity") private var skyMistAppliedOpacity = 0.0
     @AppStorage("DYNO.Development.skyMistAppliedAt") private var skyMistAppliedAt = 0.0
+    @AppStorage("DYNO.Development.skyMistAppliedAscent") private var skyMistAppliedAscent = 0.0
+    @AppStorage("DYNO.Development.skyMistAppliedVisible") private var skyMistAppliedVisible = false
 #endif
     var body: some View {
         ZStack {
@@ -322,6 +324,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     .accessibilityLabel("안개 위쪽 경계 각도")
                 Text("0°는 눈높이 · 음수는 아래 · 양수는 위")
                     .font(.caption).foregroundStyle(.secondary)
+                Text("−60°는 발밑 깊은 곳만 바뀝니다. 비교할 때는 경계를 0° 부근까지 올려주세요.")
+                    .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Text("안개 불투명도")
                     Spacer()
@@ -331,6 +335,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     .accessibilityLabel("하늘 안개 불투명도")
                 Text("0% 안개 없음 · 100% 짙은 안개")
                     .font(.caption).foregroundStyle(.secondary)
+                Text("0%에서는 경계를 움직여도 안개가 나타나지 않습니다.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("밧줄 상승 중 일시정지하면 완성된 하늘을 미리 봅니다. 이어하기 시 실제 상승 지점으로 돌아갑니다.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text(Date().timeIntervalSince1970 - skyMistAppliedAt < 2.5 &&
@@ -339,11 +345,15 @@ fileprivate struct DevelopmentGameMenu: View {
                      ? String(format: "배경 반영: %+.0f° · %.0f%%", skyMistAppliedUpperDegrees, skyMistAppliedOpacity * 100)
                      : "배경 반영 대기 중…")
                     .font(.caption).monospacedDigit()
+                Text(!skyMistAppliedVisible ? "표시 상태: 숲 또는 배경 대기" :
+                     skyMistAppliedAscent >= 0.99 ? "표시 상태: 완성 하늘 · 안개 조절 가능" :
+                     "표시 상태: 상승 전환 안개 · 완성 하늘 미리보기 대기")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("조절값은 이 기기에 저장됩니다.")
                     .font(.caption).foregroundStyle(.secondary)
-                Button("기본값으로 (+5° · 40%)") {
-                    skyMistUpperDegrees = 5
-                    skyMistOpacity = 0.4
+                Button("기본값으로 (−60° · 0%)") {
+                    skyMistUpperDegrees = -60
+                    skyMistOpacity = 0
                 }
             }.padding(.top, 10)
         }

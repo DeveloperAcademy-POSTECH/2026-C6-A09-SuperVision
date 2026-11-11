@@ -128,7 +128,7 @@ public static class FloatingDemoChecks
                 if (controller == null) return;
                 if (SessionState.GetBool("DYNO.Floating.PersonalizedReplay", false))
                 {
-                    command = 16;
+                    command = 1;
                     SessionState.EraseBool("DYNO.Floating.PersonalizedReplay");
                 }
                 controller.HandleCommand(command);
@@ -168,9 +168,9 @@ public static class FloatingDemoChecks
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
                     if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
-                        prepared.MainRun.Count != 30 || (command != 16 && Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.2f)>.001f))
+                        prepared.MainRun.Count != 30 || (command != 1 && Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.2f)>.001f))
                         throw new Exception("Tutorial sequence or main course length mismatch");
-                    if (command == 16 &&
+                    if (command == 1 &&
                         (!(prepared.MainRun.Layout is FloatingDemoCourse personalized) ||
                          personalized.PersonalizedTransitions.Count == 0 || view.Amplification == null))
                         throw new Exception("Personalized route or shared amplification link missing");

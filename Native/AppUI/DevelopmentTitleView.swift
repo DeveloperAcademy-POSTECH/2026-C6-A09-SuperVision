@@ -102,18 +102,13 @@ private struct GameSpaceReadiness {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("기존 개인화 코스 · 약 10.6m").foregroundStyle(.secondary)
+                        Text("개인화 부유섬 코스").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
                             .buttonStyle(.borderedProminent)
                             .disabled(opening || authorizationBlocksLaunch)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
                             AppAudio.shared.playButton()
                             Task { await startGame() }
-                        }
-                        .disabled(pending || opening || authorizationBlocksLaunch)
-                        Button("부유섬 맵 테스트") {
-                            AppAudio.shared.playButton()
-                            Task { await startGame(command: 16) }
                         }
                         .disabled(pending || opening || authorizationBlocksLaunch)
                         if authorization.requesting {
@@ -289,7 +284,7 @@ private struct GameSpaceReadiness {
               let arm = result.arm(right ? .right : .left), arm.workflowStatus == "completed",
               arm.workspace?.frameID == frame.id else { return "완료된 마비측 측정 결과를 확인할 수 없어요." }
         do {
-            try MeasuredClimbInput.select(hand: right ? "right" : "left", frameID: frame.id, boundary: arm.boundaryModel)
+            try MeasuredClimbInput.select(hand: right ? "right" : "left", frameID: frame.id, boundary: arm.boundaryModel, workspace: try JSONEncoder().encode(result))
         } catch { return "측정 결과를 게임으로 전달하지 못했어요." }
     }
 

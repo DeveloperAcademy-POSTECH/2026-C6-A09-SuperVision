@@ -60,7 +60,7 @@ private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey
 // and can leave the following attempt with tracking disabled.
 @MainActor func cancelPendingDevelopmentGameStart() {
     let defaults = UserDefaults.standard
-    if [1, 9, 10, 12, 13, 15, 16].contains(defaults.integer(forKey: "DYNO.Development.command")) {
+    if [1, 9, 10, 12, 13, 15].contains(defaults.integer(forKey: "DYNO.Development.command")) {
         defaults.removeObject(forKey: "DYNO.Development.command")
     }
     defaults.removeObject(forKey: "DYNO.Development.measuredGame")

@@ -163,9 +163,12 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             if(command!=0)PlacementDiagnostics.Mark("command", command);
 #endif
-            if (command == 1 || command == 9 || command == 10 || command == 12 || command == 13 || command == 15 || command == 16) {
+            if (command == 1 || command == 9 || command == 10 || command == 12 || command == 13 || command == 15) {
                 ReturnToTitle();
-                personalizeIslands = command == 16;
+                personalizeIslands = command == 1 || command == 9 || command == 10;
+#if UNITY_EDITOR
+                if (LegacyCourseForChecks) personalizeIslands = false;
+#endif
                 courseView.LongDemoReach = command == 15;
                 courseView.Demo = command == 12 || command == 15 || personalizeIslands ? DemoTerrain.Islands : command == 13 ? DemoTerrain.Cliff : DemoTerrain.None;
                 measuredHand = command == 9 || command == 10 ? command - 9 : -1;
@@ -248,7 +251,7 @@ namespace SuperVision.CourseStart
                 if (courseView == null) throw new InvalidOperationException("Course view missing");
                 if (personalizeIslands)
                 {
-                    workspaceSnapshot ??= PersonalizedExperiment.ReadBundledMeasurement();
+                    workspaceSnapshot ??= measuredHand < 0 ? PersonalizedExperiment.ReadBundledMeasurement() : PersonalizedExperiment.ReadSelectedMeasurement();
                     courseView.PersonalizedWorkspaceJSON = workspaceSnapshot;
                 }
                 else if (UseGeneratedCourse)
@@ -303,6 +306,7 @@ namespace SuperVision.CourseStart
                         if (floating)
                         {
                             var reach = new FloatingReachInput(input);
+                            if (measuredHand >= 0 && reach.Hand != measuredHand) throw new InvalidOperationException("측정한 손이 일치하지 않습니다.");
                             reach.PrepareCourses(longReach, token);
                             return (plan: (PersonalizedCourse)null, reach, error: (Exception)null);
                         }

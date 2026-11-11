@@ -108,6 +108,19 @@ namespace SuperVision.ExperimentalClimb {
 #endif
             throw new InvalidOperationException("내장 환측 측정 자료가 없습니다.");
         }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReadSelectedMeasurement(byte[] buffer, int capacity);
+#endif
+        public static string ReadSelectedMeasurement() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            int size = RC_ReadSelectedMeasurement(null, 0);
+            if (size > 0) {
+                var buffer = new byte[size];
+                if (RC_ReadSelectedMeasurement(buffer, size) == size) return Encoding.UTF8.GetString(buffer);
+            }
+#endif
+            throw new InvalidOperationException("이번 측정 결과를 찾을 수 없습니다.");
+        }
         public static string ReadWorkspace() {
 #if UNITY_VISIONOS && !UNITY_EDITOR
             var buffer=new byte[4*1024*1024];int size=RC_PersonalizedReadWorkspace(buffer,buffer.Length);

@@ -68,6 +68,8 @@ private struct GameSpaceReadiness {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
     @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
+    @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
+    @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @ObservedObject private var authorization = StartupARAuthorization.shared
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
@@ -99,6 +101,7 @@ private struct GameSpaceReadiness {
                 DynoSplashView()
                     .transition(.opacity)
             } else {
+                ScrollView {
                 VStack(spacing: 20) {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
@@ -111,6 +114,10 @@ private struct GameSpaceReadiness {
                             Text("터치로 잡기").tag(0)
                             Text("주먹으로 잡기").tag(1)
                         }.pickerStyle(.segmented).disabled(pending || opening)
+                        HStack {
+                            Toggle("잔디 끄기", isOn: $hideGrass)
+                            Toggle("나무 끄기", isOn: $hideTrees)
+                        }.disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
                             AppAudio.shared.playButton()
                             Task { await startGame() }
@@ -158,6 +165,7 @@ private struct GameSpaceReadiness {
                     }
                 }
                 .padding(30)
+                }
                 .frame(width: 540, height: 380)
                 .glassBackgroundEffect()
             }

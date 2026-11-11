@@ -67,6 +67,17 @@ public static class DesignerIntegrationChecks
         Check(!grass.Visible && !visuals.gameObject.activeSelf, "Environment hidden before entry");
         environment.SetReveal(1);
         Check(grass.Visible && visuals.gameObject.activeSelf, "Environment revealed");
+        var trees = new[] { visuals.Find("tree_01_fuller"), visuals.Find("tree_02") }
+            .SelectMany(t => t.GetComponentsInChildren<Renderer>(true)).ToArray();
+        Check(trees.Length > 0 && trees.All(r => r.enabled), "Authored trees initially visible");
+        environment.SetDebugVegetation(true, false);
+        Check(!grass.Visible && trees.All(r => r.enabled), "Grass can be hidden independently");
+        environment.SetDebugVegetation(false, true);
+        Check(grass.Visible && trees.All(r => !r.enabled), "Trees can be hidden independently");
+        environment.SetDebugVegetation(true, true);
+        Check(!grass.Visible && trees.All(r => !r.enabled), "Both vegetation groups can be hidden");
+        environment.SetDebugVegetation(false, false);
+        Check(grass.Visible && trees.All(r => r.enabled), "Vegetation can be restored");
         Check(visuals.GetComponentsInChildren<UnityEngine.Rendering.Volume>(true).All(v => v.enabled && v.sharedProfile != null), "Designer grade connected");
         environment.SetReveal(0);
         Check(!grass.Visible, "Instanced grass follows reverse exit");

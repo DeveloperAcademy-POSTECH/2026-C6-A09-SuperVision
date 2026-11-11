@@ -10,6 +10,9 @@ namespace SuperVision.CourseStart
     // Experimental course data, background and teammate-owned hold instances stay separate.
     public sealed class PlaceholderCourseView : MonoBehaviour
     {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentForestFlags();
+#endif
         public Material material;
         public Material gloveMaterial;
         public GameObject holdPrefab;
@@ -57,6 +60,9 @@ namespace SuperVision.CourseStart
         float floorReveal, cliffReveal, holdReveal, environmentReveal;
         public bool IsPrepared => content != null;
         public bool IsEnvironmentReady => forestEnvironment != null && EnvironmentRoot != null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+        public void SetDebugVegetation(bool hideGrass, bool hideTrees) => forestEnvironment?.SetDebugVegetation(hideGrass, hideTrees);
+#endif
         /// <summary>True only after the activated hold models have finished their one-time sizing and contact fitting.</summary>
         public bool AreHoldVisualsReady => climbRun != null && climbRun.VisualsFitted;
         /// <summary>Head/yaw frame captured for head-relative UI such as the minimap.</summary>
@@ -414,6 +420,10 @@ namespace SuperVision.CourseStart
                 Debug.LogError($"Forest scene '{environmentSceneName}' needs a ForestClimbEnvironment on ClimbEnvironmentAnchor.");
                 yield break;
             }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            int vegetationFlags = RC_DevelopmentForestFlags();
+            forestEnvironment.SetDebugVegetation((vegetationFlags & 1) != 0, (vegetationFlags & 2) != 0);
+#endif
 
             forestEnvironment.PlaceAt(content.transform.position, content.transform.rotation);
             forestEnvironment.FollowCourse(Demo == DemoTerrain.None ? content.transform : Backdrop.transform.parent);

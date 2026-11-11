@@ -146,6 +146,18 @@ public func developmentVolume(_ channel: Int32) -> Float {
     return min(1, max(0, value.floatValue))
 }
 
+@_cdecl("RC_DevelopmentForestFlags")
+public func developmentForestFlags() -> Int32 {
+#if DEBUG
+    let defaults = UserDefaults.standard
+    let hideGrass = defaults.object(forKey: "DYNO.Development.hideGrass") as? Bool ?? true
+    let hideTrees = defaults.object(forKey: "DYNO.Development.hideTrees") as? Bool ?? true
+    return (hideGrass ? 1 : 0) | (hideTrees ? 2 : 0)
+#else
+    return 0
+#endif
+}
+
 @_cdecl("RC_DevelopmentGripMode")
 public func developmentGripMode() -> Int32 {
     guard measuredGameFlowEnabled else { return 0 }

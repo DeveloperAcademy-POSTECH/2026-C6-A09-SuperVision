@@ -45,6 +45,41 @@ namespace SuperVision.CourseStart
         // Capture the input source; every direct game still uses the generated course.
         Coroutine preparation;
         CourseEntryTiming entryTiming;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentForestFlags();
+        readonly System.Collections.Generic.List<float> forestFrameTimes = new System.Collections.Generic.List<float>();
+        int forestFlags = -1;
+        double forestPollAt, forestWindowAt;
+        void MeasureForestPerformance()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now >= forestPollAt) {
+                forestPollAt = now + .5;
+                int flags = RC_DevelopmentForestFlags();
+                if (flags != forestFlags) {
+                    forestFlags = flags; forestFrameTimes.Clear(); forestWindowAt = now;
+                    Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[ForestPerf] settings grass={0} trees={1}", (flags & 1) == 0, (flags & 2) == 0);
+                }
+                courseView?.SetDebugVegetation((flags & 1) != 0, (flags & 2) != 0);
+            }
+#if DEVELOPMENT_BUILD
+            if (CurrentPhase != Phase.Playing || SystemSuspended || courseView == null || !courseView.IsEnvironmentReady) {
+                forestFrameTimes.Clear(); forestWindowAt = now; return;
+            }
+            forestFrameTimes.Add(Time.unscaledDeltaTime * 1000f);
+            if (now - forestWindowAt < 10 || forestFrameTimes.Count == 0) return;
+            float sum = 0;
+            foreach (float ms in forestFrameTimes) sum += ms;
+            forestFrameTimes.Sort();
+            int p95 = Mathf.Clamp(Mathf.CeilToInt(forestFrameTimes.Count * .95f) - 1, 0, forestFrameTimes.Count - 1);
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null,
+                "[ForestPerf] grass={0} trees={1} frames={2} avgFps={3:F1} avgFrameMs={4:F1} p95FrameMs={5:F1} windowSec={6:F1}",
+                (forestFlags & 1) == 0, (forestFlags & 2) == 0, forestFrameTimes.Count,
+                sum > 0 ? 1000f * forestFrameTimes.Count / sum : 0, sum / forestFrameTimes.Count, forestFrameTimes[p95], now - forestWindowAt);
+            forestFrameTimes.Clear(); forestWindowAt = now;
+#endif
+        }
+#endif
         bool referenceConfigured;
         string workspaceSnapshot;
         CourseHeadSample placement;
@@ -145,6 +180,9 @@ namespace SuperVision.CourseStart
         // Run after the climb motor so a final pull and timeout in one frame have a stable order.
         void LateUpdate()
         {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            MeasureForestPerformance();
+#endif
             if (!SystemSuspended && CanRetainSession) CaptureResumeAnchor();
             AdvanceSession(Time.unscaledDeltaTime);
             RefreshHandPresentation();

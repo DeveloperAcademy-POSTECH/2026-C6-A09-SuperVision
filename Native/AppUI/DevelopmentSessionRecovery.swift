@@ -59,13 +59,26 @@ import UnityFramework
         let abandon = !hasForegroundSpace || UIApplication.shared.applicationState == .background
         guard abandon else { return }
         if suspendRetainedSession() { return }
+        abandonUnretainedGame()
+    }
+    @objc private func didEnterBackground() {
+        if !restoring { _ = suspendRetainedSession() }
+    }
+    // Nothing to keep before play (preparing, countdown): close the game's controls
+    // now, and recover to the title once the app is active again.
+    private func abandonUnretainedGame() {
         policy.applicationInterrupted()
         let d = UserDefaults.standard
         if d.integer(forKey: "DYNO.Development.phase") == 3 { d.set(4, forKey: "DYNO.Development.command") }
         ReachUnityTransport.configure(right: true, running: false)
+        // After the scene callback that may have reported the interruption.
+        Task { self.closeShownGameControls() }
     }
-    @objc private func didEnterBackground() {
-        if !restoring { _ = suspendRetainedSession() }
+    private static let gameControls = ["development-cue", "development-pause", "development-game-menu"]
+    // Controls of a game that can no longer be played. Only windows still shown are
+    // closed, so this can run on every tick without repeating requests.
+    private func closeShownGameControls() {
+        for id in Self.gameControls where windows[id] == .active || windows[id] == .inactive { close?(id) }
     }
     @discardableResult private func suspendRetainedSession() -> Bool {
         let d = UserDefaults.standard
@@ -222,10 +235,22 @@ import UnityFramework
         ReachUnityTransport.configure(right: true, running: false)
         DevelopmentTitleReturn.shared.clearError()
         // Keep the hidden Title scene at its original placement throughout play.
-        for id in ["development-cue", "development-pause", "development-game-menu"] { close?(id) }
+        for id in Self.gameControls { close?(id) }
         await dismissSpace?()
         open?("rehab-settings")
         print("[DevelopmentRecovery] Native title restored; Unity cleanup queued")
+    }
+    // Unity performs the cleanup queued above on its next frames and turns hand
+    // tracking off as part of it. A measurement starts tracking only after the
+    // acknowledgment clears the key. False when Unity has not done so in time.
+    func waitForUnityCleanup(timeout: Double = 5) async -> Bool {
+        let d = UserDefaults.standard
+        let deadline = CACurrentMediaTime() + timeout
+        while d.object(forKey: "DYNO.Development.recoveryCleanup") != nil {
+            guard !Task.isCancelled, CACurrentMediaTime() < deadline else { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return true
     }
     private func tick() async {
         let d = UserDefaults.standard
@@ -242,11 +267,20 @@ import UnityFramework
             _ = suspendRetainedSession()
         }
         if suspended {
+            // A retained game can't be played, so its controls close now, even over
+            // Home. Only reopening the title waits until the app is active.
+            closeShownGameControls()
             if active, !resuming, !suspensionPresented {
                 suspensionPresented = true
-                for id in ["development-cue", "development-pause", "development-game-menu"] { close?(id) }
+                for id in Self.gameControls { close?(id) }
                 open?("rehab-settings")
             }
+            return
+        }
+        // The inactivity notification may have found the space still attached, and
+        // a later close while the app stays inactive sends no other notification.
+        if !restoring, policy.spaceLost(now: now, spaceAttached: hasForegroundSpace, transitioning: transition) {
+            if !suspendRetainedSession() { abandonUnretainedGame() }
             return
         }
         let (sensorData, received) = ReachUnityTransport.readSensors()

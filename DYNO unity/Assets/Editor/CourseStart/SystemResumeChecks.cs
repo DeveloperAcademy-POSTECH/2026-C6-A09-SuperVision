@@ -26,7 +26,7 @@ public static class SystemResumeChecks
     static Vector3 worldHold, anchor;
     static Quaternion heading;
     static string originalPersonalizedSetting;
-    static bool changedPersonalizedSetting;
+    static bool changedPersonalizedSetting, acknowledged;
     static SystemResumeChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { stage=0; timeout=Stopwatch.StartNew(); EditorApplication.update+=Tick; }
     public static void Run()
@@ -111,7 +111,15 @@ public static class SystemResumeChecks
                 controller.ObserveSystemInterruption(false,++generation);controller.HandleCommand(11);stage=6;
             } else if(stage==6&&controller.SystemResumeReady) {
                 controller.Resume();Check(!controller.SystemSuspended&&controller.CurrentPhase==DevelopmentCourseController.Phase.Results&&controller.EndReason==2,"Results reopen without starting gameplay");
-                controller.ReturnToTitle();Check(controller.RetainedSessionID==0&&!controller.SystemSuspended,"Explicit exit clears retained state");
+                // A measurement started after a system exit discards the kept game through native recovery.
+                int mask=Camera.main.cullingMask;
+                controller.ObserveSystemInterruption(false,++generation);
+                Check(controller.SystemSuspended&&Camera.main.cullingMask==0,"A kept game hides all rendering");
+                acknowledged=false;controller.RequestReturnToTitle(()=>acknowledged=true,true);
+                Check(controller.CurrentPhase==DevelopmentCourseController.Phase.Title&&controller.RetainedSessionID==0&&!controller.SystemSuspended,"Recovery cleanup clears retained state without the exit sequence");
+                Check(Camera.main.cullingMask==mask,"Recovery cleanup shows rendering again at once");
+                stage=7;
+            } else if(stage==7&&acknowledged) {
                 controller.Begin();controller.ObserveSystemInterruption(false,++generation);
                 Check(controller.CurrentPhase==DevelopmentCourseController.Phase.Title,"Interrupted preparation uses the existing safe title fallback");
                 Debug.Log("SYSTEM_RESUME_CHECKS_PASSED session="+session+" completed="+count+" height="+height+" personalized="+PersonalizedExperiment.Enabled);

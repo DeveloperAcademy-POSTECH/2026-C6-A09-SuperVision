@@ -12,11 +12,29 @@ struct DevelopmentSessionPolicy {
     private var healthyAt = 0.0
     private var sawGame = false
     private var interrupted = false
+    private var spaceMissingSince: Double?
+    private var spaceLossReported = false
+    static let spaceLossSeconds = 1.0
 
     static func isGame(_ phase: Int) -> Bool { [1, 2, 3, 5, 6, 7, 8, 9].contains(phase) }
-    mutating func begin(now: Double) { watching = true; healthyAt = now; sawGame = false; interrupted = false }
+    mutating func begin(now: Double) {
+        watching = true; healthyAt = now; sawGame = false; interrupted = false
+        spaceMissingSince = nil; spaceLossReported = false
+    }
     mutating func stop() { watching = false }
     mutating func applicationInterrupted() { if watching { interrupted = true } }
+
+    // The game's space can close while the app is inactive (over Home), after the
+    // inactivity notification found it still attached. Report a sustained loss once,
+    // whatever the app's activity: closing the game's controls is safe over Home.
+    // Short gaps while visionOS changes scenes, and our own transitions, don't count.
+    mutating func spaceLost(now: Double, spaceAttached: Bool, transitioning: Bool) -> Bool {
+        guard watching, !transitioning, !spaceAttached else { spaceMissingSince = nil; return false }
+        if spaceMissingSince == nil { spaceMissingSince = now }
+        guard !spaceLossReported, now - (spaceMissingSince ?? now) >= Self.spaceLossSeconds else { return false }
+        spaceLossReported = true
+        return true
+    }
 
     mutating func needsRecovery(now: Double, phase: Int, heartbeatFresh: Bool,
                                 appActive: Bool, spaceActive: Bool, transitioning: Bool) -> Bool {

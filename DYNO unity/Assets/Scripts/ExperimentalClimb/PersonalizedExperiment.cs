@@ -6,6 +6,7 @@ using System.IO;
 using UnityEngine;
 namespace SuperVision.ExperimentalClimb {
     public static class PersonalizedExperiment {
+        static readonly string[] FixtureNames={"wide","narrow","asymmetric","insufficient"};
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_PersonalizedSetting(int setting);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedReadWorkspace(byte[] buffer,int capacity);
@@ -72,7 +73,8 @@ namespace SuperVision.ExperimentalClimb {
         public static string FixtureName {
             get {
 #if UNITY_VISIONOS && !UNITY_EDITOR
-                return new[]{"wide","narrow","asymmetric","insufficient"}[(int)RC_PersonalizedSetting(5)];
+                int index=Mathf.Clamp(Mathf.RoundToInt(RC_PersonalizedSetting(5)),0,FixtureNames.Length-1);
+                return FixtureNames[index];
 #else
                 return Environment.GetEnvironmentVariable("DYNO_GENERATED_FIXTURE")??"wide";
 #endif
@@ -85,7 +87,7 @@ namespace SuperVision.ExperimentalClimb {
 #if UNITY_EDITOR
             if(EditorDefaultFixtureReader!=null)return EditorDefaultFixtureReader();
 #endif
-            return ReadFixture("wide");
+            return ReadFixture(FixtureName);
         }
         public static string ReadSyntheticFixture() => ReadFixture(FixtureName);
         static string ReadFixture(string name) {

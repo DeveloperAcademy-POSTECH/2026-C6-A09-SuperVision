@@ -9,6 +9,7 @@ import UIKit
 struct TitleDioramaView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scene = TitleDioramaScene()
+    @State private var layoutRevision = 0
 
     var body: some View {
         GeometryReader3D { geometry in
@@ -17,7 +18,7 @@ struct TitleDioramaView: View {
                     try scene.load()
                     content.add(scene.root)
                     scene.fit(
-                        in: content.convert(geometry.frame(in: .local), from: .local, to: .scene),
+                        in: content.convert(geometry.frame(in: .global), from: .global, to: .scene),
                         planeZ: content.convert(Point3D.zero, from: .local, to: .scene).z
                     )
                     scene.reduceMotion = reduceMotion
@@ -30,10 +31,18 @@ struct TitleDioramaView: View {
                 }
             } update: { content in
                 scene.reduceMotion = reduceMotion
+                // Read the revision here so layout changes cause RealityView to
+                // recompute its placement after SwiftUI has completed a layout pass.
+                let _ = layoutRevision
                 scene.fit(
-                    in: content.convert(geometry.frame(in: .local), from: .local, to: .scene),
+                    in: content.convert(geometry.frame(in: .global), from: .global, to: .scene),
                     planeZ: content.convert(Point3D.zero, from: .local, to: .scene).z
                 )
+            }
+            .task(id: geometry.frame(in: .global)) {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                layoutRevision += 1
             }
         }
         // Share the flat menu's layout plane; the model extends on both sides.
@@ -79,15 +88,21 @@ private final class TitleDioramaScene {
     }
 
     func fit(in frame: BoundingBox, planeZ: Float) {
-        guard modelSize.x > 0, modelSize.y > 0,
-              frame.extents.x > 0, frame.extents.y > 0 else { return }
+        guard modelSize.x.isFinite, modelSize.y.isFinite,
+              frame.center.x.isFinite, frame.center.y.isFinite, planeZ.isFinite,
+              frame.extents.x.isFinite, frame.extents.y.isFinite,
+              modelSize.x > 0, modelSize.y > 0,
+              frame.extents.x > 0, frame.extents.y > 0 else {
+            return
+        }
         let scale = min(frame.extents.x / modelSize.x, frame.extents.y / modelSize.y) * 0.90
         root.scale = SIMD3(repeating: scale)
-        // Center the visible model on the buttons' z=0 plane, rather than on
-        // the midpoint of a proposed 3D layout volume. Keep x/y placement intact.
-        root.position = SIMD3(frame.center.x, frame.center.y, planeZ)
-        // Approximately 2 points in the 300-point slot, with room on every side.
-        bobAmplitude = frame.extents.y * (2 / 300) / scale
+        // RealityView's scene origin is already centered on its own layout slot.
+        // Applying the converted window-relative x center again shifts the model
+        // outside the slot and clips it at the window edge.
+        root.position = SIMD3(0, frame.center.y, planeZ)
+        // Approximately 5 points in the 300-point slot, with room on every side.
+        bobAmplitude = frame.extents.y * (5 / 300) / scale
         animate(deltaTime: 0)
     }
 

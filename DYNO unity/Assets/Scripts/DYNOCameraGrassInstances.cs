@@ -22,6 +22,8 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
     public RenderStats LastGameStats => Visible && isActiveAndEnabled && Time.frameCount - gameStatsFrame <= 1 ? gameStats : default;
     readonly Plane[] planes = new Plane[6];
     Matrix4x4[][] worldMatrices;
+    long[] matrixVersions;
+    long worldVersion;
     Bounds[] worldBounds;
     Matrix4x4 previousWorld;
     bool cached;
@@ -80,6 +82,37 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
     void OnValidate() { cached = false; worldMatrices = null; }
     void OnEnable() { RenderPipelineManager.beginCameraRendering += Draw; }
     void OnDisable() { RenderPipelineManager.beginCameraRendering -= Draw; gameStats = default; }
+
+    static bool TranslationOnly(Matrix4x4 m) =>
+        m.m00 == 1 && m.m11 == 1 && m.m22 == 1 && m.m33 == 1 &&
+        m.m01 == 0 && m.m02 == 0 && m.m10 == 0 && m.m12 == 0 && m.m20 == 0 && m.m21 == 0 &&
+        m.m30 == 0 && m.m31 == 0 && m.m32 == 0;
+
+    void UpdateVisibleMatrices(int index, Matrix4x4 world, bool translationOnly)
+    {
+        var source = clusters[index].matrices;
+        var destination = worldMatrices[index];
+        if (destination == null || destination.Length != source.Length)
+            destination = worldMatrices[index] = new Matrix4x4[source.Length];
+        else if (matrixVersions[index] == worldVersion) return;
+
+        for (int j = 0; j < source.Length; j++)
+        {
+            var matrix = source[j];
+            if (translationOnly && matrix.m30 == 0 && matrix.m31 == 0 && matrix.m32 == 0 && matrix.m33 == 1)
+            {
+                // Rebuild from authored coordinates, not last frame's delta: no drift
+                // after long climbs, hidden intervals, or checkpoint restoration.
+                matrix.m03 += world.m03;
+                matrix.m13 += world.m13;
+                matrix.m23 += world.m23;
+                destination[j] = matrix;
+            }
+            else destination[j] = world * matrix;
+        }
+        matrixVersions[index] = worldVersion;
+    }
+
     void Draw(ScriptableRenderContext context, Camera camera)
     {
         if (camera != null && camera.cameraType == CameraType.Game) { gameStats = default; gameStatsFrame = Time.frameCount; }
@@ -92,18 +125,28 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
         if (worldMatrices == null || worldMatrices.Length != clusters.Length || cachedClusters != clusters)
         {
             worldMatrices = new Matrix4x4[clusters.Length][]; worldBounds = new Bounds[clusters.Length]; cached = false;
+            matrixVersions = new long[clusters.Length]; worldVersion = 0;
+            // Reserve every buffer once so entering a previously culled region does
+            // not allocate during climbing. Only the matrix calculations are deferred.
+            for (int i = 0; i < clusters.Length; i++)
+                if (clusters[i]?.matrices != null)
+                    worldMatrices[i] = new Matrix4x4[clusters[i].matrices.Length];
             cachedClusters = clusters;
             RebuildBatches();
         }
-        if (!cached || world != previousWorld)
+        bool translationOnly = TranslationOnly(world);
+        if (!cached || !world.Equals(previousWorld))
         {
+            worldVersion++;
             for (int i = 0; i < clusters.Length; i++)
             {
                 var c = clusters[i];
                 if (c == null || c.matrices == null) continue;
-                if (worldMatrices[i] == null || worldMatrices[i].Length != c.matrices.Length)
-                    worldMatrices[i] = new Matrix4x4[c.matrices.Length];
-                for (int j = 0; j < c.matrices.Length; j++) worldMatrices[i][j] = world * c.matrices[j];
+                if (translationOnly)
+                {
+                    worldBounds[i] = new Bounds(c.bounds.center + new Vector3(world.m03, world.m13, world.m23), c.bounds.size);
+                    continue;
+                }
                 var e = c.bounds.extents;
                 var x = world.MultiplyVector(new Vector3(e.x,0,0));
                 var y = world.MultiplyVector(new Vector3(0,e.y,0));
@@ -126,6 +169,9 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
         {
             var c = clusters[i];
             if (c == null || c.mesh == null || c.matrices == null || c.matrices.Length == 0 || !GeometryUtility.TestPlanesAABB(planes,worldBounds[i])) continue;
+            // Cull using cheap cluster bounds first. A newly visible cluster catches
+            // up to the current parent transform even if it skipped several frames.
+            UpdateVisibleMatrices(i, world, translationOnly);
             bool far = c.lod1Mesh != null && (cameraPosition - worldBounds[i].center).sqrMagnitude > lod1Distance * lod1Distance;
             stats.clusters++; stats.instances += c.matrices.Length;
             if (combine) (far ? farBatches[i] : nearBatches[i]).Append(worldMatrices[i]);

@@ -89,10 +89,14 @@ public static class ForestPlacementChecks
                         .GetField("worldMatrices", PrivateInstance).GetValue(grass);
                     var bounds = (Bounds[])typeof(DYNOCameraGrassInstances)
                         .GetField("worldBounds", PrivateInstance).GetValue(grass);
+                    var planes = GeometryUtility.CalculateFrustumPlanes(camera);
                     for (int i = 0; i < grass.clusters.Length; i++)
                     {
                         var cluster = grass.clusters[i];
-                        for (int j = 0; j < cluster.matrices.Length; j++)
+                        // Offscreen matrix calculations are deferred; culling bounds
+                        // must still track the floor for every cluster.
+                        bool visible = GeometryUtility.TestPlanesAABB(planes, bounds[i]);
+                        for (int j = 0; visible && j < cluster.matrices.Length; j++)
                         {
                             var expected = visuals.localToWorldMatrix * cluster.matrices[j];
                             for (int element = 0; element < 16; element++)

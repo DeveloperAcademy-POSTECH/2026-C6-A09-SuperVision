@@ -52,10 +52,39 @@ public static class GrassBatchingChecks
             Check(grass.LastGameStats.draws == 0, "Camera layer mask excludes grass"); camera.cullingMask = -1;
             camera.transform.position = Vector3.one * 10000; Compare(grass, draw, camera);
             Check(grass.LastGameStats.draws == 0, "Fully culled grass submits nothing");
+            CompareMotion(environment, grass, draw, camera);
             CompareImages(grass);
             Debug.Log($"GRASS_BATCHING_CHECKS_PASSED views={cases} visibility/lod/matrices/limits/hidden/layers/images");
         }
         finally { UnityEngine.Object.DestroyImmediate(camera.gameObject); }
+    }
+
+    static void CompareMotion(ForestClimbEnvironment environment, DYNOCameraGrassInstances grass,
+        Action<ScriptableRenderContext, Camera> draw, Camera camera)
+    {
+        camera.orthographic = false;
+        var root = environment.transform;
+        try
+        {
+            // Includes a sub-millimetre move, large ascent, a rotated/scaled fallback,
+            // and restoration. Compare verifies every submitted matrix against full multiplication.
+            for (int step = 0; step < 8; step++)
+            {
+                root.SetPositionAndRotation(new Vector3(step * .1f, step == 1 ? -.000001f : -step * 3f, -.2f * step),
+                    step == 4 ? Quaternion.Euler(8, 37, 0) : Quaternion.identity);
+                root.localScale = step == 4 ? new Vector3(.8f, 1.2f, .9f) : Vector3.one;
+                camera.transform.SetPositionAndRotation(root.TransformPoint(new Vector3(0, 1.6f, -2)),
+                    root.rotation * Quaternion.Euler(15, step % 2 == 0 ? 0 : 180, 0));
+                Compare(grass, draw, camera);
+            }
+            root.localScale = Vector3.one; environment.PlaceAt(Vector3.zero);
+            camera.orthographic = true; camera.orthographicSize = 100;
+            camera.transform.SetPositionAndRotation(new Vector3(0, 80, 0), Quaternion.Euler(90, 0, 0));
+            Compare(grass, draw, camera);
+            Check(grass.LastGameStats.instances == 5763, "Re-entered clusters restore all original instances");
+            Debug.Log("GRASS_MOTION_CACHE_CHECKS_PASSED translation/rotation/scale/camera-turns/checkpoint/all-matrices");
+        }
+        finally { root.localScale = Vector3.one; environment.PlaceAt(Vector3.zero); }
     }
 
     static void Compare(DYNOCameraGrassInstances grass, Action<ScriptableRenderContext, Camera> draw, Camera camera)

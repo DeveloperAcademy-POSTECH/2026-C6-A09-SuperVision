@@ -19,12 +19,14 @@ public sealed class RiverRipples : MonoBehaviour
     Renderer targetRenderer;
     MaterialPropertyBlock properties;
     MaterialPropertyBlock originalProperties;
+    int lastRenderedFrame = -1;
 #if UNITY_EDITOR
     double nextEditorUpdate;
 #endif
 
     void OnEnable()
     {
+        lastRenderedFrame = -1;
         targetRenderer = GetComponent<Renderer>();
         var meshFilter = GetComponent<MeshFilter>();
         if (meshFilter)
@@ -49,35 +51,49 @@ public sealed class RiverRipples : MonoBehaviour
         ApplyRipples();
     }
 
-    void Update()
+    void OnWillRenderObject()
     {
-        if (Application.isPlaying) ApplyRipples();
+        // URP invokes this only for cameras that render the water. Absolute time
+        // resumes the same wave phase after culling, without simulating hidden frames.
+        if (!isActiveAndEnabled || targetRenderer == null || !targetRenderer.enabled || targetRenderer.forceRenderingOff) return;
+        if (Application.isPlaying && lastRenderedFrame == Time.frameCount) return;
+        ApplyRipples();
+        lastRenderedFrame = Time.frameCount;
     }
 
 #if UNITY_EDITOR
     void UpdateInEditor()
     {
-        if (Application.isPlaying || !isActiveAndEnabled || EditorApplication.timeSinceStartup < nextEditorUpdate) return;
+        if (Application.isPlaying || !isActiveAndEnabled || targetRenderer == null || !targetRenderer.enabled ||
+            !targetRenderer.isVisible || EditorApplication.timeSinceStartup < nextEditorUpdate) return;
         nextEditorUpdate = EditorApplication.timeSinceStartup + 1.0 / 15.0;
         ApplyRipples();
         SceneView.RepaintAll();
     }
 #endif
 
-    void ApplyRipples()
+    void ApplyRipples() => ApplyRipplesAt(Time.realtimeSinceStartupAsDouble);
+
+    void ApplyRipplesAt(double time)
     {
         if (!targetRenderer) return;
-        float phase = (float)(Time.realtimeSinceStartupAsDouble * rippleSpeed);
+        float phase = (float)(time * rippleSpeed);
         targetRenderer.GetPropertyBlock(properties);
         // Move the primary normal slowly in one direction without reversing the whole surface.
         float mainU = Mathf.Repeat(phase * 0.018f, 1f);
         float mainV = Mathf.Repeat(phase * 0.032f, 1f);
         properties.SetVector(BaseMapST, new Vector4(tiling.x, tiling.y, mainU, mainV));
         properties.SetFloat(BumpScale, normalStrength * (1f + 0.24f * Mathf.Sin(phase)));
-        float du = Mathf.Repeat(-phase * 0.012f + Mathf.Sin(phase * 0.72f) * rippleAmount * 1.35f, 1f);
-        float dv = Mathf.Repeat(phase * 0.018f + Mathf.Cos(phase * 0.61f + 0.7f) * rippleAmount * 1.15f, 1f);
-        properties.SetVector(DetailMapST, new Vector4(1.55f, -1.25f, du, dv));
-        properties.SetFloat(DetailNormalScale, 0.55f * (1f + 0.45f * Mathf.Sin(phase * 0.76f + 1.1f)));
+        var material = targetRenderer.sharedMaterial;
+        // The authored water has no detail keyword. Preserve support for future detail
+        // materials, but avoid calculating values the current shader never samples.
+        if (material != null && (material.IsKeywordEnabled("_DETAIL_MULX2") || material.IsKeywordEnabled("_DETAIL_SCALED")))
+        {
+            float du = Mathf.Repeat(-phase * 0.012f + Mathf.Sin(phase * 0.72f) * rippleAmount * 1.35f, 1f);
+            float dv = Mathf.Repeat(phase * 0.018f + Mathf.Cos(phase * 0.61f + 0.7f) * rippleAmount * 1.15f, 1f);
+            properties.SetVector(DetailMapST, new Vector4(1.55f, -1.25f, du, dv));
+            properties.SetFloat(DetailNormalScale, 0.55f * (1f + 0.45f * Mathf.Sin(phase * 0.76f + 1.1f)));
+        }
         targetRenderer.SetPropertyBlock(properties);
     }
 
@@ -86,6 +102,7 @@ public sealed class RiverRipples : MonoBehaviour
 #if UNITY_EDITOR
         EditorApplication.update -= UpdateInEditor;
 #endif
-        if (targetRenderer && originalProperties != null) targetRenderer.SetPropertyBlock(originalProperties);
+        if (targetRenderer && originalProperties != null)
+            targetRenderer.SetPropertyBlock(originalProperties.isEmpty ? null : originalProperties);
     }
 }

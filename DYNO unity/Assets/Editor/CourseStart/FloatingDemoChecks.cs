@@ -12,6 +12,7 @@ public static class FloatingDemoChecks
 {
     const string Key = "DYNO.FloatingDemo.Check";
     static DevelopmentCourseController controller;
+    static FloatingEnvironmentChecks environmentChecks;
     static ClimbCourseReplay replay,mainReplay,upperReplay,stoneReplay;
     static bool secondRest,mainJump,restoredIsland,sawSinglePalm;
     static int approachPhase;
@@ -100,7 +101,8 @@ public static class FloatingDemoChecks
         var camera = new GameObject("Replay camera").AddComponent<Camera>();
         camera.gameObject.AddComponent<AudioListener>();
         camera.tag = "MainCamera";
-        camera.transform.position = Vector3.up * 1.4f;
+        camera.transform.SetPositionAndRotation(new Vector3(1, 1.4f, -2), Quaternion.Euler(0, 25, 0));
+        camera.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
         var root = new GameObject("Demo");
         var view = root.AddComponent<PlaceholderCourseView>();
         view.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/MeasurementPreviewUnlit.mat");
@@ -135,6 +137,8 @@ public static class FloatingDemoChecks
             }
             if (controller.CurrentPhase == DevelopmentCourseController.Phase.Playing)
             {
+                environmentChecks ??= new FloatingEnvironmentChecks(view, command);
+                environmentChecks.Verify();
                 if (replay == null)
                 {
                     if (view.ClimbRun.Count != 13 || view.Backdrop.SummitHold == null ||
@@ -258,9 +262,12 @@ public static class FloatingDemoChecks
             if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawSinglePalm || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
+            environmentChecks.Complete();
             if (command == 12)
             {
                 command = 15; approachPhase=0;approachAt=0;brushPassed=false;brushPhase=0;brushAt=0; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
+                environmentChecks = null;
+                Camera.main.transform.SetPositionAndRotation(new Vector3(1, 1.4f, -2), Quaternion.Euler(0, 67, 0));
                 replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restoredIsland=false; sawSinglePalm=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;

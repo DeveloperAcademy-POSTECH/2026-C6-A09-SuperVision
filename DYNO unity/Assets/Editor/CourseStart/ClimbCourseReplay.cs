@@ -15,10 +15,13 @@ public sealed class ClimbCourseReplay
     public int Acquired { get; private set; }
     public Vector3 HandPosition(int hand) => hands[hand];
     readonly Func<int, Vector3> summitContact;
-    public ClimbCourseReplay(ExperimentalClimbRun run, Func<int, Vector3> summitContact = null, int firstHold = 1)
+    readonly Action<ClimbHandFrame, ClimbHandFrame> submit;
+    public ClimbCourseReplay(ExperimentalClimbRun run, Func<int, Vector3> summitContact = null, int firstHold = 1,
+        Action<ClimbHandFrame, ClimbHandFrame> submit = null)
     {
         this.run = run;
         this.summitContact = summitContact;
+        this.submit = submit ?? run.SetSimulatedHands;
         Target = firstHold;
     }
 
@@ -35,7 +38,7 @@ public sealed class ClimbCourseReplay
                     hands[h]+=Vector3.down*.22f*dt;
                 else hands[h]=Vector3.MoveTowards(hands[h],summitContact != null ? summitContact(h) : summit.Point(h==0?.2f:.8f),.6f*dt);
             }
-            run.SetSimulatedHands(Frame(0,now),Frame(1,now));return;
+            submit(Frame(0,now),Frame(1,now));return;
         }
         // Reuse the same hand three times, then switch; alternation must not be enforced.
         int hand = (Target / 3) % 2;
@@ -79,7 +82,7 @@ public sealed class ClimbCourseReplay
                 if (Vector3.Distance(hands[hand], retreat) < .001f && run.Motor.Grips.Held(hand) < 0) { Target++; state = 0; counted = false; reacquireAttempts = 0; }
             }
         }
-        run.SetSimulatedHands(Frame(0, now), Frame(1, now));
+        submit(Frame(0, now), Frame(1, now));
     }
 
     ClimbHandFrame Frame(int hand, double now) => new ClimbHandFrame

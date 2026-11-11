@@ -5,7 +5,7 @@
 | Xcode 구성 | 아이콘 | 용도 |
 | --- | --- | --- |
 | Debug | 파란 blueprint + 노란 DEV 배지 | 개발/디버깅 |
-| Experiment | 기존 파란 blueprint + EXP 배지 | Release 설정을 복제한 최적화 실험 빌드 |
+| Experiment | 기존 파란 blueprint + EXP 배지 | 실험용 (기존 Release 설정 복제) |
 | Release | 제공받은 연두색 3D DYNO 로고 + 어두운 배경 | 배포 |
 | ReleaseForRunning / ReleaseForProfiling | Release와 동일 | Unity가 생성하는 나머지 Release 계열 |
 
@@ -15,7 +15,7 @@
 2. 평소처럼 visionOS Device 또는 Simulator로 Build합니다. 출력 폴더는 Git에 올리지 않습니다.
 3. 개발 앱은 공용 **DYNO Development** scheme을 선택합니다. 모든 동작은 Debug 구성을 사용합니다.
    정식 앱은 기본 **Unity-VisionOS** scheme을 사용합니다. Unity 기본 Run 구성인 ReleaseForRunning과 Archive 구성인 Release는 모두 3D 로고입니다. 직접 선택하려면 `Product > Scheme > Edit Scheme`에서 구성을 바꿉니다.
-4. 최적화된 실험 앱은 자동 생성되는 공용 **DYNO Experiment** scheme을 선택합니다. Run·Profile·Archive 모두 Experiment 구성을 사용합니다.
+4. 실험용 아이콘으로 빌드할 때는 자동 생성되는 공용 **DYNO Experiment** scheme을 선택합니다. Run·Profile·Archive 모두 Experiment 구성을 사용합니다.
 5. 기존 출력은 Unity의 `Tools > SuperVision > Apply SwiftUI to Existing visionOS Export...`로 갱신한 후 Xcode에서 다시 빌드합니다. 오래된 출력의 게임 코드까지 최신화하는 기능은 아닙니다.
 
 CLI 예시(출력 폴더에서):
@@ -29,6 +29,22 @@ xcodebuild -project Unity-VisionOS.xcodeproj -scheme Unity-VisionOS -configurati
 서명 팀/기기는 각 팀원의 기존 Xcode 설정을 사용합니다. Unity의 Development Build와 Xcode의 Debug/Release는 서로 다른 설정입니다. 아이콘은 **최종 Xcode 구성**으로 선택하며, `DYNO_PERSONALIZED=1` 등 실험용 내보내기 옵션도 Release 아이콘을 EXP로 바꾸지 않습니다.
 
 이 변경은 Bundle ID를 구성별로 나누지 않습니다. 같은 Bundle ID로 설치하면 기존 앱을 교체하며, 아이콘 구분만으로 세 앱이 동시에 설치되지는 않습니다. 이름·Bundle ID를 별도 지정하는 기존 실험 옵션은 유지됩니다.
+
+## 혼동하기 쉬운 점
+
+- 기본 Unity-VisionOS scheme의 Run은 ReleaseForRunning이므로 정식 로고가 나옵니다. DEV가 필요하면 DYNO Development를 선택합니다.
+- Experiment는 기존 Release의 컴파일 설정을 재사용합니다. 별도 성능 개선 로직을 추가한 것이 아니며, 아이콘 구분 자체에 최적화가 필요한 것은 아닙니다.
+- EXP 아이콘을 선택하는 것과 실험 기능을 포함하는 것은 별개입니다. 게임 내용은 Unity에서 내보낸 소스·프로필·옵션에 따라 결정됩니다.
+- Unity Development Build 체크 여부가 아이콘을 직접 고르지 않습니다. 최종 Xcode 빌드 구성이 아이콘을 결정합니다.
+- 세 아이콘은 앱 3개 동시 설치를 의미하지 않습니다. 같은 Bundle ID면 기존 앱을 교체합니다.
+
+## 아이콘 비교
+
+| Debug / DEV | Experiment / EXP | Release |
+| --- | --- | --- |
+| ![DEV](Images/BuildIcons/DYNODevelopmentIcon.png) | ![EXP](Images/BuildIcons/DYNOExperimentIcon.png) | ![Release](Images/BuildIcons/DYNOAppIcon.png) |
+
+원본 카탈로그의 레이어를 정면으로 합성한 2D 참고 이미지입니다. Vision Pro 홈 화면 캡처가 아니며 시스템의 레이어 시차·크기 보정은 표현하지 않습니다.
 
 ## 원본과 수정 위치
 

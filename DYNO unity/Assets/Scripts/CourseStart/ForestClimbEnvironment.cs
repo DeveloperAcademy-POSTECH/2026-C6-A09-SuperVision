@@ -96,13 +96,14 @@ namespace SuperVision.CourseStart
             {
                 float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
                 panoramaMaterial.SetFloat("_SkyAscent",ascent);
-                // At rest the authored skybox is the sole forest background. During
-                // ascent only the upper sky is overlaid; the forest remains visible.
+                // At rest the authored skybox is the sole forest background. The rope
+                // layer contains only clouds/sky, with coverage driven by actual ascent.
                 bool cloudsVisible=ascent>0;
                 if(panoramaDome.activeSelf!=cloudsVisible) panoramaDome.SetActive(cloudsVisible);
                 panoramaDome.transform.position=Camera.main.transform.position;
                 // The cloud transition changes the sky colour while its apparent distance stays constant.
                 panoramaDome.transform.localScale=Vector3.one*80;
+                if(visualRoot.activeSelf!=(ascent<.5f)) visualRoot.SetActive(ascent<.5f);
                 return;
             }
             if (panoramaDome == null || environmentReveal <= .001f || Camera.main == null) return;

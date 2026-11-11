@@ -8,6 +8,8 @@ Shader "DYNO/ForestPanoramaFade"
         _SkyRotationDegrees("Ascent sky rotation", Float) = 0
         _SkyTint("Ascent sky tint", Color) = (0.5, 0.5, 0.5, 1)
         _SkyExposure("Ascent sky exposure", Float) = 1
+        _SkyHorizonDegrees("Sky lower edge above horizon", Range(0, 80)) = 10
+        _SkyFeatherDegrees("Sky edge feather", Range(1, 30)) = 10
         _Reveal("Reveal", Range(0, 1)) = 0
         _SkyAscent("Sky ascent",Range(0,1))=0
         _RotationDegrees("Rotation", Float) = 0
@@ -42,6 +44,7 @@ Shader "DYNO/ForestPanoramaFade"
                 float _Exposure;
                 float _HasSkyPanorama, _SkyRotationDegrees, _SkyExposure;
                 float4 _SkyTint;
+                float _SkyHorizonDegrees, _SkyFeatherDegrees;
             CBUFFER_END
 
             Varyings vert(Attributes input)
@@ -70,14 +73,18 @@ Shader "DYNO/ForestPanoramaFade"
                     half3 atmosphere=lerp(cloud,sky,smoothstep(.42,1,_SkyAscent));
                     if (_HasSkyPanorama > 0.5)
                     {
-                        // Replace the procedural cloud AND sky colours in the existing
-                        // ascent layer. Do not introduce a later full-panorama transition.
-                        // Coverage below still follows the original ascent choreography.
+                        // Replace the procedural cloud/sky colour only above the horizon.
                         float2 skyUV = input.uv;
                         skyUV.x += _SkyRotationDegrees / 360.0;
                         atmosphere = SAMPLE_TEXTURE2D(_SkyTex, sampler_SkyTex, skyUV).rgb * _SkyTint.rgb * _SkyExposure;
                     }
-                    float coverage=smoothstep(0,.5,_SkyAscent);
+                    // Equirectangular V=.5 is the horizon, V=1 is the zenith.
+                    // Restrict the overlay to the upper sky even at full ascent;
+                    // the lower forest panorama must never be replaced by the EXR.
+                    float elevationDegrees=(input.uv.y-.5)*180.0;
+                    float skyMask=smoothstep(_SkyHorizonDegrees,
+                        _SkyHorizonDegrees+max(1.0,_SkyFeatherDegrees),elevationDegrees);
+                    float coverage=smoothstep(0,.5,_SkyAscent)*skyMask;
                     return half4(atmosphere,coverage*_Reveal);
                 }
                 // The non-device entry preview still uses the original forest dissolve.

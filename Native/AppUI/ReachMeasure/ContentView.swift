@@ -534,9 +534,23 @@ struct ContentView: View {
         session.isOpening = true
         ReachMeasurementImmersion.setMeasuring(true)
         defer { session.isOpening = false }
+        // A game kept after its space closed unexpectedly keeps Unity's camera off
+        // (DevelopmentCourseController.SuspendForSystem), which also hides the ball.
+        // Release has no resume screen, so the kept game is discarded here.
+        let recovery = DevelopmentSessionRecovery.shared
+        if recovery.suspended { await recovery.recoverToTitle() }
         switch await openMeasurementSpace() {
         case .opened:
             ReachDeviceDiagnostics.event("space opened")
+            // Unity finishes that cleanup on its first frames and stops hand tracking
+            // as part of it. Tracking starts with the session, so open it afterwards.
+            guard await recovery.waitForUnityCleanup() else {
+                ReachDeviceDiagnostics.event("previous game cleanup timed out")
+                ReachMeasurementImmersion.setMeasuring(false)
+                await dismissSpace()
+                session.phase = .setup; session.errorMessage = "이전 게임을 정리하고 있어요. 잠시 후 다시 시작해 주세요."
+                return
+            }
             session.spaceIsOpen = true
             session.mainWindowHidden = false
         case .userCancelled:

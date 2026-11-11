@@ -2,6 +2,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections;
+using System.Reflection;
+using SuperVision.Climbing;
 using SuperVision.ExperimentalClimb;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -25,7 +28,88 @@ public static class ChalkGrabRenderingChecks
                 throw new Exception("Actual grab did not paint chalk on hold " + id);
         }
         if (surfaces.Length == 0) throw new Exception("No visible hold surface for chalk check");
-        if (compareImage) CompareImage(surfaces);
+        if (compareImage)
+        {
+            VerifyCachedFrames(run.Holds[id].GetComponent<HoldFeedbackController>());
+            CompareImage(surfaces);
+        }
+    }
+
+    static void VerifyCachedFrames(HoldFeedbackController feedback)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var anchors = (IList)typeof(HoldFeedbackController).GetField("chalkAnchors", flags).GetValue(feedback);
+        var update = (Action)Delegate.CreateDelegate(typeof(Action), feedback,
+            typeof(HoldFeedbackController).GetMethod("UpdateChalkResidue", flags));
+        var child = feedback.transform; var parent = child.parent;
+        var position = child.localPosition; var rotation = child.localRotation; var scale = child.localScale;
+        var parentPosition = parent.localPosition; var parentRotation = parent.localRotation; var parentScale = parent.localScale;
+        var savedBlocks = new System.Collections.Generic.List<(Renderer renderer, MaterialPropertyBlock block)>();
+        foreach (var anchor in anchors)
+        {
+            var renderer = (Renderer)anchor.GetType().GetField("renderer").GetValue(anchor);
+            var saved = new MaterialPropertyBlock(); renderer.GetPropertyBlock(saved); savedBlocks.Add((renderer, saved));
+        }
+        var block = new MaterialPropertyBlock(); float maxDelta = 0;
+        try
+        {
+            for (int step = 0; step < 12; step++)
+            {
+                parent.localPosition = parentPosition + new Vector3(.1f * step, -.7f * step, .03f * step);
+                parent.localRotation = parentRotation * (step % 3 == 0 ? Quaternion.Euler(8, 37, -5) : Quaternion.identity);
+                parent.localScale = Vector3.Scale(parentScale, step % 3 == 0 ? new Vector3(.8f, 1.2f, .9f) : Vector3.one);
+                child.localPosition = position + Vector3.up * (step % 2 == 0 ? .000001f : .1f);
+                child.localRotation = rotation * (step % 2 == 0 ? Quaternion.Euler(12, 24, 7) : Quaternion.identity);
+                child.localScale = scale * (step % 2 == 0 ? .92f : 1f);
+                foreach (var anchor in anchors)
+                {
+                    var type = anchor.GetType();
+                    var renderer = (Renderer)type.GetField("renderer").GetValue(anchor);
+                    renderer.GetPropertyBlock(block);
+                    if (step == 11) block.Clear();
+                    block.SetVector("_ChalkCenterWS", Vector4.one * 999); // Another writer must not leave a stale center.
+                    block.SetFloat("_CacheCheckOtherOwner", 77); renderer.SetPropertyBlock(block);
+                }
+                // Repeat unchanged transforms as well as movement: both paths must preserve the old equations.
+                for (int repeat = 0; repeat < 2; repeat++)
+                {
+                    if (step == 11 && repeat == 1)
+                    {
+                        // Clearing a block without moving must restore the cached basis too.
+                        foreach (var saved in savedBlocks)
+                        {
+                            block.Clear(); block.SetFloat("_CacheCheckOtherOwner", 77);
+                            saved.renderer.SetPropertyBlock(block);
+                        }
+                    }
+                    update();
+                    foreach (var anchor in anchors)
+                    {
+                        var type = anchor.GetType();
+                        var renderer = (Renderer)type.GetField("renderer").GetValue(anchor); var frame = renderer.transform;
+                        var center = (Vector3)type.GetField("center").GetValue(anchor);
+                        var width = frame.TransformVector((Vector3)type.GetField("width").GetValue(anchor));
+                        var height = frame.TransformVector((Vector3)type.GetField("height").GetValue(anchor));
+                        renderer.GetPropertyBlock(block);
+                        var expected = new[] { (Vector4)frame.TransformPoint(center), (Vector4)width.normalized,
+                            (Vector4)height.normalized, (Vector4)Vector3.Cross(width, height).normalized,
+                            new Vector4(width.magnitude, height.magnitude, 0, 0) };
+                        var names = new[] { "_ChalkCenterWS", "_ChalkTangentWS", "_ChalkBitangentWS", "_ChalkNormalWS", "_ChalkSize" };
+                        for (int i = 0; i < names.Length; i++) maxDelta = Mathf.Max(maxDelta, (block.GetVector(names[i]) - expected[i]).magnitude);
+                        if (maxDelta > .00001f || block.GetFloat("_CacheCheckOtherOwner") != 77)
+                            throw new Exception("Cached chalk frame differs from original transform equations");
+                    }
+                }
+            }
+            Debug.Log($"CHALK_FRAME_CACHE_CHECKS_PASSED cases=24 maxVectorDelta={maxDelta} translation/rotation/scale/compression/property-ownership");
+        }
+        finally
+        {
+            parent.SetLocalPositionAndRotation(parentPosition, parentRotation); parent.localScale = parentScale;
+            child.SetLocalPositionAndRotation(position, rotation); child.localScale = scale;
+            foreach (var saved in savedBlocks) saved.renderer.SetPropertyBlock(saved.block);
+            update(); Physics.SyncTransforms();
+        }
     }
 
     static void CompareImage(Renderer[] surfaces)

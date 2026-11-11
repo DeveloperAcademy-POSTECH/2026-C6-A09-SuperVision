@@ -75,6 +75,13 @@ namespace SuperVision.ExperimentalClimb
         public bool JumpEnabled { get; set; }
         public bool LaunchPastHolds { get; set; }
         public float HeadHeight { get; set; }
+        // HMD/center-eye proxy, not a measured shoulder joint. All distances are metres.
+        public const float DefaultEstimatedShoulderDrop = .20f;
+        public float EstimatedShoulderDrop { get; set; } = DefaultEstimatedShoulderDrop;
+        public float EstimatedShoulderHeight => Finite(HeadHeight) && Finite(EstimatedShoulderDrop) && EstimatedShoulderDrop >= 0
+            ? HeadHeight - EstimatedShoulderDrop : float.NaN;
+        float chargeReferenceHeight = float.NaN;
+        public float ChargeReferenceHeight => chargeStart >= 0 ? chargeReferenceHeight : EstimatedShoulderHeight;
         public const float WeakCharge=.4f, YellowCharge=.9f, FullCharge=1.4f;
         public float MinimumPull { get; set; }
         public float ChargeSeconds { get; private set; }
@@ -90,7 +97,7 @@ namespace SuperVision.ExperimentalClimb
         readonly Vector3[] raised=new Vector3[2];
         void ClearCharge()
         {
-            pullArmed=false; chargeStart=-1; ChargeSeconds=0; lastDescent=-1; strokeTier=0;
+            chargeReferenceHeight=float.NaN; pullArmed=false; chargeStart=-1; ChargeSeconds=0; lastDescent=-1; strokeTier=0;
         }
         void BeginJump(float height)
         {
@@ -180,7 +187,7 @@ namespace SuperVision.ExperimentalClimb
                 if(Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>.06f)
                 {
                     // Keep the tier from the beginning of this stroke even if the hands
-                    // cross a charge boundary on their way down from overhead.
+                    // cross a charge boundary on their way down from the estimated shoulder line.
                     if(lastDescent<0 || now-lastDescent>.10) strokeTier=ChargeSeconds;
                     lastDescent=now;
                 }
@@ -188,7 +195,7 @@ namespace SuperVision.ExperimentalClimb
                    (raised[0].y-left.wrist.y>.018f || raised[1].y-right.wrist.y>.018f) &&
                    Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>=.18f)
                 {
-                    chargedPull.Arm(left,right,now,HeadHeight);
+                    chargedPull.Arm(left,right,now,chargeReferenceHeight);
                     armedHeight=strokeTier>=FullCharge?1f:.30f;
                     ChargeSeconds=strokeTier;
                     pullArmed=true;
@@ -207,19 +214,21 @@ namespace SuperVision.ExperimentalClimb
             if(!both) { ClearCharge(); return; }
             if(JumpEnabled)
             {
-                if(left.wrist.y>=HeadHeight && right.wrist.y>=HeadHeight)
+                float reference = ChargeReferenceHeight;
+                if(Finite(reference) && left.wrist.y>=reference && right.wrist.y>=reference)
                 {
-                    if(chargeStart<0) { chargeStart=now; raised[0]=left.wrist; raised[1]=right.wrist; }
+                    // Freeze one reference for charge, hysteresis and the entire pull.
+                    if(chargeStart<0) { chargeReferenceHeight=reference; chargeStart=now; raised[0]=left.wrist; raised[1]=right.wrist; }
                     for(int h=0;h<2;h++) if(frames[h].wrist.y>=raised[h].y) raised[h]=frames[h].wrist;
                     ChargeSeconds=(float)(now-chargeStart);
                     if(ChargeSeconds>=FullCharge)
                     {
-                        chargedPull.Arm(left,right,now,HeadHeight);
+                        chargedPull.Arm(left,right,now,chargeReferenceHeight);
                         armedHeight=1f;
                         pullArmed=true;
                     }
                 }
-                else if(Mathf.Min(left.wrist.y,right.wrist.y)<HeadHeight-.035f) ClearCharge();
+                else if(!Finite(reference) || Mathf.Min(left.wrist.y,right.wrist.y)<reference-.035f) ClearCharge();
                 if(moves[0].valid && moves[1].valid && moves[0].delta.y>0 && moves[1].delta.y>0)
                 {
                     Pull=Mathf.Max(MinimumPull,Pull-Mathf.Min(moves[0].delta.y,moves[1].delta.y));

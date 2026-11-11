@@ -65,6 +65,14 @@ public sealed class ReachSpatialProgress : IDisposable {
     Texture2D instructionTexture;
     long displayedRevision;
 #endif
+    public bool IsInstructionReady(long revision) {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        return revision > 0 && revision == displayedRevision && instructionSurface != null &&
+            instructionSurface.enabled && root != null && root.activeInHierarchy;
+#else
+        return root != null && root.activeInHierarchy;
+#endif
+    }
     // Preserve callers' lifetime accessors; both refer to the same sole panel.
     public GameObject Root => root;
     public GameObject InstructionRoot => root;

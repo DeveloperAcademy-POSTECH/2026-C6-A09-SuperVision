@@ -13,6 +13,23 @@ public enum ReachUnityTransport {
     nonisolated(unsafe) private static var instructionImage = Data()
     nonisolated(unsafe) private static var instructionRevision: Int64 = 0
 
+    nonisolated(unsafe) private static var presentationID: Int64 = 0
+    nonisolated(unsafe) private static var readyPresentationID: Int64 = 0
+
+    public static func beginPresentation() -> Int64 {
+        lock.withLock {
+            presentationID += 1
+            readyPresentationID = 0
+            return presentationID
+        }
+    }
+    public static func presentationIsReady(_ id: Int64) -> Bool {
+        lock.withLock { id > 0 && id == presentationID && id == readyPresentationID }
+    }
+    static func acknowledgePresentation(_ id: Int64) {
+        lock.withLock { if id > 0 && id == presentationID { readyPresentationID = id } }
+    }
+
     public static func publishInstructionImage(_ image: Data) -> Int64 {
         lock.withLock {
             instructionImage = image
@@ -62,3 +79,6 @@ public enum ReachUnityTransport {
 public func rcReachCopyInstructionImage(_ revision: Int64, _ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
     ReachUnityTransport.copyInstructionImage(revision, output, capacity)
 }
+
+@_cdecl("RC_ReachPresentationReady")
+public func rcReachPresentationReady(_ id: Int64) { ReachUnityTransport.acknowledgePresentation(id) }

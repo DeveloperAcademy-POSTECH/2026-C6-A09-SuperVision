@@ -9,17 +9,15 @@ import UIKit
 struct TitleDioramaView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scene = TitleDioramaScene()
+    @State private var layoutRevision = 0
 
     var body: some View {
         GeometryReader3D { geometry in
             RealityView { content in
                 do {
                     try scene.load()
+                    scene.root.isEnabled = false
                     content.add(scene.root)
-                    scene.fit(
-                        in: content.convert(geometry.frame(in: .local), from: .local, to: .scene),
-                        planeZ: content.convert(Point3D.zero, from: .local, to: .scene).z
-                    )
                     scene.reduceMotion = reduceMotion
                     scene.updates = content.subscribe(to: SceneEvents.Update.self) { [weak scene = scene] event in
                         scene?.animate(deltaTime: event.deltaTime)
@@ -30,10 +28,18 @@ struct TitleDioramaView: View {
                 }
             } update: { content in
                 scene.reduceMotion = reduceMotion
+                // Read the revision here so layout changes cause RealityView to
+                // recompute its placement after SwiftUI has completed a layout pass.
+                guard layoutRevision > 0 else { return }
                 scene.fit(
                     in: content.convert(geometry.frame(in: .local), from: .local, to: .scene),
                     planeZ: content.convert(Point3D.zero, from: .local, to: .scene).z
                 )
+            }
+            .task(id: geometry.frame(in: .global)) {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                layoutRevision += 1
             }
         }
         // Share the flat menu's layout plane; the model extends on both sides.
@@ -79,8 +85,14 @@ private final class TitleDioramaScene {
     }
 
     func fit(in frame: BoundingBox, planeZ: Float) {
-        guard modelSize.x > 0, modelSize.y > 0,
-              frame.extents.x > 0, frame.extents.y > 0 else { return }
+        guard modelSize.x.isFinite, modelSize.y.isFinite,
+              frame.center.x.isFinite, frame.center.y.isFinite, planeZ.isFinite,
+              frame.extents.x.isFinite, frame.extents.y.isFinite,
+              modelSize.x > 0, modelSize.y > 0,
+              frame.extents.x > 0, frame.extents.y > 0 else {
+            root.isEnabled = false
+            return
+        }
         let scale = min(frame.extents.x / modelSize.x, frame.extents.y / modelSize.y) * 0.90
         root.scale = SIMD3(repeating: scale)
         // Center the visible model on the buttons' z=0 plane, rather than on
@@ -89,6 +101,7 @@ private final class TitleDioramaScene {
         // Approximately 2 points in the 300-point slot, with room on every side.
         bobAmplitude = frame.extents.y * (2 / 300) / scale
         animate(deltaTime: 0)
+        root.isEnabled = true
     }
 
     func animate(deltaTime: TimeInterval) {

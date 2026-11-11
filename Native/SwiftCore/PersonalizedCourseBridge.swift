@@ -62,7 +62,15 @@ public func personalizedSetting(_ setting: Int32) -> Float {
 #if DYNO_DEVELOPMENT_LAUNCHER
         return Float(min(3, max(0, d.integer(forKey: "DYNO.Personalized.fixture"))))
 #else
-        return 0 // Fixture selection is local Debug QA only.
+        // Release title's example-course profiles currently all map to `wide`.
+        // Keeping the mapping here lets the catalog move to real measured
+        // fixtures later without changing the Unity launch protocol.
+        switch d.string(forKey: "DYNO.Release.demoFixture") {
+        case "narrow": return 1
+        case "asymmetric": return 2
+        case "insufficient": return 3
+        default: return 0 // wide
+        }
 #endif
     case 6: return 0 // Reserved. Unity chooses and captures the seed once per new game.
     default: return 0

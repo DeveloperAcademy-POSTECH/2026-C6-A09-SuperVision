@@ -21,9 +21,12 @@ private let developmentTitleMailbox = DevelopmentTitleMailbox()
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard measuredGameFlowEnabled else { return 0 }
-    let command = developmentTitleMailbox.popCommand {
+    var command = developmentTitleMailbox.popCommand {
         ReachUnityTransport.configure(right: true, running: false)
     }
+    // 16: native recovery cleanup. Nobody is watching the old game any more, so
+    // Unity returns to the title at once instead of playing the exit sequence.
+    if command == 2 && developmentTitleMailbox.isRecoveryCleanup { command = 16 }
     // A new course starts transparent; pause/resume preserves the current menu choice.
     if [1, 6, 9, 10, 12, 13, 15, 16].contains(command) {
         UserDefaults.standard.set(0.0, forKey: "DYNO.Development.cliffOpacity")

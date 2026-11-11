@@ -1,6 +1,5 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using System.Collections.Generic;
 using System;
 using SuperVision.Climbing;
@@ -31,9 +30,8 @@ namespace SuperVision.CourseStart
         public string environmentSceneName = ForestEnvironmentScene.Name;
         public Transform EnvironmentRoot { get; private set; }
         ForestClimbEnvironment forestEnvironment;
-        Scene forestEnvironmentScene;
-        AsyncOperation environmentUnloadOperation;
-        int environmentLoadVersion;
+        ForestEnvironmentLoad environmentLoad;
+        CourseEntryTiming entryTiming;
         ExperimentalClimbRun climbRun;
         readonly List<GameObject> spawnedHolds = new List<GameObject>();
         readonly Dictionary<GameObject, Vector3> holdBaseScales = new Dictionary<GameObject, Vector3>();
@@ -102,7 +100,8 @@ namespace SuperVision.CourseStart
 
         public void Prepare(CourseHeadSample placement, int measuredHand = -1)
         {
-            Clear();
+            // A placement-only preload has no course to retire. Keep its disk work.
+            if (content != null) Clear();
             camera = Camera.main;
             if (camera != null) {
                 previousFlags = camera.clearFlags; previousBackground = camera.backgroundColor;
@@ -192,8 +191,11 @@ namespace SuperVision.CourseStart
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("course-before-placement");
 #endif
-            if (!string.IsNullOrWhiteSpace(environmentSceneName))
-                StartCoroutine(LoadAuthoredEnvironment(++environmentLoadVersion));
+            PreloadEnvironment(entryTiming);
+            if (environmentLoad != null) {
+                environmentLoad.Activate();
+                StartCoroutine(BindAuthoredEnvironment(environmentLoad));
+            }
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("course-after-placement");
 #endif
@@ -363,8 +365,9 @@ namespace SuperVision.CourseStart
         /// </summary>
         public void Clear(bool preserveEntryVeil = false)
         {
+            environmentLoad?.Cancel();
+            environmentLoad = null;
             if (content == null) return;
-            environmentLoadVersion++;
             if (camera != null) {
                 camera.clearFlags = previousFlags;
                 camera.backgroundColor = previousBackground;
@@ -375,14 +378,6 @@ namespace SuperVision.CourseStart
             if (!preserveEntryVeil) DisposeEntryVeil();
             nativeSkyboxShown = false;
             forestEnvironment?.Restore();
-            if (forestEnvironmentScene.IsValid() && forestEnvironmentScene.isLoaded)
-            {
-                // Hide the previous course immediately; unloading is asynchronous and a
-                // rapid restart otherwise reuses this root at its old world position.
-                foreach (var root in forestEnvironmentScene.GetRootGameObjects()) root.SetActive(false);
-                environmentUnloadOperation = SceneManager.UnloadSceneAsync(forestEnvironmentScene);
-            }
-            forestEnvironmentScene = default;
             foreach (var item in colors) if (item.material != null) Destroy(item.material);
             colors.Clear(); spawnedHolds.Clear(); holdBaseScales.Clear(); holdRevealGates.Clear(); holdVisualsActivated = false; if (climbRun != null) { climbRun.SetPaused(true); climbRun.enabled = false; climbRun = null; } RevealProgress = 0;
             floorReveal = cliffReveal = holdReveal = environmentReveal = 0;
@@ -398,45 +393,18 @@ namespace SuperVision.CourseStart
             entryVeil = null; entryVeilMaterial = null;
         }
 
-        System.Collections.IEnumerator LoadAuthoredEnvironment(int requestVersion)
+        public void PreloadEnvironment(CourseEntryTiming timing = null)
         {
-            // A course can be restarted before additive-scene unloading completes. Always
-            // finish that operation and load a fresh authored root for the new placement.
-            if (environmentUnloadOperation != null)
-            {
-                while (!environmentUnloadOperation.isDone) yield return null;
-                environmentUnloadOperation = null;
-            }
-            var loadedScene = SceneManager.GetSceneByName(environmentSceneName);
-            if (loadedScene.IsValid() && loadedScene.isLoaded)
-            {
-                foreach (var root in loadedScene.GetRootGameObjects()) root.SetActive(false);
-                var staleUnload = SceneManager.UnloadSceneAsync(loadedScene);
-                if (staleUnload != null) while (!staleUnload.isDone) yield return null;
-                loadedScene = default;
-            }
-            if (!loadedScene.IsValid() || !loadedScene.isLoaded)
-            {
-                var operation = SceneManager.LoadSceneAsync(environmentSceneName, LoadSceneMode.Additive);
-                if (operation == null)
-                {
-                    Debug.LogError($"Forest environment scene '{environmentSceneName}' is not in the build settings.");
-                    yield break;
-                }
-                yield return operation;
-                loadedScene = SceneManager.GetSceneByName(environmentSceneName);
-            }
+            if (timing != null) entryTiming = timing;
+            if (environmentLoad == null && !string.IsNullOrWhiteSpace(environmentSceneName))
+                environmentLoad = ForestEnvironmentLoad.Begin(environmentSceneName, entryTiming);
+        }
 
-            if (requestVersion != environmentLoadVersion || content == null)
-            {
-                // A newer course may already be waiting to use this scene. It will explicitly
-                // retire any stale root before loading its own environment; do not let this
-                // cancelled coroutine unload the newer course underneath it.
-                yield break;
-            }
-
-            forestEnvironmentScene = loadedScene;
-            foreach (var root in loadedScene.GetRootGameObjects())
+        System.Collections.IEnumerator BindAuthoredEnvironment(ForestEnvironmentLoad request)
+        {
+            while (request != null && request == environmentLoad && !request.IsReady) yield return null;
+            if (request == null || request != environmentLoad || content == null) yield break;
+            foreach (var root in request.Scene.GetRootGameObjects())
             {
                 forestEnvironment = root.GetComponentInChildren<ForestClimbEnvironment>(true);
                 if (forestEnvironment != null) break;
@@ -454,6 +422,7 @@ namespace SuperVision.CourseStart
             forestEnvironment.SetFloorReveal(floorReveal);
             forestEnvironment.SetEnvironmentReveal(environmentReveal);
             if(Demo==DemoTerrain.Islands) forestEnvironment.BindSkyCourse(climbRun);
+            entryTiming?.Mark("forest-bound-to-course");
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (camera != null && environmentReveal > .001f) camera.clearFlags = CameraClearFlags.Skybox;
 #endif

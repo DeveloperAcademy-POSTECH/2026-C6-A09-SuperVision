@@ -157,3 +157,37 @@ public func developmentCliffOpacity() -> Float {
     let value = UserDefaults.standard.object(forKey: "DYNO.Development.cliffOpacity") as? NSNumber
     return min(1, max(0, value?.floatValue ?? 0))
 }
+
+// Keep this symbol in Release as well: Unity's bridge must always link, but
+// device-local development tuning must not affect production rendering.
+@_cdecl("RC_DevelopmentSkyMistSetting")
+public func developmentSkyMistSetting(_ setting: Int32) -> Float {
+    let fallback: Float = setting == 0 ? 5 : 0.4
+#if DYNO_DEVELOPMENT_LAUNCHER
+    if setting == 2 {
+        let d = UserDefaults.standard
+        return d.integer(forKey: "DYNO.Development.phase") == 6 && d.bool(forKey: "DYNO.Development.menuPresent") ? 1 : 0
+    }
+    let key = setting == 0 ? "DYNO.Development.skyMistUpperDegrees" : "DYNO.Development.skyMistOpacity"
+    let value = (UserDefaults.standard.object(forKey: key) as? NSNumber)?.floatValue ?? fallback
+    guard value.isFinite else { return fallback }
+    return setting == 0 ? min(10, max(-60, value)) : min(1, max(0, value))
+#else
+    return setting == 2 ? 0 : fallback
+#endif
+}
+
+@_cdecl("RC_DevelopmentSkyMistApplied")
+public func developmentSkyMistApplied(_ upperDegrees: Float, _ opacity: Float) {
+#if DYNO_DEVELOPMENT_LAUNCHER
+    guard upperDegrees.isFinite, opacity.isFinite else { return }
+    let d = UserDefaults.standard
+    let now = Date().timeIntervalSince1970
+    if now - d.double(forKey: "DYNO.Development.skyMistAppliedAt") < 1,
+       abs(d.double(forKey: "DYNO.Development.skyMistAppliedUpperDegrees") - Double(upperDegrees)) < 0.001,
+       abs(d.double(forKey: "DYNO.Development.skyMistAppliedOpacity") - Double(opacity)) < 0.001 { return }
+    d.set(Double(upperDegrees), forKey: "DYNO.Development.skyMistAppliedUpperDegrees")
+    d.set(Double(opacity), forKey: "DYNO.Development.skyMistAppliedOpacity")
+    d.set(now, forKey: "DYNO.Development.skyMistAppliedAt")
+#endif
+}

@@ -60,6 +60,26 @@ namespace SuperVision.CourseStart
         readonly List<Renderer> sceneryRenderers = new List<Renderer>();
         readonly List<Volume> sceneryVolumes = new List<Volume>();
         float floorReveal, environmentReveal;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern float RC_DevelopmentSkyMistSetting(int setting);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern void RC_DevelopmentSkyMistApplied(float upperDegrees, float opacity);
+        float nextMistSettingsRead;
+#endif
+        bool previewSkyMistWhilePaused;
+
+        static float MistPreviewAscent(float actualAscent, bool preview)
+            => preview && actualAscent > 0 ? 1 : actualAscent;
+
+        void ApplySkyMistSettings(float upperDegrees, float opacity)
+        {
+            if (panoramaMaterial == null) return;
+            if (!float.IsNaN(upperDegrees) && !float.IsInfinity(upperDegrees))
+                panoramaMaterial.SetFloat("_LowerSkyFogTopDegrees", Mathf.Clamp(upperDegrees, -60, 10));
+            if (!float.IsNaN(opacity) && !float.IsInfinity(opacity))
+                panoramaMaterial.SetFloat("_LowerSkyFogOpacity", Mathf.Clamp01(opacity));
+        }
 
         void OnEnable()
         {
@@ -90,12 +110,26 @@ namespace SuperVision.CourseStart
         }
         void LateUpdate()
         {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            // Unscaled polling stays active while the game is paused. Re-created
+            // environments receive the persisted values without another UI event.
+            if (panoramaMaterial != null && Time.unscaledTime >= nextMistSettingsRead)
+            {
+                nextMistSettingsRead = Time.unscaledTime + .1f;
+                ApplySkyMistSettings(RC_DevelopmentSkyMistSetting(0), RC_DevelopmentSkyMistSetting(1));
+                previewSkyMistWhilePaused = RC_DevelopmentSkyMistSetting(2) > .5f;
+                RC_DevelopmentSkyMistApplied(panoramaMaterial.GetFloat("_LowerSkyFogTopDegrees"),
+                    panoramaMaterial.GetFloat("_LowerSkyFogOpacity"));
+            }
+#endif
             if (courseAnchor != null)
                 transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
             if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
             {
                 float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
-                panoramaMaterial.SetFloat("_SkyAscent",ascent);
+                // Preview only the background while the native pause menu is visible.
+                // The rope, scenery, tracking and game progression keep their real state.
+                panoramaMaterial.SetFloat("_SkyAscent",MistPreviewAscent(ascent,previewSkyMistWhilePaused));
                 // At rest the authored skybox is the sole forest background. The rope
                 // layer contains only clouds/sky, with coverage driven by actual ascent.
                 bool cloudsVisible=ascent>0;

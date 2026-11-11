@@ -36,6 +36,12 @@ fileprivate struct GameSnapshot {
     var time: String { let t = max(0, Int(ceil(remaining))); return String(format: "%d:%02d", t / 60, t % 60) }
     var ending: String { reason == 3 ? "완등 성공!" : reason == 2 ? "시간 종료!" : "등반 종료" }
 }
+#if DYNO_DEVELOPMENT_LAUNCHER
+private let developmentPauseWidth: CGFloat = 860
+#else
+private let developmentPauseWidth: CGFloat = 520
+#endif
+
 private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey: "DYNO.Development.command") }
 @MainActor private func playedGameCommand(_ value: Int) {
     AppAudio.shared.playButton()
@@ -127,7 +133,7 @@ struct DevelopmentGameMenuWindow: View {
     @State private var visible = false
     var body: some View {
         DevelopmentGameMenu(game: game)
-            .frame(width: game.phase == 8 ? 940 : 520, height: game.phase == 8 ? 680 : 600)
+            .frame(width: game.phase == 8 ? 940 : (game.phase == 6 ? developmentPauseWidth : 520), height: game.phase == 8 ? 680 : 600)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .animation(.easeInOut(duration: 0.25), value: visible)
@@ -175,6 +181,13 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
     @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 0.0
+#if DYNO_DEVELOPMENT_LAUNCHER
+    @AppStorage("DYNO.Development.skyMistUpperDegrees") private var skyMistUpperDegrees = 5.0
+    @AppStorage("DYNO.Development.skyMistOpacity") private var skyMistOpacity = 0.4
+    @AppStorage("DYNO.Development.skyMistAppliedUpperDegrees") private var skyMistAppliedUpperDegrees = 5.0
+    @AppStorage("DYNO.Development.skyMistAppliedOpacity") private var skyMistAppliedOpacity = 0.4
+    @AppStorage("DYNO.Development.skyMistAppliedAt") private var skyMistAppliedAt = 0.0
+#endif
     var body: some View {
         ZStack {
         Group {
@@ -200,6 +213,7 @@ fileprivate struct DevelopmentGameMenu: View {
                 Text(game.ending).font(.system(size: 54, weight: .semibold))
             } else if game.phase == 6 && !cuesOnly {
                 ScrollView {
+                HStack(alignment: .top, spacing: 24) {
                 VStack(spacing: 12) {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
@@ -232,8 +246,12 @@ fileprivate struct DevelopmentGameMenu: View {
                         Button("시간 종료 표시 (모의)") { send(8) }
                     }.font(.footnote).padding(.top, 8)
 #endif
+                }.frame(maxWidth: .infinity)
+#if DYNO_DEVELOPMENT_LAUNCHER
+                skyMistControls.frame(width: 310)
+#endif
                 }.padding(28)
-                }.frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
+                }.frame(width: developmentPauseWidth, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
                     .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             } else if game.phase == 8 && !cuesOnly {
                 GameResultsView(
@@ -290,6 +308,48 @@ fileprivate struct DevelopmentGameMenu: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
         }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending || titleReturn.isPending)
     }
+#if DYNO_DEVELOPMENT_LAUNCHER
+    private var skyMistControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("하늘 안개 조절").font(.headline)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("안개 위쪽 경계")
+                    Spacer()
+                    Text(String(format: "%+.0f°", skyMistUpperDegrees)).monospacedDigit()
+                }
+                Slider(value: $skyMistUpperDegrees, in: -60...10, step: 1)
+                    .accessibilityLabel("안개 위쪽 경계 각도")
+                Text("0°는 눈높이 · 음수는 아래 · 양수는 위")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text("안개 불투명도")
+                    Spacer()
+                    Text("\(Int((skyMistOpacity * 100).rounded()))%").monospacedDigit()
+                }
+                Slider(value: $skyMistOpacity, in: 0...1, step: 0.05)
+                    .accessibilityLabel("하늘 안개 불투명도")
+                Text("0% 안개 없음 · 100% 짙은 안개")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("밧줄 상승 중 일시정지하면 완성된 하늘을 미리 봅니다. 이어하기 시 실제 상승 지점으로 돌아갑니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(Date().timeIntervalSince1970 - skyMistAppliedAt < 2.5 &&
+                     abs(skyMistAppliedUpperDegrees - skyMistUpperDegrees) < 0.1 &&
+                     abs(skyMistAppliedOpacity - skyMistOpacity) < 0.01
+                     ? String(format: "배경 반영: %+.0f° · %.0f%%", skyMistAppliedUpperDegrees, skyMistAppliedOpacity * 100)
+                     : "배경 반영 대기 중…")
+                    .font(.caption).monospacedDigit()
+                Text("조절값은 이 기기에 저장됩니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("기본값으로 (+5° · 40%)") {
+                    skyMistUpperDegrees = 5
+                    skyMistOpacity = 0.4
+                }
+            }.padding(.top, 10)
+        }
+        .accessibilityIdentifier("development.sky-mist-settings")
+    }
+#endif
     private func volume(_ title: String, value: Binding<Double>) -> some View {
         HStack(spacing: 20) {
             Text(title).font(.headline).frame(width: 60, alignment: .leading)

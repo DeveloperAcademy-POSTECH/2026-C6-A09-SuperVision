@@ -13,7 +13,18 @@ User-confirmed 2026-11-09: fill the interval between Game Start and the existing
 
 ## Implementation boundaries
 
-`DioramaEntrySequence` owns only a visual rock proxy, temporary material clones, and the existing minimap's temporary pose. It does not resize live contact geometry, alter the XR origin, or instantiate a second minimap. The proxy reuses the exact tutorial mesh and material and ends at its exact world transform. Live geometry replaces it in the same frame; the existing holds then fade in. Normal input resumes after the hand history is cleared.
+`DioramaEntrySequence` owns only a visual rock proxy, entry presentation, and the existing minimap's temporary pose. It does not resize live contact geometry, alter the XR origin, or instantiate a second minimap. The proxy reuses the exact tutorial mesh and material and ends at its exact world transform. Live geometry replaces it in the same frame; the existing holds then fade in. Normal input resumes after the hand history is cleared.
+
+### Entry guidance update — 2026-11-12
+
+- The first jump instruction changes as soon as the tutorial bar is held with both hands: **게이지가 가득 차면 아래로 당겨 점프!** It replaces a pending earlier hint immediately, without its 0.85 s exit; the existing 0.14 s opening is retained. One-hand contact does not unlock it. Jump charge, movement and launch rules are unchanged.
+- After the diorama has arrived and is touchable, wait 5 s, then fade in **디오라마를 터치하세요** over 0.6 s. These two timings are initial tuning values. The hint remains visible until touch and hides immediately on departure or cancellation. Preparation and the arrival animation do not consume the wait.
+- `DioramaEntryPresentation` replaces the full-surface brightness animation with two lime silhouette bands whose opacity and width breathe every 1.5 s. Breathing starts only after one second without a nearby hand or an active spin. During approach/spin the breathing phase stops, and the current light smoothly decays rather than snapping off. Idle time restarts after the interaction ends. Touch hides the help immediately while the remaining outline eases out during flight. Model materials, map bounds, touch distances and hand-driven rotation are unchanged.
+- A cosine target and a 0.18 s `SmoothDamp` response preserve brightness/velocity through interruptions. The 1 s idle delay is user-confirmed; the 1.5 s breathing cycle and smoothing speed are initial tuning values. Visual objects are still disposed immediately when the whole entry is cancelled or its space is lost.
+- The two outline layers share the single baked `Resources/DioramaEntryOutline.asset` mesh. They have no colliders, shadows, scene lights or full-screen post-processing. `DioramaEntryPresentationSetup.Bake` regenerates it from the current diorama prefab and smooths coincident normals. Re-bake if the prefab geometry/transforms change; runtime FBX Read/Write is not required.
+- Run `swift Tools/generate-course-entry-hints.swift <repository-absolute-path>` to regenerate the two Korean cards. Keep the existing jump texture GUID and include the new touch texture's `.meta`.
+
+See [verification results](../Tests/TUTORIAL-ENTRY-GUIDANCE.md) for Editor checks, device builds and wearer feedback.
 
 `MountainMapPublisher` explicitly permits the single map to be visible during the opening. Its head-facing rotation and progress label are suspended only during the intro, then returned to their existing behavior. The diagnostic amplification text is hidden during the opening and restored afterward. Forest ambience starts in the opening; music still begins at the existing rope ascent. No new audio assets were added.
 

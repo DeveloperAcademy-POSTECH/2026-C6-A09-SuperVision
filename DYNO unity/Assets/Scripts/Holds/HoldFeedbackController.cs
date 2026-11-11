@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
+using UnityEngine.SceneManagement;
 
 namespace SuperVision.Climbing
 {
@@ -888,6 +889,8 @@ namespace SuperVision.Climbing
             return bounds.center + normal * distance;
         }
 
+        readonly List<Collider> chalkColliders = new List<Collider>();
+
         private bool TryProjectToHoldSurface(Vector3 target, out Vector3 point, out Vector3 normal)
         {
             Camera viewCamera = Camera.main;
@@ -900,19 +903,37 @@ namespace SuperVision.Climbing
                 return false;
 
             direction /= distance;
-            RaycastHit[] hits = Physics.RaycastAll(rayOrigin, direction, distance + 2f, ~0, QueryTriggerInteraction.Ignore);
+            // Refresh only when stamping chalk, using a reusable list. This also catches
+            // nested model replacements and colliders added since the preceding stamp.
+            GetComponentsInChildren(true, chalkColliders);
+            var ray = new Ray(rayOrigin, direction);
             float closestDistance = float.PositiveInfinity;
-            foreach (RaycastHit hit in hits)
+            bool tied = false;
+            foreach (Collider collider in chalkColliders)
             {
-                Collider collider = hit.collider;
-                if (collider == null ||
-                    !(collider.transform == transform || collider.transform.IsChildOf(transform)) ||
-                    hit.distance >= closestDistance)
+                if (collider == null || !collider.enabled || collider.isTrigger || !collider.gameObject.activeInHierarchy ||
+                    collider.gameObject.scene.GetPhysicsScene() != Physics.defaultPhysicsScene ||
+                    !collider.Raycast(ray, out var hit, distance + 2f))
                     continue;
-
+                if (hit.distance == closestDistance) { tied = true; continue; }
+                if (hit.distance > closestDistance) continue;
+                tied = false;
                 closestDistance = hit.distance;
                 point = hit.point;
                 normal = hit.normal;
+            }
+            // RaycastAll's order is unspecified. Retain its existing tie choice for
+            // overlapping equal-distance surfaces instead of choosing by hierarchy order.
+            if (tied)
+            {
+                closestDistance = float.PositiveInfinity;
+                foreach (var hit in Physics.RaycastAll(rayOrigin, direction, distance + 2f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.collider == null ||
+                        !(hit.collider.transform == transform || hit.collider.transform.IsChildOf(transform)) ||
+                        hit.distance >= closestDistance) continue;
+                    closestDistance = hit.distance; point = hit.point; normal = hit.normal;
+                }
             }
             return closestDistance < float.PositiveInfinity;
         }

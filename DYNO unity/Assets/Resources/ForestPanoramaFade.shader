@@ -67,16 +67,18 @@ Shader "DYNO/ForestPanoramaFade"
                     float bank=sin(uv.x*37.7)*.014+sin(uv.x*69.1)*.007;
                     half3 cloud=half3(.77,.84,.84);
                     half3 sky=lerp(half3(.93,.95,.96),half3(.24,.58,.88),smoothstep(-.12,.38,uv.y-.5+bank));
+                    half3 atmosphere=lerp(cloud,sky,smoothstep(.42,1,_SkyAscent));
                     if (_HasSkyPanorama > 0.5)
                     {
-                        // Use the same latitude/longitude convention as the forest,
-                        // with an independently adjustable sky rotation and exposure.
+                        // Replace the procedural cloud AND sky colours in the existing
+                        // ascent layer. Do not introduce a later full-panorama transition.
+                        // Coverage below still follows the original ascent choreography.
                         float2 skyUV = input.uv;
                         skyUV.x += _SkyRotationDegrees / 360.0;
-                        sky = SAMPLE_TEXTURE2D(_SkyTex, sampler_SkyTex, skyUV).rgb * _SkyTint.rgb * _SkyExposure;
+                        atmosphere = SAMPLE_TEXTURE2D(_SkyTex, sampler_SkyTex, skyUV).rgb * _SkyTint.rgb * _SkyExposure;
                     }
                     float coverage=smoothstep(0,.5,_SkyAscent);
-                    return half4(lerp(cloud,sky,smoothstep(.42,1,_SkyAscent)),coverage*_Reveal);
+                    return half4(atmosphere,coverage*_Reveal);
                 }
                 // The non-device entry preview still uses the original forest dissolve.
                 half3 color = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).rgb;

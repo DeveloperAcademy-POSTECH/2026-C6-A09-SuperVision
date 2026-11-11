@@ -11,7 +11,27 @@ public static class PersonalizedFloatingChecks
         try
         {
             var data = ReachWorkspaceReader.Read(PersonalizedExperiment.ReadBundledMeasurement());
-            var plan = new FloatingReachInput(data);
+            var readExample = PersonalizedExperiment.BundledMeasurementReader();
+            var plan = FloatingReachInput.ForMeasuredCourse(data, 1, () => throw new Exception("Unexpected fallback"));
+            foreach (var hand in new[] { 0, 1 })
+            {
+                var side = hand == 0 ? "left" : "right";
+                var insufficient = new Result { affectedSide = side, workflowStatus = "completed",
+                    arms = new[] { new Arm { hand = side, workflowStatus = "completed",
+                        assumedRegion = new AssumedRegion { status = "insufficient" } } } };
+                var fallback = FloatingReachInput.ForMeasuredCourse(insufficient, hand, readExample);
+                fallback.PrepareCourses(false, default);
+                var pairs = fallback.PreparedCourse(false, main: true).PersonalizedTransitions;
+                if (!fallback.UsesExampleLayout || pairs.Count == 0 || pairs.Exists(pair => pair.Hand != hand))
+                    throw new Exception("Missing same-hand example layout");
+            }
+            var replay = Environment.GetEnvironmentVariable("DYNO_FLOATING_CHECK_WORKSPACE");
+            if (!string.IsNullOrEmpty(replay))
+            {
+                var measured = ReachWorkspaceReader.Read(System.IO.File.ReadAllText(replay));
+                var actual = FloatingReachInput.PrepareMeasuredCourse(measured, measured.affectedSide == "left" ? 0 : 1, false, readExample, default);
+                Debug.Log($"MEASURED_REPLAY example={actual.UsesExampleLayout} hand={actual.Hand}");
+            }
             if (plan.Hand != 1 || data.GetArm("left").assumedRegion != null)
                 throw new Exception("Expected the recorded right-hand-only fixture");
             var cancelled = new System.Threading.CancellationToken(true);

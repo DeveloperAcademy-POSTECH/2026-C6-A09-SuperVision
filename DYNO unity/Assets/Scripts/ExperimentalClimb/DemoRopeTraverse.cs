@@ -119,7 +119,6 @@ namespace SuperVision.ExperimentalClimb
             var stageWall=rocks.gameObject.AddComponent<ClimbBackdropView>();
             stageWall.BuildStageHolds(route,deck);
             MainRun.EnableSummit(stageWall);
-            MainRun.PrepareRopeTraverse();
             for(int metres=route.FinalIsland ? 10 : 5; metres<=(route.FinalIsland ? 20 : 8); metres+=5)
             {
                 float markY=route[0].position.y+metres-route.StartMetres;

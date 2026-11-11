@@ -342,14 +342,14 @@ namespace SuperVision.CourseStart
                 var cancellation = new System.Threading.CancellationTokenSource();
                 planningCancellation = cancellation;
                 var token = cancellation.Token;
+                var readExample = PersonalizedExperiment.BundledMeasurementReader();
+                int selectedHand = measuredHand;
                 var planning = System.Threading.Tasks.Task.Run(() => {
                     try {
                         var input = ReachWorkspaceReader.Read(workspace);
                         if (floating)
                         {
-                            var reach = new FloatingReachInput(input);
-                            if (measuredHand >= 0 && reach.Hand != measuredHand) throw new InvalidOperationException("측정한 손이 일치하지 않습니다.");
-                            reach.PrepareCourses(longReach, token);
+                            var reach = FloatingReachInput.PrepareMeasuredCourse(input, selectedHand, longReach, readExample, token);
                             return (plan: (PersonalizedCourse)null, reach, error: (Exception)null);
                         }
                         var plan = new PersonalizedCourse(input, seed, settings, token);
@@ -369,10 +369,12 @@ namespace SuperVision.CourseStart
                 }
                 preparedPlan = result.plan;
                 floatingReach = result.reach;
+                if (floatingReach?.UsesExampleLayout == true)
+                    PersonalizedExperiment.Status("이번 측정 범위가 부족해 예시 배치로 부유섬을 준비하고 있어요.");
             }
-            double deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
-            while(Time.realtimeSinceStartupAsDouble<deadline)
+            for (int attempt = 0; attempt < 2; attempt++)
             {
+                double deadline = Time.realtimeSinceStartupAsDouble + placementTimeoutSeconds;
                 // Read forest data while floor/head evidence settles. Activation and
                 // all placement-dependent work still wait for the existing safety gate.
                 courseView.PreloadEnvironment(entryTiming);
@@ -496,7 +498,13 @@ namespace SuperVision.CourseStart
                 // holds deliberately remain hidden so their familiar build-up starts in
                 // the already-settled forest, not behind the white transition veil.
                 entryTiming.Mark("environment-visibility-start");
-                courseView.SetFloorReveal(1); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(1);
+                courseView.SetFloorReveal(1); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0);
+                // Submit terrain, then scenery, then the final grade on separate frames behind the opaque veil.
+                courseView.SetEnvironmentReveal(.80f);
+                yield return null;
+                courseView.SetEnvironmentReveal(.95f);
+                yield return null;
+                courseView.SetEnvironmentReveal(1);
                 entryTiming.Mark("environment-visibility-complete");
                 yield return null;
                 // This measures the next Unity frame, not GPU/display completion.
@@ -517,39 +525,57 @@ namespace SuperVision.CourseStart
                 courseView.HideEntryVeil();
                 entryTiming.Mark("forest-reveal-complete");
 
-                try { courseView.ClimbRun.PrepareRopeTraverse(); }
-                catch (Exception error)
+                var segment = courseView.ClimbRun;
+                while (segment != null)
                 {
-                    PreparationFailed("floating-route", "도달 범위에 맞는 부유섬 연결을 준비하지 못했어요.", error);
-                    yield break;
+                    try { segment = segment.PrepareRopeTraverse(); }
+                    catch (Exception error)
+                    {
+                        PreparationFailed("floating-route", "도달 범위에 맞는 부유섬 연결을 준비하지 못했어요.", error);
+                        yield break;
+                    }
+                    yield return null;
                 }
                 if (courseView.Demo == DemoTerrain.Islands && dioramaEntryEnabled)
                 {
                     // Preparation already fitted all contacts; only presentation changes here.
                     controls.SetDimmed(false);
-                    var maps=GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
-                    var sceneMap=maps.BeginIntro();
-                    double mapDeadline=Time.realtimeSinceStartupAsDouble+3;
-                    while(sceneMap==null && Time.realtimeSinceStartupAsDouble<mapDeadline) {
-                        yield return null;sceneMap=maps.BeginIntro();
+                    while (EntrySequence == null && PlacementStillValid())
+                    {
+                        var maps = GetComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
+                        if (maps == null)
+                            maps = gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
+                        try
+                        {
+                            var sceneMap = maps.BeginIntro();
+                            if (sceneMap != null)
+                            {
+                                var root = new GameObject("Diorama entry sequence");
+                                root.transform.SetParent(transform, false);
+                                EntrySequence = root.AddComponent<DioramaEntrySequence>();
+                                EntrySequence.Initialize(courseView, maps, sceneMap);
+                            }
+                        }
+                        catch (Exception error)
+                        {
+                            ClearEntrySequence();
+                            maps.EndIntro();
+                            Debug.LogWarning("[DevelopmentCourse] Retrying diorama preparation: " + error);
+                        }
+                        if (EntrySequence == null)
+                            yield return new WaitForSecondsRealtime(.5f);
                     }
-                    if(sceneMap==null){PreparationFailed("diorama-missing", "디오라마를 준비하지 못했어요. 다시 시작해 주세요.");yield break;}
-                    var introRoot=new GameObject("Diorama entry sequence");
-                    introRoot.transform.SetParent(transform,false);
-                    EntrySequence=introRoot.AddComponent<DioramaEntrySequence>();
-                    bool introReady=false;
-                    try{EntrySequence.Initialize(courseView,maps,sceneMap);introReady=true;}
-                    catch(Exception error){PreparationFailed("diorama-build", error.Message, error);}
-                    if(!introReady)yield break;
+                    if (!PlacementStillValid()) { ClearPreparationAttempt(); yield return null; continue; }
                     courseAudio?.BeginClimb(forestOnly:true);
                     entryTiming.Mark("diorama-interaction-start");
-                    while(!EntrySequence.Complete && PlacementStillValid()) {
+                    while(EntrySequence!=null && !EntrySequence.Complete && PlacementStillValid()) {
                         EntrySequence.Step(courseView.ClimbRun.ReadPresentationHand(0),courseView.ClimbRun.ReadPresentationHand(1),
                             Time.realtimeSinceStartupAsDouble,Time.unscaledDeltaTime);
                         yield return null;
                     }
                     if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                     ClearEntrySequence();
+                    courseView.SetReveal(1);
                     courseView.ClimbRun.ResetTrackedHands();
                     entryTiming.Mark("diorama-interaction-complete");
                 }

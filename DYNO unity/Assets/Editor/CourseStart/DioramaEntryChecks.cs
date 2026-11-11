@@ -16,6 +16,7 @@ public static class DioramaEntryChecks
     static float waitingSeconds;
     static int scenario,step,mapID,frames,lastFrame=-1;
     static bool clearing;
+    static double resumeMapAt;
     static Vector3 cameraPosition,wallPosition,mapPosition,mapScale;
     static Quaternion cameraRotation,mapRotation;
     static string capturePath;
@@ -48,6 +49,7 @@ public static class DioramaEntryChecks
     };
     static void Begin(double now)
     {
+        if (scenario == 0) controller.GetComponent<MountainMapPublisher>().enabled = false;
         controller.HandleCommand(scenario==4?15:12);deadline=now+60;waitingSeconds=0;playingAt=0;step=0;mapID=0;
         cameraPosition=Camera.main.transform.position;cameraRotation=Camera.main.transform.rotation;
     }
@@ -81,6 +83,12 @@ public static class DioramaEntryChecks
             Check(now<deadline && controller.CurrentPhase!=DevelopmentCourseController.Phase.Error,"Entry stalled: "+scenario+" "+controller.CurrentPhase);
             Check(Vector3.Distance(Camera.main.transform.position,cameraPosition)<.00001f && Quaternion.Angle(Camera.main.transform.rotation,cameraRotation)<.001f,"Entry moved camera");
             var view=controller.courseView;var intro=controller.EntrySequence;var maps=controller.GetComponent<MountainMapPublisher>();
+            if (scenario == 0 && !maps.enabled && controller.CurrentPhase == DevelopmentCourseController.Phase.Dissolving)
+            {
+                if (resumeMapAt == 0) resumeMapAt = now + 8;
+                Check(intro == null && !view.ClimbRun.HasGrabbed, "Delayed map advanced the intro");
+                if (now >= resumeMapAt) maps.enabled = true;
+            }
             if(intro!=null)
             {
                 if(mapID==0){mapID=maps.MapRoot.GetInstanceID();wallPosition=view.Backdrop.transform.position;}

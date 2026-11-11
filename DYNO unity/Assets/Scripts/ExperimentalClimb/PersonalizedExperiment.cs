@@ -96,11 +96,20 @@ namespace SuperVision.ExperimentalClimb {
             if(asset==null)throw new InvalidOperationException("선택한 테스트 자료가 없습니다.");
             return asset.text;
         }
+        // Capture Unity's project path on the main thread. Only read the example if planning needs it.
+        public static Func<string> BundledMeasurementReader()
+        {
+#if UNITY_EDITOR
+            string path = Path.Combine(Application.dataPath, "..", "..", "Native", "Assets", "DebugGameFixtures", "measured-right.json");
+            return () => File.ReadAllText(path);
+#else
+            return ReadBundledMeasurement;
+#endif
+        }
         public static string ReadBundledMeasurement()
         {
 #if UNITY_EDITOR
-            return File.ReadAllText(Path.Combine(Application.dataPath, "..", "..",
-                "Native", "Assets", "DebugGameFixtures", "measured-right.json"));
+            return BundledMeasurementReader()();
 #elif UNITY_VISIONOS
             var buffer = new byte[4 * 1024 * 1024];
             int size = RC_PersonalizedReadBundledMeasurement(buffer, buffer.Length);

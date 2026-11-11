@@ -340,7 +340,8 @@ private struct GameSpaceReadiness {
     var sentAt: Date?
     var readiness = GameSpaceReadiness()
     var preparationFailure: String?
-    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 20 : 45) {
+    var deadline = openedAt + 20
+    while !Task.isCancelled && CACurrentMediaTime() < deadline {
         if let sentAt {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
@@ -374,6 +375,7 @@ private struct GameSpaceReadiness {
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 defaults.set(bundledMeasurement, forKey: "DYNO.Development.bundledMeasurement")
                 sentAt = Date()
+                deadline = now + 45
                 markEntry("tracking-ready-start-command")
                 defaults.set("", forKey: "DYNO.Personalized.status")
                 defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")

@@ -39,9 +39,9 @@ namespace SuperVision.ExperimentalClimb
         public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
         DemoRopeTraverse preparedRope;
-        public void PrepareRopeTraverse()
+        public ExperimentalClimbRun PrepareRopeTraverse()
         {
-            if (!(Layout is FloatingDemoCourse route) || Tutorial!=null || preparedRope!=null) return;
+            if (!(Layout is FloatingDemoCourse route) || Tutorial!=null || preparedRope!=null) return null;
             if(!route.FinalIsland)
             {
                 preparedRope=gameObject.AddComponent<DemoRopeTraverse>();
@@ -58,6 +58,7 @@ namespace SuperVision.ExperimentalClimb
                 Tutorial.JumpEnabled=true;
                 BindLongHold(Tutorial,hold);
             }
+            return preparedRope?.MainRun;
         }
         void BindLongHold(SummitTopOut action,WideHoldSurface hold)
         {

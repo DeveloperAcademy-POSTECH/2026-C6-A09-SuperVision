@@ -14,14 +14,53 @@ namespace SuperVision.ExperimentalClimb
         public int Hand { get; }
         public List<Vector3> PreparationPalms { get; } = new();
 
-        public FloatingReachInput(Result input)
+        public bool UsesExampleLayout { get; }
+        readonly bool mirrorLayout;
+
+        public static FloatingReachInput ForMeasuredCourse(Result measured, int hand, System.Func<string> readExample)
+        {
+            var arm = measured.AffectedArm;
+            if (hand < 0) return new FloatingReachInput(measured);
+            if ((measured.affectedSide == "left" ? 0 : 1) != hand)
+                throw new System.InvalidOperationException("측정한 손이 일치하지 않습니다.");
+            if (measured.workflowStatus == "completed" && arm?.workflowStatus == "completed" &&
+                arm.assumedRegion?.status == "insufficient")
+                return new FloatingReachInput(ReachWorkspaceReader.Read(readExample()), hand);
+            return new FloatingReachInput(measured);
+        }
+
+        internal sealed class UnsupportedTransition : System.InvalidOperationException
+        {
+            public UnsupportedTransition(int a, int b) : base($"환측에서 지원되는 부유석 연결이 부족합니다 ({a + 1} → {b + 1}).") { }
+        }
+
+        public static FloatingReachInput PrepareMeasuredCourse(Result input, int hand, bool longReach,
+            System.Func<string> readExample, System.Threading.CancellationToken cancellation)
+        {
+            var reach = ForMeasuredCourse(input, hand, readExample);
+            try { reach.PrepareCourses(longReach, cancellation); }
+            catch (UnsupportedTransition) when (hand >= 0 && !reach.UsesExampleLayout)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                reach = new FloatingReachInput(ReachWorkspaceReader.Read(readExample()), hand);
+                reach.PrepareCourses(longReach, cancellation);
+            }
+            return reach;
+        }
+
+        public FloatingReachInput(Result input) : this(input, null) { }
+
+        FloatingReachInput(Result input, int? exampleHand)
         {
             var arm = input?.GetArm(input.affectedSide);
             if (input?.workflowStatus != "completed" || input.frame == null ||
                 arm?.workflowStatus != "completed" || arm.assumedRegion?.status != "partialCandidate")
                 throw new System.InvalidOperationException("완료된 환측 도달 범위와 증폭 경계가 필요합니다.");
             Input = input;
-            Hand = input.affectedSide == "left" ? 0 : 1;
+            int sourceHand = input.affectedSide == "left" ? 0 : 1;
+            Hand = exampleHand ?? sourceHand;
+            UsesExampleLayout = exampleHand.HasValue;
+            mirrorLayout = Hand != sourceHand;
             queries = new AssumedReachRegionReader.PreparedQueries(arm.assumedRegion);
             var center = Flip(arm.assumedRegion.center.Vector);
             PreparationPalms.Add(center);
@@ -53,7 +92,8 @@ namespace SuperVision.ExperimentalClimb
             return course;
         }
 
-        static Vector3 Flip(Vector3 point) => new Vector3(point.x, point.y, -point.z);
+        Vector3 Flip(Vector3 point) => new Vector3(mirrorLayout ? -point.x : point.x, point.y, -point.z);
+        public Vector3 LayoutDirection(Vector3 direction) => mirrorLayout ? new Vector3(-direction.x, direction.y, direction.z) : direction;
 
         public bool Supports(Vector3 point) =>
             queries.Query(Flip(point), Input.frame.id).State == "assumedReachable";
@@ -177,6 +217,7 @@ namespace SuperVision.ExperimentalClimb
                 var anchor = holds[a].position;
                 var direction = PersonalizedCourse.AuthoredDirections[
                     (PersonalizedTransitions.Count + (FinalIsland ? 2 : 0)) % PersonalizedCourse.AuthoredDirections.Length];
+                direction = ReachPlan.LayoutDirection(direction);
                 // The floating stage has no fixed pull stop. Register its A anchor to
                 // the closest viable measured palm in X/Z at the planning stage.
                 float bestFit = float.PositiveInfinity;
@@ -196,7 +237,7 @@ namespace SuperVision.ExperimentalClimb
                     start = palm;
                 }
                 if (length <= 0)
-                    throw new System.InvalidOperationException($"환측에서 지원되는 부유석 연결이 부족합니다 ({a + 1} → {b + 1}).");
+                    throw new FloatingReachInput.UnsupportedTransition(a, b);
                 Vector3 offset = anchor + direction * length - holds[b].position;
                 // Translate whole groups and preserve all later authored gaps.
                 for (int index = b; index < Count; index++)

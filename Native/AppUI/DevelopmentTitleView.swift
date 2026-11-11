@@ -389,7 +389,7 @@ private struct GameSpaceReadiness {
 
 // Authorization can be requested in the title window. Data-provider ownership stays
 // with the existing measurement / Unity immersive sessions; this session never runs providers.
-@MainActor private final class StartupARAuthorization: ObservableObject {
+@MainActor final class StartupARAuthorization: ObservableObject {
     static let shared = StartupARAuthorization()
     @Published private(set) var requesting = false
     @Published private(set) var denied = false

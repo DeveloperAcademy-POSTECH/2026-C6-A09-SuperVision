@@ -33,6 +33,26 @@ namespace SuperVision.ExperimentalClimb
                 }
         }
 
+        readonly Dictionary<(bool Long, bool Main, bool Final, bool Stone), FloatingDemoCourse> courses = new();
+        public void PrepareCourses(bool longReach, System.Threading.CancellationToken cancellation)
+        {
+            foreach (var key in new[] {
+                (longReach, false, false, false), (longReach, true, false, false),
+                (longReach, true, true, false), (longReach, true, false, true)
+            })
+            {
+                cancellation.ThrowIfCancellationRequested();
+                courses.Add(key, new FloatingDemoCourse(key.Item1, key.Item2, key.Item3, key.Item4, this, cancellation));
+            }
+        }
+
+        public FloatingDemoCourse PreparedCourse(bool longReach, bool main = false, bool final = false, bool stone = false)
+        {
+            if (!courses.TryGetValue((longReach, main, final, stone), out var course))
+                throw new System.InvalidOperationException("부유섬 배치 사전 계산이 완료되지 않았습니다.");
+            return course;
+        }
+
         static Vector3 Flip(Vector3 point) => new Vector3(point.x, point.y, -point.z);
 
         public bool Supports(Vector3 point) =>
@@ -60,7 +80,7 @@ namespace SuperVision.ExperimentalClimb
         public int StartMetres => FinalIsland ? 10 : 0;
         public bool LongReach { get; }
         public FloatingReachInput ReachPlan { get; }
-        public List<(int A, int B, int Hand, float SupportedRise, Vector3 Start)> PersonalizedTransitions { get; } = new();
+        public List<(int A, int B, int Hand, float SupportedLength, Vector3 Start)> PersonalizedTransitions { get; } = new();
         public const float JumpDeck = 1.65f;
         public const float Depth = .46f;
         public int HandFor(int hold)
@@ -83,7 +103,7 @@ namespace SuperVision.ExperimentalClimb
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
         public CliffFacet FacetFor(int i) => Facets[groups[i]];
         public Vector3 TranslationFor(int hold) => translations[hold];
-        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false,bool approachStone=false, FloatingReachInput reachPlan=null)
+        public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false,bool approachStone=false, FloatingReachInput reachPlan=null, System.Threading.CancellationToken cancellation=default)
         {
             this.approachStone=approachStone;
             LongReach=longReach;
@@ -135,7 +155,7 @@ namespace SuperVision.ExperimentalClimb
                     }
             }
             if (MainCourse && ReachPlan != null)
-                PlacePersonalizedTransitions();
+                PlacePersonalizedTransitions(cancellation);
             for(int g=0;g<Facets.Count;g++)
             {
                 var f=Facets[g];
@@ -147,64 +167,45 @@ namespace SuperVision.ExperimentalClimb
             Bounds=bounds;
         }
 
-        void PlacePersonalizedTransitions()
+        void PlacePersonalizedTransitions(System.Threading.CancellationToken cancellation)
         {
-            // Prefer the authored X/Z and use a supported affected-hand
-            // preparation point and stroke to size each vertical gap.
-            const float step = .005f;
-            const float minimumRise = .10f;
             for (int group = 1; group < Facets.Count; group++)
             {
                 int b = Facets[group].First;
                 if (!challenge[b] || group % 3 != 2) continue;
                 int a = b - 1;
-                Vector3 across = holds[b].position - holds[a].position;
+                var anchor = holds[a].position;
+                var direction = PersonalizedCourse.AuthoredDirections[
+                    (PersonalizedTransitions.Count + (FinalIsland ? 2 : 0)) % PersonalizedCourse.AuthoredDirections.Length];
+                // The floating stage has no fixed pull stop. Register its A anchor to
+                // the closest viable measured palm in X/Z at the planning stage.
+                float bestFit = float.PositiveInfinity;
+                float length = 0, supported = 0;
                 Vector3 start = default;
-                float best = 0;
-                float target = 0;
-                Vector3 targetDelta = default;
-                // Keep the authored horizontal direction where supported. For a
-                // short reach, narrow the lateral/depth gap before rejecting it.
-                for (int horizontal = 4; horizontal >= 0 && target < minimumRise; horizontal--)
+                foreach (var palm in ReachPlan.PreparationPalms)
                 {
-                    Vector3 line = across * (horizontal / 4f);
-                    foreach (var preparation in ReachPlan.PreparationPalms)
-                    {
-                        for (float rise = .65f; rise > best + step; rise -= step)
-                        {
-                            float reserved = Mathf.Min(.55f, rise * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve);
-                            if (reserved < minimumRise) break;
-                            var delta = new Vector3(line.x, reserved, line.z);
-                            if (!SupportsTransition(preparation, new Vector3(line.x, rise, line.z)) ||
-                                !SupportsTransition(preparation, delta)) continue;
-                            best = rise;
-                            target = reserved;
-                            targetDelta = delta;
-                            start = preparation;
-                            break;
-                        }
-                    }
+                    cancellation.ThrowIfCancellationRequested();
+                    float fit = (palm.x-anchor.x)*(palm.x-anchor.x) + (palm.z-anchor.z)*(palm.z-anchor.z);
+                    if (fit > bestFit) continue;
+                    float ray = PersonalizedCourse.SupportedRayLength(palm, direction, ReachPlan.Supports);
+                    float reserved = ray * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve;
+                    if (reserved * direction.y < .10f || (fit == bestFit && reserved <= length)) continue;
+                    bestFit = fit;
+                    supported = ray;
+                    length = reserved;
+                    start = palm;
                 }
-                if (target < minimumRise)
+                if (length <= 0)
                     throw new System.InvalidOperationException($"환측에서 지원되는 부유석 연결이 부족합니다 ({a + 1} → {b + 1}).");
-                Vector3 offset = targetDelta - across;
+                Vector3 offset = anchor + direction * length - holds[b].position;
                 // Translate whole groups and preserve all later authored gaps.
                 for (int index = b; index < Count; index++)
                 {
                     holds[index] = new Pose(holds[index].position + offset, holds[index].rotation);
                     translations[index] += offset;
                 }
-                PersonalizedTransitions.Add((a, b, ReachPlan.Hand, best, start));
+                PersonalizedTransitions.Add((a, b, ReachPlan.Hand, supported, start));
             }
-        }
-
-        bool SupportsTransition(Vector3 start, Vector3 delta)
-        {
-            int steps = Mathf.CeilToInt(delta.magnitude / .02f);
-            for (int index = 1; index <= steps; index++)
-                if (!ReachPlan.Supports(start + delta * (index / (float)steps)))
-                    return false;
-            return true;
         }
 
         public Mesh BuildIslands(float summit)

@@ -248,7 +248,6 @@ namespace SuperVision.CourseStart
                 if (personalizeIslands)
                 {
                     workspaceSnapshot ??= PersonalizedExperiment.ReadBundledMeasurement();
-                    floatingReach = new FloatingReachInput(ReachWorkspaceReader.Read(workspaceSnapshot));
                     courseView.PersonalizedWorkspaceJSON = workspaceSnapshot;
                 }
                 else if (UseGeneratedCourse)
@@ -276,7 +275,7 @@ namespace SuperVision.CourseStart
                 PreparationFailed(code, message, error); yield break;
             }
             PersonalizedCourse preparedPlan = null;
-            if (UseGeneratedCourse)
+            if (UseGeneratedCourse || personalizeIslands)
             {
                 if (!referenceConfigured)
                 {
@@ -285,6 +284,8 @@ namespace SuperVision.CourseStart
                     courseView.courseSeed = PersonalizedExperiment.CourseSeed;
                     referenceConfigured = true;
                 }
+                bool floating = personalizeIslands;
+                bool longReach = courseView.LongDemoReach;
                 var workspace = workspaceSnapshot;
                 var seed = courseView.courseSeed;
                 var settings = new GeneratedCourseSettings {
@@ -297,11 +298,18 @@ namespace SuperVision.CourseStart
                 var token = cancellation.Token;
                 var planning = System.Threading.Tasks.Task.Run(() => {
                     try {
-                        var plan = new PersonalizedCourse(ReachWorkspaceReader.Read(workspace), seed, settings, token);
+                        var input = ReachWorkspaceReader.Read(workspace);
+                        if (floating)
+                        {
+                            var reach = new FloatingReachInput(input);
+                            reach.PrepareCourses(longReach, token);
+                            return (plan: (PersonalizedCourse)null, reach, error: (Exception)null);
+                        }
+                        var plan = new PersonalizedCourse(input, seed, settings, token);
                         token.ThrowIfCancellationRequested();
                         PersonalizedExperiment.ValidateMapping(workspace, plan);
-                        return (plan, error: (Exception)null);
-                    } catch (Exception error) { return (plan: (PersonalizedCourse)null, error); }
+                        return (plan, reach: (FloatingReachInput)null, error: (Exception)null);
+                    } catch (Exception error) { return (plan: (PersonalizedCourse)null, reach: (FloatingReachInput)null, error); }
                 });
                 while (!planning.IsCompleted) yield return null;
                 planningCancellation = null;
@@ -313,6 +321,7 @@ namespace SuperVision.CourseStart
                     yield break;
                 }
                 preparedPlan = result.plan;
+                floatingReach = result.reach;
             }
             double deadline=Time.realtimeSinceStartupAsDouble+placementTimeoutSeconds;
             while(Time.realtimeSinceStartupAsDouble<deadline)

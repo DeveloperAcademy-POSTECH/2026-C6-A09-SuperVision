@@ -126,7 +126,7 @@ namespace SuperVision.CourseStart
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
             IClimbLayout layout;
             if (Demo != DemoTerrain.None)
-                layout = new FloatingDemoCourse(LongDemoReach, reachPlan: floatingReach);
+                layout = floatingReach != null ? floatingReach.PreparedCourse(LongDemoReach) : new FloatingDemoCourse(LongDemoReach);
             else if (preparedPlan != null)
                 layout = preparedPlan;
             else if (string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON))

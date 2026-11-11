@@ -85,10 +85,14 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
-            var route = new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse, reachPlan: tutorial.ReachPlan);
+            var route = tutorial.ReachPlan != null
+                ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, final: tutorial.MainCourse)
+                : new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
             if(tutorial.MainCourse)
             {
-                var stone=new FloatingDemoCourse(tutorial.LongReach,true,approachStone:true,reachPlan:tutorial.ReachPlan);
+                var stone = tutorial.ReachPlan != null
+                    ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, stone: true)
+                    : new FloatingDemoCourse(tutorial.LongReach,true,approachStone:true);
                 var frame=new GameObject("Summit departure holds");
                 frame.transform.SetParent(transform,false);
                 frame.SetActive(false);

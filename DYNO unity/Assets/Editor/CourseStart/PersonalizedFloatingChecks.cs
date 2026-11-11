@@ -14,16 +14,26 @@ public static class PersonalizedFloatingChecks
             var plan = new FloatingReachInput(data);
             if (plan.Hand != 1 || data.GetArm("left").assumedRegion != null)
                 throw new Exception("Expected the recorded right-hand-only fixture");
+            var cancelled = new System.Threading.CancellationToken(true);
+            try { plan.PrepareCourses(false, cancelled); throw new Exception("Cancellation ignored"); }
+            catch (OperationCanceledException) {}
+            System.Threading.Tasks.Task.Run(() => plan.PrepareCourses(false, default)).GetAwaiter().GetResult();
             foreach (bool final in new[] { false, true })
             {
                 var baseline = new FloatingDemoCourse(mainCourse: true, finalIsland: final);
-                var route = new FloatingDemoCourse(mainCourse: true, finalIsland: final, reachPlan: plan);
+                var route = plan.PreparedCourse(false, main: true, final: final);
+                if (!ReferenceEquals(route, plan.PreparedCourse(false, main: true, final: final)))
+                    throw new Exception("Runtime must reuse the precomputed route");
                 if (route.PersonalizedTransitions.Count == 0) throw new Exception("No personalized transitions");
+                int pairIndex = final ? 2 : 0;
                 foreach (var pair in route.PersonalizedTransitions)
                 {
                     var a = route[pair.A].position;
                     var delta = route[pair.B].position - a;
                     var start = pair.Start;
+                    var direction = PersonalizedCourse.AuthoredDirections[pairIndex++ % PersonalizedCourse.AuthoredDirections.Length];
+                    var expected = direction * (pair.SupportedLength * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve);
+                    if ((delta - expected).magnitude > .00001f) throw new Exception("B missed its measured target from A");
                     if (pair.Hand != plan.Hand) throw new Exception("Unexpected transition hand");
                     int samples = Mathf.CeilToInt(delta.magnitude / .02f);
                     for (int sample = 0; sample <= samples; sample++)
@@ -31,7 +41,7 @@ public static class PersonalizedFloatingChecks
                             throw new Exception("Unsupported personalized transition sample");
                     if (route.FacetFor(pair.A) == route.FacetFor(pair.B))
                         throw new Exception("Challenge must cross facets");
-                    Debug.Log($"REACH_PAIR final={final} A={pair.A} B={pair.B} hand={pair.Hand} old={baseline[pair.B].position.y-baseline[pair.A].position.y:F3} new={delta.y:F3} supported={pair.SupportedRise:F3}");
+                    Debug.Log($"REACH_PAIR final={final} A={pair.A} B={pair.B} hand={pair.Hand} old={baseline[pair.B].position.y-baseline[pair.A].position.y:F3} new={delta.y:F3} supported={pair.SupportedLength:F3}");
                 }
                 foreach (var f in route.Facets)
                     for (int i = f.First; i < f.First + f.Count; i++)

@@ -25,6 +25,16 @@ public enum PersonalizedWorkspaceStore {
         return best.1
     }
 }
+@_cdecl("RC_PersonalizedReadBundledMeasurement")
+public func personalizedReadBundledMeasurement(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+    guard let buffer, capacity > 0,
+          let url = Bundle.main.url(forResource: "measured-right", withExtension: "json",
+                                    subdirectory: "DebugGameFixtures"),
+          let data = try? Data(contentsOf: url), data.count <= capacity else { return 0 }
+    data.copyBytes(to: buffer, count: data.count)
+    return Int32(data.count)
+}
+
 @_cdecl("RC_PersonalizedReadWorkspace")
 public func personalizedReadWorkspace(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
     guard let buffer, capacity > 1,

@@ -162,7 +162,21 @@ import Observation
         let resultSelection: Int
         let demo: Bool
     }
+    private var sentClosedSpaceDisplay = false
+
     private func publishDisplay() {
+        if !session.spaceIsOpen {
+            guard !sentClosedSpaceDisplay else { return }
+            publishedReview = nil
+            presentationID = 0
+            presentationAttempt = nil
+            if let empty = try? JSONEncoder().encode(UnityDisplayFrame()) {
+                ReachUnityTransport.render(empty)
+                sentClosedSpaceDisplay = true
+            }
+            return
+        }
+        sentClosedSpaceDisplay = false
         let review = ReachPathReview.shared
         if session.spaceIsOpen, review.inOriginalSpace, let paths = review.result {
             if publishedReview?.key != paths.key || publishedReview?.selection != review.selection {

@@ -67,7 +67,6 @@ private struct GameSpaceReadiness {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.openImmersiveSpace) private var openSpace
-    @AppStorage("DYNO.Development.gripMode") private var gripMode = 0
     @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
     @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
@@ -106,14 +105,10 @@ private struct GameSpaceReadiness {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("긴 코스 · 약 10.6m").foregroundStyle(.secondary)
+                        Text("개인화 부유섬 코스").foregroundStyle(.secondary)
                         Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
                             .buttonStyle(.borderedProminent)
                             .disabled(opening || authorizationBlocksLaunch)
-                        Picker("개발용 잡기 방식", selection: $gripMode) {
-                            Text("터치로 잡기").tag(0)
-                            Text("주먹으로 잡기").tag(1)
-                        }.pickerStyle(.segmented).disabled(pending || opening)
                         HStack {
                             Toggle("잔디 끄기", isOn: $hideGrass)
                             Toggle("나무 끄기", isOn: $hideTrees)
@@ -121,11 +116,6 @@ private struct GameSpaceReadiness {
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
                             AppAudio.shared.playButton()
                             Task { await startGame() }
-                        }
-                        .disabled(pending || opening || authorizationBlocksLaunch)
-                        Button("부유섬 맵 테스트") {
-                            AppAudio.shared.playButton()
-                            Task { await startGame(command: 12) }
                         }
                         .disabled(pending || opening || authorizationBlocksLaunch)
                         if authorization.requesting {
@@ -256,13 +246,8 @@ private struct GameSpaceReadiness {
         guard !opening && !pending else { return }
         opening = true; launchError = nil
         defer { opening = false }
-        do {
-            let fixture = command == 1 ? try DebugMeasuredGameInput.load() : nil
-            launchError = await openClimbingGame(result: fixture, directCommand: command,
-                usesBundledMeasurement: fixture != nil, openSpace: openSpace, dismissSpace: dismissSpace)
-        } catch {
-            launchError = "내장 측정 자료를 준비하지 못했어요. 앱을 다시 빌드한 뒤 시도해 주세요."
-        }
+        launchError = await openClimbingGame(result: nil, directCommand: command,
+            openSpace: openSpace, dismissSpace: dismissSpace)
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }
@@ -318,7 +303,7 @@ private struct GameSpaceReadiness {
               let arm = result.arm(right ? .right : .left), arm.workflowStatus == "completed",
               arm.workspace?.frameID == frame.id else { return "완료된 마비측 측정 결과를 확인할 수 없어요." }
         do {
-            try MeasuredClimbInput.select(hand: right ? "right" : "left", frameID: frame.id, boundary: arm.boundaryModel)
+            try MeasuredClimbInput.select(hand: right ? "right" : "left", frameID: frame.id, boundary: arm.boundaryModel, workspace: try JSONEncoder().encode(result))
         } catch { return "측정 결과를 게임으로 전달하지 못했어요." }
     }
 
@@ -355,7 +340,8 @@ private struct GameSpaceReadiness {
     var sentAt: Date?
     var readiness = GameSpaceReadiness()
     var preparationFailure: String?
-    while !Task.isCancelled && CACurrentMediaTime() < openedAt + (sentAt == nil ? 20 : 45) {
+    var deadline = openedAt + 20
+    while !Task.isCancelled && CACurrentMediaTime() < deadline {
         if let sentAt {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
@@ -389,6 +375,7 @@ private struct GameSpaceReadiness {
                 defaults.set(result != nil, forKey: "DYNO.Development.measuredGame")
                 defaults.set(bundledMeasurement, forKey: "DYNO.Development.bundledMeasurement")
                 sentAt = Date()
+                deadline = now + 45
                 markEntry("tracking-ready-start-command")
                 defaults.set("", forKey: "DYNO.Personalized.status")
                 defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")

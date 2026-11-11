@@ -60,22 +60,31 @@ public enum ReachBoundaryStore {
 // value across in-game restarts; a missing boundary means ordinary 1:1 hand tracking.
 public enum MeasuredClimbInput {
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var selected: (hand: Int32, model: ReachBoundaryModel?)?
+    nonisolated(unsafe) private static var selected: (hand: Int32, model: ReachBoundaryModel?, workspace: Data?)?
 
-    public static func select(hand: String, frameID: String, boundary: ReachBoundaryModel?) throws {
+    public static func select(hand: String, frameID: String, boundary: ReachBoundaryModel?, workspace: Data? = nil) throws {
         guard hand == "left" || hand == "right", !frameID.isEmpty else { throw ReachBoundaryError.invalid("measured arm") }
         if let boundary {
             try boundary.validate()
             guard boundary.hand == hand, boundary.frameID == frameID else { throw ReachBoundaryError.invalid("measured frame") }
         }
-        lock.withLock { selected = (hand == "left" ? 0 : 1, boundary?.isUsable == true ? boundary : nil) }
+        lock.withLock { selected = (hand == "left" ? 0 : 1, boundary?.isUsable == true ? boundary : nil, workspace) }
     }
+
+    static var workspace: Data? { lock.withLock { selected?.workspace } }
 
     static func install(hand: Int32) -> Int32 {
         let input = lock.withLock { selected }
         guard let input, input.hand == hand else { return -1 }
         return ReachAmplificationRuntime.install(input.model)
     }
+}
+
+@_cdecl("RC_ReadSelectedMeasurement")
+public func readSelectedMeasurement(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+    guard let data = MeasuredClimbInput.workspace, let size = Int32(exactly: data.count) else { return 0 }
+    if let buffer, capacity >= size { data.copyBytes(to: buffer, count: data.count) }
+    return size
 }
 
 @_cdecl("RC_ReachAmpLoadSelected")

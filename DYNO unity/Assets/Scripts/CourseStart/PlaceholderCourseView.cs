@@ -105,7 +105,7 @@ namespace SuperVision.CourseStart
             valid = true, hasHorizontalForward = true, pose = placement
         }, measuredHand);
 
-        public void Prepare(CourseHeadSample placement, int measuredHand = -1)
+        public void Prepare(CourseHeadSample placement, int measuredHand = -1, PersonalizedCourse preparedPlan = null, FloatingReachInput floatingReach = null)
         {
             // A placement-only preload has no course to retire. Keep its disk work.
             if (content != null) Clear();
@@ -130,9 +130,19 @@ namespace SuperVision.CourseStart
             content = new GameObject("Development placeholder course");
             content.transform.SetParent(transform, false);
             if (holdPrefab == null) throw new InvalidOperationException("Hold_Base prefab missing");
-            IClimbLayout layout = Demo != DemoTerrain.None ? (IClimbLayout)new FloatingDemoCourse(LongDemoReach) : string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON) ? (IClimbLayout)new SeededClimbLayout(courseSeed, courseSettings) :
-                new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON),courseSeed,generatedSettings);
-            if(layout is PersonalizedCourse mapped)PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON,mapped);
+            IClimbLayout layout;
+            if (Demo != DemoTerrain.None)
+                layout = floatingReach != null ? floatingReach.PreparedCourse(LongDemoReach) : new FloatingDemoCourse(LongDemoReach);
+            else if (preparedPlan != null)
+                layout = preparedPlan;
+            else if (string.IsNullOrWhiteSpace(PersonalizedWorkspaceJSON))
+                layout = new SeededClimbLayout(courseSeed, courseSettings);
+            else
+            {
+                var generated = new PersonalizedCourse(SuperVision.ReachData.ReachWorkspaceReader.Read(PersonalizedWorkspaceJSON), courseSeed, generatedSettings);
+                PersonalizedExperiment.ValidateMapping(PersonalizedWorkspaceJSON, generated);
+                layout = generated;
+            }
             // Align the generated cliff's lowest edge to the captured real floor. This keeps
             // the starting holds coherent with the user while removing the floating gap.
             float cliffBaseLocalY = layout.Bounds.min.y - cliffStyle.bottomMargin;
@@ -179,19 +189,19 @@ namespace SuperVision.CourseStart
                 Gloves = content.AddComponent<VirtualGlovePresenter>();
                 Gloves.Initialize(leftGlovePrefab, rightGlovePrefab, gloveMaterial != null ? gloveMaterial : material);
                 // #44: paretic glove amplified toward the measured reach boundary (device only).
-                if (Demo == DemoTerrain.None)
+                if (Demo == DemoTerrain.None || floatingReach != null)
                 {
-                Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
-                Transform amplificationFrame = content.transform;
-                if (measuredHand >= 0)
-                {
-                    // The measured palm boundary is head-relative; the course root is floor-aligned.
-                    amplificationFrame = new GameObject("Measured reach frame").transform;
-                    amplificationFrame.SetParent(content.transform, false);
-                    amplificationFrame.SetPositionAndRotation(PlacementPose.position, PlacementPose.rotation);
-                }
-                Amplification.Initialize(amplificationFrame, climbRun, material, PersonalizedWorkspaceJSON, measuredHand);
-                Gloves.SetMapping(Amplification);
+                    Amplification = content.AddComponent<SuperVision.ReachAmplification.ReachAmplificationLink>();
+                    Transform amplificationFrame = content.transform;
+                    if (measuredHand >= 0 || Demo != DemoTerrain.None)
+                    {
+                        // The measured palm boundary is head-relative; the course root is floor-aligned.
+                        amplificationFrame = new GameObject("Measured reach frame").transform;
+                        amplificationFrame.SetParent(content.transform, false);
+                        amplificationFrame.SetPositionAndRotation(PlacementPose.position, PlacementPose.rotation);
+                    }
+                    Amplification.Initialize(amplificationFrame, climbRun, material, PersonalizedWorkspaceJSON, measuredHand);
+                    Gloves.SetMapping(Amplification);
                 }
             }
             SetReveal(0);

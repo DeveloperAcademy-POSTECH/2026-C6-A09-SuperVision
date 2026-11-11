@@ -34,9 +34,10 @@ namespace SuperVision.CourseStart
 
         public void Initialize(PlaceholderCourseView view, MountainMapPublisher maps, MountainMapSceneView sceneMap)
         {
-            course=view; publisher=maps; map=sceneMap;
+            course=view; publisher=maps;
             course.Amplification?.SetDebugPresentation(false);
-            if(map==null || course.Backdrop?.SurfaceMesh==null) throw new InvalidOperationException("Intro visuals are not ready");
+            if(sceneMap==null || course.Backdrop?.SurfaceMesh==null) throw new InvalidOperationException("Intro visuals are not ready");
+            map=sceneMap;
             finalMapPosition=map.transform.position; finalMapRotation=map.transform.rotation; finalMapScale=map.transform.localScale;
             var wall=course.Backdrop.transform;
             finalRockPosition=wall.position; finalRockRotation=wall.rotation; finalRockScale=wall.lossyScale;
@@ -111,7 +112,6 @@ namespace SuperVision.CourseStart
             if(CurrentStage==Stage.Arriving)
             {
                 float t=Ease(age/.8f);
-                course.SetFloorReveal(1);course.SetEnvironmentReveal(1);
                 rockMaterial.SetFloat("_Opacity",t);
                 SetMiniature(0,Mathf.Max(.001f,1.30f*Ease(Mathf.InverseLerp(.25f,.8f,age))));
                 if(age>=.8f){rockMaterial.SetFloat("_ZWrite",1);rockMaterial.renderQueue=2000;Next(Stage.WaitingForTouch);}

@@ -37,7 +37,7 @@ namespace SuperVision.CourseStart
         [Min(0f), SerializeField] float ambientIntensity = 1f;
 
         [Header("Course-floor placement")]
-        [Tooltip("Moves the forest floor vertically to the climbing course's fixed floor reference. The terrain's authored scale and X/Z position stay unchanged.")]
+        [Tooltip("Moves the entire forest visual root (terrain, grass, trees, river and props) vertically to the course's fixed floor reference, preserving authored relative placement and scale.")]
         [SerializeField] bool alignFloorToCliffBase = true;
         [Tooltip("Small vertical adjustment after the floor is aligned to the cliff base.")]
         [SerializeField] float floorOffset;
@@ -106,16 +106,12 @@ namespace SuperVision.CourseStart
         public void BindSkyCourse(ExperimentalClimbRun run)
         {
             demoRun=run;
-            // These five set-dressing meshes expose their open undersides above the forest floor.
-            foreach(var r in sceneryRenderers)
-                if(r!=null && (r.name.EndsWith("boulder") || r.name.EndsWith("outcrop")))
-                    r.gameObject.SetActive(false);
         }
         void LateUpdate()
         {
             UpdateGrading(environmentReveal >= .999f);
             if (courseAnchor != null)
-                transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
+                PlaceAt(courseAnchor.position);
             if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
             {
                 float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
@@ -229,9 +225,13 @@ namespace SuperVision.CourseStart
         }
 
         /// <summary>Places the authored environment beside the course without re-scaling it.</summary>
-        public void PlaceAt(Vector3 position, Quaternion rotation)
+        public void PlaceAt(Vector3 position)
         {
-            transform.SetPositionAndRotation(position, rotation);
+            // Native Terrain renders in world-aligned axes even if its Transform is
+            // rotated. Rotate neither it nor its authored companion meshes/instances:
+            // otherwise the grass/river move onto a different painted heightmap patch.
+            // The climbing wall keeps the captured head yaw in its separate course root.
+            transform.SetPositionAndRotation(position, Quaternion.identity);
         }
 
         /// <summary>Keeps the additive scene aligned with the currently generated course.</summary>
@@ -239,7 +239,7 @@ namespace SuperVision.CourseStart
         {
             courseAnchor = anchor;
             if (courseAnchor != null)
-                transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
+                PlaceAt(courseAnchor.position);
         }
 
         IEnumerator AlignToCliffWhenBuilt(ClimbBackdropView cliff)
@@ -252,6 +252,8 @@ namespace SuperVision.CourseStart
             if (alignFloorToCliffBase)
             {
                 var floorWorldY = FloorHeightAt(floorReferenceWorld);
+                // All authored scenery shares this offset, including the parent's matrix
+                // used by instanced grass. Never move Terrain_Blockout independently.
                 visualRoot.transform.position += Vector3.up * (floorReferenceWorld.y - floorWorldY + floorOffset);
             }
 

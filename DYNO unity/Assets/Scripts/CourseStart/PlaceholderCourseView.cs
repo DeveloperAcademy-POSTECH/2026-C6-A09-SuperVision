@@ -425,8 +425,9 @@ namespace SuperVision.CourseStart
             forestEnvironment.SetDebugVegetation((vegetationFlags & 1) != 0, (vegetationFlags & 2) != 0);
 #endif
 
-            forestEnvironment.PlaceAt(content.transform.position, content.transform.rotation);
-            forestEnvironment.FollowCourse(Demo == DemoTerrain.None ? content.transform : Backdrop.transform.parent);
+            // Locomotion lowers the world instead of moving the tracked camera. The
+            // forest must share that frame in every course, or it rides up with the player.
+            forestEnvironment.FollowCourse(Backdrop.transform.parent);
             EnvironmentRoot = forestEnvironment.transform;
             forestEnvironment.AnchorToCliff(Backdrop);
             forestEnvironment.SetFloorReveal(floorReveal);

@@ -30,8 +30,6 @@ public static class SuperVisionVisionOSPostprocessor
     private const string AppBundleIdentifier = "com.SuperVision.DYNO";
     // Direct dummy-course launcher code is compiled only in Xcode's Debug configuration.
     private const string DevelopmentLauncherCompilationCondition = "DYNO_DEVELOPMENT_LAUNCHER";
-    private static string AppIconName => Environment.GetEnvironmentVariable("DYNO_PERSONALIZED") == "1"
-        ? "DYNOExperimentIcon" : "DYNOAppIcon";
 
     private sealed class SwiftSource
     {
@@ -237,9 +235,10 @@ public static class SuperVisionVisionOSPostprocessor
             Path.Combine(repoRoot, "Native/Assets/DebugGameFixtures"),
             "SuperVision/DebugGameFixtures", appTarget);
 
-        SyncAssetCatalog(project, exportRoot,
-            Path.Combine(repoRoot, "Native/Assets/" + AppIconName + ".xcassets"),
-            "SuperVision/" + AppIconName + ".xcassets", appTarget);
+        foreach (string icon in DynoBuildIcons.Catalogs)
+            SyncAssetCatalog(project, exportRoot,
+                Path.Combine(repoRoot, "Native/Assets/" + icon + ".xcassets"),
+                "SuperVision/" + icon + ".xcassets", appTarget);
         SyncFolderReference(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/AppAudio"),
             "SuperVision/AppAudio", appTarget);
@@ -276,6 +275,7 @@ public static class SuperVisionVisionOSPostprocessor
 
         // Write Xcode project once, after registration. Keep generated Unity @main intact.
         project.WriteToFile(pbxPath);
+        DynoBuildIcons.WriteSchemes(exportRoot);
         if (newEntry != oldEntry) File.WriteAllText(entrypoints[0], newEntry);
 
         // Do not double-register Swift native plugins imported by Unity.
@@ -362,14 +362,14 @@ public static class SuperVisionVisionOSPostprocessor
         PlistElementDict icons = plist.root.values.ContainsKey("CFBundleIcons")
             ? plist.root["CFBundleIcons"].AsDict()
             : plist.root.CreateDict("CFBundleIcons");
-        icons.SetString("CFBundlePrimaryIcon", AppIconName);
+        icons.SetString("CFBundlePrimaryIcon", "$(ASSETCATALOG_COMPILER_APPICON_NAME)");
         string temporaryInfo = infoPath + ".dyno-identity.tmp";
         File.WriteAllText(temporaryInfo, plist.WriteToString());
         File.Replace(temporaryInfo, infoPath, null);
 
         project.SetBuildProperty(appTarget, "PRODUCT_BUNDLE_IDENTIFIER", personalized ? "com.dyno.personalized18" :
             floatingDemo ? "dev.supervision.floatingdemo" : AppBundleIdentifier);
-        project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", AppIconName);
+        DynoBuildIcons.Configure(project, appTarget);
     }
 
     private static void ConfigureDevelopmentLauncherCompilation(PBXProject project, string appTarget, string frameworkTarget)

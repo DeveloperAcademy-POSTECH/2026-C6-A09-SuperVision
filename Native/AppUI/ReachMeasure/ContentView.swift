@@ -468,9 +468,9 @@ struct ContentView: View {
                         review.leaveSpace()
                         session.spaceIsOpen = false
                     }
-                    measurement.reset()
-                    chosenHand = nil
-                    ReachMeasurementWindowRoute.shared.resumesMeasurement = false
+                    measurement.reset() // 게임이 정상적으로 시작되면 측정을 초기화
+                    chosenHand = nil // 손 선택 초기화
+                    ReachMeasurementWindowRoute.shared.resumesMeasurement = false // false면 창의 내용이 build 유형에 따라 바뀜
                     if !hasGame { dismissWindow(id: "rehab-settings") }
                 }
             }

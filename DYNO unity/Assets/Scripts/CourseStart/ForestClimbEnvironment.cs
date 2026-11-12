@@ -19,6 +19,8 @@ namespace SuperVision.CourseStart
         [Header("Forest sky")]
         [Tooltip("360 equirectangular skybox used while the climbing course is revealed.")]
         [SerializeField] Material skybox;
+        [Tooltip("360 sky panorama revealed during rope ascent; independent of the forest skybox.")]
+        [SerializeField] Material ascentSkybox;
 
         [Header("Atmosphere")]
         [SerializeField] bool applyFog;
@@ -324,6 +326,15 @@ namespace SuperVision.CourseStart
             panoramaDome.AddComponent<MeshFilter>().sharedMesh = panoramaMesh;
             panoramaMaterial = new Material(shader);
             panoramaMaterial.SetTexture("_MainTex", texture);
+            var skyTexture = ascentSkybox != null ? ascentSkybox.GetTexture("_MainTex") : null;
+            panoramaMaterial.SetFloat("_HasSkyPanorama", skyTexture != null ? 1 : 0);
+            if (skyTexture != null)
+            {
+                panoramaMaterial.SetTexture("_SkyTex", skyTexture);
+                panoramaMaterial.SetFloat("_SkyRotationDegrees", ascentSkybox.GetFloat("_Rotation"));
+                panoramaMaterial.SetColor("_SkyTint", ascentSkybox.GetColor("_Tint"));
+                panoramaMaterial.SetFloat("_SkyExposure", ascentSkybox.GetFloat("_Exposure"));
+            }
             panoramaMaterial.SetFloat("_RotationDegrees", skybox.HasProperty("_Rotation") ? skybox.GetFloat("_Rotation") : 0);
             // Preserve the authored Skybox/Panoramic values verbatim. This panorama is an
             // EXR already imported in the project's display colour space; doubling the

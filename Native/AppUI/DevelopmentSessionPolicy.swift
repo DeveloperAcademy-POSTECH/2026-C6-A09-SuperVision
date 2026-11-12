@@ -5,6 +5,9 @@
 //  Created by Minjae Kwon on 11/5/26.
 //
 import Foundation
+#if canImport(UnityFramework)
+import UnityFramework
+#endif
 
 // Native recovery must keep working when Unity's player loop has stopped.
 struct DevelopmentSessionPolicy {

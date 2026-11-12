@@ -93,20 +93,28 @@ struct ProductionTitleView: View {
 
     var body: some View {
         Group {
-            if hiddenForGame {
-                Color.clear
-            } else if showSplash {
-                DynoSplashView()
-                    .transition(.opacity)
-            } else if !startupAuthorizationFinished {
-                startupAuthorizationSurface
+            if recovery.suspended {
+                // Sized by the panel itself. The window bar sits under the window
+                // bounds, so the 760×720 title area would leave it far below the panel.
+                retainedGamePanel
             } else {
-                titleSurface
+                Group {
+                    if hiddenForGame {
+                        Color.clear
+                    } else if showSplash {
+                        DynoSplashView()
+                            .transition(.opacity)
+                    } else if !startupAuthorizationFinished {
+                        startupAuthorizationSurface
+                    } else {
+                        titleSurface
+                    }
+                }
+                // Keep the window size stable while the splash fades out and the
+                // permission panel is replaced by the title; only opacity should change.
+                .frame(width: 760, height: 720)
             }
         }
-        // Keep the window size stable while the splash fades out and the
-        // permission panel is replaced by the title; only opacity should change.
-        .frame(width: 760, height: 720)
         .preferredColorScheme(.dark)
         .allowsHitTesting(!hiddenForGame)
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
@@ -200,6 +208,48 @@ struct ProductionTitleView: View {
                     .padding(.trailing, 20)
             }
         }
+    }
+
+    // Shown on return after the player left a game (Digital Crown, Home). The paused
+    // course, progress and time stay in this process's memory until the player resumes
+    // or returns to the title; nothing is written to disk.
+    private var retainedGamePanel: some View {
+        let showsResults = recovery.suspendedPhase == 8
+        return VStack(spacing: 18) {
+            Text(showsResults ? "게임 결과가 남아 있어요" : "게임이 일시정지되었어요")
+                .font(.title.bold())
+            Text(showsResults ? "결과 화면으로 돌아가 확인할 수 있어요." : "하던 코스를 그대로 이어서 할 수 있어요.")
+                .foregroundStyle(.secondary)
+            if !showsResults {
+                Text(String(format: "남은 시간 %d:%02d", recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+            }
+            VStack(spacing: 14) {
+                menuButton(showsResults ? "결과로 돌아가기" : "이어서 플레이", systemImage: "play.fill") {
+                    Task { await recovery.resumeRetained { await openSpace(id: "CompositorSpace") } }
+                }
+                menuButton("타이틀로 돌아가기", systemImage: "house.fill") {
+                    panel = .title
+                    selectedProfile = nil
+                    Task { await recovery.recoverToTitle() }
+                }
+            }
+            .frame(width: 400)
+            .padding(.top, 8)
+            .disabled(recovery.resuming)
+            if recovery.resuming {
+                ProgressView("게임 공간과 추적을 준비하고 있어요…")
+            } else if let error = recovery.resumeError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(36)
+        .frame(width: 560, height: 420)
+        .glassBackgroundEffect(in: .rect(cornerRadius: 34), displayMode: .always)
     }
 
     private var startupAuthorizationSurface: some View {

@@ -10,6 +10,7 @@ import UnityFramework
 
 fileprivate struct GameSnapshot {
     let phase: Int
+    let environmentReady: Bool
     let countdown: Int
     let checkpointFlag: Bool
     let ropePhase: Int
@@ -23,6 +24,7 @@ fileprivate struct GameSnapshot {
     init() {
         let d = UserDefaults.standard
         phase = d.integer(forKey: "DYNO.Development.phase")
+        environmentReady = d.bool(forKey: DevelopmentPausePolicy.environmentReadyKey)
         countdown = d.integer(forKey: "DYNO.Development.countdown")
         checkpointFlag = d.bool(forKey: "DYNO.Development.showCheckpointFlag")
         ropePhase = d.integer(forKey: "DYNO.Development.ropePhase")
@@ -110,8 +112,10 @@ struct DevelopmentPausePanel: View {
             }.buttonStyle(.plain).glassBackgroundEffect(in: .capsule)
                 .disabled(!DevelopmentPausePolicy.canInteract(game.phase))
         }.foregroundStyle(.white).frame(width: 188)
-            .opacity(DevelopmentPausePolicy.isVisible(game.phase) ? 1 : 0)
-            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
+            .opacity(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady) ? 1 : 0)
+            .allowsHitTesting(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
+            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25),
+                       value: DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
             .opacity(appeared ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
             .persistentSystemOverlays(.visible)

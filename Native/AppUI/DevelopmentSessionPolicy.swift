@@ -86,8 +86,8 @@ struct DevelopmentSceneActivityPolicy {
 struct DevelopmentControlsPolicy {
     private var missingAt: Double?
     private var lastRescue = -Double.infinity
-    mutating func surfaceToRestore(now: Double, phase: Int, canRestore: Bool, hasControls: Bool) -> String? {
-        guard canRestore, DevelopmentSessionPolicy.isGame(phase), !hasControls else {
+    mutating func surfaceToRestore(now: Double, phase: Int, environmentReady: Bool, canRestore: Bool, hasControls: Bool) -> String? {
+        guard canRestore, DevelopmentPausePolicy.isVisible(phase, environmentReady: environmentReady), !hasControls else {
             missingAt = nil; return nil
         }
         if missingAt == nil { missingAt = now }

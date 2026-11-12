@@ -14,6 +14,9 @@ namespace SuperVision.CourseStart
         public enum Phase { Title, Preparing, Countdown, Playing, Error, Dissolving, Paused, Ending, Results, Starting, Calibrating }
         public Phase CurrentPhase { get; private set; }
         public int Countdown { get; private set; }
+        // Set only after the forest's entry veil has gone and a frame has elapsed.
+        // Scene activation alone still leaves the player looking at the white cover.
+        public bool EnvironmentPresented { get; private set; }
         public float RemainingSeconds { get; private set; } = 180;
         public int EndReason { get; private set; } // 1=quit, 2=timeout, 3=completed
         public bool SimulatedEnd { get; private set; }
@@ -141,6 +144,7 @@ namespace SuperVision.CourseStart
         }
         bool PlacementStillValid()=>placement.StillUsable(ReadPlacementSample());
         void ClearPreparationAttempt() {
+            EnvironmentPresented = false;
             ClearEntrySequence();
             courseAudio?.StopClimb();
             if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
@@ -160,12 +164,13 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishEnvironmentReady(int ready);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSessionV2(float remaining, int reason, int completed, int total, int simulated, int ropePhase, int seconds, int checkpointFlag);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentInterruptionGeneration();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishRetention(int session, int generation, int ready, int suspended);
-        void Start() { RC_DevelopmentPublish(0, 0); }
+        void Start() { RC_DevelopmentPublishEnvironmentReady(0); RC_DevelopmentPublish(0, 0); }
         void ReadNativeCommands()
         {
             ObserveSystemInterruption(UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady(), RC_DevelopmentInterruptionGeneration());
@@ -213,6 +218,8 @@ namespace SuperVision.CourseStart
             RC_DevelopmentPublishSessionV2(RemainingSeconds, EndReason, courseView?.ClimbRun?.CourseUsed ?? 0,
                 courseView?.ClimbRun?.CourseCount ?? 0, SimulatedEnd ? 1 : 0,
                 courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (rope.Resting ? 1 : (int)rope.Phase + 1) : 0, courseView?.Demo == DemoTerrain.None ? 180 : 300, courseView?.ClimbRun?.CurrentTraverse?.ShowCheckpointFlag==true ? 1 : 0);
+            RC_DevelopmentPublishEnvironmentReady(EnvironmentPresented && courseView != null && courseView.IsEnvironmentReady &&
+                UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady() ? 1 : 0);
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
 #endif
         }
@@ -297,6 +304,7 @@ namespace SuperVision.CourseStart
             RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             pausedFrom=Phase.Playing; preparationPausedSeconds=0;
+            EnvironmentPresented = false;
             preparation = StartCoroutine(RunPreparation(Prepare()));
         }
         IEnumerator Prepare()
@@ -544,6 +552,12 @@ namespace SuperVision.CourseStart
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 courseView.HideEntryVeil();
                 entryTiming.Mark("forest-reveal-complete");
+                // Give the uncovered forest a render opportunity before opening native HUD windows.
+                // This is an engine-frame barrier, not a GPU/display completion fence.
+                yield return null;
+                if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
+                EnvironmentPresented = true;
+                entryTiming.Mark("pause-hud-ready");
 
                 var segment = courseView.ClimbRun;
                 while (segment != null)
@@ -885,6 +899,7 @@ namespace SuperVision.CourseStart
         }
         void CompleteReturnToTitle(bool environmentAlreadyCleared = false)
         {
+            EnvironmentPresented = false;
             ClearEntrySequence();
             if (resumePreparation != null) StopCoroutine(resumePreparation);
             resumePreparation = null; resumeReady = false; SystemSuspended = false; hasResumeAnchor = false;

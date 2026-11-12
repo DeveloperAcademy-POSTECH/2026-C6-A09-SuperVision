@@ -145,15 +145,22 @@ public static class ForestPreloadChecks
                     break;
                 case 5:
                     Check(controller.CurrentPhase != DevelopmentCourseController.Phase.Error, "Preparation failed");
-                    if (!milestones.Any(x => x.Contains("stage=forest-reveal-complete"))) return;
+                    if (!milestones.Any(x => x.Contains("stage=forest-reveal-complete"))) {
+                        Check(!controller.EnvironmentPresented, "Pause HUD must stay hidden while the forest loads/reveals");
+                        return;
+                    }
                     Check(stalledBeforeReveal && revealCompleted - revealStarted >= 1.14,
                         "A preceding 1.4-second stall must not skip the 1.15-second reveal");
                     if (!milestones.Any(x => x.Contains("stage=game-playing"))) return;
+                    Check(controller.EnvironmentPresented, "Pause HUD becomes available in the revealed forest");
+                    Check(milestones.FindIndex(x => x.Contains("stage=forest-reveal-complete")) <
+                        milestones.FindIndex(x => x.Contains("stage=pause-hud-ready")), "HUD readiness follows the full forest reveal");
                     Check(view.IsEnvironmentReady && view.Backdrop.IsBuilt && view.AreHoldVisualsReady, "Entry dependencies ready");
                     Check(Vector3.Distance(view.EnvironmentRoot.position, view.ClimbRun.transform.position) < .001f, "Placement preserved");
                     Check(milestones.FindIndex(x => x.Contains("stage=forest-load-start")) <
                         milestones.FindIndex(x => x.Contains("stage=placement-ready")), "Loading must precede placement");
                     controller.ReturnToTitle();
+                    Check(!controller.EnvironmentPresented, "Title/restart cannot retain an old forest-ready signal");
                     view.PreloadEnvironment();
                     stage = 6;
                     break;

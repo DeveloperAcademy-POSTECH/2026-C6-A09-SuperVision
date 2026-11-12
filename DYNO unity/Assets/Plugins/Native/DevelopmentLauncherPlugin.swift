@@ -30,6 +30,7 @@ public func developmentPopCommand() -> Int32 {
     // A new course starts transparent; pause/resume preserves the current menu choice.
     if [1, 6, 9, 10, 12, 13, 15].contains(command) {
         UserDefaults.standard.set(0.0, forKey: "DYNO.Development.cliffOpacity")
+        UserDefaults.standard.set(false, forKey: DevelopmentPausePolicy.environmentReadyKey)
     }
     return command
 }
@@ -64,7 +65,19 @@ public func developmentPublishRetention(_ session: Int32, _ generation: Int32, _
 }
 
 private var developmentPreviousPhase: Int32 = -1
+private var developmentPreviousEnvironmentReady = false
 private var developmentOpenWindows = Set<String>()
+
+// Unity publishes this before its phase snapshot. Loading a scene isn't enough:
+// the forest reveal must finish inside a ready immersive space first.
+@_cdecl("RC_DevelopmentPublishEnvironmentReady")
+public func developmentPublishEnvironmentReady(_ ready: Int32) {
+    guard measuredGameFlowEnabled else { return }
+    let value = ready != 0
+    if UserDefaults.standard.bool(forKey: DevelopmentPausePolicy.environmentReadyKey) != value {
+        UserDefaults.standard.set(value, forKey: DevelopmentPausePolicy.environmentReadyKey)
+    }
+}
 
 @_cdecl("RC_DevelopmentPublish")
 public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
@@ -84,9 +97,11 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
         DispatchQueue.main.async { developmentOpenWindows.removeAll() }
         return
     }
-    if phase != developmentPreviousPhase {
+    let environmentReady = UserDefaults.standard.bool(forKey: DevelopmentPausePolicy.environmentReadyKey)
+    if phase != developmentPreviousPhase || environmentReady != developmentPreviousEnvironmentReady {
         let previous = developmentPreviousPhase
         developmentPreviousPhase = phase
+        developmentPreviousEnvironmentReady = environmentReady
         DispatchQueue.main.async {
             // Keep scene sessions (and their placements) for the whole game visit.
             // Preparing/Dissolving are also visited by Restart; they are not exits.
@@ -100,8 +115,12 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
             }
             if inGame {
                 openOnce("development-cue")
-                // Open the HUD in preparation too; do not wait for the countdown.
-                if DevelopmentPausePolicy.isVisible(Int(phase)) { openOnce("development-pause") }
+                // The phase can stay Dissolving while the forest becomes visible.
+                if DevelopmentPausePolicy.isVisible(Int(phase), environmentReady: environmentReady) {
+                    openOnce("development-pause")
+                } else if developmentOpenWindows.remove("development-pause") != nil {
+                    EnvironmentValues().dismissWindow(id: "development-pause")
+                }
                 if [6, 8].contains(phase) {
                     if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                         developmentOpenWindows.remove("development-game-menu")

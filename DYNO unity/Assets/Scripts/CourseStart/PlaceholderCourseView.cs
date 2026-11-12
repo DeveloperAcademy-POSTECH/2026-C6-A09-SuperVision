@@ -173,6 +173,7 @@ namespace SuperVision.CourseStart
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.estimatedShoulderDrop=estimatedShoulderDrop;
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
+            if(userFootplate!=null)userFootplate.Bind(climbRun);
             if(measuredHand>=0)climbRun.AffectedHand=measuredHand;
             if(layout is PersonalizedCourse personalized)content.AddComponent<ChallengePresentation>().Initialize(climbRun,personalized,material);
             // The additive forest has no camera, AR session or XR Origin.

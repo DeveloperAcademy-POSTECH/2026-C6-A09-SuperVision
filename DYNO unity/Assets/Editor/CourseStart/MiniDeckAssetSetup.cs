@@ -63,6 +63,20 @@ public static class MiniDeckAssetSetup
             plate.Initialize(parent.transform,head,.2f,Quaternion.Euler(0,35,0),1.2f,.02f);
             if(instance.activeSelf)throw new Exception("Plate leaked before forest reveal");
             plate.SetVisible(true);
+            var meshRenderer=instance.GetComponentInChildren<Renderer>();
+            var original=Resources.Load<GameObject>("PlayerMiniDeck").GetComponentInChildren<Renderer>().sharedMaterial;
+            plate.StepPresentation(true,.3f);
+            if(Mathf.Abs(plate.Opacity-.5f)>.001f)throw new Exception("Half fade should take half the configured duration");
+            if(original.GetFloat("_Surface")!=0)throw new Exception("Shared asset material was changed");
+            plate.StepPresentation(true,.3f);
+            if(plate.Opacity!=0 || meshRenderer.enabled)throw new Exception("Landing must fully hide the plate");
+            plate.StepPresentation(false,.15f);float reversing=plate.Opacity;
+            plate.StepPresentation(true,.075f);
+            if(!(plate.Opacity>0 && plate.Opacity<reversing))throw new Exception("Interrupted fade must reverse smoothly");
+            plate.StepPresentation(false,.6f);
+            if(plate.Opacity!=1 || !meshRenderer.enabled)throw new Exception("Next ascent restores the plate");
+            foreach(SuperVision.ExperimentalClimb.SummitTopOut.Stage phase in System.Enum.GetValues(typeof(SuperVision.ExperimentalClimb.SummitTopOut.Stage)))
+                if(SuperVision.CourseStart.UserFootplate.LandingPhase(phase)!=(phase!=SuperVision.ExperimentalClimb.SummitTopOut.Stage.Waiting))throw new Exception("Long-hold presentation phase mismatch");
             var expected=new Vector3(2,.22f,3);
             if(Vector3.Distance(instance.transform.position,expected)>.0001f)throw new Exception("Floor/head placement mismatch");
             var before=instance.transform.position;

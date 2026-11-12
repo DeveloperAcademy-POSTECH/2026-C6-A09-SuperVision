@@ -57,6 +57,13 @@ private struct GameSpaceReadiness {
             readySince = nil
             return false
         }
+#if DYNO_DEVELOPMENT_LAUNCHER
+        // The Debug-only launcher is also used for simulator and course-flow
+        // checks, where XR Hands may be unavailable. Release keeps the hand
+        // readiness gate below before it enters the game.
+        waitingMessage = "개발용 손 확인을 건너뛰고 게임을 시작해요."
+        return true
+#else
         // Starting the course after only a head frame leaves XR Hands in a
         // provider-restart race if both hands were out of view at the button tap.
         // One complete hand is enough to prove that the game-space provider is
@@ -74,6 +81,7 @@ private struct GameSpaceReadiness {
         if readySince == nil { readySince = now }
         waitingMessage = "추적 신호를 안정화하고 있어요."
         return now - (readySince ?? now) >= 0.5
+#endif
     }
 }
 

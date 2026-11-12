@@ -61,3 +61,10 @@ final class DevelopmentTitleMailbox {
 
     func beganGame() { ownsWindows = false }
 }
+
+// Shared by the native window bridge and SwiftUI HUD. Phase values are the Unity ABI.
+public enum DevelopmentPausePolicy {
+    public static func canPause(_ phase: Int) -> Bool { [1, 2, 3, 5, 9, 10].contains(phase) }
+    public static func isVisible(_ phase: Int) -> Bool { canPause(phase) || [6, 7, 8].contains(phase) }
+    public static func canInteract(_ phase: Int) -> Bool { canPause(phase) || [6, 8].contains(phase) }
+}

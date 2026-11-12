@@ -46,6 +46,23 @@ namespace SuperVision.CourseStart
         }
         // Capture the input source; every direct game still uses the generated course.
         Coroutine preparation;
+        bool preparingRun;
+        Phase pausedFrom = Phase.Playing;
+        double preparationPauseAt, preparationPausedSeconds;
+        bool PreparationPaused => CurrentPhase == Phase.Paused && pausedFrom != Phase.Playing;
+        double PreparationNow => Time.realtimeSinceStartupAsDouble - preparationPausedSeconds -
+            (PreparationPaused ? Time.realtimeSinceStartupAsDouble - preparationPauseAt : 0);
+        IEnumerator RunPreparation(IEnumerator flow)
+        {
+            preparingRun=true;
+            try {
+                while (true) {
+                    if (PreparationPaused) { yield return null; continue; }
+                    if (!flow.MoveNext()) yield break;
+                    yield return flow.Current;
+                }
+            } finally { preparingRun=false; (flow as IDisposable)?.Dispose(); }
+        }
         CourseEntryTiming entryTiming;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentForestFlags();
@@ -91,7 +108,7 @@ namespace SuperVision.CourseStart
         public bool SystemResumeReady => resumeReady && ResumeEvidenceReady();
         public int RetainedSessionID => CanRetainSession ? courseView.ClimbRun.GetInstanceID() : 0;
         public int InterruptionGeneration => interruptionGeneration;
-        bool CanRetainSession => courseView != null && courseView.ClimbRun != null &&
+        bool CanRetainSession => !PreparationPaused && courseView != null && courseView.ClimbRun != null &&
             (CurrentPhase == Phase.Playing || CurrentPhase == Phase.Paused || CurrentPhase == Phase.Ending || CurrentPhase == Phase.Results);
         int interruptionGeneration;
         bool resumeReady, hasResumeAnchor, cameraHidden;
@@ -222,7 +239,7 @@ namespace SuperVision.CourseStart
             else if (command == 2) ReturnToTitleWithTransition();
             else if (command == 3) Resume();
             else if (command == 4) Pause();
-            else if (command == 5) EndSession(1);
+            else if (command == 5) { if (PreparationPaused) ReturnToTitleWithTransition(); else EndSession(1); }
             else if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
             else if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
             else if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
@@ -279,7 +296,8 @@ namespace SuperVision.CourseStart
             PersonalizedExperiment.Status("");
             RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
-            preparation = StartCoroutine(Prepare());
+            pausedFrom=Phase.Playing; preparationPausedSeconds=0;
+            preparation = StartCoroutine(RunPreparation(Prepare()));
         }
         IEnumerator Prepare()
         {
@@ -376,13 +394,13 @@ namespace SuperVision.CourseStart
             }
             for (int attempt = 0; attempt < 2; attempt++)
             {
-                double deadline = Time.realtimeSinceStartupAsDouble + placementTimeoutSeconds;
+                double deadline = PreparationNow + placementTimeoutSeconds;
                 // Read forest data while floor/head evidence settles. Activation and
                 // all placement-dependent work still wait for the existing safety gate.
                 courseView.PreloadEnvironment(entryTiming);
                 var gate=new CoursePlacementGate();
                 bool ready=false;
-                while(Time.realtimeSinceStartupAsDouble<deadline) {
+                while(PreparationNow<deadline) {
                     if(gate.Observe(ReadPlacementSample(),out placement)){ready=true;break;}
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
                     var driver=Camera.main!=null?Camera.main.GetComponent<CoursePoseReadiness>():null;
@@ -425,9 +443,9 @@ namespace SuperVision.CourseStart
                 // Start the reveal clock only after both independent visual systems exist.
                 // This prevents a slow additive load from receiving an already-finished
                 // reveal value and popping in at a different moment on each launch.
-                double visualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
+                double visualReadyDeadline = PreparationNow + 8;
                 bool backdropReadyLogged = false;
-                while (Time.realtimeSinceStartupAsDouble < visualReadyDeadline)
+                while (PreparationNow < visualReadyDeadline)
                 {
                     if (!backdropReadyLogged && courseView.Backdrop != null && courseView.Backdrop.IsBuilt) {
                         backdropReadyLogged = true;
@@ -463,8 +481,8 @@ namespace SuperVision.CourseStart
                 PersonalizedExperiment.Status("홀드 위치를 준비하고 있어요.");
                 entryTiming.Mark("environment-and-backdrop-ready");
                 courseView.PrimeHoldReveal();
-                double holdVisualReadyDeadline = Time.realtimeSinceStartupAsDouble + 8;
-                while (Time.realtimeSinceStartupAsDouble < holdVisualReadyDeadline &&
+                double holdVisualReadyDeadline = PreparationNow + 8;
+                while (PreparationNow < holdVisualReadyDeadline &&
                     !courseView.AreHoldVisualsReady)
                     yield return null;
                 if (!courseView.AreHoldVisualsReady)
@@ -487,9 +505,9 @@ namespace SuperVision.CourseStart
                 const float coverSeconds=2.2f;
                 courseView.SetFloorReveal(0); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0); courseView.SetEnvironmentReveal(0);
                 entryTiming.Mark("cover-animation-start");
-                double coverStarted = Time.realtimeSinceStartupAsDouble;
+                double coverStarted = PreparationNow;
                 while(elapsed<coverSeconds && PlacementStillValid()) {
-                    elapsed=(float)(Time.realtimeSinceStartupAsDouble-coverStarted);
+                    elapsed=(float)(PreparationNow-coverStarted);
                     courseView.CoverWithEntryVeil(Mathf.Clamp01(elapsed/coverSeconds));
                     yield return null;
                 }
@@ -517,9 +535,9 @@ namespace SuperVision.CourseStart
                 entryTiming.Mark("forest-reveal-start");
                 // The previous frame can include expensive first-use rendering. Never
                 // charge its delta to an animation that is only starting now.
-                double revealStarted = Time.realtimeSinceStartupAsDouble;
+                double revealStarted = PreparationNow;
                 while(elapsed<revealSeconds && PlacementStillValid()) {
-                    elapsed=(float)(Time.realtimeSinceStartupAsDouble-revealStarted);
+                    elapsed=(float)(PreparationNow-revealStarted);
                     courseView.RevealThroughEntryVeil(Mathf.Clamp01(elapsed/revealSeconds));
                     yield return null;
                 }
@@ -657,9 +675,15 @@ namespace SuperVision.CourseStart
         }
         public void Pause()
         {
-            if (CurrentPhase != Phase.Playing) return;
+            bool preparing = preparingRun && (CurrentPhase == Phase.Preparing || CurrentPhase == Phase.Dissolving ||
+                CurrentPhase == Phase.Calibrating || CurrentPhase == Phase.Countdown || CurrentPhase == Phase.Starting);
+            if (CurrentPhase != Phase.Playing && !preparing) return;
+            pausedFrom=CurrentPhase;
+            if (preparing) preparationPauseAt=Time.realtimeSinceStartupAsDouble;
             courseAudio?.PauseClimb();
-            courseView.SetPaused(true); controls?.SetDimmed(true); CurrentPhase = Phase.Paused;
+            courseView.SetPaused(true);
+            if (!preparing) controls?.SetDimmed(true);
+            CurrentPhase = Phase.Paused;
             RefreshHandPresentation();
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
@@ -671,7 +695,20 @@ namespace SuperVision.CourseStart
                 SystemSuspended = false; resumeReady = false;
                 RestoreRetainedRendering();
             }
-            if (CurrentPhase == Phase.Paused) { if(UseGeneratedCourse)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled); courseAudio?.ResumeClimb(); courseView.SetPaused(false); controls?.SetDimmed(false); CurrentPhase = Phase.Playing; RefreshHandPresentation(); } }
+            if (CurrentPhase == Phase.Paused) {
+                if (PreparationPaused) {
+                    preparationPausedSeconds+=Time.realtimeSinceStartupAsDouble-preparationPauseAt;
+                    CurrentPhase=pausedFrom;
+                    // Preparation owns its reveal/countdown and keeps the climb motor paused.
+                    courseAudio?.ResumeClimb();
+                    RefreshHandPresentation();
+                    return;
+                }
+                if(UseGeneratedCourse)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
+                courseAudio?.ResumeClimb();courseView.SetPaused(false);controls?.SetDimmed(false);
+                CurrentPhase=Phase.Playing;RefreshHandPresentation();
+            }
+        }
         public void ObserveSystemInterruption(bool spaceReady, int generation)
         {
             if (!CanRetainSession) {

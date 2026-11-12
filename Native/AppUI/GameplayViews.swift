@@ -100,7 +100,7 @@ struct DevelopmentPausePanel: View {
                 .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
                 .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             Button {
-                if game.phase == 3 { playedGameCommand(4) }
+                if DevelopmentPausePolicy.canPause(game.phase) { playedGameCommand(4) }
                 else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                     AppAudio.shared.playButton()
                     openWindow(id: "development-game-menu", value: "development-game-menu")
@@ -108,9 +108,9 @@ struct DevelopmentPausePanel: View {
             } label: {
                 Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
             }.buttonStyle(.plain).glassBackgroundEffect(in: .capsule)
-                .disabled(![3, 6, 8].contains(game.phase))
+                .disabled(!DevelopmentPausePolicy.canInteract(game.phase))
         }.foregroundStyle(.white).frame(width: 188)
-            .opacity([1, 5].contains(game.phase) ? 0 : game.phase == 3 ? 1 : 0.45)
+            .opacity(DevelopmentPausePolicy.isVisible(game.phase) ? 1 : 0)
             .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
             .opacity(appeared ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }

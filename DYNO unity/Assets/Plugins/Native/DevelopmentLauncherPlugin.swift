@@ -100,8 +100,8 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
             }
             if inGame {
                 openOnce("development-cue")
-                // The cue must be connected before relative placement of the HUD.
-                if [2, 3, 6, 7, 8, 9].contains(phase) { openOnce("development-pause") }
+                // Open the HUD in preparation too; do not wait for the countdown.
+                if DevelopmentPausePolicy.isVisible(Int(phase)) { openOnce("development-pause") }
                 if [6, 8].contains(phase) {
                     if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                         developmentOpenWindows.remove("development-game-menu")

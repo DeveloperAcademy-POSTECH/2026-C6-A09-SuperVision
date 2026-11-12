@@ -1,0 +1,94 @@
+#if UNITY_EDITOR
+using System;
+using UnityEditor;
+using UnityEngine;
+
+// Bake the supplied model once; builds use the prefab and never need source-folder access.
+[InitializeOnLoad]
+public static class MiniDeckAssetSetup
+{
+    const string Folder="Assets/Models/MiniDeck/", Prefab="Assets/Resources/PlayerMiniDeck.prefab";
+    static MiniDeckAssetSetup(){EditorApplication.delayCall+=Ensure;}
+    static void Ensure(){
+        if(EditorApplication.isCompiling || EditorApplication.isUpdating){EditorApplication.delayCall+=Ensure;return;}
+        if(!EditorApplication.isPlayingOrWillChangePlaymode && AssetDatabase.LoadAssetAtPath<GameObject>(Prefab)==null &&
+            AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"MiniDeck.fbx")!=null)Bake();
+    }
+    [MenuItem("Tools/SuperVision/Bake user MiniDeck")]
+    public static void Bake(){
+        GameObject root=null;
+        try {
+            var importer=(TextureImporter)AssetImporter.GetAtPath(Folder+"MiniDeck_Normal.png");
+            if(importer.textureType!=TextureImporterType.NormalMap){importer.textureType=TextureImporterType.NormalMap;importer.SaveAndReimport();}
+            var shader=Shader.Find("Universal Render Pipeline/Lit");
+            if(shader==null)throw new InvalidOperationException("URP Lit shader is missing");
+            const string matPath=Folder+"MiniDeck.mat";
+            var mat=AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if(mat==null){mat=new Material(shader);AssetDatabase.CreateAsset(mat,matPath);}
+            mat.SetTexture("_BaseMap",AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+"MiniDeck_BaseColor.png"));
+            mat.SetTexture("_BumpMap",AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+"MiniDeck_Normal.png"));
+            mat.EnableKeyword("_NORMALMAP");mat.SetFloat("_Smoothness",.2f);
+            EditorUtility.SetDirty(mat);
+            root=new GameObject("Player MiniDeck");
+            var model=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"MiniDeck.fbx"),root.transform);
+            var renderers=model.GetComponentsInChildren<Renderer>();
+            if(renderers.Length==0)throw new InvalidOperationException("MiniDeck has no renderers");
+            var bounds=renderers[0].bounds;
+            foreach(var r in renderers){bounds.Encapsulate(r.bounds);var materials=r.sharedMaterials;for(int i=0;i<materials.Length;i++)materials[i]=mat;r.sharedMaterials=materials;}
+            float width=Mathf.Max(bounds.size.x,bounds.size.z);
+            if(width<.001f)throw new InvalidOperationException("MiniDeck has invalid dimensions");
+            // Normalize the footprint to one metre; the runtime controls the final width.
+            model.transform.localPosition-=new Vector3(bounds.center.x,bounds.max.y,bounds.center.z);
+            model.transform.localScale/=width;model.transform.localPosition/=width;
+            foreach(var c in model.GetComponentsInChildren<Collider>())UnityEngine.Object.DestroyImmediate(c);
+            PrefabUtility.SaveAsPrefabAsset(root,Prefab);AssetDatabase.SaveAssets();
+            Debug.Log("MINIDECK_BAKED sourceBounds="+bounds+" normalizedWidth=1m no colliders");
+        }catch(Exception e){Debug.LogException(e);}
+        finally{if(root!=null)UnityEngine.Object.DestroyImmediate(root);}
+    }
+    [MenuItem("Tools/SuperVision/Verify and preview user MiniDeck")]
+    public static void VerifyAndPreview(){
+        var prefab=Resources.Load<GameObject>("PlayerMiniDeck");
+        if(prefab==null)throw new InvalidOperationException("Bake MiniDeck first");
+        var parent=new GameObject("Footplate verification parent");
+        var instance=UnityEngine.Object.Instantiate(prefab);
+        try {
+            if(instance.GetComponentsInChildren<Collider>(true).Length!=0)throw new Exception("Visual plate must not affect physics");
+            parent.transform.SetPositionAndRotation(new Vector3(2,1,3),Quaternion.Euler(0,35,0));
+            var modelBounds=instance.GetComponentInChildren<Renderer>().bounds;
+            if(Mathf.Abs(Mathf.Max(modelBounds.size.x,modelBounds.size.z)-1)>.001f || Mathf.Abs(modelBounds.max.y)>.001f)
+                throw new Exception("Prefab footprint/top normalization is incorrect");
+            var plate=instance.AddComponent<SuperVision.CourseStart.UserFootplate>();
+            var head=new Vector3(2,1.4f,3);
+            plate.Initialize(parent.transform,head,.2f,Quaternion.Euler(0,35,0),1.2f,.02f);
+            if(instance.activeSelf)throw new Exception("Plate leaked before forest reveal");
+            plate.SetVisible(true);
+            var expected=new Vector3(2,.22f,3);
+            if(Vector3.Distance(instance.transform.position,expected)>.0001f)throw new Exception("Floor/head placement mismatch");
+            var before=instance.transform.position;
+            var scenery=new GameObject("Descending scenery");scenery.transform.SetParent(parent.transform);scenery.transform.localPosition=Vector3.down*20;
+            if(Vector3.Distance(before,instance.transform.position)>.0001f)throw new Exception("Footplate descended with scenery");
+            plate.SetVisible(false);
+            if(instance.activeSelf)throw new Exception("Hidden plate remained active");
+            Debug.Log("USER_FOOTPLATE_PASS floor alignment/entry visibility/scenery independence/no colliders");
+        }finally{UnityEngine.Object.DestroyImmediate(instance);UnityEngine.Object.DestroyImmediate(parent);}
+        var utility=new PreviewRenderUtility();GameObject visual=null;
+        try {
+            visual=UnityEngine.Object.Instantiate(prefab);utility.AddSingleGO(visual);
+            utility.camera.transform.position=new Vector3(1.5f,1.35f,-1.6f);
+            utility.camera.transform.LookAt(new Vector3(0,-.04f,0));
+            utility.camera.nearClipPlane=.01f;utility.camera.farClipPlane=20;
+            utility.camera.clearFlags=CameraClearFlags.SolidColor;utility.camera.backgroundColor=new Color(.16f,.19f,.22f);
+            utility.lights[0].intensity=1.2f;utility.lights[0].transform.rotation=Quaternion.Euler(40,30,0);
+            utility.lights[1].intensity=.6f;utility.ambientColor=Color.gray;
+            utility.BeginStaticPreview(new Rect(0,0,900,650));
+            utility.camera.fieldOfView=35;utility.camera.aspect=900f/650;
+            utility.Render(true);
+            var image=utility.EndStaticPreview();System.IO.File.WriteAllBytes("/private/tmp/dyno-minideck-preview.png",image.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(image);
+            Debug.Log("USER_FOOTPLATE_PREVIEW /private/tmp/dyno-minideck-preview.png");
+        }finally{utility.Cleanup();}
+    }
+
+}
+#endif

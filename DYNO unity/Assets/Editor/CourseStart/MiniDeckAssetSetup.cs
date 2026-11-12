@@ -75,8 +75,17 @@ public static class MiniDeckAssetSetup
             if(!(plate.Opacity>0 && plate.Opacity<reversing))throw new Exception("Interrupted fade must reverse smoothly");
             plate.StepPresentation(false,.6f);
             if(plate.Opacity!=1 || !meshRenderer.enabled)throw new Exception("Next ascent restores the plate");
-            foreach(SuperVision.ExperimentalClimb.SummitTopOut.Stage phase in System.Enum.GetValues(typeof(SuperVision.ExperimentalClimb.SummitTopOut.Stage)))
-                if(SuperVision.CourseStart.UserFootplate.LandingPhase(phase)!=(phase!=SuperVision.ExperimentalClimb.SummitTopOut.Stage.Waiting))throw new Exception("Long-hold presentation phase mismatch");
+            foreach(SuperVision.ExperimentalClimb.SummitTopOut.Stage phase in System.Enum.GetValues(typeof(SuperVision.ExperimentalClimb.SummitTopOut.Stage))){
+                bool moving=phase==SuperVision.ExperimentalClimb.SummitTopOut.Stage.Automatic || phase==SuperVision.ExperimentalClimb.SummitTopOut.Stage.Jumping || phase==SuperVision.ExperimentalClimb.SummitTopOut.Stage.Landed;
+                if(SuperVision.CourseStart.UserFootplate.SummitVisibility(true,phase,0)!=moving)
+                    throw new Exception("Holding the cliff edge without rising must keep footing visible");
+                if(SuperVision.CourseStart.UserFootplate.SummitVisibility(false,phase,.2f))
+                    throw new Exception("Jump-only/absent cliff must never hide footing");
+            }
+            if(!SuperVision.CourseStart.UserFootplate.SummitVisibility(true,SuperVision.ExperimentalClimb.SummitTopOut.Stage.Pulling,.01f))
+                throw new Exception("Actual cliff pull must start the fade");
+            if(SuperVision.CourseStart.UserFootplate.SummitVisibility(true,SuperVision.ExperimentalClimb.SummitTopOut.Stage.Pulling,-.01f))
+                throw new Exception("Moving down from the edge is not an ascent");
             var expected=new Vector3(2,.22f,3);
             if(Vector3.Distance(instance.transform.position,expected)>.0001f)throw new Exception("Floor/head placement mismatch");
             var before=instance.transform.position;
@@ -84,7 +93,7 @@ public static class MiniDeckAssetSetup
             if(Vector3.Distance(before,instance.transform.position)>.0001f)throw new Exception("Footplate descended with scenery");
             plate.SetVisible(false);
             if(instance.activeSelf)throw new Exception("Hidden plate remained active");
-            Debug.Log("USER_FOOTPLATE_PASS floor alignment/entry visibility/scenery independence/no colliders");
+            Debug.Log("USER_FOOTPLATE_PASS floor alignment/entry visibility/scenery independence/no colliders/real-cliff-only fade");
         }finally{UnityEngine.Object.DestroyImmediate(instance);UnityEngine.Object.DestroyImmediate(parent);}
         var utility=new PreviewRenderUtility();GameObject visual=null;
         try {

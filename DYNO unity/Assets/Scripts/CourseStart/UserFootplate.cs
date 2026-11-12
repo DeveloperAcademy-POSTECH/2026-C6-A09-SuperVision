@@ -39,25 +39,28 @@ namespace SuperVision.CourseStart
             SetVisible(false);
         }
         public void SetVisible(bool visible){gameObject.SetActive(visible);}
-        public static bool LandingPhase(SummitTopOut.Stage phase) => phase==SummitTopOut.Stage.Pulling ||
-            phase==SummitTopOut.Stage.Automatic || phase==SummitTopOut.Stage.Jumping || phase==SummitTopOut.Stage.Landed;
+        public static bool LandingPhase(SummitTopOut.Stage phase,float pull=0) =>
+            (phase==SummitTopOut.Stage.Pulling && pull>0) || phase==SummitTopOut.Stage.Automatic ||
+            phase==SummitTopOut.Stage.Jumping || phase==SummitTopOut.Stage.Landed;
+        public static bool SummitVisibility(bool hasSummitHold,SummitTopOut.Stage phase,float pull) =>
+            hasSummitHold && LandingPhase(phase,pull);
         public static bool HideForRun(ExperimentalClimbRun value){
             if(value==null)return false;
+            // HasSummit only means a backdrop is bound. Require a real top-out hold;
+            // TutorialHold is a separate jump launcher and never hides the plate.
+            bool realSummit=value.Wall!=null && value.Wall.SummitHold!=null;
+            bool landed=realSummit && value.Summit!=null && value.Summit.Completed;
             var rope=value.Rope;
             if(rope!=null){
                 switch(rope.Phase){
                     case DemoRopeTraverse.Stage.Climb:return false;
                     case DemoRopeTraverse.Stage.Main:return HideForRun(rope.MainRun);
-                    case DemoRopeTraverse.Stage.ApproachStone:return rope.StoneRun==null || !rope.StoneRun.HasGrabbed || HideForRun(rope.StoneRun);
-                    default:return true; // Standing/resting/landing, before the next ascent.
+                    case DemoRopeTraverse.Stage.ApproachStone:
+                        return rope.StoneRun!=null && rope.StoneRun.HasGrabbed ? HideForRun(rope.StoneRun) : landed;
+                    default:return landed; // Stay hidden only after a real cliff landing.
                 }
             }
-            if(value.Summit!=null)return LandingPhase(value.Summit.Phase);
-            if(value.Tutorial!=null){
-                if(value.Tutorial.Completed)return !value.HasGrabbed;
-                return LandingPhase(value.Tutorial.Phase);
-            }
-            return false;
+            return value.Summit!=null && SummitVisibility(realSummit,value.Summit.Phase,value.Summit.Pull);
         }
         public void StepPresentation(bool landing,float dt){
             Opacity=Mathf.MoveTowards(Opacity,landing?0:1,Mathf.Max(0,dt)/Mathf.Max(.01f,fadeSeconds));

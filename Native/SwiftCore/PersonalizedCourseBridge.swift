@@ -5,6 +5,53 @@
 //  Created by Minjae Kwon on 11/03/26.
 //
 import Foundation
+import CryptoKit
+
+/// Read-only Release catalog. Its identifiers are the title's height choices;
+/// each resource is a derived, non-synthetic completed measurement with an
+/// integrity hash. This is deliberately separate from the app's private
+/// measurement history and from development fixtures.
+public enum ReleaseGameProfileStore {
+    private struct Catalog: Decodable {
+        let schemaVersion: Int
+        let profiles: [Profile]
+    }
+    private struct Profile: Decodable {
+        let id: String
+        let resource: String
+        let workspaceSHA256: String
+    }
+    enum Error: Swift.Error { case unavailable, invalid }
+
+    public static func selectedData(bundle: Bundle = .main, defaults: UserDefaults = .standard) throws -> Data {
+        guard let catalogURL = bundle.url(forResource: "profiles", withExtension: "json", subdirectory: "ReleaseGameProfiles"),
+              let catalog = try? JSONDecoder().decode(Catalog.self, from: Data(contentsOf: catalogURL)),
+              catalog.schemaVersion == 1,
+              let id = defaults.string(forKey: "DYNO.Release.demoHeightProfile"),
+              let profile = catalog.profiles.first(where: { $0.id == id }),
+              let url = bundle.url(forResource: profile.resource, withExtension: "json", subdirectory: "ReleaseGameProfiles") else {
+            throw Error.unavailable
+        }
+        let data = try Data(contentsOf: url)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard digest == profile.workspaceSHA256, try isUsableMeasuredWorkspace(data) else { throw Error.invalid }
+        return data
+    }
+
+    private static func isUsableMeasuredWorkspace(_ data: Data) throws -> Bool {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              root["workflowStatus"] as? String == "completed",
+              root["measurementProtocol"] as? String == "affected-three-plane-v1",
+              root["isSynthetic"] as? Bool == false,
+              let affectedSide = root["affectedSide"] as? String,
+              let arms = root["arms"] as? [[String: Any]],
+              let affected = arms.first(where: { $0["hand"] as? String == affectedSide }),
+              affected["workflowStatus"] as? String == "completed",
+              affected["workspace"] as? [String: Any] != nil,
+              affected["boundaryModel"] as? [String: Any] != nil else { return false }
+        return true
+    }
+}
 
 /// Experiment only. Select one current revision; never silently fall back to older usable arms.
 public enum PersonalizedWorkspaceStore {
@@ -27,10 +74,15 @@ public enum PersonalizedWorkspaceStore {
 }
 @_cdecl("RC_PersonalizedReadBundledMeasurement")
 public func personalizedReadBundledMeasurement(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+#if DYNO_DEVELOPMENT_LAUNCHER
     guard let buffer, capacity > 0,
           let url = Bundle.main.url(forResource: "measured-right", withExtension: "json",
                                     subdirectory: "DebugGameFixtures"),
           let data = try? Data(contentsOf: url), data.count <= capacity else { return 0 }
+#else
+    guard let buffer, capacity > 0,
+          let data = try? ReleaseGameProfileStore.selectedData(), data.count <= capacity else { return 0 }
+#endif
     data.copyBytes(to: buffer, count: data.count)
     return Int32(data.count)
 }
@@ -62,15 +114,9 @@ public func personalizedSetting(_ setting: Int32) -> Float {
 #if DYNO_DEVELOPMENT_LAUNCHER
         return Float(min(3, max(0, d.integer(forKey: "DYNO.Personalized.fixture"))))
 #else
-        // Release title's example-course profiles currently all map to `wide`.
-        // Keeping the mapping here lets the catalog move to real measured
-        // fixtures later without changing the Unity launch protocol.
-        switch d.string(forKey: "DYNO.Release.demoFixture") {
-        case "narrow": return 1
-        case "asymmetric": return 2
-        case "insufficient": return 3
-        default: return 0 // wide
-        }
+        // Release reads the measured workspace selected by demoHeightProfile.
+        // This old numeric setting only remains for Unity's legacy fixture name.
+        return 0
 #endif
     case 6: return 0 // Reserved. Unity chooses and captures the seed once per new game.
     default: return 0

@@ -19,7 +19,10 @@ struct AssumedReachParameters: Codable {
     var maxTimeGap: Double = 0.4
     var maxSupportStep: Float = 0.04
     var minimumSpatialSpan: Float = 0.1
-    var maximumCenterExtrapolationFraction: Float = 0
+    // The fitted geometric center can lie just outside the hand-path bounding
+    // box. Permit a bounded, recorded extrapolation while retaining all route,
+    // support, angular-gap and boundary-model checks.
+    var maximumCenterExtrapolationFraction: Float = 0.3
     var startExclusionMargin: Float = 0.02
     var minimumNodeRadius: Float = 0.01
     var minimumBoundarySamples = 24

@@ -10,12 +10,9 @@ import SwiftUI
 import Combine
 import UIKit
 
-/// A catalog entry is intentionally separate from the temporary fixture name.
-///
-/// The first Release uses the same checked-in `wide` workspace for every range.
-/// When 155 cm, 165 cm and 175 cm measurements are captured, only these fixture
-/// identifiers need to change; title routing and the game-launch protocol stay
-/// exactly the same.
+/// A catalog entry is intentionally separate from its measured workspace asset.
+/// ReleaseGameProfileStore resolves the same identifier to the signed bundle
+/// resource; never use the legacy synthetic fixture for a height profile.
 private enum DemoCourseProfile: String, CaseIterable, Identifiable {
     case short
     case medium
@@ -31,9 +28,11 @@ private enum DemoCourseProfile: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Deliberately one fixture for now. Do not present this as a real
-    /// height-specific measurement until the three records are captured.
-    var fixtureName: String { "wide" }
+    var measurementIsAvailable: Bool { self != .short }
+
+    var availabilityMessage: String? {
+        measurementIsAvailable ? nil : "측정 데이터를 준비 중이에요"
+    }
 }
 
 @MainActor
@@ -63,7 +62,6 @@ struct ProductionTitleView: View {
     @AppStorage("DYNO.Development.musicVolume") private var musicVolume = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effectsVolume = 0.8
     @AppStorage("DYNO.Release.demoHeightProfile") private var savedProfile = DemoCourseProfile.medium.rawValue
-    @AppStorage("DYNO.Release.demoFixture") private var demoFixture = "wide"
 
     @State private var panel: Panel = .title
     @State private var selectedProfile: DemoCourseProfile?
@@ -298,6 +296,11 @@ struct ProductionTitleView: View {
                             .allowsHitTesting(false)
                     }
                     .accessibilityAddTraits(selectedProfile == profile ? [.isSelected] : [])
+                    if let availability = profile.availabilityMessage {
+                        Text(availability)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .frame(width: 500)
@@ -316,7 +319,7 @@ struct ProductionTitleView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .frame(width: 500)
-            .disabled(selectedProfile == nil || busy || !permissionReady)
+            .disabled(selectedProfile?.measurementIsAvailable != true || busy || !permissionReady)
         }
         .padding(38)
         .frame(width: 610, height: 600)
@@ -486,7 +489,6 @@ struct ProductionTitleView: View {
             ReachMeasurementWindowRoute.shared.resumesMeasurement = true
         case .demo(let profile):
             savedProfile = profile.rawValue
-            demoFixture = profile.fixtureName
             await launchDemoCourse()
         }
     }

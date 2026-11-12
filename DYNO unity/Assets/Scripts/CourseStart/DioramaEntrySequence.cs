@@ -26,11 +26,12 @@ namespace SuperVision.CourseStart
         Vector3 finalMapPosition, finalMapScale, finalRockPosition, finalRockScale;
         Quaternion finalMapRotation, finalRockRotation, startMapRotation, flightRotation;
         Vector3 pedestalScale, pedestalPosition, pivot, miniatureBase, flightPosition, flightScale;
-        public float floatAmplitude = .008f, floatPeriodSeconds = 2.8f;
+        public float floatAmplitude = .012f, floatPeriodSeconds = 2.8f;
         public float gazeConeDegrees = 12f, gazeDwellSeconds = .35f, gazeRepeatPauseSeconds = 1.5f;
         float age, turnAge, floatingAge, lookingAge, gazeRepeatRemaining;
         bool turning, disposed;
         DioramaEntryPresentation presentation;
+        DioramaFloatingHum hum;
 
         public void Initialize(PlaceholderCourseView view, MountainMapPublisher maps, MountainMapSceneView sceneMap)
         {
@@ -61,6 +62,8 @@ namespace SuperVision.CourseStart
             startMapRotation=finalRockRotation*Quaternion.Euler(0,180,0);
             presentation=gameObject.AddComponent<DioramaEntryPresentation>();
             presentation.Initialize(map);
+            var sound=new GameObject("Diorama floating hum");sound.transform.SetParent(transform,false);
+            hum=sound.AddComponent<DioramaFloatingHum>();hum.Initialize(map.transform);
             SetMiniature(0,0.001f);
             course.SetCliffReveal(0);course.SetHoldReveal(0);
             CurrentStage=Stage.Arriving;
@@ -90,7 +93,7 @@ namespace SuperVision.CourseStart
             // The model's stable bounds, not its pulsing colours or an oversized invisible button.
             return Vector3.Distance(map.transform.TransformPoint(bounds.ClosestPoint(local)),course.ClimbRun.transform.TransformPoint(hand.contact));
         }
-        void Next(Stage next) {CurrentStage=next;age=0;presentation?.SetWaiting(next==Stage.WaitingForTouch);}
+        void Next(Stage next) {CurrentStage=next;age=0;hum?.SetFloating(next==Stage.Arriving || next==Stage.WaitingForTouch);presentation?.SetWaiting(next==Stage.WaitingForTouch);}
         static float Ease(float t) {t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
@@ -199,7 +202,7 @@ namespace SuperVision.CourseStart
         public void Dispose()
         {
             if(disposed)return;
-            disposed=true;RestoreMap();
+            disposed=true;hum?.Stop();RestoreMap();
             if(course!=null)course.Amplification?.SetDebugPresentation(true);
             if(course!=null && course.Backdrop!=null)course.Backdrop.SetIntroHoldReveal(1);
             if(rock!=null){rock.gameObject.SetActive(false);Destroy(rock.gameObject);}

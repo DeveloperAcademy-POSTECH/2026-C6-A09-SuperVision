@@ -31,9 +31,9 @@ public static class DioramaEntryChecks
         Check(DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.forward,Vector3.forward,12),"Facing model accepted");
         Check(!DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.forward,Vector3.back,12),"Behind head rejected");
         Check(!DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.zero,Vector3.forward,12),"Invalid forward rejected");
-        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(0,.008f,2.8f))<.00001f,"Floating starts without a jump");
-        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(.7f,.008f,2.8f)-.008f)<.00001f,"Floating reaches the configured amplitude");
-        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(2.8f,.008f,2.8f))<.00001f,"Floating is periodic");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(0,.012f,2.8f))<.00001f,"Floating starts without a jump");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(.7f,.012f,2.8f)-.012f)<.00001f,"Floating reaches the configured amplitude");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(2.8f,.012f,2.8f))<.00001f,"Floating is periodic");
         UnityEditor.Build.Profile.BuildProfile.SetActiveBuildProfile(null);
         EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);

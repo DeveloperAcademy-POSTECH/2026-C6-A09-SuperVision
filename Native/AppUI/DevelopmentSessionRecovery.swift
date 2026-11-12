@@ -300,6 +300,7 @@ import UnityFramework
             windows[$0] == .active || windows[$0] == .inactive
         }
         if let id = controls.surfaceToRestore(now: now, phase: phase,
+            environmentReady: d.bool(forKey: DevelopmentPausePolicy.environmentReadyKey),
             canRestore: policy.watching && active && spaceActive && fresh && !transition && !restoring,
             hasControls: hasControls) {
             // Stable WindowGroup values also cover final-window X without onDisappear.

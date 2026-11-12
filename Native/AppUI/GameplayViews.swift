@@ -10,6 +10,7 @@ import UnityFramework
 
 fileprivate struct GameSnapshot {
     let phase: Int
+    let environmentReady: Bool
     let countdown: Int
     let checkpointFlag: Bool
     let ropePhase: Int
@@ -23,6 +24,7 @@ fileprivate struct GameSnapshot {
     init() {
         let d = UserDefaults.standard
         phase = d.integer(forKey: "DYNO.Development.phase")
+        environmentReady = d.bool(forKey: DevelopmentPausePolicy.environmentReadyKey)
         countdown = d.integer(forKey: "DYNO.Development.countdown")
         checkpointFlag = d.bool(forKey: "DYNO.Development.showCheckpointFlag")
         ropePhase = d.integer(forKey: "DYNO.Development.ropePhase")
@@ -100,7 +102,7 @@ struct DevelopmentPausePanel: View {
                 .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
                 .glassBackgroundEffect(in: .rect(cornerRadius: 30))
             Button {
-                if game.phase == 3 { playedGameCommand(4) }
+                if DevelopmentPausePolicy.canPause(game.phase) { playedGameCommand(4) }
                 else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                     AppAudio.shared.playButton()
                     openWindow(id: "development-game-menu", value: "development-game-menu")
@@ -108,10 +110,12 @@ struct DevelopmentPausePanel: View {
             } label: {
                 Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
             }.buttonStyle(.plain).glassBackgroundEffect(in: .capsule)
-                .disabled(![3, 6, 8].contains(game.phase))
+                .disabled(!DevelopmentPausePolicy.canInteract(game.phase))
         }.foregroundStyle(.white).frame(width: 188)
-            .opacity([1, 5].contains(game.phase) ? 0 : game.phase == 3 ? 1 : 0.45)
-            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25), value: game.phase)
+            .opacity(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady) ? 1 : 0)
+            .allowsHitTesting(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
+            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25),
+                       value: DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
             .opacity(appeared ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
             .persistentSystemOverlays(.visible)

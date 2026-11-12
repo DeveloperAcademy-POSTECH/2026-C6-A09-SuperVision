@@ -345,7 +345,7 @@ private struct GameSpaceReadiness {
         if let sentAt {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
-                if [2, 3, 5, 9].contains(phase) {
+                if [2, 3, 5, 6, 9].contains(phase) {
                     markEntry("unity-phase-accepted-\(phase)")
                     return nil
                 }

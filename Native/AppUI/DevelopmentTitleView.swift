@@ -20,6 +20,10 @@ private struct GameSpaceReadiness {
     private var readySince: CFTimeInterval?
     private(set) var waitingMessage = "게임 공간의 추적 신호를 기다리고 있어요."
 
+    private func hasUsableHand(_ hand: UnityHandFrame) -> Bool {
+        hand.tracked && hand.skeletonAvailable && hand.wristValid && hand.knuckleValid
+    }
+
     mutating func accepts(_ frame: UnitySensorFrame?, received: CFTimeInterval,
                           openedAt: CFTimeInterval, now: CFTimeInterval,
                           recoveryPending: Bool) -> Bool {
@@ -53,6 +57,20 @@ private struct GameSpaceReadiness {
             readySince = nil
             return false
         }
+        // Starting the course after only a head frame leaves XR Hands in a
+        // provider-restart race if both hands were out of view at the button tap.
+        // One complete hand is enough to prove that the game-space provider is
+        // live; the other hand can be acquired normally during play.
+        guard frame.providerRunning else {
+            waitingMessage = "게임 공간의 손 추적을 시작하고 있어요."
+            readySince = nil
+            return false
+        }
+        guard hasUsableHand(frame.left) || hasUsableHand(frame.right) else {
+            waitingMessage = "손을 바라봐 주세요."
+            readySince = nil
+            return false
+        }
         if readySince == nil { readySince = now }
         waitingMessage = "추적 신호를 안정화하고 있어요."
         return now - (readySince ?? now) >= 0.5
@@ -70,6 +88,7 @@ private struct GameSpaceReadiness {
     @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
     @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
+    @AppStorage("DYNO.Personalized.status") private var preparationStatus = ""
     @ObservedObject private var authorization = StartupARAuthorization.shared
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
     @State private var phase = 0
@@ -79,13 +98,18 @@ private struct GameSpaceReadiness {
     @State private var showSplash: Bool
     @State private var authorizationTimedOut = false
     @State private var launchError: String?
+    @State private var launchProgress = ""
+    // Do not briefly hide this window between native start acceptance and Unity's
+    // first published preparation phase.
+    @State private var preparationWindowActive = false
     private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     init() {
         _showSplash = State(initialValue: DynoSplashPresentation.claim())
     }
 
-    private var hiddenForGame: Bool { gameSessionPresent && !recovery.suspended }
+    private var preparingGame: Bool { preparationWindowActive && !recovery.suspended }
+    private var hiddenForGame: Bool { gameSessionPresent && !preparingGame && !recovery.suspended }
     private var authorizationBlocksLaunch: Bool {
         authorization.requesting || authorization.denied || authorizationTimedOut
     }
@@ -99,6 +123,15 @@ private struct GameSpaceReadiness {
             } else if showSplash {
                 DynoSplashView()
                     .transition(.opacity)
+            } else if opening || preparingGame {
+                GamePreparationPanel(
+                    message: opening ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) :
+                        (preparationStatus.isEmpty ? "클라이밍 환경을 준비하고 있어요." : preparationStatus),
+                    detail: "손 추적과 주변 환경을 준비한 뒤 시작합니다."
+                )
+                // Match the development title's default glass, rather than the
+                // preparation panel's former always-on darker card.
+                .glassBackgroundEffect()
             } else {
                 ScrollView {
                 VStack(spacing: 20) {
@@ -185,6 +218,9 @@ private struct GameSpaceReadiness {
                 ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)
             }
             phase = !defaults.bool(forKey: "DYNO.Development.nativeRecovery") && Date().timeIntervalSince1970 - published < 1 && (current == 0 || current == 4 || spaceConnected) ? current : 0
+            // The first Unity phase may arrive one clock tick after the native
+            // command returns, so phase zero cannot end the loading surface.
+            if phase >= 2 { preparationWindowActive = false }
             pending = defaults.object(forKey: "DYNO.Development.command") != nil
         }
     }
@@ -245,9 +281,12 @@ private struct GameSpaceReadiness {
     @MainActor private func startGame(command: Int = 1) async {
         guard !opening && !pending else { return }
         opening = true; launchError = nil
+        preparationWindowActive = true
         defer { opening = false }
         launchError = await openClimbingGame(result: nil, directCommand: command,
-            openSpace: openSpace, dismissSpace: dismissSpace)
+            openSpace: openSpace, dismissSpace: dismissSpace,
+            progress: { launchProgress = $0 })
+        if launchError != nil { preparationWindowActive = false }
     }
     @MainActor private func returnToTitle() async {
         guard !opening else { return }

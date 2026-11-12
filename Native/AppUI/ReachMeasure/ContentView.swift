@@ -65,8 +65,8 @@ struct ContentView: View {
         .accessibilityIdentifier("reach.window")
         .foregroundStyle(ReachTheme.ink)
         .preferredColorScheme(.dark)
-        .background(showsOnboarding || session.active || showsAffectedResult ? Color.clear : ReachTheme.paper)
-        .glassBackgroundEffect(in: .rect(cornerRadius: session.active && !showsOnboarding && !showsAffectedIntroduction ? 36 : 46), displayMode: showsAffectedResult ? .never : .always)
+        .background(Color.clear)
+        .glassBackgroundEffect()
         .opacity(session.active && (waitsForUnityPresentation ? session.mainWindowHidden : session.spatialGuidanceRequested) ? 0 : 1)
         .task(id: measurement.entryRequestID) {
             #if DEBUG

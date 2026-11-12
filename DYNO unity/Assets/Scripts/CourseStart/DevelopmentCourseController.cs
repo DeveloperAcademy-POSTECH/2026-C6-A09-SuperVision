@@ -740,10 +740,6 @@ namespace SuperVision.CourseStart
                 var sample = ReadPlacementSample();
                 if (sample.valid && sample.hasHorizontalForward && (!sample.requiresFreshPose || sample.freshPose)) {
                     if (!aligned) {
-                        // Adjust the tracking origin once, preserving the retained world,
-                        // hold identities, progress and camera's package-owned pose driver.
-                        if (!origin.MatchOriginUpCameraForward(Vector3.up, resumeAnchor.rotation * Vector3.forward) ||
-                            !origin.MoveCameraToWorldLocation(resumeAnchor.position)) yield break;
                         aligned = true;
                         courseView.ClimbRun.ResetTrackedHands();
                         observer?.BeginPlacementVisit();

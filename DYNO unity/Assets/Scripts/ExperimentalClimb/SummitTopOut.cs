@@ -75,12 +75,12 @@ namespace SuperVision.ExperimentalClimb
         public bool JumpEnabled { get; set; }
         public bool LaunchPastHolds { get; set; }
         public float HeadHeight { get; set; }
-        // Engineering proxy only: no shoulder joint is measured. Metres in the game frame.
-        public float EstimatedShoulderDrop { get; set; } = .20f;
+        // HMD/center-eye proxy, not a measured shoulder joint. All distances are metres.
+        public const float DefaultEstimatedShoulderDrop = .20f;
+        public float EstimatedShoulderDrop { get; set; } = DefaultEstimatedShoulderDrop;
         public float EstimatedShoulderHeight => Finite(HeadHeight) && Finite(EstimatedShoulderDrop) && EstimatedShoulderDrop >= 0
             ? HeadHeight - EstimatedShoulderDrop : float.NaN;
         float chargeReferenceHeight = float.NaN;
-        // Freeze at charge acquisition; looking up/down cannot move an ongoing stroke's goal.
         public float ChargeReferenceHeight => chargeStart >= 0 ? chargeReferenceHeight : EstimatedShoulderHeight;
         public const float WeakCharge=.4f, YellowCharge=.9f, FullCharge=1.4f;
         public float MinimumPull { get; set; }
@@ -217,6 +217,7 @@ namespace SuperVision.ExperimentalClimb
                 float reference = ChargeReferenceHeight;
                 if(Finite(reference) && left.wrist.y>=reference && right.wrist.y>=reference)
                 {
+                    // Freeze one reference for charge, hysteresis and the entire pull.
                     if(chargeStart<0) { chargeReferenceHeight=reference; chargeStart=now; raised[0]=left.wrist; raised[1]=right.wrist; }
                     for(int h=0;h<2;h++) if(frames[h].wrist.y>=raised[h].y) raised[h]=frames[h].wrist;
                     ChargeSeconds=(float)(now-chargeStart);

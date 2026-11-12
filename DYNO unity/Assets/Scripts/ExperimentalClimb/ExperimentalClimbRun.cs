@@ -9,8 +9,8 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;
-        [Tooltip("Estimated shoulder line = current head height minus this offset (metres); not a measured shoulder joint.")]
-        [Range(0f, .5f)] public float estimatedShoulderDrop = .20f;
+        [Tooltip("HMD-to-estimated-shoulder offset in metres. Used only by jump input, never by hold placement; not an anatomical measurement.")]
+        [Range(0f, .5f)] public float estimatedShoulderDrop = SummitTopOut.DefaultEstimatedShoulderDrop;
         public const float AdditionalHoldPullDistance=.30f;
         public IClimbLayout Layout {get;private set;}
         public int AffectedHand {get;set;}=-1;

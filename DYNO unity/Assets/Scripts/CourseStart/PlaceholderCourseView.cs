@@ -23,6 +23,8 @@ namespace SuperVision.CourseStart
         public GeneratedCourseSettings generatedSettings = new GeneratedCourseSettings();
         public DemoTerrain Demo { get; set; }
         public bool LongDemoReach { get; set; }
+        [Tooltip("Lower only the jump charge/pull reference by this HMD-to-estimated-shoulder offset (metres). Hold placement is unchanged.")]
+        [Range(0f, .5f)] public float estimatedShoulderDrop = SummitTopOut.DefaultEstimatedShoulderDrop;
         public int courseSeed = 20261031;
         public ClimbLayoutSettings courseSettings = new ClimbLayoutSettings();
         public bool showDevelopmentWall;
@@ -160,6 +162,7 @@ namespace SuperVision.CourseStart
             wall.transform.SetParent(scenery, false);
             Backdrop = wall.AddComponent<ClimbBackdropView>();
             climbRun = content.AddComponent<ExperimentalClimbRun>();
+            climbRun.estimatedShoulderDrop=estimatedShoulderDrop;
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
             if(measuredHand>=0)climbRun.AffectedHand=measuredHand;
             if(layout is PersonalizedCourse personalized)content.AddComponent<ChallengePresentation>().Initialize(climbRun,personalized,material);

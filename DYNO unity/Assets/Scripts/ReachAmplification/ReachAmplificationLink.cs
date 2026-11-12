@@ -41,6 +41,7 @@ namespace SuperVision.ReachAmplification
         const float HoldRadius = ExperimentalClimbRun.HoldVisualSize * .5f;
 
         Transform frame;
+        ExperimentalClimbRun rootRun;
         ExperimentalClimbRun run;
         readonly float[] output = new float[4];
         float[] centers = new float[0], radii = new float[0];
@@ -73,7 +74,7 @@ namespace SuperVision.ReachAmplification
         /// gameFrame: course root (head at game start, horizontal forward). material: base for debug markers.
         public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material, string workspaceJSON = null, int measuredHand = -1)
         {
-            frame = gameFrame; run = climb;
+            frame = gameFrame; run = rootRun = climb;
             RequestedEnabled = workspaceJSON == null || PersonalizedExperiment.AmplificationEnabled;
 #if UNITY_VISIONOS && !UNITY_EDITOR
             int loaded;
@@ -115,7 +116,8 @@ namespace SuperVision.ReachAmplification
         {
             if (measuredHand >= 0) return "the selected measurement";
             if (workspaceJSON == null) return "the latest measurement";
-            return run != null && run.Layout is PersonalizedCourse course && course.Input != null && course.Input.isSynthetic
+            return ((run?.Layout as PersonalizedCourse)?.Input?.isSynthetic == true ||
+                    (run?.Layout as FloatingDemoCourse)?.ReachPlan?.Input?.isSynthetic == true)
                 ? "built-in synthetic course data" : "the course data";
         }
 
@@ -168,6 +170,36 @@ namespace SuperVision.ReachAmplification
 
         void LateUpdate()
         {
+            if (rootRun?.Layout is FloatingDemoCourse course && course.ReachPlan != null)
+            {
+                var current = rootRun;
+                while (current.Rope != null)
+                {
+                    var rope = current.Rope;
+                    if (rope.Phase == DemoRopeTraverse.Stage.Main) current = rope.MainRun;
+                    else if (rope.Phase == DemoRopeTraverse.Stage.ApproachStone && rope.StoneRun != null)
+                    {
+                        current = rope.StoneRun;
+                        break;
+                    }
+                    else break;
+                }
+                if (current != run)
+                {
+                    if (run != null && run.TryGetComponent<ClimbXRInput>(out var previousInput))
+                        previousInput.ContactOffsetWorld = null;
+                    run = current;
+                    if (run.TryGetComponent<ClimbXRInput>(out var nextInput))
+                        nextInput.ContactOffsetWorld = ContactOffset;
+                    WorldOffset = Vector3.zero;
+                    Gain = 1;
+                    nextHoldSync = 0;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                    RC_ReachAmpReset();
+                    lastHeld = -1;
+#endif
+                }
+            }
             if (run == null) { UpdateDebug(); return; }
             if (run.Layout is PersonalizedCourse && run.IsPaused)SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
             if (!Effective) { paused=run.IsPaused; if(run.Layout is PersonalizedCourse&&!(run.Layout is PersonalizedCourse limited&&limited.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":"증폭 사용 불가 · 측정 경계 모델 없음"); UpdateDebug(); return; }

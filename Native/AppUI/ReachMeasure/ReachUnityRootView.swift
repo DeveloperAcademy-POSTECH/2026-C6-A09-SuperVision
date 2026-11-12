@@ -18,7 +18,7 @@ import Observation
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        ContentView().environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
+        ContentView(waitsForUnityPresentation: true).environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
             .onAppear {
                 coordinator.activate(dismiss: { await dismissSpace() },
                     hideWindow: { dismissWindow(id: "rehab-settings") },
@@ -53,6 +53,8 @@ import Observation
     private var completedCue = -1
     private var terminalHandled = false
     private var publishedReview: (key: String, selection: Int)?
+    private var presentationID: Int64 = 0
+    private var presentationAttempt: String?
     private var sawSystemSpace = false
     private var systemSpaceDisconnectedSince: CFTimeInterval?
     func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
@@ -137,9 +139,10 @@ import Observation
                     runner = nil; sawSystemSpace = false; systemSpaceDisconnectedSince = nil
                     if !session.isOpening { ReachMeasurementImmersion.setMeasuring(false) }
                 }
-                // Hide as soon as the first Start opens spatial preparation. Keep the
-                // Window closed through subsequent preparation/tracking gaps.
-                if session.usesBallGuidance && measurement.protocolStage == .affected && session.spatialGuidanceRequested && session.active && !session.mainWindowHidden {
+                // Publish first, then retain the introduction until Unity has prepared
+                // this attempt's ball and instruction image with valid spatial tracking.
+                publishDisplay()
+                if session.usesBallGuidance && measurement.protocolStage == .affected && session.spatialGuidanceRequested && session.active && !session.mainWindowHidden && ReachUnityTransport.presentationIsReady(presentationID) {
                     ReachMeasurementWindowRoute.shared.resumesMeasurement = true
                     session.mainWindowHidden = true
                     self.hideWindow?()
@@ -149,7 +152,6 @@ import Observation
                     self.showWindow?()
                 }
                 ReachDeviceDiagnostics.heartbeat(session: session)
-                publishDisplay()
                 try? await Task.sleep(for: .milliseconds(33))
             }
         }
@@ -160,7 +162,21 @@ import Observation
         let resultSelection: Int
         let demo: Bool
     }
+    private var sentClosedSpaceDisplay = false
+
     private func publishDisplay() {
+        if !session.spaceIsOpen {
+            guard !sentClosedSpaceDisplay else { return }
+            publishedReview = nil
+            presentationID = 0
+            presentationAttempt = nil
+            if let empty = try? JSONEncoder().encode(UnityDisplayFrame()) {
+                ReachUnityTransport.render(empty)
+                sentClosedSpaceDisplay = true
+            }
+            return
+        }
+        sentClosedSpaceDisplay = false
         let review = ReachPathReview.shared
         if session.spaceIsOpen, review.inOriginalSpace, let paths = review.result {
             if publishedReview?.key != paths.key || publishedReview?.selection != review.selection {
@@ -175,6 +191,16 @@ import Observation
         }
         publishedReview = nil
         var packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
+        if session.spatialGuidanceRequested && session.active && session.spaceIsOpen {
+            if presentationID == 0 || presentationAttempt != session.frameID {
+                presentationID = ReachUnityTransport.beginPresentation()
+                presentationAttempt = session.frameID
+            }
+            packet.presentationID = presentationID
+        } else {
+            presentationID = 0
+            presentationAttempt = nil
+        }
         if let state = packet.spatialProgress {
             packet.spatialProgress?.panelRevision = instructionRenderer.revision(for: state)
         }

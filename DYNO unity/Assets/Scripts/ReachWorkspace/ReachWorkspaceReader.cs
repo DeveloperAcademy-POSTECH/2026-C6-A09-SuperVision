@@ -71,6 +71,7 @@ namespace SuperVision.ReachData
     [Serializable] public sealed class RecognizedHand { public string hand; public Position position; public double sourceTime; public RecognitionTracking tracking; }
     [Serializable] public sealed class ForwardReach {
         public string id,hand,capturedAt,interpretation; public Position position; public float forwardDistance,headToHandDistance;
+        public string recognitionProtocol; public double affectedRecognitionTime;
         public Frame frame; public double monotonicTime,maximumSourceAge; public RecognizedHand[] recognitionHands; public bool maximumExtensionVerified;
     }
     [Serializable] public sealed class KinematicParameters {
@@ -125,13 +126,19 @@ namespace SuperVision.ReachData
             ValidateFrame(m.frame);
             Require(frame!=null&&m.frame!=null&&m.frame.id==frame.id&&m.frame.worldEpochID==frame.worldEpochID&&m.frame.origin=="initialHead"&&m.frame.units==frame.units&&m.frame.axes==frame.axes&&m.frame.matrixLayout==frame.matrixLayout&&m.frame.requiresRegistrationOnLoad==frame.requiresRegistrationOnLoad,"Recognition frame mismatch");
             for(int i=0;i<16;i++) Require(Mathf.Abs(frame.canonicalWorldFromMeasurement[i]-m.frame.canonicalWorldFromMeasurement[i])<.00001f,"Recognition matrix mismatch");
+            bool sequential=m.recognitionProtocol=="sequential-affected-first-v1";
+            Require(m.recognitionProtocol==null||sequential,"Unknown recognition protocol");
+            if(sequential) {
+                Field(fields,"affectedRecognitionTime",'n');
+                Require(Finite(m.affectedRecognitionTime)&&m.affectedRecognitionTime<m.monotonicTime,"Invalid sequential timing");
+            } else Require(fields.Field("affectedRecognitionTime")==null,"Unexpected legacy recognition time");
             var hands=fields.Array("recognitionHands");
             Require(m.recognitionHands!=null&&m.recognitionHands.Length==2&&hands.Count==2&&m.recognitionHands[0].hand=="left"&&m.recognitionHands[1].hand=="right","Both recognition sources required");
             for(int i=0;i<2;i++) {
                 var h=m.recognitionHands[i];var node=hands[i];node.Object("position").Position();Field(node,"sourceTime",'n');
                 var tracking=node.Object("tracking");
                 foreach(string key in new[]{"providerRunning","handTracked","skeletonAvailable"}) Field(tracking,key,'b');
-                Require(Valid(h.position)&&h.position.z<0&&Finite(h.sourceTime)&&m.monotonicTime>=h.sourceTime&&m.monotonicTime-h.sourceTime<=m.maximumSourceAge&&h.tracking!=null&&h.tracking.providerRunning&&h.tracking.handTracked&&h.tracking.skeletonAvailable,"Invalid/stale recognition source");
+                Require(Valid(h.position)&&h.position.z<0&&Finite(h.sourceTime)&&(sequential&&h.hand!=m.hand?m.affectedRecognitionTime:m.monotonicTime)>=h.sourceTime&&(sequential&&h.hand!=m.hand?m.affectedRecognitionTime:m.monotonicTime)-h.sourceTime<=m.maximumSourceAge&&h.tracking!=null&&h.tracking.providerRunning&&h.tracking.handTracked&&h.tracking.skeletonAvailable,"Invalid/stale recognition source");
                 if(h.tracking.positionSource=="trackedPalmCenter") {
                     Field(tracking,"positionSource",'s');
                     ValidateTrackedPalm(tracking,h.tracking.trackedKnuckleCount,h.tracking.positionEstimated,true);
@@ -147,7 +154,7 @@ namespace SuperVision.ReachData
                 }
                 if(h.hand==m.hand) Require(Vector3.Distance(h.position.Vector,m.position.Vector)<.00001f,"Measured hand mismatch");
             }
-            Require(m.recognitionHands[0].position.x<m.recognitionHands[1].position.x,"Parallel forward pose required");
+            Require(sequential||m.recognitionHands[0].position.x<m.recognitionHands[1].position.x,"Parallel forward pose required");
         }
         static void ValidateModeledReach(KinematicEstimate m,ReachJsonPresence fields,Frame frame,string affected) {
             Require(m!=null&&m.modelID=="UnilateralForwardCalibratedFK"&&m.modelVersion==1&&m.evidence=="modelBasedEstimateFromSingleRecognitionPose"&&!m.clinicallyValidated&&!m.fullDirectionalCoverage&&Hand(m.hand)&&m.hand!=affected&&frame!=null&&m.frameID==frame.id&&Guid.TryParse(m.measurementID,out _),"Invalid modeled reach metadata");

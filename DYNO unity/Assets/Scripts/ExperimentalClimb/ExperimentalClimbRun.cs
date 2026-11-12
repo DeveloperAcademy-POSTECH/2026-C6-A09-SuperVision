@@ -41,9 +41,9 @@ namespace SuperVision.ExperimentalClimb
         public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
         DemoRopeTraverse preparedRope;
-        public void PrepareRopeTraverse()
+        public ExperimentalClimbRun PrepareRopeTraverse()
         {
-            if (!(Layout is FloatingDemoCourse route) || Tutorial!=null || preparedRope!=null) return;
+            if (!(Layout is FloatingDemoCourse route) || Tutorial!=null || preparedRope!=null) return null;
             if(!route.FinalIsland)
             {
                 preparedRope=gameObject.AddComponent<DemoRopeTraverse>();
@@ -60,6 +60,7 @@ namespace SuperVision.ExperimentalClimb
                 Tutorial.JumpEnabled=true;
                 BindLongHold(Tutorial,hold);
             }
+            return preparedRope?.MainRun;
         }
         void BindLongHold(SummitTopOut action,WideHoldSurface hold)
         {
@@ -72,8 +73,20 @@ namespace SuperVision.ExperimentalClimb
         public float ProgressFraction => Layout is FloatingDemoCourse
             ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.41f : .41f+.59f*Rope.MainRun.StageProgress))
             : FirstStageProgress;
-        float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Motor.Height/Layout.GoalHeight : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
-        public void EnableSummit(ClimbBackdropView backdrop){summitBackdrop=backdrop; if(Motor!=null)Motor.KeepContactsAtGoal=true;}
+        float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Mathf.Clamp01(Motor.Height/Layout.GoalHeight) : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
+        public void EnableSummit(ClimbBackdropView backdrop)
+        {
+            summitBackdrop = backdrop;
+            if (Motor == null) return;
+            Motor.KeepContactsAtGoal = true;
+            if (Layout is FloatingDemoCourse route && route.MainCourse && backdrop.SummitHold != null)
+            {
+                // At the extra ceiling, both bar contacts are at or below the last
+                // ordinary hold's height at the original goal.
+                float summitGripHeight = Mathf.Max(backdrop.SummitEdgeStart.y, backdrop.SummitEdgeEnd.y);
+                Motor.SetSummitApproachRise(Mathf.Max(0, summitGripHeight - route[Motor.FinalHold].position.y));
+            }
+        }
         readonly HashSet<int> usedHolds=new HashSet<int>();
 
         GameObject holdPrefab;
@@ -97,9 +110,6 @@ namespace SuperVision.ExperimentalClimb
         public int CourseCount => Count+(preparedRope?.StoneRun?.Count ?? 0)+(preparedRope?.MainRun?.CourseCount ?? 0);
         public float Height(int hold)=>Layout[hold].position.y;
         public float Distance(int hold,Vector3 contact)=>hold>=0&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
-#if UNITY_VISIONOS && !UNITY_EDITOR
-        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentGripMode();
-#endif
         public bool AcceptsHand(int hold,int hand) => !(Layout is FloatingDemoCourse route) ||
             route.HandFor(hold)<0 || route.HandFor(hold)==hand;
         public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
@@ -120,9 +130,7 @@ namespace SuperVision.ExperimentalClimb
                 feedback.Add(reaction);
             }
             var settings=new ClimbPrototypeSettings();
-#if UNITY_VISIONOS && !UNITY_EDITOR
-            settings.autoGrab=RC_DevelopmentGripMode()==0;
-#endif
+            settings.autoGrab = true;
             gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
             if(layout is PersonalizedCourse personal){AffectedHand=personal.Input.affectedSide=="left"?0:personal.Input.affectedSide=="right"?1:-1;Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=RuntimePullLimitFor;}

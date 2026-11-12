@@ -182,8 +182,10 @@ namespace SuperVision.ExperimentalClimb
             Demo=DemoTerrain.Islands;
             SummitHeight=deck;
             var end=route[route.Count-1].position;
-            SummitLanding=new Vector3(0,deck,end.z+.52f);
+            float shiftX = route.TranslationFor(route.Count - 1).x;
+            SummitLanding=new Vector3(shiftX,deck,end.z+.52f);
             SummitHold=FitLongHold(deck,end.z);
+            SummitHold.transform.localPosition += Vector3.right * shiftX;
             SummitEdgeStart=transform.InverseTransformPoint(SummitHold.FrontPoint(0));
             SummitEdgeEnd=transform.InverseTransformPoint(SummitHold.FrontPoint(1));
             var mount=route.Facets[0];
@@ -193,6 +195,7 @@ namespace SuperVision.ExperimentalClimb
                 if(FloatingDemoCourse.JumpDeck<=facet.Top) break;
             }
             BuildJumpHold(mount.Center.z);
+            TutorialHold.transform.localPosition += Vector3.right * route.TranslationFor(mount.First).x;
             IsBuilt=true;
         }
         void FitSummitHold()

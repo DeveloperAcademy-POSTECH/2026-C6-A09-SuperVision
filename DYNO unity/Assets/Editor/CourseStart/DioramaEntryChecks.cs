@@ -16,6 +16,10 @@ public static class DioramaEntryChecks
     static float waitingSeconds;
     static int scenario,step,mapID,frames,lastFrame=-1;
     static bool clearing;
+    static double resumeMapAt;
+    static double jumpHintAt;
+    static double flyingHintAt;
+    static float minimumPulse=1,maximumPulse;
     static Vector3 cameraPosition,wallPosition,mapPosition,mapScale;
     static Quaternion cameraRotation,mapRotation;
     static string capturePath;
@@ -48,7 +52,9 @@ public static class DioramaEntryChecks
     };
     static void Begin(double now)
     {
+        if (scenario == 0) controller.GetComponent<MountainMapPublisher>().enabled = false;
         controller.HandleCommand(scenario==4?15:12);deadline=now+60;waitingSeconds=0;playingAt=0;step=0;mapID=0;
+        jumpHintAt=flyingHintAt=0;minimumPulse=1;maximumPulse=0;
         cameraPosition=Camera.main.transform.position;cameraRotation=Camera.main.transform.rotation;
     }
     static void Abort(double now)
@@ -81,6 +87,12 @@ public static class DioramaEntryChecks
             Check(now<deadline && controller.CurrentPhase!=DevelopmentCourseController.Phase.Error,"Entry stalled: "+scenario+" "+controller.CurrentPhase);
             Check(Vector3.Distance(Camera.main.transform.position,cameraPosition)<.00001f && Quaternion.Angle(Camera.main.transform.rotation,cameraRotation)<.001f,"Entry moved camera");
             var view=controller.courseView;var intro=controller.EntrySequence;var maps=controller.GetComponent<MountainMapPublisher>();
+            if (scenario == 0 && !maps.enabled && controller.CurrentPhase == DevelopmentCourseController.Phase.Dissolving)
+            {
+                if (resumeMapAt == 0) resumeMapAt = now + 8;
+                Check(intro == null && !view.ClimbRun.HasGrabbed, "Delayed map advanced the intro");
+                if (now >= resumeMapAt) maps.enabled = true;
+            }
             if(intro!=null)
             {
                 if(mapID==0){mapID=maps.MapRoot.GetInstanceID();wallPosition=view.Backdrop.transform.position;}
@@ -89,10 +101,48 @@ public static class DioramaEntryChecks
                 Check(Vector3.Distance(view.Backdrop.transform.position,wallPosition)<.00001f && view.Backdrop.transform.localScale==Vector3.one,"Live cliff moved/scaled");
                 Check(UnityEngine.Object.FindObjectsByType<MountainMapSceneView>(FindObjectsSortMode.None).Length==1,"Duplicate minimap");
                 if(scenario==3)Capture(now);
+                var presentation=intro.GetComponent<DioramaEntryPresentation>();
+                Check(presentation!=null,"Entry presentation missing");
+                if(scenario==3 && intro.CurrentStage==DioramaEntrySequence.Stage.Arriving) {
+                    presentation.Step(0,0,false,false);
+                    Check(presentation.PulseStrength==0,"Zero elapsed time damaged the pulse state");
+                }
+                if(intro.CurrentStage!=DioramaEntrySequence.Stage.WaitingForTouch)
+                    Check(presentation.HelpOpacity==0,"Touch help survived arrival/departure");
+                if(scenario==3 && intro.CurrentStage==DioramaEntrySequence.Stage.Flying) {
+                    if(flyingHintAt==0) {
+                        flyingHintAt=now;
+                        Check(presentation.PulseStrength>.01f,"Touch abruptly cut off the outline");
+                    }
+                    if(now-flyingHintAt>.6)Check(presentation.PulseStrength<.02f,"Outline did not fade after touch");
+                }
                 if(intro.CurrentStage==DioramaEntrySequence.Stage.WaitingForTouch)
                 {
-                    waitingSeconds+=Mathf.Min(Time.unscaledDeltaTime,.05f);
+                    waitingSeconds+=Mathf.Max(Time.unscaledDeltaTime,0);
                     float age=waitingSeconds;
+                    minimumPulse=Mathf.Min(minimumPulse,presentation.PulseStrength);
+                    maximumPulse=Mathf.Max(maximumPulse,presentation.PulseStrength);
+                    // Keep one opening idle long enough to observe the real timer and fade.
+                    if(scenario==3) {
+                        if(age<.95f)Check(presentation.PulseStrength==0,"Outline appeared before one idle second");
+                        if(intro.IsSpinning)Check(!presentation.IsPulsing,"Outline kept breathing during spin");
+                        if(age>2.05f && age<2.15f)Check(presentation.PulseStrength>.01f,"Spin abruptly cut off the outline");
+                        if(age>2.55f && age<3.0f)Check(presentation.PulseStrength<.1f,"Outline did not fade during spin");
+                        if(age>3.6f && age<4.0f)Check(!presentation.IsPulsing,"Outline resumed before one idle second after spin");
+                        if(age<4.95f)Check(presentation.HelpOpacity==0,"Touch help appeared before five seconds");
+                        if(age>5.15f && age<5.4f)Check(presentation.HelpOpacity>0 && presentation.HelpOpacity<1,"Touch help did not fade in");
+                        if(age<6.6f) {
+                            if(age>=2f && age<2.65f) {
+                                var b=maps.MapRoot.GetComponent<MountainMapSceneView>().ModelBounds;
+                                var p=b.center;p.y=b.max.y;
+                                view.ClimbRun.SetSimulatedHands(Hand(maps.MapRoot.TransformPoint(p)+Vector3.up*.10f,now),default);
+                            } else view.ClimbRun.SetSimulatedHands(default,default);
+                            return;
+                        }
+                        Check(presentation.HelpOpacity>.99f,"Touch help did not finish fading in");
+                        Check(minimumPulse<.1f && maximumPulse>.8f,"Outline did not pulse");
+                        Check(maps.MapRoot.Find("Entry outline only").GetComponentsInChildren<MeshRenderer>().Length==2,"Outline must use two combined layers");
+                    }
                     if(age<.3) {view.ClimbRun.SetSimulatedHands(Hand(intro.TouchPoint,now,false),default);return;}
                     if(age<.6) {view.ClimbRun.SetSimulatedHands(Hand(intro.TouchPoint,now-1),default);return;}
                     if(age<2.0) {
@@ -126,13 +176,35 @@ public static class DioramaEntryChecks
                     Check(!maps.IntroActive && !maps.MapRoot.GetComponent<MountainMapSceneView>().IntroPresentation,"Map remained locked");
                     Check(view.RevealProgress==1 && view.ClimbRun.Count==13 && !view.ClimbRun.IsPaused,"Tutorial did not resume normally");
                 }
-                Check(Mathf.Abs(controller.RemainingSeconds-300)<.001f,"Timer started before first hold");
-                if(playingAt==0){playingAt=now;Debug.Log("INTRO_HANDOFF_PASS scenario="+scenario);}
+                if(playingAt==0){
+                    Check(Mathf.Abs(controller.RemainingSeconds-300)<.001f,"Timer started before first hold");
+                    playingAt=now;Debug.Log("INTRO_HANDOFF_PASS scenario="+scenario);
+                }
                 if(scenario==3 && now-playingAt<1.0){Capture(now);return;}
+                if(scenario==3 && !CheckJumpHint(view,now))return;
                 Abort(now);
             }
         }
         catch(Exception e){Debug.LogException(e);Finish(1);}
+    }
+    static bool CheckJumpHint(PlaceholderCourseView view,double now)
+    {
+        if(jumpHintAt==0)jumpHintAt=now;
+        double age=now-jumpHintAt;
+        var run=view.ClimbRun;
+        var left=Hand(view.Backdrop.TutorialHold.FrontPoint(.24f),now);
+        var right=Hand(view.Backdrop.TutorialHold.FrontPoint(.76f),now);
+        left.wrist=new Vector3(left.contact.x,.10f,left.contact.z);
+        right.wrist=new Vector3(right.contact.x,.10f,right.contact.z);
+        run.SetSimulatedHands(left,age<.4?default:right);
+        var hints=run.GetComponent<TutorialHoldHints>();
+        if(age<.4)Check(hints.DisplayedLesson!="jump","One hand unlocked jump instruction");
+        if(age<.75)return false;
+        Check(run.Tutorial.Grips.Held(0)>=0 && run.Tutorial.Grips.Held(1)>=0,"Jump hint test never acquired both hands");
+        Check(run.Tutorial.ChargeSeconds<SummitTopOut.FullCharge,"Jump hint test waited until full charge");
+        Check(hints.DisplayedLesson=="jump","Jump instruction was blocked by the older hint");
+        Debug.Log("ENTRY_HELP_AND_JUMP_HINT_PASS delayed help, idle delay, spin suppression, smooth interruption, one/both hands, pre-charge instruction");
+        return true;
     }
     static double previousCapture;
     static void Capture(double now)

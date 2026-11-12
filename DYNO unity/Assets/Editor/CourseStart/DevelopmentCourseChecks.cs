@@ -200,7 +200,10 @@ public static class DevelopmentCourseChecks
                 Check(Mathf.Abs(run.Motor.Height - run.Layout.GoalHeight) < .0001f, "Generated goal height reached");
                 Check(Mathf.Abs(run.Holds[31].transform.localPosition.y - run.Motor.Height - run.Layout[0].position.y) < .0001f,
                     "Final hold pulled to initial row with translated/rotated game frame");
-                Check(Vector3.Distance(controller.courseView.EnvironmentRoot.position,backgroundPosition)<.0001f,"Mountains remain stationary after ascent");
+                Check(Vector3.Distance(controller.courseView.EnvironmentRoot.position,run.MovingRoot.position)<.015f,
+                    "Forest and cliff share locomotion instead of the forest riding up with the player");
+                Check(controller.courseView.EnvironmentRoot.position.y < backgroundPosition.y - .1f,
+                    "Forest recedes below the tracked camera during ascent");
                 Check(controller.courseView.Backdrop.transform.parent == run.Holds[0].transform.parent,"Cliff shares moving hold frame");
                 foreach(var mount in controller.courseView.Backdrop.Mounts)
                     Check(Mathf.Abs(controller.courseView.Backdrop.DepthAt(mount.x,mount.y)-mount.z)<.0001f,"Mounts preserved after full ascent");
@@ -308,7 +311,7 @@ public static class DevelopmentCourseChecks
                 CheckCliff(controller.courseView.Backdrop);
                 CheckFloorReference();
                 controller.ReturnToTitle();
-                if(++geometrySeeds==10) { Debug.Log("CLIFF_GEOMETRY_CHECKS_PASSED seeds=10 actual-mesh-mounts/grouped-facets/summit/stationary-scenery");Finish(0); }
+                if(++geometrySeeds==10) { Debug.Log("CLIFF_GEOMETRY_CHECKS_PASSED seeds=10 actual-mesh-mounts/grouped-facets/summit/world-aligned-scenery");Finish(0); }
                 else { controller.courseView.courseSeed=geometrySeeds+1;controller.Begin(); }
             }
             else if (stage == 13 && controller.CurrentPhase == DevelopmentCourseController.Phase.Results)

@@ -13,7 +13,12 @@ import Foundation
         let result = try DebugMeasuredGameInput.load(bundle: bundle)
         precondition(result.affectedSide == .right && result.isSynthetic)
         let arm = result.affectedArm!
-        try MeasuredClimbInput.select(hand: "right", frameID: result.frame!.id, boundary: arm.boundaryModel)
+        let workspace = try JSONEncoder().encode(result)
+        try MeasuredClimbInput.select(hand: "right", frameID: result.frame!.id, boundary: arm.boundaryModel, workspace: workspace)
+        let size = readSelectedMeasurement(nil, 0)
+        precondition(size == workspace.count)
+        var bytes = [UInt8](repeating: 0, count: Int(size))
+        precondition(readSelectedMeasurement(&bytes, size) == size && Data(bytes) == workspace)
         precondition(rcReachAmpLoadSelected(1) == 1)
         precondition(rcReachAmpModelHand() == 1)
         precondition(rcReachAmpLoadSelected(0) == -1)

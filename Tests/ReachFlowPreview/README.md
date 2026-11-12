@@ -201,3 +201,22 @@ a storage error can expand the footer to keep the existing error details/retry a
 See `Docs/REACH-WINDOW-UI-REFINEMENT.md` for the Figma comparison, actual captures and
 Vision Pro limitations. No Step 4 measurement definition or automatic preparation change
 is included.
+
+### Re-entry regression
+
+Launch with `--demo --flow-preview-reentry` to close the QA immersive space after
+bilateral capture and before affected-side selection, discard the unconfirmed pose, and reset the same
+SwiftUI window. The product entry request must run again and reach the affected
+protocol with a new attempt. Success is written to Documents/reentry-result.json;
+no Unity or real hand input is used. A missing success file is a failed run.
+
+### Bilateral capture before selection
+
+Launch `--demo --flow-preview-select-left` or `--demo --flow-preview-select-right`
+to demonstrate the product flow with synthetic bilateral observations. The QA driver
+highlights a side after 2 seconds on the selection screen and confirms after 3 seconds.
+Production still requires a user selection and confirmation. Both reach observations
+are captured once, held in memory before selection, and saved via the existing
+unaffected record after confirmation. Leaving before selection does not save a guessed
+side. The affected introduction then uses the existing 5-second automatic guidance delay.
+The old sequential runtime flow was removed. Its stored data format remains readable.

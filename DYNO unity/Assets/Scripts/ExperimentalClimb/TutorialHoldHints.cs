@@ -15,6 +15,7 @@ namespace SuperVision.ExperimentalClimb
         int next;
         string shown;
         float age, closing;
+        public string DisplayedLesson => shown;
 
         void Start()
         {
@@ -32,10 +33,20 @@ namespace SuperVision.ExperimentalClimb
             float climb=run.Motor.Height;
             if(run.Rope!=null || next>=run.Count-1 || climb>run.Layout.GoalHeight-.30f) return 5;
             if(run.Tutorial.Completed || climb>FloatingDemoCourse.JumpDeck+.25f) return 5;
-            if(run.Tutorial.ChargeSeconds>=SummitTopOut.FullCharge) return 4;
+            if(run.Tutorial.Grips.Held(0)>=0 && run.Tutorial.Grips.Held(1)>=0) return 4;
             if(next>=7 || climb>=1.55f) return 3;
             if(next>=3) return 2;
             return next>=1 ? 1 : 0;
+        }
+
+        void ShowLesson(int lesson,bool missed)
+        {
+            displayed=lesson;
+            shown=Lessons[displayed];
+            var beside=LabelPosition(displayed,missed);
+            age=closing=0;
+            material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+shown);
+            panel.localPosition=new Vector3(beside.x,beside.y,FloatingDemoCourse.Depth-.012f);
         }
 
         Vector2 LabelPosition(int lesson,bool missed)
@@ -53,16 +64,14 @@ namespace SuperVision.ExperimentalClimb
             next=Mathf.Max(next,1+Mathf.Max(run.Motor.Grips.Held(0),run.Motor.Grips.Held(1)));
             int current=CurrentLesson();
             unlocked=Mathf.Max(unlocked,current);
+            // This instruction must be readable during charging, even if an older
+            // lesson is still reading or fading out. Do not wait for full charge.
+            if(current==4 && displayed<4) ShowLesson(4,false);
             bool expired=displayed<current || run.Rope!=null ||
                 (displayed==2 && next>3) || (displayed==1 && next>1);
             if(shown==null && displayed<unlocked)
             {
-                displayed++;
-                shown=Lessons[displayed];
-                var beside=LabelPosition(displayed,displayed<current);
-                age=closing=0;
-                material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+shown);
-                panel.localPosition=new Vector3(beside.x,beside.y,FloatingDemoCourse.Depth-.012f);
+                ShowLesson(displayed+1,displayed+1<current);
             }
             if(shown==null) {panel.gameObject.SetActive(false);return;}
             panel.gameObject.SetActive(true);

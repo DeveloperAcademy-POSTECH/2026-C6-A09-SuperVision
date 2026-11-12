@@ -42,10 +42,21 @@ namespace SuperVision.ExperimentalClimb {
         public readonly List<string> Roles=new List<string>();
         // The Python generator's three A→B unit directions. Never replace with center-origin radii.
         public static readonly Vector3[] AuthoredDirections={new Vector3(.49f,.59f,-.23f).normalized,new Vector3(-.46f,.49f,.18f).normalized,new Vector3(-.06f,.73f,-.15f).normalized};
+        public static float SupportedRayLength(Vector3 start, Vector3 direction, Func<Vector3,bool> supports)
+        {
+            if (!supports(start)) return 0;
+            float distance = 0;
+            for (float d = SupportStep; d <= 1.05f; d += SupportStep)
+            {
+                if (!supports(start + direction * d)) break;
+                distance = d;
+            }
+            return distance;
+        }
         sealed class Window {public float Low,High,End;}
         sealed class RouteNode {public int Hold,Hand,Required;public float Low,High,Y;public RouteNode Parent;}
         readonly List<Window[]> generatedWindows=new List<Window[]>();
-        public PersonalizedCourse(Result input,int seed,GeneratedCourseSettings settings) {
+        public PersonalizedCourse(Result input,int seed,GeneratedCourseSettings settings, System.Threading.CancellationToken cancellation = default) {
             settings.Validate();
             if(input?.schemaVersion==2)throw new InvalidOperationException("현재 새 측정은 환측 한쪽만 기록합니다. 양손 코스에는 기존 양손 자료 또는 명시적으로 선택한 더미가 필요합니다.");
             if(input==null||input.frame==null||input.workflowStatus!="completed"||input.arms==null||input.arms.Length!=2||
@@ -60,6 +71,7 @@ namespace SuperVision.ExperimentalClimb {
             for(int block=0;block<settings.Sections;block++) {
                 int before=Count;bool connected=false;Exception failure=null;
                 for(int attempt=0;attempt<90&&!connected;attempt++) {
+                    cancellation.ThrowIfCancellationRequested();
                     TrimGenerated(before);
                     if(pairs.Count>block)pairs.RemoveRange(block,pairs.Count-block);
                     try {
@@ -87,12 +99,7 @@ namespace SuperVision.ExperimentalClimb {
                         float reference=PullLimitFor(a);
                         var start=positions[a]-Vector3.up*reference;
                         for(int h=0;h<2;h++) {
-                            if(!GeneratedSupported(h,start))continue;
-                            float distance=0;
-                            for(float d=SupportStep;d<=1.05f;d+=SupportStep) {
-                                if(!GeneratedSupported(h,start+direction*d))break;
-                                distance=d;
-                            }
+                            float distance = SupportedRayLength(start, direction, point => GeneratedSupported(h, point));
                             // Engineering use of the supported ray, not a clinical maximum.
                             float length=Mathf.Min(Mathf.Max(0,distance*.92f-BoundaryReserve),(blockLength*.44f-.16f)/direction.y);
                             var b=positions[a]+direction*length;

@@ -690,6 +690,8 @@ struct ReachForwardReachMeasurement: Codable {
     var monotonicTime: Double
     var maximumSourceAge: Double
     var recognitionHands: [ReachRecognizedHand]
+    var recognitionProtocol: String? = nil
+    var affectedRecognitionTime: Double? = nil
     var maximumExtensionVerified = false
     var interpretation = "User instructed to extend both arms forward maximally; elbow/shoulder extension is not observed. Distances are relative to initial head, not anatomical arm length."
     func validate() throws {
@@ -702,14 +704,20 @@ struct ReachForwardReachMeasurement: Codable {
               !maximumExtensionVerified, recognitionHands.count == 2, Set(recognitionHands.map(\.hand)).count == 2 else {
             throw ReachDataError.invalid("forward reach measurement")
         }
+        let sequential = recognitionProtocol == "sequential-affected-first-v1"
+        guard recognitionProtocol == nil || sequential else { throw ReachDataError.invalid("recognition protocol") }
+        if sequential {
+            guard let firstTime = affectedRecognitionTime, firstTime.isFinite, firstTime < monotonicTime else { throw ReachDataError.invalid("recognition order") }
+        } else if affectedRecognitionTime != nil { throw ReachDataError.invalid("legacy recognition time") }
         for value in recognitionHands {
+            let observationTime = sequential && value.hand != hand ? affectedRecognitionTime! : monotonicTime
             guard value.position.z < 0,
-                  ReachHandObservation(position:value.position.vector,time:value.sourceTime,tracking:value.tracking).isValid(now:monotonicTime,maximumAge:maximumSourceAge) else {
+                  ReachHandObservation(position:value.position.vector,time:value.sourceTime,tracking:value.tracking).isValid(now:observationTime,maximumAge:maximumSourceAge) else {
                 throw ReachDataError.invalid("simultaneous hand recognition")
             }
         }
         guard let left = recognitionHands.first(where: { $0.hand == .left }),
-              let right = recognitionHands.first(where: { $0.hand == .right }), left.position.x < right.position.x else {
+              let right = recognitionHands.first(where: { $0.hand == .right }), sequential || left.position.x < right.position.x else {
             throw ReachDataError.invalid("parallel forward recognition pose")
         }
         guard let selected = recognitionHands.first(where: { $0.hand == hand }), simd_distance(selected.position.vector, position.vector) < 0.00001 else {
@@ -862,5 +870,19 @@ struct ReachMeasurementHandResolver {
               time-calibratedAt <= Self.maximumEstimateAge else { return nil }
         let alternate = reference == .wrist ? knuckle.map { $0 + offset } : wrist.map { $0 - offset }
         return alternate.map { ($0, reference.rawValue, true) }
+    }
+}
+
+/// Presentation delay only; requesting guidance still uses the session's original gates.
+struct ReachIntroductionCountdown {
+    let duration: Double = 5
+    private(set) var elapsed: Double = 0
+    private var fired = false
+    var secondsRemaining: Int { max(0, Int(ceil(duration-elapsed-0.000001))) }
+    mutating func advance(seconds: Double, active: Bool, ready: Bool) -> Bool {
+        guard !fired, active, seconds.isFinite, seconds >= 0 else { return false }
+        elapsed = min(duration, elapsed + seconds)
+        guard elapsed + 0.000001 >= duration, ready else { return false }
+        fired = true; return true
     }
 }

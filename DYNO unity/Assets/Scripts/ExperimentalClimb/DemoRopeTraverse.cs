@@ -85,10 +85,14 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
-            var route = new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
+            var route = tutorial.ReachPlan != null
+                ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, final: tutorial.MainCourse)
+                : new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
             if(tutorial.MainCourse)
             {
-                var stone=new FloatingDemoCourse(tutorial.LongReach,true,approachStone:true);
+                var stone = tutorial.ReachPlan != null
+                    ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, stone: true)
+                    : new FloatingDemoCourse(tutorial.LongReach,true,approachStone:true);
                 var frame=new GameObject("Summit departure holds");
                 frame.transform.SetParent(transform,false);
                 frame.SetActive(false);
@@ -117,7 +121,6 @@ namespace SuperVision.ExperimentalClimb
             var stageWall=rocks.gameObject.AddComponent<ClimbBackdropView>();
             stageWall.BuildStageHolds(route,deck);
             MainRun.EnableSummit(stageWall);
-            MainRun.PrepareRopeTraverse();
             for(int metres=route.FinalIsland ? 10 : 5; metres<=(route.FinalIsland ? 20 : 8); metres+=5)
             {
                 float markY=route[0].position.y+metres-route.StartMetres;

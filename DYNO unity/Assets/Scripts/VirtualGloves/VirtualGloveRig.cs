@@ -10,6 +10,8 @@ namespace SuperVision.VirtualGloves
     {
         JointToTransformReference[] bones;
         Pose[] rest;
+        StableGlovePose stablePose;
+        GloveFingerAdjustment fingerAdjustment;
         Renderer[] renderers;
         Material material;
         public bool Visible { get; private set; }
@@ -26,10 +28,12 @@ namespace SuperVision.VirtualGloves
             foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
             foreach (var collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             renderers = model.GetComponentsInChildren<Renderer>(true);
-            material = new Material(template); material.name = "Runtime glove material"; material.color = color;
+            bool authored = model.GetComponentInChildren<AuthoredGloveVisual>(true) != null;
+            if (authored) { stablePose = new StableGlovePose(bones); fingerAdjustment = new GloveFingerAdjustment(bones); }
+            else { material = new Material(template); material.name = "Runtime glove material"; material.color = color; }
             foreach (var renderer in renderers)
             {
-                renderer.sharedMaterial = material;
+                if (!authored) renderer.sharedMaterial = material;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (renderer is SkinnedMeshRenderer skin) skin.updateWhenOffscreen = true;
             }
@@ -37,6 +41,13 @@ namespace SuperVision.VirtualGloves
         }
         public void Apply(IReadOnlyGlovePose pose, double now)
         {
+            if (stablePose != null)
+            {
+                bool visible = stablePose.Apply(pose, now);
+                if (visible) fingerAdjustment.Apply();
+                SetVisible(visible);
+                return;
+            }
             bool valid = pose.Tracked && now >= pose.Timestamp && now - pose.Timestamp <= .15;
             // Render from the same two anchors required by touch climbing.
             valid &= pose.TryGetJoint(XRHandJointID.Wrist.ToIndex(), out _) &&
@@ -59,7 +70,14 @@ namespace SuperVision.VirtualGloves
         }
         static int Depth(Transform bone) { int depth = 0; while (bone.parent != null) { depth++; bone = bone.parent; } return depth; }
         void OnDisable() => SetVisible(false);
-        void OnDestroy() { if (material != null) Destroy(material); }
+        void OnDestroy()
+        {
+            if (material == null) return;
+#if UNITY_EDITOR
+            if (!Application.isPlaying) { DestroyImmediate(material); return; }
+#endif
+            Destroy(material);
+        }
     }
 }
 #endif

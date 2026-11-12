@@ -175,6 +175,10 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
     @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 0.0
+#if DEBUG
+    @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
+    @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
+#endif
     var body: some View {
         ZStack {
         Group {
@@ -217,6 +221,14 @@ fileprivate struct DevelopmentGameMenu: View {
                     }
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
+#if DEBUG
+                    DisclosureGroup("환경 성능 비교") {
+                        Toggle("잔디 끄기", isOn: $hideGrass)
+                        Toggle("나무 끄기", isOn: $hideTrees)
+                        Text("플레이 중 각 조합을 비교하세요. Unity Development Build에서는 Xcode 콘솔의 [ForestPerf] 로그로 측정할 수 있습니다.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+#endif
                     VStack(spacing: 5) {
                         HStack {
                             Text("절벽 표시").font(.headline)
@@ -239,7 +251,7 @@ fileprivate struct DevelopmentGameMenu: View {
                 GameResultsView(
                     summary: GameResultSummary(completed: game.completed, total: game.total,
                         remainingSeconds: game.remaining, didFinish: game.reason == 3, durationSeconds: game.duration),
-                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? (bundledMeasurement ? "내장 측정 테스트 자료" : "") : ((game.simulated ? " · " : "") + (game.duration == 300 ? "부유섬 테스트" : (personalized ? "개인화 A/B 실험" : "합성 측정 코스")))),
+                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? (bundledMeasurement ? "내장 측정 테스트 자료" : "") : ((game.simulated ? " · " : "") + (game.duration == 300 ? "개인화 부유섬 테스트" : "내장 양손 개인화 코스"))),
                     initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: GameMovementCapture.shared.points) {
                     VStack(spacing: 8) {
                         HStack(spacing: 16) {

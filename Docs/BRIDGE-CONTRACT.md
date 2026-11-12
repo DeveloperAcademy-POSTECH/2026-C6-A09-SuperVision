@@ -199,7 +199,7 @@ Unity가 약 0.1초 간격으로 명령 소비 후 상태를 게시하고, Swift
 
 | C ABI | 전달 내용 |
 |---|---|
-| `RC_DevelopmentPopCommand() -> Int32` | 명령 1: 합성 입력으로 시작, 2: 타이틀 복귀/취소. 한 번 읽고 소비. |
+| `RC_DevelopmentPopCommand() -> Int32` | 명령 1: 합성 입력으로 시작, 2: 타이틀 복귀/취소, 16: 네이티브 복구 정리(퇴장 연출 없이 즉시 타이틀). 한 번 읽고 소비. |
 | `RC_DevelopmentPublish(Int32 phase, Int32 countdown)` | 상태 0: 타이틀, 1: 준비, 2: 카운트다운, 3: 시작, 4: 오류, 5: 디졸브. |
 
 SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdown` UserDefaults 키로 전달한다. `updatedAt`은 상태가 실제 갱신된 시각이며 UI는 오래된 상태를 게임 실행 중으로 표시하지 않는다.

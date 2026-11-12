@@ -4,6 +4,18 @@ using UnityEngine.XR;
 
 namespace SuperVision.CourseStart
 {
+    public static class CourseRuntimePlatform
+    {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ProbeIsSimulator();
+        public static bool IsSimulator { get; } = RC_ProbeIsSimulator() != 0;
+        public static bool RequiresTrackedFloor => !IsSimulator;
+#else
+        public static bool IsSimulator => false;
+        public static bool RequiresTrackedFloor => false;
+#endif
+    }
+
     public struct CourseHeadSample
     {
         public bool valid;
@@ -70,6 +82,10 @@ namespace SuperVision.CourseStart
     }
     public sealed class CoursePlacementGate
     {
+        readonly bool requiresFloor;
+        public CoursePlacementGate() : this(CourseRuntimePlatform.RequiresTrackedFloor) { }
+        // Explicit policy also lets Editor checks exercise the real device gate.
+        public CoursePlacementGate(bool requiresFloor) { this.requiresFloor = requiresFloor; }
         // Capture once as soon as tracking and a horizontal heading are available.
         // Head motion is expected; repeated reads do not prove source freshness.
         public bool CanPlaceWithFallback(CourseHeadSample sample) =>
@@ -80,11 +96,10 @@ namespace SuperVision.CourseStart
         {
             ready=sample;
             bool placementReady = CanPlaceWithFallback(sample);
-#if UNITY_VISIONOS && !UNITY_EDITOR
             // Prefer an ARKit Floor plane during initial placement. Never substitute a desk
-            // or another unclassified horizontal plane before the timeout fallback path.
-            placementReady &= sample.hasFloor;
-#endif
+            // or another unclassified horizontal plane on device. The simulator has no
+            // plane provider, but still needs the same valid, fresh head pose.
+            placementReady &= !requiresFloor || sample.hasFloor;
             return placementReady;
         }
     }

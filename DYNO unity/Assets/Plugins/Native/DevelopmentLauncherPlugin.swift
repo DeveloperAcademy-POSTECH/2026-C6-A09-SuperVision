@@ -21,9 +21,12 @@ private let developmentTitleMailbox = DevelopmentTitleMailbox()
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard measuredGameFlowEnabled else { return 0 }
-    let command = developmentTitleMailbox.popCommand {
+    var command = developmentTitleMailbox.popCommand {
         ReachUnityTransport.configure(right: true, running: false)
     }
+    // 16: native recovery cleanup. Nobody is watching the old game any more, so
+    // Unity returns to the title at once instead of playing the exit sequence.
+    if command == 2 && developmentTitleMailbox.isRecoveryCleanup { command = 16 }
     // A new course starts transparent; pause/resume preserves the current menu choice.
     if [1, 6, 9, 10, 12, 13, 15].contains(command) {
         UserDefaults.standard.set(0.0, forKey: "DYNO.Development.cliffOpacity")
@@ -144,6 +147,18 @@ public func developmentVolume(_ channel: Int32) -> Float {
     let key = channel == 0 ? "DYNO.Development.musicVolume" : "DYNO.Development.effectsVolume"
     guard let value = UserDefaults.standard.object(forKey: key) as? NSNumber else { return channel == 0 ? 0.7 : 0.8 }
     return min(1, max(0, value.floatValue))
+}
+
+@_cdecl("RC_DevelopmentForestFlags")
+public func developmentForestFlags() -> Int32 {
+#if DEBUG
+    let defaults = UserDefaults.standard
+    let hideGrass = defaults.object(forKey: "DYNO.Development.hideGrass") as? Bool ?? true
+    let hideTrees = defaults.object(forKey: "DYNO.Development.hideTrees") as? Bool ?? true
+    return (hideGrass ? 1 : 0) | (hideTrees ? 2 : 0)
+#else
+    return 0
+#endif
 }
 
 @_cdecl("RC_DevelopmentGripMode")

@@ -25,6 +25,16 @@ public enum PersonalizedWorkspaceStore {
         return best.1
     }
 }
+@_cdecl("RC_PersonalizedReadBundledMeasurement")
+public func personalizedReadBundledMeasurement(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+    guard let buffer, capacity > 0,
+          let url = Bundle.main.url(forResource: "measured-right", withExtension: "json",
+                                    subdirectory: "DebugGameFixtures"),
+          let data = try? Data(contentsOf: url), data.count <= capacity else { return 0 }
+    data.copyBytes(to: buffer, count: data.count)
+    return Int32(data.count)
+}
+
 @_cdecl("RC_PersonalizedReadWorkspace")
 public func personalizedReadWorkspace(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
     guard let buffer, capacity > 1,
@@ -52,7 +62,15 @@ public func personalizedSetting(_ setting: Int32) -> Float {
 #if DYNO_DEVELOPMENT_LAUNCHER
         return Float(min(3, max(0, d.integer(forKey: "DYNO.Personalized.fixture"))))
 #else
-        return 0 // Fixture selection is local Debug QA only.
+        // Release title's example-course profiles currently all map to `wide`.
+        // Keeping the mapping here lets the catalog move to real measured
+        // fixtures later without changing the Unity launch protocol.
+        switch d.string(forKey: "DYNO.Release.demoFixture") {
+        case "narrow": return 1
+        case "asymmetric": return 2
+        case "insufficient": return 3
+        default: return 0 // wide
+        }
 #endif
     case 6: return 0 // Reserved. Unity chooses and captures the seed once per new game.
     default: return 0

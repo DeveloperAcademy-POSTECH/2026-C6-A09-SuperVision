@@ -6,8 +6,10 @@ using System.IO;
 using UnityEngine;
 namespace SuperVision.ExperimentalClimb {
     public static class PersonalizedExperiment {
+        static readonly string[] FixtureNames={"wide","narrow","asymmetric","insufficient"};
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_PersonalizedSetting(int setting);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedReadBundledMeasurement(byte[] buffer, int capacity);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PersonalizedReadWorkspace(byte[] buffer,int capacity);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_PersonalizedStatus(string text);
 #endif
@@ -72,7 +74,8 @@ namespace SuperVision.ExperimentalClimb {
         public static string FixtureName {
             get {
 #if UNITY_VISIONOS && !UNITY_EDITOR
-                return new[]{"wide","narrow","asymmetric","insufficient"}[(int)RC_PersonalizedSetting(5)];
+                int index=Mathf.Clamp(Mathf.RoundToInt(RC_PersonalizedSetting(5)),0,FixtureNames.Length-1);
+                return FixtureNames[index];
 #else
                 return Environment.GetEnvironmentVariable("DYNO_GENERATED_FIXTURE")??"wide";
 #endif
@@ -85,13 +88,47 @@ namespace SuperVision.ExperimentalClimb {
 #if UNITY_EDITOR
             if(EditorDefaultFixtureReader!=null)return EditorDefaultFixtureReader();
 #endif
-            return ReadFixture("wide");
+            return ReadFixture(FixtureName);
         }
         public static string ReadSyntheticFixture() => ReadFixture(FixtureName);
         static string ReadFixture(string name) {
             var asset=Resources.Load<TextAsset>("GeneratedWorkspaces/"+name);
             if(asset==null)throw new InvalidOperationException("선택한 테스트 자료가 없습니다.");
             return asset.text;
+        }
+        // Capture Unity's project path on the main thread. Only read the example if planning needs it.
+        public static Func<string> BundledMeasurementReader()
+        {
+#if UNITY_EDITOR
+            string path = Path.Combine(Application.dataPath, "..", "..", "Native", "Assets", "DebugGameFixtures", "measured-right.json");
+            return () => File.ReadAllText(path);
+#else
+            return ReadBundledMeasurement;
+#endif
+        }
+        public static string ReadBundledMeasurement()
+        {
+#if UNITY_EDITOR
+            return BundledMeasurementReader()();
+#elif UNITY_VISIONOS
+            var buffer = new byte[4 * 1024 * 1024];
+            int size = RC_PersonalizedReadBundledMeasurement(buffer, buffer.Length);
+            if (size > 0) return Encoding.UTF8.GetString(buffer, 0, size);
+#endif
+            throw new InvalidOperationException("내장 환측 측정 자료가 없습니다.");
+        }
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReadSelectedMeasurement(byte[] buffer, int capacity);
+#endif
+        public static string ReadSelectedMeasurement() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            int size = RC_ReadSelectedMeasurement(null, 0);
+            if (size > 0) {
+                var buffer = new byte[size];
+                if (RC_ReadSelectedMeasurement(buffer, size) == size) return Encoding.UTF8.GetString(buffer);
+            }
+#endif
+            throw new InvalidOperationException("이번 측정 결과를 찾을 수 없습니다.");
         }
         public static string ReadWorkspace() {
 #if UNITY_VISIONOS && !UNITY_EDITOR

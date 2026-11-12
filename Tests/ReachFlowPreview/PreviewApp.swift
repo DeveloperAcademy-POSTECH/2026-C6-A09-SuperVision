@@ -14,6 +14,9 @@ import simd
 
 // QA-only target, never copied to Native or Unity Assets. No real sensor permissions.
 @MainActor enum ReachUnityTransport {
+    // No Unity renderer in QA; its native preview host owns the window handoff.
+    static func beginPresentation() -> Int64 { 0 }
+    static func presentationIsReady(_ id: Int64) -> Bool { false }
     static func configure(right: Bool, running: Bool) {}
     static func render(_ data: Data) {}
     static func publishInstructionImage(_ image: Data) -> Int64 { 0 }
@@ -46,6 +49,7 @@ final class PreviewDiskFault: @unchecked Sendable {
         guard lifecycle == nil else { return }
         lifecycle=Task { await run() }
     }
+    var closeSpaceForReentry: (() async -> Void)?
     var missingMedia = false
     var status = "실제 ContentView · 합성 입력 대기"
     private var events: [[String:String]] = []
@@ -67,11 +71,23 @@ final class PreviewDiskFault: @unchecked Sendable {
         if ProcessInfo.processInfo.arguments.contains("--flow-preview-ui-cases") {
             await runWindowUICases(); return
         }
+        var choiceShownAt: Date?
         var lastPhase = ""
+        var reentryAttempt: String?
+        var reentryFinished = false
         var runner: Task<Void,Never>?
         defer { runner?.cancel() }
         note("QA source UI / simulated input / no Unity player")
         while !Task.isCancelled {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("--flow-preview-select-left") || arguments.contains("--flow-preview-select-right") || arguments.contains("--flow-preview-reentry") {
+                if measurement.protocolStage == .choosingAffectedSide {
+                    if choiceShownAt == nil { choiceShownAt = Date() }
+                    let elapsed = Date().timeIntervalSince(choiceShownAt!)
+                    if elapsed >= 2 { measurement.selectedAffectedHand = arguments.contains("--flow-preview-select-right") ? .right : .left }
+                    if elapsed >= 3 { measurement.confirmAffectedSelection() }
+                } else { choiceShownAt = nil }
+            }
             if ProcessInfo.processInfo.arguments.contains("--flow-preview-autoplay"), session.canRequestSpatialGuidance { session.requestSpatialGuidance() }
             if measurement.needsRunnerRestart {
                 runner?.cancel(); if let runner { await runner.value }; runner = nil
@@ -80,6 +96,23 @@ final class PreviewDiskFault: @unchecked Sendable {
             if session.spaceIsOpen && session.active && runner == nil {
                 // Real production run(), including its synthetic sensor generator and timing.
                 runner = Task { await session.run() }
+            }
+            if ProcessInfo.processInfo.arguments.contains("--flow-preview-reentry"), !reentryFinished {
+                if reentryAttempt == nil && measurement.protocolStage == .choosingAffectedSide {
+                    reentryAttempt = measurement.record?.attemptID
+                    await closeSpaceForReentry?()
+                    session.spaceClosed()
+                    runner?.cancel(); if let runner { await runner.value }; runner = nil
+                    _ = try? await measurement.completeArmOrSession().get()
+                    measurement.reset()
+                    note("REENTRY requested after leaving during recognition")
+                } else if let previous = reentryAttempt, measurement.record?.attemptID != previous,
+                          measurement.protocolStage == .affected, session.active, session.spaceIsOpen {
+                    let data = try? JSONSerialization.data(withJSONObject:["passed":true,"newAttempt":true,"stage":"affected"],options:.prettyPrinted)
+                    try? data?.write(to:folder.appendingPathComponent("reentry-result.json"),options:.atomic)
+                    note("REENTRY PASS: same window restarted recognition and reached affected flow")
+                    reentryFinished = true
+                }
             }
             let phase = "\(session.phase) / \(session.hand.rawValue) / \(session.currentRoute.rawValue) / requests=\(measurement.movementSaveRequestCount)"
             if phase != lastPhase { note(phase); lastPhase = phase }
@@ -120,6 +153,7 @@ final class PreviewDiskFault: @unchecked Sendable {
                         Text(driver.status).font(.caption.monospaced())
                     }.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(0.85))
                 }
+                .modifier(PreviewReentryBridge(driver: driver))
                 .task { driver.activate() }
         }
         .windowStyle(.plain)
@@ -135,8 +169,16 @@ final class PreviewDiskFault: @unchecked Sendable {
     }
 }
 
-// The measurement QA target has no Unity gameplay space.
+// The isolated measurement QA target intentionally has no Unity gameplay space.
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
-    dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil) async -> String? {
+    dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil, progress: (String) -> Void = { _ in }) async -> String? {
     "Unity 게임은 이 측정 전용 QA 앱에서 실행하지 않습니다."
+}
+
+private struct PreviewReentryBridge: ViewModifier {
+    let driver: PreviewDriver
+    @Environment(\.dismissImmersiveSpace) private var dismissSpace
+    func body(content: Content) -> some View {
+        content.onAppear { driver.closeSpaceForReentry = { await dismissSpace() } }
+    }
 }

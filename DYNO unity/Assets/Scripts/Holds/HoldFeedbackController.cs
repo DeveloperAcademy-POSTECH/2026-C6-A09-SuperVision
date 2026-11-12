@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
+using UnityEngine.SceneManagement;
 
 namespace SuperVision.Climbing
 {
@@ -109,10 +110,14 @@ namespace SuperVision.Climbing
         private Transform dustSimulationFrame;
         private readonly List<ChalkAnchor> chalkAnchors = new List<ChalkAnchor>();
         private readonly List<Material> chalkMaterials = new List<Material>();
-        private struct ChalkAnchor
+        private sealed class ChalkAnchor
         {
             public Renderer renderer;
             public Vector3 center, width, height;
+            public bool hasWorldFrame;
+            public Matrix4x4 worldFrame;
+            public Vector3 worldCenter, tangent, bitangent, normal;
+            public Vector4 size;
         }
 
         /// <summary>Optional unscaled moving course frame; legacy fixed courses use world space.</summary>
@@ -888,6 +893,8 @@ namespace SuperVision.Climbing
             return bounds.center + normal * distance;
         }
 
+        readonly List<Collider> chalkColliders = new List<Collider>();
+
         private bool TryProjectToHoldSurface(Vector3 target, out Vector3 point, out Vector3 normal)
         {
             Camera viewCamera = Camera.main;
@@ -900,19 +907,37 @@ namespace SuperVision.Climbing
                 return false;
 
             direction /= distance;
-            RaycastHit[] hits = Physics.RaycastAll(rayOrigin, direction, distance + 2f, ~0, QueryTriggerInteraction.Ignore);
+            // Refresh only when stamping chalk, using a reusable list. This also catches
+            // nested model replacements and colliders added since the preceding stamp.
+            GetComponentsInChildren(true, chalkColliders);
+            var ray = new Ray(rayOrigin, direction);
             float closestDistance = float.PositiveInfinity;
-            foreach (RaycastHit hit in hits)
+            bool tied = false;
+            foreach (Collider collider in chalkColliders)
             {
-                Collider collider = hit.collider;
-                if (collider == null ||
-                    !(collider.transform == transform || collider.transform.IsChildOf(transform)) ||
-                    hit.distance >= closestDistance)
+                if (collider == null || !collider.enabled || collider.isTrigger || !collider.gameObject.activeInHierarchy ||
+                    collider.gameObject.scene.GetPhysicsScene() != Physics.defaultPhysicsScene ||
+                    !collider.Raycast(ray, out var hit, distance + 2f))
                     continue;
-
+                if (hit.distance == closestDistance) { tied = true; continue; }
+                if (hit.distance > closestDistance) continue;
+                tied = false;
                 closestDistance = hit.distance;
                 point = hit.point;
                 normal = hit.normal;
+            }
+            // RaycastAll's order is unspecified. Retain its existing tie choice for
+            // overlapping equal-distance surfaces instead of choosing by hierarchy order.
+            if (tied)
+            {
+                closestDistance = float.PositiveInfinity;
+                foreach (var hit in Physics.RaycastAll(rayOrigin, direction, distance + 2f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.collider == null ||
+                        !(hit.collider.transform == transform || hit.collider.transform.IsChildOf(transform)) ||
+                        hit.distance >= closestDistance) continue;
+                    closestDistance = hit.distance; point = hit.point; normal = hit.normal;
+                }
             }
             return closestDistance < float.PositiveInfinity;
         }
@@ -962,18 +987,44 @@ namespace SuperVision.Climbing
         {
             if (!chalkSurfaceShaderApplied || chalkResidueShownAt < 0f) return;
             // Renderer-local anchors also follow model compression/bounce and parent rotation.
-            foreach (var anchor in chalkAnchors)
+            for (int i = 0; i < chalkAnchors.Count; i++)
             {
+                var anchor = chalkAnchors[i];
                 if (anchor.renderer == null) continue;
                 var frame = anchor.renderer.transform;
-                var width = frame.TransformVector(anchor.width);
-                var height = frame.TransformVector(anchor.height);
+                var world = frame.localToWorldMatrix;
+                bool basisChanged = !anchor.hasWorldFrame || !SameChalkBasis(world, anchor.worldFrame);
+                // Transform matrices are affine. The nine basis elements were already
+                // checked above; only translation remains, avoiding a second full comparison.
+                if (basisChanged || world.m03 != anchor.worldFrame.m03 ||
+                    world.m13 != anchor.worldFrame.m13 || world.m23 != anchor.worldFrame.m23)
+                {
+                    // Keep the existing TransformPoint/TransformVector calculations.
+                    // Translation changes the center, but not the chalk's surface basis.
+                    if (basisChanged)
+                    {
+                        var width = frame.TransformVector(anchor.width);
+                        var height = frame.TransformVector(anchor.height);
+                        anchor.tangent = width.normalized;
+                        anchor.bitangent = height.normalized;
+                        anchor.normal = Vector3.Cross(width, height).normalized;
+                        anchor.size = new Vector4(width.magnitude, height.magnitude, 0, 0);
+                    }
+                    anchor.worldCenter = frame.TransformPoint(anchor.center);
+                    anchor.worldFrame = world;
+                    anchor.hasWorldFrame = true;
+                }
+                // Other presentation code owns color/opacity and preserves these chalk
+                // fields. Keep its values and restore our basis if the block was cleared.
                 anchor.renderer.GetPropertyBlock(propertyBlock);
-                propertyBlock.SetVector(ChalkCenterWsId, frame.TransformPoint(anchor.center));
-                propertyBlock.SetVector(ChalkTangentWsId, width.normalized);
-                propertyBlock.SetVector(ChalkBitangentWsId, height.normalized);
-                propertyBlock.SetVector(ChalkNormalWsId, Vector3.Cross(width, height).normalized);
-                propertyBlock.SetVector(ChalkSizeId, new Vector4(width.magnitude, height.magnitude, 0, 0));
+                propertyBlock.SetVector(ChalkCenterWsId, anchor.worldCenter);
+                if (basisChanged || !propertyBlock.GetVector(ChalkSizeId).Equals(anchor.size))
+                {
+                    propertyBlock.SetVector(ChalkTangentWsId, anchor.tangent);
+                    propertyBlock.SetVector(ChalkBitangentWsId, anchor.bitangent);
+                    propertyBlock.SetVector(ChalkNormalWsId, anchor.normal);
+                    propertyBlock.SetVector(ChalkSizeId, anchor.size);
+                }
                 anchor.renderer.SetPropertyBlock(propertyBlock);
             }
             if (keepChalkResidueUntilReset) return;
@@ -990,6 +1041,11 @@ namespace SuperVision.Climbing
                 : chalkResidueOpacity * (1f - Mathf.InverseLerp(fadeStart, chalkResidueLifetime, elapsed));
             SetChalkSurfaceStrength(alpha);
         }
+
+        private static bool SameChalkBasis(Matrix4x4 a, Matrix4x4 b) =>
+            a.m00 == b.m00 && a.m01 == b.m01 && a.m02 == b.m02 &&
+            a.m10 == b.m10 && a.m11 == b.m11 && a.m12 == b.m12 &&
+            a.m20 == b.m20 && a.m21 == b.m21 && a.m22 == b.m22;
 
         private void HideChalkResidue()
         {

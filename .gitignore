@@ -176,3 +176,12 @@ test-results/
 
 # Local Unity/Xcode exports and verification logs
 /Builds/
+
+# Temporary Unity performance-test build artifacts
+/DYNO unity/Assets/Resources/PerformanceTestRunInfo.json
+/DYNO unity/Assets/Resources/PerformanceTestRunInfo.json.meta
+/DYNO unity/Assets/Resources/PerformanceTestRunSettings.json
+/DYNO unity/Assets/Resources/PerformanceTestRunSettings.json.meta
+# AR Foundation temporarily moves simulation settings here during player builds.
+/DYNO unity/Assets/XR/Temp/
+/DYNO unity/Assets/XR/Temp.meta

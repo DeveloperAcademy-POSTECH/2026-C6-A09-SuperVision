@@ -39,7 +39,7 @@ namespace SuperVision.CourseStart
         [Min(0f), SerializeField] float ambientIntensity = 1f;
 
         [Header("Course-floor placement")]
-        [Tooltip("Moves the forest floor vertically to the climbing course's fixed floor reference. The terrain's authored scale and X/Z position stay unchanged.")]
+        [Tooltip("Moves the entire forest visual root (terrain, grass, trees, river and props) vertically to the course's fixed floor reference, preserving authored relative placement and scale.")]
         [SerializeField] bool alignFloorToCliffBase = true;
         [Tooltip("Small vertical adjustment after the floor is aligned to the cliff base.")]
         [SerializeField] float floorOffset;
@@ -60,6 +60,46 @@ namespace SuperVision.CourseStart
         readonly List<Renderer> sceneryRenderers = new List<Renderer>();
         readonly List<Volume> sceneryVolumes = new List<Volume>();
         float floorReveal, environmentReveal;
+        DYNOCameraGrassInstances[] grassInstances;
+        public DYNOCameraGrassInstances.RenderStats GrassRenderStats
+        {
+            get
+            {
+                var total = new DYNOCameraGrassInstances.RenderStats();
+                if (grassInstances != null)
+                    foreach (var grass in grassInstances)
+                        if (grass != null)
+                        {
+                            var stats = grass.LastGameStats;
+                            total.clusters += stats.clusters; total.instances += stats.instances; total.draws += stats.draws;
+                        }
+                return total;
+            }
+        }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+        readonly HashSet<Renderer> treeRenderers = new HashSet<Renderer>();
+        DYNOCameraTreeInstances[] treeInstances;
+        bool debugHideGrass, debugHideTrees;
+        float originalTreeDistance, originalDetailDistance;
+        public void SetDebugVegetation(bool hideGrass, bool hideTrees)
+        {
+            if (debugHideGrass == hideGrass && debugHideTrees == hideTrees) return;
+            debugHideGrass = hideGrass; debugHideTrees = hideTrees;
+            UpdateVisualVisibility();
+        }
+#endif
+        UnityEngine.Rendering.Universal.UniversalAdditionalCameraData gradingCamera;
+        bool previousPostProcessing;
+
+        void UpdateGrading(bool visible)
+        {
+            var camera = visible && Camera.main != null
+                ? Camera.main.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() : null;
+            if (camera == gradingCamera) return;
+            if (gradingCamera != null) gradingCamera.renderPostProcessing = previousPostProcessing;
+            gradingCamera = camera;
+            if (camera != null) { previousPostProcessing = camera.renderPostProcessing; camera.renderPostProcessing = true; }
+        }
 
         void OnEnable()
         {
@@ -83,15 +123,12 @@ namespace SuperVision.CourseStart
         public void BindSkyCourse(ExperimentalClimbRun run)
         {
             demoRun=run;
-            // These five set-dressing meshes expose their open undersides above the forest floor.
-            foreach(var r in sceneryRenderers)
-                if(r!=null && (r.name.EndsWith("boulder") || r.name.EndsWith("outcrop")))
-                    r.gameObject.SetActive(false);
         }
         void LateUpdate()
         {
+            UpdateGrading(environmentReveal >= .999f);
             if (courseAnchor != null)
-                transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
+                PlaceAt(courseAnchor.position);
             if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
             {
                 float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
@@ -187,6 +224,7 @@ namespace SuperVision.CourseStart
 
         public void Restore()
         {
+            UpdateGrading(false);
             if (!isApplied) return;
             original.Apply();
             isApplied = false;
@@ -204,9 +242,13 @@ namespace SuperVision.CourseStart
         }
 
         /// <summary>Places the authored environment beside the course without re-scaling it.</summary>
-        public void PlaceAt(Vector3 position, Quaternion rotation)
+        public void PlaceAt(Vector3 position)
         {
-            transform.SetPositionAndRotation(position, rotation);
+            // Native Terrain renders in world-aligned axes even if its Transform is
+            // rotated. Rotate neither it nor its authored companion meshes/instances:
+            // otherwise the grass/river move onto a different painted heightmap patch.
+            // The climbing wall keeps the captured head yaw in its separate course root.
+            transform.SetPositionAndRotation(position, Quaternion.identity);
         }
 
         /// <summary>Keeps the additive scene aligned with the currently generated course.</summary>
@@ -214,7 +256,7 @@ namespace SuperVision.CourseStart
         {
             courseAnchor = anchor;
             if (courseAnchor != null)
-                transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
+                PlaceAt(courseAnchor.position);
         }
 
         IEnumerator AlignToCliffWhenBuilt(ClimbBackdropView cliff)
@@ -227,6 +269,8 @@ namespace SuperVision.CourseStart
             if (alignFloorToCliffBase)
             {
                 var floorWorldY = FloorHeightAt(floorReferenceWorld);
+                // All authored scenery shares this offset, including the parent's matrix
+                // used by instanced grass. Never move Terrain_Blockout independently.
                 visualRoot.transform.position += Vector3.up * (floorReferenceWorld.y - floorWorldY + floorOffset);
             }
 
@@ -243,7 +287,16 @@ namespace SuperVision.CourseStart
                 return;
             }
             visualRoot = authoredRoot.gameObject;
+            grassInstances = visualRoot.GetComponentsInChildren<DYNOCameraGrassInstances>(true);
             floorTerrain = visualRoot.GetComponentInChildren<Terrain>(true);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+            treeInstances = visualRoot.GetComponentsInChildren<DYNOCameraTreeInstances>(true);
+            foreach (var name in new[] { "tree_01_fuller", "tree_02" }) {
+                var tree = visualRoot.transform.Find(name);
+                if (tree != null) foreach (var renderer in tree.GetComponentsInChildren<Renderer>(true)) treeRenderers.Add(renderer);
+            }
+            if (floorTerrain != null) { originalTreeDistance = floorTerrain.treeDistance; originalDetailDistance = floorTerrain.detailObjectDistance; }
+#endif
             if (floorTerrain == null)
                 Debug.LogError("Forest environment scene is missing Terrain_Blockout.", this);
 
@@ -404,6 +457,13 @@ namespace SuperVision.CourseStart
         {
             if (visualRoot == null) return;
             bool active = floorReveal > .001f || environmentReveal > .001f;
+            UpdateGrading(environmentReveal >= .999f);
+            if (grassInstances != null)
+                foreach (var grass in grassInstances) if (grass != null) grass.Visible = environmentReveal > .88f
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+                    && !debugHideGrass
+#endif
+                    ;
             if (visualRoot.activeSelf != active) visualRoot.SetActive(active);
             if (!active) return;
 
@@ -428,13 +488,24 @@ namespace SuperVision.CourseStart
             {
                 floorTerrain.drawHeightmap = terrainReveal > .001f;
                 floorTerrain.drawTreesAndFoliage = environmentReveal > .72f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+                floorTerrain.treeDistance = debugHideTrees ? 0 : originalTreeDistance;
+                floorTerrain.detailObjectDistance = debugHideGrass ? 0 : originalDetailDistance;
+#endif
             }
 
             bool showScenery = environmentReveal > .88f;
-            foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = showScenery;
-            // The forest profile applies a hard global grade. Keep it off during mixed-space
-            // entry so the panorama reaches its authored colour instead of ending washed out.
-            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = false;
+            foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = showScenery
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+                && (!debugHideTrees || !treeRenderers.Contains(renderer))
+#endif
+                ;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+            if (treeInstances != null) foreach (var trees in treeInstances) if (trees != null) trees.enabled = !debugHideTrees;
+#endif
+            // Use the designer's grade only once fully immersed; mixed-space entry/exit
+            // retains its existing colour path and camera settings are restored on teardown.
+            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = environmentReveal >= .999f;
         }
 
         struct RenderState

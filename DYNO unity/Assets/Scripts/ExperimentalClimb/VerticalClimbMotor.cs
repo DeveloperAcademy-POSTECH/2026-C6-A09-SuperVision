@@ -17,7 +17,17 @@ namespace SuperVision.ExperimentalClimb
         public ChallengeGate Challenge { get; set; }
         public Func<int,float> PullLimit { get; set; }
         public event Action<int,float,float> Pulled;
-        float LimitFor(int hold) => PullLimit?.Invoke(hold)??float.PositiveInfinity;
+        float LimitFor(int hold)
+        {
+            float ceiling = hold == FinalHold ? GoalHeight + SummitApproachRise : GoalHeight;
+            return Mathf.Min(ceiling, PullLimit?.Invoke(hold) ?? float.PositiveInfinity);
+        }
+        public float SummitApproachRise { get; private set; }
+        public void SetSummitApproachRise(float rise)
+        {
+            if (!Finite(rise) || rise < 0) throw new ArgumentOutOfRangeException(nameof(rise));
+            SummitApproachRise = rise;
+        }
         public float Height { get; private set; }
         public int Owner { get; private set; } = -1;
         public bool Completed { get; private set; }
@@ -93,9 +103,9 @@ namespace SuperVision.ExperimentalClimb
             var move=moves[Owner];
             if(!move.valid || move.downSpeed<settings.minimumPullSpeed || move.delta.magnitude<=0 || -move.delta.y/move.delta.magnitude<settings.minimumDownFraction) return;
             float before=Height;
-            Height=Mathf.Max(before,Mathf.Min(Mathf.Min(GoalHeight,LimitFor(grips.Held(Owner))),Height-move.delta.y));
+            Height=Mathf.Max(before,Mathf.Min(LimitFor(grips.Held(Owner)),Height-move.delta.y));
             if(Height>before)Pulled?.Invoke(grips.Held(Owner),before,Height);
-            if((Challenge==null?grips.Held(Owner)==FinalHold:Challenge.Complete) && Height>=GoalHeight) { Height=GoalHeight;Completed=true; }
+            if((Challenge==null?grips.Held(Owner)==FinalHold:Challenge.Complete) && Height>=GoalHeight) Completed=true;
         }
     }
 }

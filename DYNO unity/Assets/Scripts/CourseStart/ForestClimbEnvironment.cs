@@ -60,40 +60,6 @@ namespace SuperVision.CourseStart
         readonly List<Renderer> sceneryRenderers = new List<Renderer>();
         readonly List<Volume> sceneryVolumes = new List<Volume>();
         float floorReveal, environmentReveal;
-#if UNITY_VISIONOS && !UNITY_EDITOR
-        [System.Runtime.InteropServices.DllImport("__Internal")]
-        static extern float RC_DevelopmentSkyMistSetting(int setting);
-        [System.Runtime.InteropServices.DllImport("__Internal")]
-        static extern void RC_DevelopmentSkyMistApplied(float upperDegrees, float opacity, float ascent, int visible);
-        double nextMistSettingsRead;
-        double nextMistSettingsReport;
-#endif
-        bool previewSkyMistWhilePaused;
-
-        static float MistPreviewAscent(float actualAscent, bool preview)
-            => preview && actualAscent > 0 ? 1 : actualAscent;
-
-        void ApplySkyMistSettings(float upperDegrees, float opacity)
-        {
-            if (panoramaMaterial == null) return;
-            if (!float.IsNaN(upperDegrees) && !float.IsInfinity(upperDegrees))
-                panoramaMaterial.SetFloat("_LowerSkyFogTopDegrees", Mathf.Clamp(upperDegrees, -60, 10));
-            if (!float.IsNaN(opacity) && !float.IsInfinity(opacity))
-                panoramaMaterial.SetFloat("_LowerSkyFogOpacity", Mathf.Clamp01(opacity));
-        }
-
-        void ReportSkyMistSettings()
-        {
-#if UNITY_VISIONOS && !UNITY_EDITOR
-            // Report after the dome's visibility and _SkyAscent are updated, rather
-            // than claiming that stored material settings prove a visible change.
-            if (panoramaMaterial == null || Time.realtimeSinceStartupAsDouble < nextMistSettingsReport) return;
-            nextMistSettingsReport = Time.realtimeSinceStartupAsDouble + .1;
-            RC_DevelopmentSkyMistApplied(panoramaMaterial.GetFloat("_LowerSkyFogTopDegrees"),
-                panoramaMaterial.GetFloat("_LowerSkyFogOpacity"), panoramaMaterial.GetFloat("_SkyAscent"),
-                panoramaDome != null && panoramaDome.activeInHierarchy ? 1 : 0);
-#endif
-        }
 
         void OnEnable()
         {
@@ -124,24 +90,12 @@ namespace SuperVision.CourseStart
         }
         void LateUpdate()
         {
-#if UNITY_VISIONOS && !UNITY_EDITOR
-            // Unscaled polling stays active while the game is paused. Re-created
-            // environments receive the persisted values without another UI event.
-            if (panoramaMaterial != null && Time.realtimeSinceStartupAsDouble >= nextMistSettingsRead)
-            {
-                nextMistSettingsRead = Time.realtimeSinceStartupAsDouble + .1;
-                ApplySkyMistSettings(RC_DevelopmentSkyMistSetting(0), RC_DevelopmentSkyMistSetting(1));
-                previewSkyMistWhilePaused = RC_DevelopmentSkyMistSetting(2) > .5f;
-            }
-#endif
             if (courseAnchor != null)
                 transform.SetPositionAndRotation(courseAnchor.position, courseAnchor.rotation);
             if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
             {
                 float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
-                // Preview only the background while the native pause menu is visible.
-                // The rope, scenery, tracking and game progression keep their real state.
-                panoramaMaterial.SetFloat("_SkyAscent",MistPreviewAscent(ascent,previewSkyMistWhilePaused));
+                panoramaMaterial.SetFloat("_SkyAscent",ascent);
                 // At rest the authored skybox is the sole forest background. The rope
                 // layer contains only clouds/sky, with coverage driven by actual ascent.
                 bool cloudsVisible=ascent>0;
@@ -150,10 +104,8 @@ namespace SuperVision.CourseStart
                 // The cloud transition changes the sky colour while its apparent distance stays constant.
                 panoramaDome.transform.localScale=Vector3.one*80;
                 if(visualRoot.activeSelf!=(ascent<.5f)) visualRoot.SetActive(ascent<.5f);
-                ReportSkyMistSettings();
                 return;
             }
-            ReportSkyMistSettings();
             if (panoramaDome == null || environmentReveal <= .001f || Camera.main == null) return;
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (environmentReveal >= .999f) return;

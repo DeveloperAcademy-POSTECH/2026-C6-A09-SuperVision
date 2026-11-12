@@ -9,9 +9,9 @@ Shader "DYNO/ForestPanoramaFade"
         _SkyTint("Ascent sky tint", Color) = (0.5, 0.5, 0.5, 1)
         _SkyExposure("Ascent sky exposure", Float) = 1
         _LowerSkyFogColor("Lower sky mist", Color) = (0.77, 0.84, 0.84, 1)
-        _LowerSkyFogTopDegrees("Mist upper edge relative to horizon", Range(-60, 10)) = -60
+        _LowerSkyFogTopDegrees("Mist upper edge relative to horizon", Range(-60, 10)) = 10
         _LowerSkyFogFeatherDegrees("Mist vertical feather", Range(1, 45)) = 20
-        _LowerSkyFogOpacity("Lower sky mist opacity", Range(0, 1)) = 0
+        _LowerSkyFogOpacity("Lower sky mist opacity", Range(0, 1)) = 0.45
         _LowerSkyFogDensity("Lower sky mist density", Range(1, 2)) = 1.15
         _LowerSkyImageColorBlend("Match mist to sky image", Range(0, 1)) = 0.85
         _LowerSkyCloudSoftness("Soft cloud variation", Range(0, 1)) = 0.35

@@ -102,6 +102,7 @@ namespace SuperVision.ExperimentalClimb
                 body.AddComponent<MeshFilter>().sharedMesh=stoneMesh;
                 body.AddComponent<MeshRenderer>().sharedMaterial=rockMaterial;
                 StoneRun=frame.AddComponent<ExperimentalClimbRun>();
+                StoneRun.estimatedShoulderDrop=GetComponent<ExperimentalClimbRun>().estimatedShoulderDrop;
                 StoneRun.Initialize(prefab,body.transform,stone);
             }
             mainFrame = new GameObject(route.FinalIsland ? "Upper islands" : "Lower islands").transform;
@@ -115,6 +116,7 @@ namespace SuperVision.ExperimentalClimb
             rocks.gameObject.AddComponent<MeshFilter>().sharedMesh = mainMesh;
             rocks.gameObject.AddComponent<MeshRenderer>().sharedMaterial = rockMaterial;
             MainRun = mainFrame.gameObject.AddComponent<ExperimentalClimbRun>();
+            MainRun.estimatedShoulderDrop=GetComponent<ExperimentalClimbRun>().estimatedShoulderDrop;
             MainRun.Initialize(prefab,rocks,route);
             var stageWall=rocks.gameObject.AddComponent<ClimbBackdropView>();
             stageWall.BuildStageHolds(route,deck);

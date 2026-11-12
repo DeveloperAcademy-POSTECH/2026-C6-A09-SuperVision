@@ -94,7 +94,7 @@ namespace SuperVision.CourseStart
         bool CanRetainSession => courseView != null && courseView.ClimbRun != null &&
             (CurrentPhase == Phase.Playing || CurrentPhase == Phase.Paused || CurrentPhase == Phase.Ending || CurrentPhase == Phase.Results);
         int interruptionGeneration;
-        bool resumeReady, hasResumeAnchor, cameraHidden;
+        bool resumeReady, cameraHidden;
         Pose resumeAnchor;
         CourseHeadSample resumeEvidence;
         Coroutine resumePreparation;
@@ -681,11 +681,11 @@ namespace SuperVision.CourseStart
             if (!spaceReady && !SystemSuspended || generation > 0 && generation != interruptionGeneration)
                 SuspendForSystem(generation > 0 ? generation : interruptionGeneration);
         }
-        void CaptureResumeAnchor()
+        void CaptureResumeAnchor() // 필요 X? 
         {
             var sample = ReadPlacementSample();
             if (!sample.valid || !sample.hasHorizontalForward || sample.requiresFreshPose && !sample.freshPose) return;
-            resumeAnchor = sample.pose; hasResumeAnchor = true;
+            resumeAnchor = sample.pose;
         }
         void SuspendForSystem(int generation)
         {
@@ -722,7 +722,7 @@ namespace SuperVision.CourseStart
         }
         public void PrepareSystemResume()
         {
-            if (!SystemSuspended || !CanRetainSession || !hasResumeAnchor) return;
+            if (!SystemSuspended || !CanRetainSession) return;
             if (resumePreparation != null) StopCoroutine(resumePreparation);
             resumeReady = false;
             resumePreparation = StartCoroutine(PrepareRetainedResume());
@@ -846,7 +846,7 @@ namespace SuperVision.CourseStart
         {
             ClearEntrySequence();
             if (resumePreparation != null) StopCoroutine(resumePreparation);
-            resumePreparation = null; resumeReady = false; SystemSuspended = false; hasResumeAnchor = false;
+            resumePreparation = null; resumeReady = false; SystemSuspended = false;
             RestoreRetainedRendering();
             if (preparation != null) StopCoroutine(preparation);
             CancelPlanning();

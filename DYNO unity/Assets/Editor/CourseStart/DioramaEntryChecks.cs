@@ -28,6 +28,12 @@ public static class DioramaEntryChecks
     static DioramaEntryChecks(){if(SessionState.GetBool(Key,false))EditorApplication.update+=Tick;}
     public static void Run()
     {
+        Check(DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.forward,Vector3.forward,12),"Facing model accepted");
+        Check(!DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.forward,Vector3.back,12),"Behind head rejected");
+        Check(!DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.zero,Vector3.forward,12),"Invalid forward rejected");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(0,.008f,2.8f))<.00001f,"Floating starts without a jump");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(.7f,.008f,2.8f)-.008f)<.00001f,"Floating reaches the configured amplitude");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(2.8f,.008f,2.8f))<.00001f,"Floating is periodic");
         UnityEditor.Build.Profile.BuildProfile.SetActiveBuildProfile(null);
         EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
@@ -87,6 +93,8 @@ public static class DioramaEntryChecks
             Check(now<deadline && controller.CurrentPhase!=DevelopmentCourseController.Phase.Error,"Entry stalled: "+scenario+" "+controller.CurrentPhase);
             Check(Vector3.Distance(Camera.main.transform.position,cameraPosition)<.00001f && Quaternion.Angle(Camera.main.transform.rotation,cameraRotation)<.001f,"Entry moved camera");
             var view=controller.courseView;var intro=controller.EntrySequence;var maps=controller.GetComponent<MountainMapPublisher>();
+            if(intro!=null && (intro.CurrentStage==DioramaEntrySequence.Stage.Arriving || intro.CurrentStage==DioramaEntrySequence.Stage.WaitingForTouch))
+                Check(!intro.RockVisual.gameObject.activeSelf,"Floating miniature must have no visible rock pedestal");
             if (scenario == 0 && !maps.enabled && controller.CurrentPhase == DevelopmentCourseController.Phase.Dissolving)
             {
                 if (resumeMapAt == 0) resumeMapAt = now + 8;
@@ -150,7 +158,8 @@ public static class DioramaEntryChecks
                         var bounds=maps.MapRoot.GetComponent<MountainMapSceneView>().ModelBounds;
                         var point=bounds.center;point.y=bounds.max.y;
                         view.ClimbRun.SetSimulatedHands(Hand(maps.MapRoot.TransformPoint(point)+Vector3.up*.10f,now),default);
-                        if(age>1.9)Check(intro.ProximityTurns>.95f,"Approach did not complete one turn");
+                        if(age>1.9 && !DioramaEntrySequence.FacingPoint(Camera.main.transform.position,Camera.main.transform.forward,intro.TouchPoint,intro.gazeConeDegrees))
+                            Check(!intro.IsSpinning,"Hand approach alone must not trigger a turn");
                         return;
                     }
                     if(scenario==0){Debug.Log("INTRO_WAIT_STALE_APPROACH_CANCEL_PASS");Abort(now);return;}

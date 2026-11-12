@@ -41,3 +41,7 @@ Build 23 tuning values (updated after the build 22 device feedback; build 23 com
 ## Export after merge preparation
 
 Set `DYNO_FLOATING_DEMO=1` on the Unity export process to preserve this separate demo app identity. Without it, the shared exporter now uses the official DYNO identity and preserves Unity’s build number. This flag does not change gameplay routing. See [integration boundaries](FLOATING-DEVELOP-INTEGRATION.md).
+
+## Floating entry update (2026-11-12)
+
+The opening miniature has no visible pedestal. It bobs vertically by ±8 mm with a 2.8-second period during arrival and touch waiting; both values are configurable on `DioramaEntrySequence`. The separate cliff growth mesh stays hidden until growth begins after the miniature flies away. The existing touch-to-flight, cliff growth and minimap handoff remain unchanged. Rotation uses the head-facing proxy selected by the user, not eye tracking: within a configurable 12-degree cone for 0.35 seconds, a 1.1-second turn followed by a configurable 1.5-second rest. Continuous head-facing repeats the turn after each rest; looking away prevents a new turn while an already-started turn finishes. Hand proximity no longer triggers rotation; touch still starts flight. This Metal/Compositor app cannot read continuous eye gaze.

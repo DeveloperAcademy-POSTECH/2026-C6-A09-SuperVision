@@ -26,8 +26,10 @@ namespace SuperVision.CourseStart
         Vector3 finalMapPosition, finalMapScale, finalRockPosition, finalRockScale;
         Quaternion finalMapRotation, finalRockRotation, startMapRotation, flightRotation;
         Vector3 pedestalScale, pedestalPosition, pivot, miniatureBase, flightPosition, flightScale;
-        float age, turnAge;
-        bool turning, nearPreviously, disposed;
+        public float floatAmplitude = .008f, floatPeriodSeconds = 2.8f;
+        public float gazeConeDegrees = 12f, gazeDwellSeconds = .35f, gazeRepeatPauseSeconds = 1.5f;
+        float age, turnAge, floatingAge, lookingAge, gazeRepeatRemaining;
+        bool turning, disposed;
         DioramaEntryPresentation presentation;
 
         public void Initialize(PlaceholderCourseView view, MountainMapPublisher maps, MountainMapSceneView sceneMap)
@@ -41,7 +43,7 @@ namespace SuperVision.CourseStart
             finalRockPosition=wall.position; finalRockRotation=wall.rotation; finalRockScale=wall.lossyScale;
             var bounds=course.Backdrop.SurfaceMesh.bounds;
             pivot=new Vector3(0,course.Backdrop.FloorReference.y+.006f,FloatingDemoCourse.Depth);
-            // Same mesh and surface material at both ends. A broad, low rock supports the model.
+            // Keep the cliff growth mesh hidden until the floating miniature has flown away.
             float deskTop=-.52f;
             pedestalScale=new Vector3(1.20f/bounds.size.x,(deskTop-pivot.y)/(bounds.max.y-pivot.y),.78f/bounds.size.z);
             pedestalPosition=finalRockPosition+finalRockRotation*Vector3.Scale(pivot,finalRockScale-Vector3.Scale(finalRockScale,pedestalScale));
@@ -54,6 +56,7 @@ namespace SuperVision.CourseStart
             rock.gameObject.AddComponent<MeshRenderer>().sharedMaterial=rockMaterial;
             rock.SetPositionAndRotation(pedestalPosition,finalRockRotation);
             rock.localScale=Vector3.Scale(finalRockScale,pedestalScale);
+            rock.gameObject.SetActive(false);
             miniatureBase=course.ClimbRun.transform.TransformPoint(new Vector3(0,deskTop+.006f,.59f));
             startMapRotation=finalRockRotation*Quaternion.Euler(0,180,0);
             presentation=gameObject.AddComponent<DioramaEntryPresentation>();
@@ -68,7 +71,15 @@ namespace SuperVision.CourseStart
             var rotation=startMapRotation*Quaternion.Euler(0,degrees,0);
             var bottom=map.ModelBounds.center;bottom.y=map.ModelBounds.min.y;
             map.transform.localScale=finalMapScale*size;
-            map.transform.SetPositionAndRotation(miniatureBase-rotation*Vector3.Scale(bottom,map.transform.localScale),rotation);
+            map.transform.SetPositionAndRotation(miniatureBase+Vector3.up*FloatingOffset(floatingAge,floatAmplitude,floatPeriodSeconds)-rotation*Vector3.Scale(bottom,map.transform.localScale),rotation);
+        }
+        public static float FloatingOffset(float seconds,float amplitude,float period) =>
+            Mathf.Max(0,amplitude)*Mathf.Sin(Mathf.Max(0,seconds)*Mathf.PI*2/Mathf.Max(.1f,period));
+        // Head-facing proxy only: visionOS does not expose continuous eye gaze.
+        public static bool FacingPoint(Vector3 origin,Vector3 forward,Vector3 target,float coneDegrees) {
+            var direction=target-origin;
+            return direction.sqrMagnitude>.0001f && forward.sqrMagnitude>.0001f &&
+                Vector3.Angle(forward,direction)<=Mathf.Clamp(coneDegrees,1,45);
         }
         static bool Fresh(ClimbHandFrame hand,double now) => hand.tracked && now>=hand.sourceTime && now-hand.sourceTime<=.12;
         float Distance(ClimbHandFrame hand,double now)
@@ -88,6 +99,7 @@ namespace SuperVision.CourseStart
             // animation steps retain their existing maximum delta.
             float elapsed=Mathf.Max(0,dt);
             dt=Mathf.Clamp(dt,0,.05f);
+            if(CurrentStage==Stage.Arriving || CurrentStage==Stage.WaitingForTouch)floatingAge+=elapsed;
             age+=CurrentStage==Stage.WaitingForTouch ? elapsed : dt;
             if(CurrentStage!=Stage.WaitingForTouch)presentation.Step(0,elapsed,false,false);
             if(CurrentStage==Stage.Arriving)
@@ -102,16 +114,28 @@ namespace SuperVision.CourseStart
             {
                 float distance=Mathf.Min(Distance(left,now),Distance(right,now));
                 bool near=distance<=.18f;
-                if(near && !nearPreviously && !turning){turning=true;turnAge=0;}
-                nearPreviously=near;
+                var head=Camera.main;
+                bool looking=head!=null && head.isActiveAndEnabled && FacingPoint(head.transform.position,
+                    head.transform.forward,TouchPoint,gazeConeDegrees);
+                if(!looking)lookingAge=0;
+                else lookingAge+=elapsed;
+                if(!turning)gazeRepeatRemaining=Mathf.Max(0,gazeRepeatRemaining-elapsed);
+                if(looking && !turning && gazeRepeatRemaining<=0 && lookingAge>=Mathf.Max(.05f,gazeDwellSeconds)) {
+                    turning=true;turnAge=0;
+                }
                 bool interacting=near || turning;
                 if(turning)
                 {
                     turnAge+=dt;
                     ProximityTurns=Ease(turnAge/1.1f);
                     SetMiniature(360*ProximityTurns);
-                    if(turnAge>=1.1f){turning=false;SetMiniature(0);}
+                    if(turnAge>=1.1f){
+                        turning=false;lookingAge=0;
+                        gazeRepeatRemaining=Mathf.Max(0,gazeRepeatPauseSeconds);
+                        SetMiniature(0);
+                    }
                 }
+                if(!turning)SetMiniature(0);
                 presentation.Step(age,elapsed,true,interacting);
                 if(distance<=.022f)
                 {
@@ -133,7 +157,7 @@ namespace SuperVision.CourseStart
             {
                 float t=Ease(age/ShrinkSeconds);
                 SetRockScale(Vector3.Lerp(pedestalScale,Vector3.one*.004f,t));
-                if(age>=ShrinkSeconds)Next(Stage.Growing);
+                if(age>=ShrinkSeconds){rock.gameObject.SetActive(true);Next(Stage.Growing);}
                 return;
             }
             if(CurrentStage==Stage.Growing)

@@ -128,6 +128,12 @@ public static class DioramaEntryChecks
                 {
                     waitingSeconds+=Mathf.Max(Time.unscaledDeltaTime,0);
                     float age=waitingSeconds;
+                    if(intro.DeparturePending){
+                        Check(presentation.HelpOpacity==0,"Accepted touch hides the help while waiting for the float boundary");
+                        // An accepted fresh touch remains latched after the hand moves away.
+                        view.ClimbRun.SetSimulatedHands(default,default);
+                        return;
+                    }
                     minimumPulse=Mathf.Min(minimumPulse,presentation.PulseStrength);
                     maximumPulse=Mathf.Max(maximumPulse,presentation.PulseStrength);
                     // Keep one opening idle long enough to observe the real timer and fade.
@@ -158,8 +164,7 @@ public static class DioramaEntryChecks
                         var bounds=maps.MapRoot.GetComponent<MountainMapSceneView>().ModelBounds;
                         var point=bounds.center;point.y=bounds.max.y;
                         view.ClimbRun.SetSimulatedHands(Hand(maps.MapRoot.TransformPoint(point)+Vector3.up*.10f,now),default);
-                        if(age>1.9 && !DioramaEntrySequence.FacingPoint(Camera.main.transform.position,Camera.main.transform.forward,intro.TouchPoint,intro.gazeConeDegrees))
-                            Check(!intro.IsSpinning,"Hand approach alone must not trigger a turn");
+                        if(age>1.9)Check(intro.ProximityTurns>.95f,"Hand approach must complete one turn");
                         return;
                     }
                     if(scenario==0){Debug.Log("INTRO_WAIT_STALE_APPROACH_CANCEL_PASS");Abort(now);return;}

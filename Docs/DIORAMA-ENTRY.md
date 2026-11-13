@@ -49,3 +49,7 @@ The opening miniature has no visible pedestal. It bobs vertically by ±12 mm wit
 ## Floating hum
 
 The floating amplitude is 12 mm. DioramaFloatingHum plays a quiet spatial mono loop around the model during arrival and touch waiting, fading out over 0.35 seconds on departure. It follows the existing effect volume, pauses with the course, and stops on entry disposal. Gain (.14), fade duration (.35 s), and AudioSource distance range (.25–2.5 m) can be adjusted. DioramaHum.wav is an original synthetic four-second PCM loop (96 Hz plus 144/192 Hz harmonics, smooth 0.5 Hz amplitude modulation); no third-party recording is used. Actual headset balance and comfort remain unverified.
+
+## Touch at a floating boundary (2026-11-13)
+
+A fresh hand entering 18 cm starts one turn again, alongside the repeating head-facing trigger. Fresh contact within 2.2 cm latches departure once, prevents new turns, and waits for the nearest future crest/trough of the 2.8-second bob (at most 1.4 seconds of active presentation time). Rotation is allowed to continue but need not finish. The bob clock clamps exactly to the boundary even after a slow frame; flight captures that position, rotation and scale. Hand removal after accepted contact does not cancel the queued departure. Pause freezes the presentation through the existing preparation coroutine.

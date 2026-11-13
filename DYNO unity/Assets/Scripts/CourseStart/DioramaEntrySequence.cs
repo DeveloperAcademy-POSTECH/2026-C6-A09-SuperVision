@@ -29,7 +29,9 @@ namespace SuperVision.CourseStart
         public float floatAmplitude = .012f, floatPeriodSeconds = 2.8f;
         public float gazeConeDegrees = 12f, gazeDwellSeconds = .35f, gazeRepeatPauseSeconds = 1.5f;
         float age, turnAge, floatingAge, lookingAge, gazeRepeatRemaining;
-        bool turning, disposed;
+        bool turning, handNearPreviously, departurePending, disposed;
+        float departureAt;
+        public bool DeparturePending => departurePending;
         DioramaEntryPresentation presentation;
         DioramaFloatingHum hum;
 
@@ -78,6 +80,12 @@ namespace SuperVision.CourseStart
         }
         public static float FloatingOffset(float seconds,float amplitude,float period) =>
             Mathf.Max(0,amplitude)*Mathf.Sin(Mathf.Max(0,seconds)*Mathf.PI*2/Mathf.Max(.1f,period));
+        // Nearest future crest/trough of the sine bob: vertical velocity is zero there.
+        public static float NextFloatingBoundary(float seconds,float period){
+            float p=Mathf.Max(.1f,period), first=p*.25f, half=p*.5f;
+            float next=seconds<first ? first : first+(Mathf.Floor((seconds-first)/half)+1)*half;
+            return next<=seconds ? next+half : next;
+        }
         // Head-facing proxy only: visionOS does not expose continuous eye gaze.
         public static bool FacingPoint(Vector3 origin,Vector3 forward,Vector3 target,float coneDegrees) {
             var direction=target-origin;
@@ -102,7 +110,10 @@ namespace SuperVision.CourseStart
             // animation steps retain their existing maximum delta.
             float elapsed=Mathf.Max(0,dt);
             dt=Mathf.Clamp(dt,0,.05f);
-            if(CurrentStage==Stage.Arriving || CurrentStage==Stage.WaitingForTouch)floatingAge+=elapsed;
+            if(CurrentStage==Stage.Arriving || CurrentStage==Stage.WaitingForTouch){
+                floatingAge+=elapsed;
+                if(departurePending)floatingAge=Mathf.Min(floatingAge,departureAt);
+            }
             age+=CurrentStage==Stage.WaitingForTouch ? elapsed : dt;
             if(CurrentStage!=Stage.WaitingForTouch)presentation.Step(0,elapsed,false,false);
             if(CurrentStage==Stage.Arriving)
@@ -123,7 +134,9 @@ namespace SuperVision.CourseStart
                 if(!looking)lookingAge=0;
                 else lookingAge+=elapsed;
                 if(!turning)gazeRepeatRemaining=Mathf.Max(0,gazeRepeatRemaining-elapsed);
-                if(looking && !turning && gazeRepeatRemaining<=0 && lookingAge>=Mathf.Max(.05f,gazeDwellSeconds)) {
+                bool handApproached=near && !handNearPreviously;
+                handNearPreviously=near;
+                if(!departurePending && !turning && (handApproached || (looking && gazeRepeatRemaining<=0 && lookingAge>=Mathf.Max(.05f,gazeDwellSeconds)))) {
                     turning=true;turnAge=0;
                 }
                 bool interacting=near || turning;
@@ -139,8 +152,12 @@ namespace SuperVision.CourseStart
                     }
                 }
                 if(!turning)SetMiniature(0);
-                presentation.Step(age,elapsed,true,interacting);
-                if(distance<=.022f)
+                if(!departurePending && distance<=.022f){
+                    departurePending=true;
+                    departureAt=NextFloatingBoundary(floatingAge,floatPeriodSeconds);
+                }
+                presentation.Step(age,elapsed,!departurePending,interacting);
+                if(departurePending && floatingAge>=departureAt)
                 {
                     flightPosition=map.transform.position;flightRotation=map.transform.rotation;flightScale=map.transform.localScale;
                     Next(Stage.Flying);

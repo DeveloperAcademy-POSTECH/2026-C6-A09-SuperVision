@@ -182,6 +182,7 @@ public static class FloatingDemoChecks
                     if(ClipSource("Forest")==null || ClipSource("CottageCore")!=null)
                         throw new Exception("Course must start with forest only");
                     VerifyHandPresentation(view);
+                    AuthoredRockChecks.Verify(view);
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(
                         view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);

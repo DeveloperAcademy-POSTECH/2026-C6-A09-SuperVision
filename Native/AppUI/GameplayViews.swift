@@ -43,6 +43,32 @@ private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey
     AppAudio.shared.playButton()
     gameCommand(value)
 }
+
+// The title owns the window material. This view supplies only the loading
+// content so it inherits the same surface instead of drawing a darker card.
+struct GamePreparationPanel: View {
+    let message: String
+    let detail: String?
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .controlSize(.large)
+            Text(message)
+                .font(.title3.bold())
+                .multilineTextAlignment(.center)
+            if let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(32)
+        .frame(width: 500, height: 270)
+    }
+}
+
 // Let Unity consume the exit while its immersive update loop is still running.
 @MainActor func prepareDevelopmentReturnToTitle() async {
     gameCommand(2)
@@ -99,8 +125,7 @@ struct DevelopmentPausePanel: View {
                 .scaleEffect(game.resting && !reduceMotion ? 1.08 : 1)
                 .animation(.easeInOut(duration: 0.25), value: game.resting)
                 .frame(width: 116, height: 116).padding(36)
-                .background(olive.opacity(0.4), in: .rect(cornerRadius: 30))
-                .glassBackgroundEffect(in: .rect(cornerRadius: 30))
+                .glassBackgroundEffect()
             Button {
                 if DevelopmentPausePolicy.canPause(game.phase) { playedGameCommand(4) }
                 else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
@@ -149,13 +174,24 @@ struct DevelopmentGameMenuWindow: View {
 
 struct DevelopmentGameCueWindow: View {
     @State private var game = GameSnapshot()
+    @Environment(\.dismissWindow) private var dismissWindow
     var body: some View {
-        DevelopmentGameMenu(game: game, cuesOnly: true)
-            .frame(width: 520, height: 180)
+        Group {
+            if game.phase == 1 {
+                Color.clear.frame(width: 1, height: 1)
+            } else {
+                DevelopmentGameMenu(game: game, cuesOnly: true)
+                    .frame(width: 520, height: 180)
+            }
+        }
+            .glassBackgroundEffect()
             .allowsHitTesting(false)
             .persistentSystemOverlays(.hidden)
             .modifier(DevelopmentLaunchRecovery(windowID: "development-cue"))
-            .onReceive(gameClock) { _ in game = GameSnapshot() }
+            .onReceive(gameClock) { _ in
+                game = GameSnapshot()
+                if game.phase == 1 { dismissWindow(id: "development-cue") }
+            }
     }
 }
 
@@ -187,15 +223,7 @@ fileprivate struct DevelopmentGameMenu: View {
         ZStack {
         Group {
             if game.phase == 1 {
-                VStack(spacing: 10) {
-                    ProgressView("정면을 보고 잠시 기다려 주세요")
-                    if !personalizedStatus.isEmpty {
-                        Text(personalizedStatus)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                }
+                EmptyView()
             } else if game.phase == 2 || game.phase == 9 {
                 VStack(spacing: 12) {
                     if game.phase == 2 { Text("시작까지").font(.system(size: 36, weight: .semibold)) }
@@ -249,8 +277,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     }.font(.footnote).padding(.top, 8)
 #endif
                 }.padding(28)
-                }.frame(width: 520, height: 600).background(olive.opacity(0.22), in: .rect(cornerRadius: 30))
-                    .glassBackgroundEffect(in: .rect(cornerRadius: 30))
+                }.frame(width: 520, height: 600)
+                    .glassBackgroundEffect()
             } else if game.phase == 8 && !cuesOnly {
                 GameResultsView(
                     summary: GameResultSummary(completed: game.completed, total: game.total,

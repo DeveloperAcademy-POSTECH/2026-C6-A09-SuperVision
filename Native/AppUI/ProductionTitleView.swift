@@ -61,6 +61,7 @@ struct ProductionTitleView: View {
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
     @AppStorage("DYNO.Development.musicVolume") private var musicVolume = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effectsVolume = 0.8
+    @AppStorage("DYNO.Personalized.status") private var preparationStatus = ""
     @AppStorage("DYNO.Release.demoHeightProfile") private var savedProfile = DemoCourseProfile.medium.rawValue
 
     @State private var panel: Panel = .title
@@ -72,6 +73,9 @@ struct ProductionTitleView: View {
     @State private var launchError: String?
     @State private var openingGame = false
     @State private var gameSessionPresent = false
+    // Keep the title-owned preparation surface through the handoff to Unity.
+    // The phase publication arrives after openClimbingGame returns.
+    @State private var preparationWindowActive = false
     @State private var showSplash: Bool
     @State private var startupAuthorizationFinished = false
 
@@ -82,10 +86,11 @@ struct ProductionTitleView: View {
         _showSplash = State(initialValue: DynoSplashPresentation.claim())
     }
 
-    private var hiddenForGame: Bool { gameSessionPresent && !recovery.suspended }
+    private var preparingGame: Bool { preparationWindowActive && !recovery.suspended }
+    private var hiddenForGame: Bool { gameSessionPresent && !preparingGame && !recovery.suspended }
     private var busy: Bool { authorizing || openingGame }
     private var showsAuthorizationOverlay: Bool {
-        openingGame || (pendingAction != nil && (authorizing || authorizationDelayed))
+        openingGame || preparingGame || (pendingAction != nil && (authorizing || authorizationDelayed))
     }
     private var permissionReady: Bool {
         !authorization.requesting && !authorizing && !authorizationDelayed && !authorization.denied
@@ -264,7 +269,7 @@ struct ProductionTitleView: View {
         }
         .padding(36)
         .frame(width: 520, height: 300)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 34), displayMode: .always)
+        .glassBackgroundEffect()
     }
 
     private var permissionStatusWindow: some View {
@@ -299,7 +304,7 @@ struct ProductionTitleView: View {
         }
         .padding(18)
         .frame(width: 290, alignment: .leading)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 24), displayMode: .always)
+        .glassBackgroundEffect()
         .accessibilityElement(children: .combine)
     }
 
@@ -373,7 +378,7 @@ struct ProductionTitleView: View {
         }
         .padding(38)
         .frame(width: 610, height: 600)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 38), displayMode: .always)
+        .glassBackgroundEffect()
     }
 
     private var settingsPanel: some View {
@@ -393,7 +398,7 @@ struct ProductionTitleView: View {
         }
         .padding(32)
         .frame(width: 610, height: 600)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 38), displayMode: .always)
+        .glassBackgroundEffect()
     }
 
     private func panelHeader(_ title: String) -> some View {
@@ -406,7 +411,8 @@ struct ProductionTitleView: View {
                 AppAudio.shared.playButton()
                 panel = .title
             } label: {
-                Label("Back", systemImage: "chevron.backward")
+                Image(systemName: "chevron.backward")
+                    .accessibilityLabel("뒤로")
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
@@ -414,31 +420,29 @@ struct ProductionTitleView: View {
     }
 
     private var authorizationOverlay: some View {
-        VStack(spacing: 16) {
+        Group {
             if authorizationDelayed {
-                Text("권한 확인이 오래 걸리고 있어요").font(.title2.bold())
-                Text("손 추적과 주변 환경 권한을 다시 확인해 주세요.")
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("다시 확인") { retryAuthorization() }
-                    .buttonStyle(.borderedProminent)
-                Button("취소") { resetPendingAction() }.buttonStyle(.bordered)
-            } else {
-                ProgressView()
-                    .controlSize(.large)
-                Text(openingGame ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) : "권한을 확인하고 있어요")
-                    .font(.title3.bold())
-                    .multilineTextAlignment(.center)
-                if openingGame {
-                    Text("손 추적과 주변 환경을 준비한 뒤 시작합니다.")
-                        .font(.footnote)
+                VStack(spacing: 16) {
+                    Text("권한 확인이 오래 걸리고 있어요").font(.title2.bold())
+                    Text("손 추적과 주변 환경 권한을 다시 확인해 주세요.")
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("다시 확인") { retryAuthorization() }
+                        .buttonStyle(.borderedProminent)
+                    Button("취소") { resetPendingAction() }.buttonStyle(.bordered)
                 }
+                .padding(32)
+                .frame(width: 500, height: 270)
+                .glassBackgroundEffect()
+            } else {
+                GamePreparationPanel(
+                    message: openingGame ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) :
+                        (preparingGame ? (preparationStatus.isEmpty ? "클라이밍 환경을 준비하고 있어요." : preparationStatus) : "권한을 확인하고 있어요"),
+                    detail: openingGame || preparingGame ? "손 추적과 주변 환경을 준비한 뒤 시작합니다." : nil
+                )
+                .glassBackgroundEffect()
             }
         }
-        .padding(32)
-        .frame(width: 500, height: 270)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 32), displayMode: .always)
     }
 
     private func menuButton(_ title: String, systemImage: String, requiresPermission: Bool = false, action: @escaping () -> Void) -> some View {
@@ -455,10 +459,10 @@ struct ProductionTitleView: View {
             }
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .glassBackgroundEffect(in: .capsule)
         .disabled(busy || (requiresPermission && !permissionReady))
     }
 
@@ -546,6 +550,7 @@ struct ProductionTitleView: View {
     private func launchDemoCourse() async {
         guard !openingGame else { return }
         openingGame = true
+        preparationWindowActive = true
         launchProgress = "이전 게임을 정리하고 있어요."
         launchError = await openClimbingGame(
             result: nil,
@@ -556,6 +561,8 @@ struct ProductionTitleView: View {
         openingGame = false
         if launchError == nil {
             gameSessionPresent = true
+        } else {
+            preparationWindowActive = false
         }
     }
 
@@ -576,6 +583,9 @@ struct ProductionTitleView: View {
         let updatedAt = defaults.double(forKey: "DYNO.Development.updatedAt")
         let phase = defaults.integer(forKey: "DYNO.Development.phase")
         let fresh = Date().timeIntervalSince1970 - updatedAt < 1
+        // A zero phase can be observed for one tick before Unity publishes its
+        // accepted start command. Only a later game phase ends this handoff.
+        if fresh && phase >= 2 { preparationWindowActive = false }
         if fresh, DevelopmentSessionPolicy.isGame(phase) {
             gameSessionPresent = true
         } else if phase == 0 || !fresh {

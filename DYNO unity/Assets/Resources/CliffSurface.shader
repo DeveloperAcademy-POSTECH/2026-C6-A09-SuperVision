@@ -7,6 +7,7 @@ Shader "DYNO/CliffSurface"
   _TextureTiling("Texture tiling (metres)",Range(.05,8))=.75
   _TextureBlendSharpness("Projection blend sharpness",Range(1,16))=6
   _NormalStrength("Normal strength",Range(0,1))=.32
+  _UseRockUV("Use authored rock UVs",Float)=0
   _TerrainColors("Terrain colors",Range(0,1))=0
   _Opacity("Opacity",Range(0,1))=1 _Reveal("Reveal",Range(0,1))=1
   _RevealBottomY("Reveal bottom",Float)=0 _RevealTopY("Reveal top",Float)=1 _RevealFeather("Reveal feather",Range(.001,.3))=.08
@@ -24,17 +25,18 @@ Shader "DYNO/CliffSurface"
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-   struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; half4 tint:COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
-   struct Varyings { float4 positionCS:SV_POSITION; float3 normalOS:TEXCOORD0; float3 positionOS:TEXCOORD1; half3 tint:TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
+   struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; half4 tint:COLOR; float2 uv:TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+   struct Varyings { float4 positionCS:SV_POSITION; float3 normalOS:TEXCOORD0; float3 positionOS:TEXCOORD1; half3 tint:TEXCOORD2; float2 uv:TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
    TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
    CBUFFER_START(UnityPerMaterial)
    float4 _BaseColor; float _Opacity, _Reveal, _RevealBottomY, _RevealTopY, _RevealFeather, _Unlit, _ZWrite;
-   float _TextureTiling, _TextureBlendSharpness, _NormalStrength, _TerrainColors;
+   float _TextureTiling, _TextureBlendSharpness, _NormalStrength, _TerrainColors, _UseRockUV;
    CBUFFER_END
    Varyings vert(Attributes input) {
     Varyings o; UNITY_SETUP_INSTANCE_ID(input); UNITY_TRANSFER_INSTANCE_ID(input,o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
     VertexPositionInputs positionInputs=GetVertexPositionInputs(input.positionOS.xyz);
+    o.uv=input.uv;
     o.tint=lerp(half3(1,1,1),input.tint.rgb,_TerrainColors);
     o.positionCS=positionInputs.positionCS;o.positionOS=input.positionOS.xyz;o.normalOS=input.normalOS;return o;
    }
@@ -67,10 +69,17 @@ Shader "DYNO/CliffSurface"
     // Project in the rock's own coordinates so colour and relief follow every pull.
     UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
     float3 geometricNormal=normalize(i.normalOS);
-    float3 weights=TriplanarWeights(geometricNormal);
-    float3 normalOS=normalize(lerp(geometricNormal,SampleTriplanarNormal(i.positionOS,geometricNormal,weights),_NormalStrength));
+    float3 normalOS=geometricNormal;
+    float3 albedo;
+    if (_UseRockUV > .5) {
+     albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
+    } else {
+     float3 weights=TriplanarWeights(geometricNormal);
+     normalOS=normalize(lerp(geometricNormal,SampleTriplanarNormal(i.positionOS,geometricNormal,weights),_NormalStrength));
+     albedo=SampleTriplanar(TEXTURE2D_ARGS(_BaseMap,sampler_BaseMap),i.positionOS,weights).rgb;
+    }
     float3 normalWS=TransformObjectToWorldNormal(normalOS);
-    float3 albedo=SampleTriplanar(TEXTURE2D_ARGS(_BaseMap,sampler_BaseMap),i.positionOS,weights).rgb*_BaseColor.rgb;
+    albedo*=_BaseColor.rgb;
     float3 lightDirection=normalize(float3(-.3,.8,-.6));
     // A high ambient floor preserves readable plaster detail in inward-facing cliff facets.
     float diffuse=.70+.30*saturate(dot(normalWS,lightDirection));

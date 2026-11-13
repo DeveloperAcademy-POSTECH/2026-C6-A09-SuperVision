@@ -105,6 +105,13 @@ namespace SuperVision.ExperimentalClimb
                 gameObject.AddComponent<MeshFilter>().sharedMesh = SurfaceMesh;
                 face = gameObject.AddComponent<MeshRenderer>();
                 face.sharedMaterial = surfaceMaterial;
+                if (!course.MainCourse)
+                {
+                    var albedo = Resources.Load<Texture2D>("FloatingRocks/TutorialStone");
+                    if (!albedo) throw new System.InvalidOperationException("Missing tutorial rock albedo");
+                    surfaceMaterial.SetTexture("_BaseMap", albedo);
+                    surfaceMaterial.SetFloat("_UseRockUV", 1f);
+                }
                 FrontDepth = SurfaceMesh.bounds.max.z;
                 SummitLanding = new Vector3(0,SummitHeight,FloatingDemoCourse.Depth+.6f);
                 FitSummitHold();

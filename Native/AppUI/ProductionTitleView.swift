@@ -14,25 +14,27 @@ import UIKit
 /// ReleaseGameProfileStore resolves the same identifier to the signed bundle
 /// resource; never use the legacy synthetic fixture for a height profile.
 private enum DemoCourseProfile: String, CaseIterable, Identifiable {
+    case petite
     case short
     case medium
     case tall
+    case extraTall
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .petite: return "140 ~ 150 cm"
         case .short: return "150 ~ 160 cm"
         case .medium: return "160 ~ 170 cm"
         case .tall: return "170 ~ 180 cm"
+        case .extraTall: return "180 ~ 190 cm"
         }
     }
 
-    var measurementIsAvailable: Bool { self != .short }
+    var measurementIsAvailable: Bool { true }
 
-    var availabilityMessage: String? {
-        measurementIsAvailable ? nil : "측정 데이터를 준비 중이에요"
-    }
+    var availabilityMessage: String? { nil }
 }
 
 @MainActor

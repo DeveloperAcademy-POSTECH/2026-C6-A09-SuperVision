@@ -2,6 +2,34 @@
   "schemaVersion" : 1,
   "profiles" : [
     {
+      "id" : "petite",
+      "resource" : "height-145-left",
+      "workspaceSHA256" : "b43059edefe2f88b65c761804e3d1b2b39cdfdd56cda4e22729b2f0ddec87a71",
+      "source" : {
+        "attemptID" : "CA9494E9-FF61-4C71-8547-909E9A1D652A",
+        "rawSHA256" : "ba3db3fd5cca5218b56b31e9b087748b81569805f127bc7a0f1518afc854fb6d",
+        "workspaceSHA256" : "b43059edefe2f88b65c761804e3d1b2b39cdfdd56cda4e22729b2f0ddec87a71"
+      },
+      "derivation" : {
+        "schemaVersion" : 1,
+        "maximumCenterExtrapolationFraction" : 0.3
+      }
+    },
+    {
+      "id" : "short",
+      "resource" : "height-155-left",
+      "workspaceSHA256" : "0dc73312a118f1112797b81e75fe4ba9b7c5ec7446eefc12c54c239ec475ccd2",
+      "source" : {
+        "attemptID" : "20D74BBD-3AFE-45DA-B77E-D21F9E242E11",
+        "rawSHA256" : "ae6c13f0540d469b50dc43693c5fa02eb064b864f9f0ae18ff2b9e01caf28f39",
+        "workspaceSHA256" : "0dc73312a118f1112797b81e75fe4ba9b7c5ec7446eefc12c54c239ec475ccd2"
+      },
+      "derivation" : {
+        "schemaVersion" : 1,
+        "maximumCenterExtrapolationFraction" : 0.3
+      }
+    },
+    {
       "id" : "medium",
       "resource" : "height-165-left",
       "workspaceSHA256" : "06e06f7a2229016b842a7ff04aec3394840cca08bf7cfbf77930bb184eaf6049",
@@ -23,6 +51,20 @@
         "attemptID" : "4BAC3761-90DD-4D25-9436-BA2E04EA43D1",
         "rawSHA256" : "2419d2006fba2cef1e35db5d6ebbd70fdf6d544dad4678a2d4305508e23c8560",
         "workspaceSHA256" : "2889386fdd9a43056c3cd71d02790bae26c9be60d975b100dc99c5ae3f16bbf4"
+      },
+      "derivation" : {
+        "schemaVersion" : 1,
+        "maximumCenterExtrapolationFraction" : 0.3
+      }
+    },
+    {
+      "id" : "extraTall",
+      "resource" : "height-185-left",
+      "workspaceSHA256" : "007c14b40fb1761af6e04acae73594022552a7c57ee2e5debdabbb5b8b84bd15",
+      "source" : {
+        "attemptID" : "DC389C75-339A-4F4B-BFD4-2D6ED316376B",
+        "rawSHA256" : "9977f4c47c0a94d64e3e3e10b06a42811aff9eccf7200bd57dce84d28a8a6548",
+        "workspaceSHA256" : "6e700e53daeadb12927576c7df65f226fc413bd02a8f1d11b838f11c50b3704d"
       },
       "derivation" : {
         "schemaVersion" : 1,

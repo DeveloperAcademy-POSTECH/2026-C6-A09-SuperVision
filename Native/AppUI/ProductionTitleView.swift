@@ -330,7 +330,7 @@ struct ProductionTitleView: View {
 
             Spacer(minLength: 24)
 
-            VStack(spacing: 13) {
+            VStack(spacing: 16) {
                 ForEach(DemoCourseProfile.allCases) { profile in
                     Button {
                         AppAudio.shared.playButton()
@@ -341,7 +341,7 @@ struct ProductionTitleView: View {
                             .foregroundStyle(selectedProfile == profile ? brandAccent : .primary)
                             .frame(maxWidth: .infinity)
                             .padding(.horizontal, 24)
-                            .frame(height: 72)
+                            .padding(.vertical, 24)
                     }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: 20))
@@ -360,7 +360,7 @@ struct ProductionTitleView: View {
                     }
                 }
             }
-            .frame(width: 500)
+            .frame(maxWidth: .infinity)
 
             Spacer(minLength: 24)
 
@@ -371,15 +371,16 @@ struct ProductionTitleView: View {
                 Text("시작하기")
                     .font(.title3.bold())
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .frame(width: 500)
+            .frame(maxWidth: .infinity)
             .disabled(selectedProfile?.measurementIsAvailable != true || busy || !permissionReady)
         }
-        .padding(38)
-        .frame(width: 610, height: 600)
+        .padding(30)
+        .frame(width: 610, height: 700)
         .glassBackgroundEffect()
     }
 
@@ -406,7 +407,7 @@ struct ProductionTitleView: View {
     private func panelHeader(_ title: String) -> some View {
         ZStack(alignment: .leading) {
             Text(title)
-                .font(.title2.weight(.semibold))
+                .font(.title.weight(.semibold))
                 .frame(maxWidth: .infinity)
 
             Button {
@@ -461,7 +462,7 @@ struct ProductionTitleView: View {
             }
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
+                .padding(.vertical, 20)
         }
         .buttonStyle(.plain)
         .glassBackgroundEffect(in: .capsule)

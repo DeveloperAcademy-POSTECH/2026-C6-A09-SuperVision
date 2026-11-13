@@ -9,7 +9,7 @@ namespace SuperVision.ExperimentalClimb
     // Each authored mesh is expressed in metres about its facet's first grip.
     internal static class FloatingRockLibrary
     {
-        public static Mesh Assemble(FloatingDemoCourse route, string stage)
+        public static Mesh Assemble(FloatingDemoCourse route)
         {
             var positions = new List<Vector3>();
             var colors = new List<Color>();
@@ -17,19 +17,18 @@ namespace SuperVision.ExperimentalClimb
             var boundaries = new HashSet<int>();
             foreach (var pair in route.PersonalizedTransitions) boundaries.Add(pair.B);
 
-            for (int i = 0; i < route.Facets.Count; i++)
+            foreach (var face in route.Faces)
             {
-                var facet = route.Facets[i];
-                string key = $"FloatingRocks/{stage}{i:D2}";
+                string key = face.RockResource;
                 var rock = Resources.Load<Mesh>(key);
                 if (!rock) throw new InvalidOperationException($"Missing authored rock {key}");
 
-                int first = facet.First;
-                int next = first + facet.Count;
+                int first = face.First;
+                int next = first + face.Count;
                 float bottom = boundaries.Contains(first) ? GapCenter(route, first) + .005f : float.NegativeInfinity;
                 float top = boundaries.Contains(next) ? GapCenter(route, next) - .005f : float.PositiveInfinity;
                 int offset = positions.Count;
-                Vector3 anchor = route[first].position;
+                Vector3 anchor = face.Mount.Center;
                 // Submesh 0 is the host rock, submesh 1 contains the fitted hold backings.
                 // Only the host silhouette is cut at the midpoint of a personalized jump.
                 // A backing may extend up to its own hold edge across that artificial plane.
@@ -51,7 +50,7 @@ namespace SuperVision.ExperimentalClimb
                 }
             }
 
-            var mesh = new Mesh { name = $"Authored floating rocks - {stage}" };
+            var mesh = new Mesh { name = "Authored floating rocks" };
             if (positions.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(positions);
             mesh.SetColors(colors);

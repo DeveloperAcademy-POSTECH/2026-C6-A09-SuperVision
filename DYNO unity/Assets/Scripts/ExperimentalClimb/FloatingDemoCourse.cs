@@ -109,7 +109,8 @@ namespace SuperVision.ExperimentalClimb
             new(-.09f,2.53f), new(.13f,2.82f), new(.06f,3.05f)
         };
         static readonly int[] GroupSizes = {5,2,4,3,7,2,3,5,4,2,6,3,2,4,5,3,6,4,3,5,2,4,6};
-        readonly Pose[] holds;
+        readonly List<FloatingClimbFace> faces = new();
+        public IReadOnlyList<FloatingClimbFace> Faces => faces;
         readonly int[] groups;
         readonly bool[] challenge;
         readonly Vector3[] translations;
@@ -136,9 +137,16 @@ namespace SuperVision.ExperimentalClimb
             hand == 1 ? new Color(1f,.52f,.16f) : HoldIvory;
         public static readonly Color HoldIvory = new Color32(232,223,200,255);
         public int Seed => 871;
-        public int Count => holds.Length;
-        public Pose this[int i] => holds[i];
-        public float GoalHeight => holds[Count-1].position.y - holds[0].position.y;
+        public int Count => groups.Length;
+        public Pose this[int i]
+        {
+            get
+            {
+                var face = faces[groups[i]];
+                return face.HoldPose(i - face.First);
+            }
+        }
+        public float GoalHeight => this[Count-1].position.y - this[0].position.y;
         public Bounds Bounds { get; }
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
         public CliffFacet FacetFor(int i) => Facets[groups[i]];
@@ -149,16 +157,17 @@ namespace SuperVision.ExperimentalClimb
             LongReach=longReach;
             ReachPlan=reachPlan;
             MainCourse=mainCourse; FinalIsland=finalIsland;
-            holds=new Pose[approachStone ? 3 : mainCourse ? (finalIsland ? 34 : 30) : TutorialLine.Length];
-            groups=new int[Count];
+            var holds=new Pose[approachStone ? 3 : mainCourse ? (finalIsland ? 34 : 30) : TutorialLine.Length];
+            groups=new int[holds.Length];
             challenge=new bool[Count];
             translations = new Vector3[Count];
+            var ranges = new List<(int First, int Count)>();
             int first=0;
             var rng=new System.Random(Seed+StartMetres);
             float height=.04f;
             while(first<Count)
             {
-                int g=Facets.Count;
+                int g=ranges.Count;
                 int count=mainCourse ? Mathf.Min(Count-first,GroupSizes[g%GroupSizes.Length]) : Count;
                 float bias=.15f*Mathf.Sin(g*1.64f);
                 float depth=Depth+(mainCourse ? .042f*Mathf.Sin(g*.91f) : 0);
@@ -179,13 +188,13 @@ namespace SuperVision.ExperimentalClimb
                     holds[i]=new Pose(new Vector3(point.x,point.y,depth),Quaternion.identity);
                     groups[i]=g;
                 }
-                Facets.Add(new CliffFacet(first,count,holds[first].position,Vector2.zero,0,0));
+                ranges.Add((first,count));
                 first+=count;
             }
             if(mainCourse)
             {
-                float scale=(approachStone ? ApproachStoneRise : FinalIsland ? 10f : 8.8f-ApproachStoneRise)/GoalHeight;
-                foreach(var f in Facets)
+                float scale=(approachStone ? ApproachStoneRise : FinalIsland ? 10f : 8.8f-ApproachStoneRise)/(holds[Count-1].position.y - holds[0].position.y);
+                foreach(var f in ranges)
                     for(int i=f.First;i<f.First+f.Count;i++)
                     {
                         var pos=holds[i].position;
@@ -195,23 +204,25 @@ namespace SuperVision.ExperimentalClimb
                     }
             }
             if (MainCourse && ReachPlan != null)
-                PlacePersonalizedTransitions(cancellation);
-            for(int g=0;g<Facets.Count;g++)
+                PlacePersonalizedTransitions(holds, ranges, cancellation);
+            string stage = approachStone ? "Approach" : FinalIsland ? "Upper" : "Lower";
+            foreach (var range in ranges)
             {
-                var f=Facets[g];
-                Facets[g]=new CliffFacet(f.First,f.Count,this[f.First].position,Vector2.zero,
-                    this[f.First].position.y-.09f,this[f.First+f.Count-1].position.y+.07f);
+                string rock = MainCourse ? $"FloatingRocks/{stage}{faces.Count:D2}" : "FloatingRocks/Tutorial";
+                var face = new FloatingClimbFace(holds, range.First, range.Count, rock);
+                faces.Add(face);
+                Facets.Add(face.Mount);
             }
             var bounds=new Bounds(this[0].position,Vector3.zero);
             foreach(var pose in holds) bounds.Encapsulate(pose.position);
             Bounds=bounds;
         }
 
-        void PlacePersonalizedTransitions(System.Threading.CancellationToken cancellation)
+        void PlacePersonalizedTransitions(Pose[] holds, List<(int First, int Count)> ranges, System.Threading.CancellationToken cancellation)
         {
-            for (int group = 1; group < Facets.Count; group++)
+            for (int group = 1; group < ranges.Count; group++)
             {
-                int b = Facets[group].First;
+                int b = ranges[group].First;
                 if (!challenge[b] || group % 3 != 2) continue;
                 int a = b - 1;
                 var anchor = holds[a].position;
@@ -251,9 +262,9 @@ namespace SuperVision.ExperimentalClimb
 
         public Mesh BuildIslands(float summit)
         {
-            if (MainCourse) return FloatingRockLibrary.Assemble(this, approachStone ? "Approach" : FinalIsland ? "Upper" : "Lower");
+            if (MainCourse) return FloatingRockLibrary.Assemble(this);
 
-            var mesh = UnityEngine.Object.Instantiate(Resources.Load<Mesh>("FloatingRocks/Tutorial"));
+            var mesh = UnityEngine.Object.Instantiate(Resources.Load<Mesh>(Faces[0].RockResource));
             const float authoredFloor = -1.15f;
             const float authoredSummit = 3.50f;
             var vertices = mesh.vertices;

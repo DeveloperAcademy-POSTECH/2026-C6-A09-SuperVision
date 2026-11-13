@@ -53,3 +53,11 @@ The floating amplitude is 12 mm. DioramaFloatingHum plays a quiet spatial mono l
 ## Touch at a floating boundary (2026-11-13)
 
 A fresh hand entering 18 cm starts one turn again, alongside the repeating head-facing trigger. Fresh contact within 2.2 cm latches departure once, prevents new turns, and waits for the nearest future crest/trough of the 2.8-second bob (at most 1.4 seconds of active presentation time). Rotation is allowed to continue but need not finish. The bob clock clamps exactly to the boundary even after a slow frame; flight captures that position, rotation and scale. Hand removal after accepted contact does not cancel the queued departure. Pause freezes the presentation through the existing preparation coroutine.
+
+## Outline visibility with repeated head-facing turns (2026-11-13)
+
+The silhouette shader, mesh, width and pulse were retained from 066457f. The final colour is now fixed to the selected coral described below. Rotation used to reset the one-second idle gate; repeated head-facing turns left insufficient time for the 1.5-second pulse to reach its peak. Only actual nearby hands now suppress the idle glow, so the existing pulse remains visible during head-only rotations. Touch/departure still fade it out. The removed dark pedestal is not restored; contrast against grass can still be lower than in the older pedestal video.
+
+## Fixed coral outline (2026-11-13)
+
+The selected-colour swatch in IMG_0087.PNG was sampled as RGB (227,104,85), #E36855. Runtime and shader defaults now use this fixed coral. The temporary colour picker, preset UI, local colour persistence, native bridge exports and Unity polling have been removed. Old saved tuning values are no longer read. Rotation/pulse continuity and hand/touch dimming are preserved. Screenshot sampling is a visual reference; headset colour appearance still needs confirmation.

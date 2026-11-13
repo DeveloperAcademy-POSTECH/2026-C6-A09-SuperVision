@@ -139,7 +139,9 @@ namespace SuperVision.CourseStart
                 if(!departurePending && !turning && (handApproached || (looking && gazeRepeatRemaining<=0 && lookingAge>=Mathf.Max(.05f,gazeDwellSeconds)))) {
                     turning=true;turnAge=0;
                 }
-                bool interacting=near || turning;
+                // Head-facing turns are passive presentation, not hand interaction.
+                // Suppressing the pulse on every repeated turn starves its idle timer.
+                bool interacting=near;
                 if(turning)
                 {
                     turnAge+=dt;

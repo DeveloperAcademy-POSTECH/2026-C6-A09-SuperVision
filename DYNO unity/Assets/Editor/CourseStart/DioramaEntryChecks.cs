@@ -139,7 +139,7 @@ public static class DioramaEntryChecks
                     // Keep one opening idle long enough to observe the real timer and fade.
                     if(scenario==3) {
                         if(age<.95f)Check(presentation.PulseStrength==0,"Outline appeared before one idle second");
-                        if(intro.IsSpinning)Check(!presentation.IsPulsing,"Outline kept breathing during spin");
+                        if(age>1.2f && age<1.9f)Check(presentation.IsPulsing,"Head-only rotation must not suppress idle glow");
                         if(age>2.05f && age<2.15f)Check(presentation.PulseStrength>.01f,"Spin abruptly cut off the outline");
                         if(age>2.55f && age<3.0f)Check(presentation.PulseStrength<.1f,"Outline did not fade during spin");
                         if(age>3.6f && age<4.0f)Check(!presentation.IsPulsing,"Outline resumed before one idle second after spin");

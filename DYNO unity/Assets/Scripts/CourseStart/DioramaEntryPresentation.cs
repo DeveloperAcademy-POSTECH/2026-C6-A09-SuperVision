@@ -17,6 +17,16 @@ namespace SuperVision.CourseStart
         Material helpMaterial,edgeMaterial,haloMaterial;
         float idleSeconds,pulseAge,pulseVelocity;
         bool disposed;
+        // Coral sampled from the selected-colour swatch in IMG_0087.PNG (#E36855).
+        public static Color GlowColor => new Color(227f/255f,104f/255f,85f/255f);
+        // The same fixture can be verified in Edit Mode without delayed-destruction errors.
+        static void Release(UnityEngine.Object value){
+            if(value==null)return;
+#if UNITY_EDITOR
+            if(!Application.isPlaying){DestroyImmediate(value);return;}
+#endif
+            Destroy(value);
+        }
 
         public void Initialize(MountainMapSceneView sceneMap)
         {
@@ -36,7 +46,7 @@ namespace SuperVision.CourseStart
 
             help=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             help.name="Diorama touch help";
-            var collider=help.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
+            var collider=help.GetComponent<Collider>();collider.enabled=false;Release(collider);
             help.SetParent(transform,false);
             help.localScale=new Vector3(.32f,.0512f,1);
             helpMaterial=new Material(Resources.Load<Shader>("MinimapCallout")) {
@@ -83,9 +93,9 @@ namespace SuperVision.CourseStart
             if(dt>0)PulseStrength=Mathf.SmoothDamp(PulseStrength,target,ref pulseVelocity,.18f,Mathf.Infinity,dt);
             if(!IsPulsing && PulseStrength<.0001f) {PulseStrength=0;pulseVelocity=0;}
             outline.gameObject.SetActive(PulseStrength>.0001f);
-            var lime=new Color(.78f,.96f,.38f);
-            edgeMaterial.SetColor("_Color",new Color(lime.r,lime.g,lime.b,.90f*PulseStrength));
-            haloMaterial.SetColor("_Color",new Color(lime.r,lime.g,lime.b,.18f*PulseStrength));
+            var coral=GlowColor;
+            edgeMaterial.SetColor("_Color",new Color(coral.r,coral.g,coral.b,.90f*PulseStrength));
+            haloMaterial.SetColor("_Color",new Color(coral.r,coral.g,coral.b,.18f*PulseStrength));
             edgeMaterial.SetFloat("_Width",Mathf.Lerp(.0012f,.0025f,PulseStrength));
             haloMaterial.SetFloat("_Width",Mathf.Lerp(.003f,.005f,PulseStrength));
             if(!waiting) {SetWaiting(false);return;}
@@ -110,11 +120,11 @@ namespace SuperVision.CourseStart
             disposed=true;
             SetWaiting(false);
             if(outline!=null)outline.gameObject.SetActive(false);
-            if(outline!=null)Destroy(outline.gameObject);
-            if(help!=null)Destroy(help.gameObject);
-            if(helpMaterial!=null)Destroy(helpMaterial);
-            if(edgeMaterial!=null)Destroy(edgeMaterial);
-            if(haloMaterial!=null)Destroy(haloMaterial);
+            if(outline!=null)Release(outline.gameObject);
+            if(help!=null)Release(help.gameObject);
+            if(helpMaterial!=null)Release(helpMaterial);
+            if(edgeMaterial!=null)Release(edgeMaterial);
+            if(haloMaterial!=null)Release(haloMaterial);
         }
         void OnDestroy()=>Dispose();
     }

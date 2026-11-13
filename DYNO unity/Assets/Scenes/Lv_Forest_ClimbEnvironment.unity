@@ -95687,6 +95687,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SuperVision.CourseStart.ForestClimbEnvironment
   skybox: {fileID: 2100000, guid: b324fb87a29bf44ffa5da50d9f0a608b, type: 2}
+  ascentSkybox: {fileID: 2100000, guid: a998da521151482498df6640924a4888, type: 2}
   applyFog: 0
   fogMode: 1
   fogColor: {r: 0.34, g: 0.38, b: 0.32, a: 1}

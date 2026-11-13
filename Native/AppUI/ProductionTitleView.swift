@@ -10,12 +10,9 @@ import SwiftUI
 import Combine
 import UIKit
 
-/// A catalog entry is intentionally separate from the temporary fixture name.
-///
-/// The first Release uses the same checked-in `wide` workspace for every range.
-/// When 155 cm, 165 cm and 175 cm measurements are captured, only these fixture
-/// identifiers need to change; title routing and the game-launch protocol stay
-/// exactly the same.
+/// A catalog entry is intentionally separate from its measured workspace asset.
+/// ReleaseGameProfileStore resolves the same identifier to the signed bundle
+/// resource; never use the legacy synthetic fixture for a height profile.
 private enum DemoCourseProfile: String, CaseIterable, Identifiable {
     case short
     case medium
@@ -31,9 +28,11 @@ private enum DemoCourseProfile: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Deliberately one fixture for now. Do not present this as a real
-    /// height-specific measurement until the three records are captured.
-    var fixtureName: String { "wide" }
+    var measurementIsAvailable: Bool { self != .short }
+
+    var availabilityMessage: String? {
+        measurementIsAvailable ? nil : "측정 데이터를 준비 중이에요"
+    }
 }
 
 @MainActor
@@ -62,8 +61,8 @@ struct ProductionTitleView: View {
     @ObservedObject private var recovery = DevelopmentSessionRecovery.shared
     @AppStorage("DYNO.Development.musicVolume") private var musicVolume = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effectsVolume = 0.8
+    @AppStorage("DYNO.Personalized.status") private var preparationStatus = ""
     @AppStorage("DYNO.Release.demoHeightProfile") private var savedProfile = DemoCourseProfile.medium.rawValue
-    @AppStorage("DYNO.Release.demoFixture") private var demoFixture = "wide"
 
     @State private var panel: Panel = .title
     @State private var selectedProfile: DemoCourseProfile?
@@ -74,6 +73,9 @@ struct ProductionTitleView: View {
     @State private var launchError: String?
     @State private var openingGame = false
     @State private var gameSessionPresent = false
+    // Keep the title-owned preparation surface through the handoff to Unity.
+    // The phase publication arrives after openClimbingGame returns.
+    @State private var preparationWindowActive = false
     @State private var showSplash: Bool
     @State private var startupAuthorizationFinished = false
 
@@ -84,10 +86,11 @@ struct ProductionTitleView: View {
         _showSplash = State(initialValue: DynoSplashPresentation.claim())
     }
 
-    private var hiddenForGame: Bool { gameSessionPresent && !recovery.suspended }
+    private var preparingGame: Bool { preparationWindowActive && !recovery.suspended }
+    private var hiddenForGame: Bool { gameSessionPresent && !preparingGame && !recovery.suspended }
     private var busy: Bool { authorizing || openingGame }
     private var showsAuthorizationOverlay: Bool {
-        openingGame || (pendingAction != nil && (authorizing || authorizationDelayed))
+        openingGame || preparingGame || (pendingAction != nil && (authorizing || authorizationDelayed))
     }
     private var permissionReady: Bool {
         !authorization.requesting && !authorizing && !authorizationDelayed && !authorization.denied
@@ -95,20 +98,28 @@ struct ProductionTitleView: View {
 
     var body: some View {
         Group {
-            if hiddenForGame {
-                Color.clear
-            } else if showSplash {
-                DynoSplashView()
-                    .transition(.opacity)
-            } else if !startupAuthorizationFinished {
-                startupAuthorizationSurface
+            if recovery.suspended {
+                // Sized by the panel itself. The window bar sits under the window
+                // bounds, so the 760×720 title area would leave it far below the panel.
+                retainedGamePanel
             } else {
-                titleSurface
+                Group {
+                    if hiddenForGame {
+                        Color.clear
+                    } else if showSplash {
+                        DynoSplashView()
+                            .transition(.opacity)
+                    } else if !startupAuthorizationFinished {
+                        startupAuthorizationSurface
+                    } else {
+                        titleSurface
+                    }
+                }
+                // Keep the window size stable while the splash fades out and the
+                // permission panel is replaced by the title; only opacity should change.
+                .frame(width: 760, height: 720)
             }
         }
-        // Keep the window size stable while the splash fades out and the
-        // permission panel is replaced by the title; only opacity should change.
-        .frame(width: 760, height: 720)
         .preferredColorScheme(.dark)
         .allowsHitTesting(!hiddenForGame)
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
@@ -204,6 +215,48 @@ struct ProductionTitleView: View {
         }
     }
 
+    // Shown on return after the player left a game (Digital Crown, Home). The paused
+    // course, progress and time stay in this process's memory until the player resumes
+    // or returns to the title; nothing is written to disk.
+    private var retainedGamePanel: some View {
+        let showsResults = recovery.suspendedPhase == 8
+        return VStack(spacing: 18) {
+            Text(showsResults ? "게임 결과가 남아 있어요" : "게임이 일시정지되었어요")
+                .font(.title.bold())
+            Text(showsResults ? "결과 화면으로 돌아가 확인할 수 있어요." : "하던 코스를 그대로 이어서 할 수 있어요.")
+                .foregroundStyle(.secondary)
+            if !showsResults {
+                Text(String(format: "남은 시간 %d:%02d", recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+            }
+            VStack(spacing: 14) {
+                menuButton(showsResults ? "결과로 돌아가기" : "이어서 플레이", systemImage: "play.fill") {
+                    Task { await recovery.resumeRetained { await openSpace(id: "CompositorSpace") } }
+                }
+                menuButton("타이틀로 돌아가기", systemImage: "house.fill") {
+                    panel = .title
+                    selectedProfile = nil
+                    Task { await recovery.recoverToTitle() }
+                }
+            }
+            .frame(width: 400)
+            .padding(.top, 8)
+            .disabled(recovery.resuming)
+            if recovery.resuming {
+                ProgressView("게임 공간과 추적을 준비하고 있어요…")
+            } else if let error = recovery.resumeError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(36)
+        .frame(width: 560, height: 420)
+        .glassBackgroundEffect(in: .rect(cornerRadius: 34), displayMode: .always)
+    }
+
     private var startupAuthorizationSurface: some View {
         VStack(spacing: 18) {
             ProgressView()
@@ -216,7 +269,7 @@ struct ProductionTitleView: View {
         }
         .padding(36)
         .frame(width: 520, height: 300)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 34), displayMode: .always)
+        .glassBackgroundEffect()
     }
 
     private var permissionStatusWindow: some View {
@@ -251,7 +304,7 @@ struct ProductionTitleView: View {
         }
         .padding(18)
         .frame(width: 290, alignment: .leading)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 24), displayMode: .always)
+        .glassBackgroundEffect()
         .accessibilityElement(children: .combine)
     }
 
@@ -298,6 +351,11 @@ struct ProductionTitleView: View {
                             .allowsHitTesting(false)
                     }
                     .accessibilityAddTraits(selectedProfile == profile ? [.isSelected] : [])
+                    if let availability = profile.availabilityMessage {
+                        Text(availability)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .frame(width: 500)
@@ -316,11 +374,11 @@ struct ProductionTitleView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .frame(width: 500)
-            .disabled(selectedProfile == nil || busy || !permissionReady)
+            .disabled(selectedProfile?.measurementIsAvailable != true || busy || !permissionReady)
         }
         .padding(38)
         .frame(width: 610, height: 600)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 38), displayMode: .always)
+        .glassBackgroundEffect()
     }
 
     private var settingsPanel: some View {
@@ -340,7 +398,7 @@ struct ProductionTitleView: View {
         }
         .padding(32)
         .frame(width: 610, height: 600)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 38), displayMode: .always)
+        .glassBackgroundEffect()
     }
 
     private func panelHeader(_ title: String) -> some View {
@@ -353,7 +411,8 @@ struct ProductionTitleView: View {
                 AppAudio.shared.playButton()
                 panel = .title
             } label: {
-                Label("Back", systemImage: "chevron.backward")
+                Image(systemName: "chevron.backward")
+                    .accessibilityLabel("뒤로")
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
@@ -361,31 +420,29 @@ struct ProductionTitleView: View {
     }
 
     private var authorizationOverlay: some View {
-        VStack(spacing: 16) {
+        Group {
             if authorizationDelayed {
-                Text("권한 확인이 오래 걸리고 있어요").font(.title2.bold())
-                Text("손 추적과 주변 환경 권한을 다시 확인해 주세요.")
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("다시 확인") { retryAuthorization() }
-                    .buttonStyle(.borderedProminent)
-                Button("취소") { resetPendingAction() }.buttonStyle(.bordered)
-            } else {
-                ProgressView()
-                    .controlSize(.large)
-                Text(openingGame ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) : "권한을 확인하고 있어요")
-                    .font(.title3.bold())
-                    .multilineTextAlignment(.center)
-                if openingGame {
-                    Text("손 추적과 주변 환경을 준비한 뒤 시작합니다.")
-                        .font(.footnote)
+                VStack(spacing: 16) {
+                    Text("권한 확인이 오래 걸리고 있어요").font(.title2.bold())
+                    Text("손 추적과 주변 환경 권한을 다시 확인해 주세요.")
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("다시 확인") { retryAuthorization() }
+                        .buttonStyle(.borderedProminent)
+                    Button("취소") { resetPendingAction() }.buttonStyle(.bordered)
                 }
+                .padding(32)
+                .frame(width: 500, height: 270)
+                .glassBackgroundEffect()
+            } else {
+                GamePreparationPanel(
+                    message: openingGame ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) :
+                        (preparingGame ? (preparationStatus.isEmpty ? "클라이밍 환경을 준비하고 있어요." : preparationStatus) : "권한을 확인하고 있어요"),
+                    detail: openingGame || preparingGame ? "손 추적과 주변 환경을 준비한 뒤 시작합니다." : nil
+                )
+                .glassBackgroundEffect()
             }
         }
-        .padding(32)
-        .frame(width: 500, height: 270)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 32), displayMode: .always)
     }
 
     private func menuButton(_ title: String, systemImage: String, requiresPermission: Bool = false, action: @escaping () -> Void) -> some View {
@@ -402,10 +459,10 @@ struct ProductionTitleView: View {
             }
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .glassBackgroundEffect(in: .capsule)
         .disabled(busy || (requiresPermission && !permissionReady))
     }
 
@@ -486,7 +543,6 @@ struct ProductionTitleView: View {
             ReachMeasurementWindowRoute.shared.resumesMeasurement = true
         case .demo(let profile):
             savedProfile = profile.rawValue
-            demoFixture = profile.fixtureName
             await launchDemoCourse()
         }
     }
@@ -494,6 +550,7 @@ struct ProductionTitleView: View {
     private func launchDemoCourse() async {
         guard !openingGame else { return }
         openingGame = true
+        preparationWindowActive = true
         launchProgress = "이전 게임을 정리하고 있어요."
         launchError = await openClimbingGame(
             result: nil,
@@ -504,6 +561,8 @@ struct ProductionTitleView: View {
         openingGame = false
         if launchError == nil {
             gameSessionPresent = true
+        } else {
+            preparationWindowActive = false
         }
     }
 
@@ -524,6 +583,9 @@ struct ProductionTitleView: View {
         let updatedAt = defaults.double(forKey: "DYNO.Development.updatedAt")
         let phase = defaults.integer(forKey: "DYNO.Development.phase")
         let fresh = Date().timeIntervalSince1970 - updatedAt < 1
+        // A zero phase can be observed for one tick before Unity publishes its
+        // accepted start command. Only a later game phase ends this handoff.
+        if fresh && phase >= 2 { preparationWindowActive = false }
         if fresh, DevelopmentSessionPolicy.isGame(phase) {
             gameSessionPresent = true
         } else if phase == 0 || !fresh {

@@ -78,7 +78,7 @@
 | maximumNodes | 144 | 방향 경계 노드 상한 |
 | centerPivotTolerance | 0.0001 | 중심 적합 선형계의 상대 피벗 기준 |
 | minimumSpatialSpan | 0.1 m | 중심을 적합하기 위한 관측 대각 폭 기준 |
-| maximumCenterExtrapolationFraction | 0 | 기본적으로 중심의 관측 범위 밖 외삽 금지 |
+| maximumCenterExtrapolationFraction | 0.3 | 관측 범위 대각선 길이의 30%까지 기하학적 중심 외삽 허용. 표본·방향·패치 검사는 그대로 적용 |
 | startExclusionMargin | 0.02 m | 복귀 반경 바깥에서 더 제외할 출발점 근처 폭 |
 | minimumNodeRadius | 0.01 m | 중심 바로 근처의 불안정한 방향 노드 제외 |
 

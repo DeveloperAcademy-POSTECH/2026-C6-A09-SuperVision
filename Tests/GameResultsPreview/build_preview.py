@@ -11,7 +11,7 @@ out = pathlib.Path(tempfile.mkdtemp(prefix="dyno-results-", dir="/private/tmp"))
 app = out / "GameResultsPreview.app"
 app.mkdir()
 shutil.copyfile(repo / "Docs/ReachWorkspaceExamples/bilateral/workspace.json", app / "measurement.json")
-files = [repo / "Tests/GameResultsPreview/App.swift"]
+files = [repo / "Tests/GameResultsPreview/App.swift", repo / "Native/SwiftCore/DevelopmentTitleMailbox.swift"]
 for name in ["GameplayViews.swift", "DevelopmentTitleReturn.swift", "GameResultSummary.swift", "GameResultsView.swift", "GameMovementPlotGeometry.swift"]:
     source = repo / "Native/AppUI" / name
     dest = out / name

@@ -234,6 +234,9 @@ public static class SuperVisionVisionOSPostprocessor
         SyncFolderReference(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/DebugGameFixtures"),
             "SuperVision/DebugGameFixtures", appTarget);
+        SyncFolderReference(project, exportRoot,
+            Path.Combine(repoRoot, "Native/Assets/ReleaseGameProfiles"),
+            "SuperVision/ReleaseGameProfiles", appTarget);
 
         foreach (string icon in DynoBuildIcons.Catalogs)
             SyncAssetCatalog(project, exportRoot,

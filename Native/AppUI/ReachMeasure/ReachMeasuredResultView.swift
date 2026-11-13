@@ -113,7 +113,7 @@ struct ReachMeasuredResultView: View {
         .padding(24)
         .frame(width: 360)
         .fixedSize(horizontal: false, vertical: true)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 32))
+        .glassBackgroundEffect()
         .onAppear {
             if review.result?.key != record.attemptID + "/" + result.generatedAt {
                 review.prepare(record: record, result: result, inOriginalSpace: false)

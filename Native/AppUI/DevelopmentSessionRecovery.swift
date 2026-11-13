@@ -210,6 +210,9 @@ import UnityFramework
         guard id != "rehab-settings", policy.watching, !suspended, !transition, !restoring,
               UIApplication.shared.applicationState != .background, hasForegroundSpace else { return }
         let d = UserDefaults.standard
+        // Phase 1 is rendered in the retained title window. Closing an old cue
+        // window there must not create a replacement gameplay control window.
+        guard d.integer(forKey: "DYNO.Development.phase") != 1 else { return }
         guard DevelopmentSessionPolicy.isGame(d.integer(forKey: "DYNO.Development.phase")),
               !d.bool(forKey: "DYNO.Development.nativeRecovery") else { return }
         if d.integer(forKey: "DYNO.Development.phase") == 3 {
@@ -300,6 +303,7 @@ import UnityFramework
             windows[$0] == .active || windows[$0] == .inactive
         }
         if let id = controls.surfaceToRestore(now: now, phase: phase,
+            environmentReady: d.bool(forKey: DevelopmentPausePolicy.environmentReadyKey),
             canRestore: policy.watching && active && spaceActive && fresh && !transition && !restoring,
             hasControls: hasControls) {
             // Stable WindowGroup values also cover final-window X without onDisappear.

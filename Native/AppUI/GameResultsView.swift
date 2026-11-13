@@ -61,7 +61,7 @@ struct GameResultsView<Actions: View>: View {
             HStack(spacing: 16) { actions() }
         }
         .padding(28).frame(width: 940, height: 680)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 32))
+        .glassBackgroundEffect()
     }
 
     private func scoreRow(_ title: String, detail: String, score: Int) -> some View {

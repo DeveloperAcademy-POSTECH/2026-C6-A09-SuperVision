@@ -5,6 +5,9 @@
 //  Created by Minjae Kwon on 11/5/26.
 //
 import Foundation
+#if canImport(UnityFramework)
+import UnityFramework
+#endif
 
 // Native recovery must keep working when Unity's player loop has stopped.
 struct DevelopmentSessionPolicy {
@@ -86,8 +89,8 @@ struct DevelopmentSceneActivityPolicy {
 struct DevelopmentControlsPolicy {
     private var missingAt: Double?
     private var lastRescue = -Double.infinity
-    mutating func surfaceToRestore(now: Double, phase: Int, canRestore: Bool, hasControls: Bool) -> String? {
-        guard canRestore, DevelopmentSessionPolicy.isGame(phase), !hasControls else {
+    mutating func surfaceToRestore(now: Double, phase: Int, environmentReady: Bool, canRestore: Bool, hasControls: Bool) -> String? {
+        guard canRestore, DevelopmentPausePolicy.isVisible(phase, environmentReady: environmentReady), !hasControls else {
             missingAt = nil; return nil
         }
         if missingAt == nil { missingAt = now }

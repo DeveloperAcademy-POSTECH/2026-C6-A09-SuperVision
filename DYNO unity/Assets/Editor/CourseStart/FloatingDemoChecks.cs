@@ -233,7 +233,7 @@ public static class FloatingDemoChecks
                                 var l=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.2f)),now);
                                 var r=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.8f)),now);
                                 l.contact.y-=mainStroke;r.contact.y-=mainStroke;
-                                l.wrist.y=r.wrist.y=.11f-mainStroke;
+                                l.wrist.y=r.wrist.y=lower.Tutorial.ChargeReferenceHeight+.04f-mainStroke;
                                 lower.SetSimulatedHands(l,r);
                             }
                         }

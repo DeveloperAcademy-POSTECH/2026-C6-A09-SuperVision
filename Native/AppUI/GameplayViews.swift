@@ -177,14 +177,14 @@ struct DevelopmentGameCueWindow: View {
     @Environment(\.dismissWindow) private var dismissWindow
     var body: some View {
         Group {
-            if game.phase == 1 {
-                Color.clear.frame(width: 1, height: 1)
-            } else {
+            if [2, 9, 7].contains(game.phase) {
                 DevelopmentGameMenu(game: game, cuesOnly: true)
                     .frame(width: 520, height: 180)
+                    .glassBackgroundEffect()
+            } else {
+                Color.clear.frame(width: 1, height: 1)
             }
         }
-            .glassBackgroundEffect()
             .allowsHitTesting(false)
             .persistentSystemOverlays(.hidden)
             .modifier(DevelopmentLaunchRecovery(windowID: "development-cue"))

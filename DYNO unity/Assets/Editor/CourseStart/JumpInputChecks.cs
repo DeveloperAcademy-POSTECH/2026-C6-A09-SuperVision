@@ -46,6 +46,7 @@ public static class JumpInputChecks
             var action=new SummitTopOut(new Vector3(-.3f,.35f,.45f),new Vector3(.3f,.35f,.45f),
                 new Vector3(0,-1,-1),settings,new PrototypeGripProvider(settings));
             action.JumpEnabled=true;
+            action.EstimatedShoulderDrop=0; // Preserve the legacy head-line motion regression.
             double now=1;
             float wrist=-.15f, dt=1f/rate;
             void Tick(float downSpeed,bool right=true,bool outside=false)

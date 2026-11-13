@@ -335,10 +335,11 @@ public static class FloatingDemoChecks
         var hold=view.Backdrop.TutorialHold;
         var left=Frame(run.transform.InverseTransformPoint(hold.FrontPoint(.24f)),now);
         var right=Frame(run.transform.InverseTransformPoint(hold.FrontPoint(.76f)),now);
-        // Stop both wrists just below the captured head; never approach the chest.
+        // Begin above the same shoulder reference used by the charged pull.
         stroke=Mathf.Min(.18f,stroke);
         left.contact.y-=stroke; right.contact.y-=Mathf.Max(0,stroke-.04f);
-        left.wrist.y=.10f-stroke; right.wrist.y=.10f-Mathf.Max(0,stroke-.04f);
+        left.wrist.y=action.ChargeReferenceHeight+.04f-stroke;
+        right.wrist.y=action.ChargeReferenceHeight+.04f-Mathf.Max(0,stroke-.04f);
         run.SetSimulatedHands(left,right);
     }
     static void VerifyVisibleBars(ExperimentalClimbRun run)

@@ -140,6 +140,8 @@ namespace SuperVision.ExperimentalClimb
             {
                 CameraPath = new FloatingCameraPath(floating);
                 Motor.Pulled += CameraPath.Advance;
+                if (SuperVision.ReachAmplification.ReachAmplificationLink.DebugBuild())
+                    gameObject.AddComponent<FloatingPathDiagnostic>().Initialize(this, floating);
             }
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             // Test overlay ("HOLD TEST"): Xcode Debug configuration only, never in Release builds.

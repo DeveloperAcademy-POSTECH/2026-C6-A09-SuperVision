@@ -121,6 +121,12 @@ namespace SuperVision.ExperimentalClimb
         public bool LongReach { get; }
         public FloatingReachInput ReachPlan { get; }
         public List<(int A, int B, int Hand, float SupportedLength, Vector3 Start)> PersonalizedTransitions { get; } = new();
+        // Kind follows PickupPreview.Kind (0 time, 1 score). Measured is true when the
+        // affected arm's measured range set the item's lateral position and depth.
+        public List<(Vector3 Position, int Kind, bool Measured)> PickupPlacements { get; } = new();
+        public const float PickupFraction = .8f, PickupDiameter = .10f, PickupClearance = .015f;
+        // Depth behind the grip plane: a share of the measured front-to-back hand range.
+        public const float PickupDepthFraction = .3f, PickupMaximumDepth = .18f, PickupMinimumDepth = .04f, PickupUnmeasuredDepth = .10f;
         public const float JumpDeck = 1.65f;
         public const float Depth = .46f;
         public int HandFor(int hold)
@@ -202,9 +208,69 @@ namespace SuperVision.ExperimentalClimb
                 Facets[g]=new CliffFacet(f.First,f.Count,this[f.First].position,Vector2.zero,
                     this[f.First].position.y-.09f,this[f.First+f.Count-1].position.y+.07f);
             }
+            if (MainCourse && !approachStone) PlacePickups(cancellation);
             var bounds=new Bounds(this[0].position,Vector3.zero);
             foreach(var pose in holds) bounds.Encapsulate(pose.position);
             Bounds=bounds;
+        }
+
+        // One item inside each vertical gap between two stones: above the lower stone's
+        // grass and behind the grip plane. Purple A→B gaps carry no item.
+        //
+        // The measured region ends near the grip plane (holds are taken with the amplified
+        // glove), so "inside the region" cannot decide depth: it is always false behind a
+        // hold. Depth is instead a share of the measured front-to-back hand range, capped by
+        // the room under the upper stone. ReachAmplificationLink offers each item to the
+        // amplifier as a target, exactly like a hold.
+        void PlacePickups(System.Threading.CancellationToken cancellation)
+        {
+            var side = (ReachPlan?.Hand ?? 1) == 0 ? Vector3.left : Vector3.right;
+            float reachDepth = PickupUnmeasuredDepth;
+            if (ReachPlan != null && ReachPlan.PreparationPalms.Count > 1)
+            {
+                float near = float.PositiveInfinity, far = float.NegativeInfinity;
+                foreach (var palm in ReachPlan.PreparationPalms) { near = Mathf.Min(near, palm.z); far = Mathf.Max(far, palm.z); }
+                reachDepth = Mathf.Min(PickupMaximumDepth, (far - near) * PickupDepthFraction);
+            }
+            for (int group = 0; group + 1 < Facets.Count; group++)
+            {
+                var lower = Facets[group]; var upper = Facets[group + 1];
+                int b = upper.First, a = b - 1;
+                float gap = upper.Bottom - lower.Top;
+                if (challenge[b] || gap <= 0) continue;
+                var anchor = holds[a].position;
+                // Keep the item between both stones' grip edges (BuildIslands seats each
+                // near edge at least 10 cm beyond its outermost hold).
+                float lowLeft = float.PositiveInfinity, lowRight = float.NegativeInfinity, upLeft = lowLeft, upRight = lowRight;
+                for (int i = lower.First; i < lower.First + lower.Count; i++) { lowLeft = Mathf.Min(lowLeft, holds[i].position.x); lowRight = Mathf.Max(lowRight, holds[i].position.x); }
+                for (int i = upper.First; i < upper.First + upper.Count; i++) { upLeft = Mathf.Min(upLeft, holds[i].position.x); upRight = Mathf.Max(upRight, holds[i].position.x); }
+                float left = Mathf.Max(lowLeft, upLeft) - .10f + PickupDiameter * .5f;
+                float right = Mathf.Min(lowRight, upRight) + .10f - PickupDiameter * .5f;
+                if (left > right) left = right = (left + right) * .5f;
+                // Behind its near edge the upper stone's underside falls to its tail:
+                // tail / run in BuildIslands is about 1.3 for a broad shelf, .55 otherwise.
+                bool broad = upper.Count >= 5 || upper.First + upper.Count == Count;
+                float room = gap - PickupDiameter - PickupClearance * 2;
+                float depth = Mathf.Min(reachDepth, room / (broad ? 1.3f : .55f));
+
+                Vector3 palm = anchor; bool hasPalm = false; float bestFit = float.PositiveInfinity;
+                if (ReachPlan != null)
+                    foreach (var candidate in ReachPlan.PreparationPalms)
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        float fit = (candidate.x-anchor.x)*(candidate.x-anchor.x) + (candidate.z-anchor.z)*(candidate.z-anchor.z);
+                        if (fit >= bestFit) continue;
+                        bestFit = fit; palm = candidate; hasPalm = true;
+                    }
+                float lateral = hasPalm
+                    ? Mathf.Max(0, PersonalizedCourse.SupportedRayLength(palm, side, ReachPlan.Supports) * PickupFraction - PersonalizedCourse.BoundaryReserve)
+                    : 0;
+                var position = new Vector3(Mathf.Clamp(anchor.x + side.x * lateral, left, right),
+                    lower.Top + PickupClearance + PickupDiameter * .5f, anchor.z + depth);
+                // Too low a gap to go behind the edge: sit in the opening itself.
+                if (depth < PickupMinimumDepth) { position.z = anchor.z; position.y = (lower.Top + upper.Bottom) * .5f; }
+                PickupPlacements.Add((position, PickupPlacements.Count % 2, hasPalm));
+            }
         }
 
         void PlacePersonalizedTransitions(System.Threading.CancellationToken cancellation)

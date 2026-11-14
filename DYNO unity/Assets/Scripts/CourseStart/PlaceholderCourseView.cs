@@ -16,6 +16,8 @@ namespace SuperVision.CourseStart
         public Material material;
         public Material gloveMaterial;
         public GameObject holdPrefab;
+        // Optional gap items (Prefabs/Pickups). Missing prefabs simply place nothing.
+        public GameObject timePickupPrefab, scorePickupPrefab;
         public GameObject leftGlovePrefab, rightGlovePrefab;
         public VirtualGlovePresenter Gloves { get; private set; }
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
@@ -163,6 +165,7 @@ namespace SuperVision.CourseStart
             Backdrop = wall.AddComponent<ClimbBackdropView>();
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.estimatedShoulderDrop=estimatedShoulderDrop;
+            climbRun.pickupPrefabs = new[] { timePickupPrefab, scorePickupPrefab };
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
             if(measuredHand>=0)climbRun.AffectedHand=measuredHand;
             if(layout is PersonalizedCourse personalized)content.AddComponent<ChallengePresentation>().Initialize(climbRun,personalized,material);

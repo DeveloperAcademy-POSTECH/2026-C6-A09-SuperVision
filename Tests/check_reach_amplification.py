@@ -18,15 +18,20 @@ with tempfile.TemporaryDirectory(prefix='C6-Amplification-') as folder:
                                            'AssumedReachRegion.swift', 'ReachWorkspaceStore.swift']]
     sources += sorted(amplification.glob('*.swift'))
     binary = temp / 'checks'
-    subprocess.run(['xcrun', 'swiftc', *guidance_flags(temp), '-module-cache-path', str(temp / 'module-cache'), *map(str, sources),
-                    str(repo / 'Tests/ReachAmplificationChecks.swift'), '-o', str(binary)], check=True)
-    subprocess.run([str(binary), str(repo), str(temp)], check=True)
+    for configuration, flags in [('production', []), ('development', ['-D', 'DEBUG', '-D', 'DYNO_DEVELOPMENT_LAUNCHER'])]:
+        print('Checking', configuration, flush=True)
+        run_folder = temp / configuration
+        run_folder.mkdir()
+        subprocess.run(['xcrun', 'swiftc', *flags, *guidance_flags(temp), '-module-cache-path', str(temp / 'module-cache'), *map(str, sources),
+                        str(repo / 'Tests/ReachAmplificationChecks.swift'), '-o', str(binary)], check=True)
+        subprocess.run([str(binary), str(repo), str(run_folder)], check=True)
+
 
     # Encoded keys must match Docs/reach-workspace.schema.json exactly (additionalProperties: false).
     schema = json.loads((repo / 'Docs/reach-workspace.schema.json').read_text())
     definition = schema['$defs']['boundaryModel']
     assert 'boundaryModel' in schema['properties']['arms']['items']['properties']
-    for arm in json.loads((temp / 'amplification-workspace.json').read_text())['arms']:
+    for arm in json.loads((temp / 'development/amplification-workspace.json').read_text())['arms']:
         model = arm['boundaryModel']
         assert set(model) == set(definition['properties']) == set(definition['required']), set(model) ^ set(definition['properties'])
         assert set(model['parameters']) == set(definition['properties']['parameters']['required'])

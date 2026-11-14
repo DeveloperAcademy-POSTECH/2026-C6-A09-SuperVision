@@ -1,0 +1,29 @@
+# 개발 타이틀 증폭 끄기 검증 (#197)
+
+2026-11-14. 기준 `39ecd17` (#194 / PR #195), 별도 `feat/#197-title-amplification-option` / `SuperVision-title-amplification`. 원격 develop은 작업 시작 시 `b74683a`. #196 작업 경로는 수정하지 않았다.
+
+## 변경 동작
+
+개발 타이틀의 ‘증폭 끄기’는 기본 꺼짐(기존 증폭 유지)이다. 켜면 다음 코스의 양손 장갑/홀드 접촉점을1:1로 유지하고 증폭 안내 글자·실제 손바닥 점을 생성하지 않는다. 코스 하위 밧줄·바위 구간에서도 같은 link와 선택을 유지한다. 일시정지의 기존 개인화 증폭 설정으로 덮어쓸 수 없다. 타이틀에서 끈 동안 일시정지의 증폭 스위치·상태 문구도 숨겨 표시와 실제 동작이 다르게 보이지 않게 한다. 재시작은 같은 저장 선택을 사용하고, 타이틀에서 해제하면 다음 게임에서 기존 증폭을 허용한다.
+
+UI와 네이티브 설정 읽기 모두 기존 `DYNO_DEVELOPMENT_LAUNCHER` 조건을 사용한다. Release에서는 이 개발 옵션 UI를 컴파일하지 않고 저장된 개발 선택도 무시한다. 새 고빈도 공유 키 읽기는 없다.
+
+## 완료한 자동 검증
+
+- `TitleAmplificationChecks.Run`: Unity6000.3.27f1, 실제 개발 Controller/코스 생성과 디오라마 진입, 재시작(명령6), 타이틀 복귀와 재진입을 실행했다. 증폭 끄기 상태·양손 전 관절의1:1 매핑·양손 접촉 오프셋0·증폭 디버그 오브젝트 미생성·일시정지 중 재활성화 차단·재시작의 새 link·타이틀에서 다시 켜기 후 접점 매핑과 표시 복구를 확인했다. 활성 경계/잔여 오프셋은 Editor 검사에서 주입했으며 Swift/실손 출력으로 설명하지 않는다. 로그: C6 `output/amplification-title-20261114/unity-flow.log`.
+- `python3 Tests/check_reach_amplification.py`: 실제 Swift 증폭 원본·측정 모델·C ABI를 production / `DEBUG + DYNO_DEVELOPMENT_LAUNCHER` 두 조건으로 각각 컴파일해 통과했다. 기본값, 끄기, 다시 켜기 및 production에서 남아 있는 개발 설정 무시를 확인했다. 기존 증폭 수학/경계/연속성/추적유실/JSON 검사도 두 구성에서 통과했다. 로그: `swift-amplification.log`.
+- `DevelopmentLaunchRecoveryChecks`: 앱 시작의 임시 상태 정리가 새 설정을 유지하는지 검사했다.
+- Unity 첫 임포트 중 기존 `UnityEditor.Search.SearchDatabase` 색인 예외가1회 발생했지만 제품 스택이 아니며 코스 흐름 검사는 종료코드0으로 통과했다.
+
+## 빌드와 화면 확인
+
+- 새 VisionOS 일반 export(`BuildOptions.None`, Development Build 꺼짐)와 `TitleEntryBuildVerification` 통과. 측정/Forest 씬, 타이틀 생성·중복 후처리·창 등록을 확인했다. AppUI41 / SwiftCore8 등록과 변경한 Swift 원본3개의 export 사본 일치를 확인했다.
+- 같은 export에서 Xcode **Debug / Release, xrsimulator27.0** 전체 빌드가 모두 `BUILD SUCCEEDED`. Debug UnityFramework의 `_RC_ReachAmpDevelopmentDisabled` 실제 심볼과 C#→Swift 링크를 확인했다. Debug 앱에는 개발 설정 키가 있고 Release 앱에는 없다. Release 네이티브가 저장된 설정을 무시하는 동작은 앞의 실제 Swift 검사로 별도 확인했다.
+- 전용 VisionOS27 Simulator `DYNO Amplification 197`에서 Debug 앱의 타이틀을 실행해 ‘잔디 끄기 / 나무 끄기 / 증폭 끄기’가 잘림 없이 표시됨을 화면 캡처로 직접 확인했다. 설정값을 각각 NO/YES로 주고 재실행해 스위치 두 상태를 확인했다. **자동 실행 인자로 미리 지정한 상태 비교이며 직접 클릭 검사나 실제 손 증폭 검증이 아니다.** Simulator 화면 앱이 이 환경에 없어 직접 UI 조작은 수행하지 않았다. 첫 실행의 FrontBoard 등록 지연은 재설치/등록 확인 후 재실행으로 해결했다.
+- 같은 Simulator에서 Release 앱도 실행했다. 개발 설정을 YES로 전달해도 개발 옵션 없는 일반 디오라마 타이틀이 표시됨을 `release-title.png`로 확인했다.
+- C6 `output/amplification-title-20261114/title-amplification-enabled.png`, `title-amplification-disabled.png`, `title-option-preview.mp4`(약10초, 두 상태 비교)를 남겼다. 게임의 진입/재시작/타이틀 전환은 위 Unity Controller 검사이고 Simulator 화면 확인과 구분한다.
+- 빌드 근거: 같은 출력 폴더의 `export.log`, `xcode-debug.log`, `xcode-release.log`, `build-results.json`.
+
+## 남은 확인
+
+새 버전의 Vision Pro 설치·실제 손/양안 착용 검증은 수행하지 않았다. 사용자의 ‘문제없는 것 같다’는 실착 결과는 **#196 `eae5eee` / 20261114.19601**에 대한 보고이며 이번 #197 검증으로 전용하지 않는다. 바위 근접 품질 개선은 [계획](../Docs/TUTORIAL-ROCK-CLOSEUP-PLAN.md)만 작성했다.

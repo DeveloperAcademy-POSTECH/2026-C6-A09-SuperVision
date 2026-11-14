@@ -95,6 +95,7 @@ private struct GameSpaceReadiness {
     @Environment(\.openImmersiveSpace) private var openSpace
     @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
     @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
+    @AppStorage("DYNO.Development.disableAmplification") private var disableAmplification = false
     @AppStorage("DYNO.Development.recoveryMessage") private var recoveryMessage = ""
     @AppStorage("DYNO.Personalized.status") private var preparationStatus = ""
     @ObservedObject private var authorization = StartupARAuthorization.shared
@@ -153,6 +154,7 @@ private struct GameSpaceReadiness {
                         HStack {
                             Toggle("잔디 끄기", isOn: $hideGrass)
                             Toggle("나무 끄기", isOn: $hideTrees)
+                            Toggle("증폭 끄기", isOn: $disableAmplification)
                         }.disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
                             AppAudio.shared.playButton()

@@ -288,6 +288,8 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | `RC_ReachAmpBoundaryRayDistance(...) -> int` | Unity → Swift | 홀드 배치·디버그용 경계 거리 |
 | `RC_ReachAmpShowsDebug() -> int` | Unity → Swift | 1: Xcode Debug 설정 빌드(화면 디버그 표시: 장갑 위 문구·흰 점·HOLD TEST·홀드 위 문구), 0: Release 설정(표시 안 함). 증폭과는 무관 |
 
+**#197 개발 타이틀 증폭 끄기:** `RC_ReachAmpDevelopmentDisabled() -> Int32`는 `DYNO_DEVELOPMENT_LAUNCHER` 조건에서만 `DYNO.Development.disableAmplification`(bool, 기본false)을 읽어1/0을 반환한다. Release에서는 저장값과 무관하게0이다. `ReachAmplificationLink.Initialize`에서 한 코스의 선택을 고정하고, 끈 상태에서는 양손 표시/접촉 오프셋을0으로 유지하며 증폭 문구·실제 손바닥 점을 생성하지 않는다. 개인화 일시정지 설정이 이를 다시 켜지 못한다. 재시작은 새 link에서 같은 저장값을 읽고, 타이틀에서 다시 켜면 다음 게임부터 기존 증폭을 허용한다. 새 좌표 전달 채널이나 고빈도 UserDefaults 읽기는 추가하지 않는다. Editor 검증은 `DYNO_DISABLE_AMPLIFICATION=1`을 대응 입력으로 사용하며 네이티브 호출·실손 검증과 구분한다.
+
 - 좌표: 측정 좌표계 (미터, 원점 = 측정 시작 머리, +x 오른쪽, +y 위, −z 앞). C#이 게임 시작 머리 기준으로 변환해요.
 - 스레드: 내부 `NSLock`. 고빈도 손 좌표는 이 C ABI로만 전달하고 UserDefaults는 쓰지 않아요.
 - 데이터: `workspace.json`의 `arms[].boundaryModel` (선택 필드). 이 필드가 없는 이전 파일은 그대로 읽혀요.

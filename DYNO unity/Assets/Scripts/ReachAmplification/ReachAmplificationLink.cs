@@ -50,6 +50,7 @@ namespace SuperVision.ReachAmplification
         int lastHeld = -1;
 #endif
         bool paused = true;
+        bool developmentDisabled;
         Vector3 realPalm;
         bool palmVisible;
         GameObject debugRoot;
@@ -69,13 +70,21 @@ namespace SuperVision.ReachAmplification
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpSetHolding(int holding);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpReset();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpShowsDebug();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpDevelopmentDisabled();
 #endif
 
         /// gameFrame: course root (head at game start, horizontal forward). material: base for debug markers.
         public void Initialize(Transform gameFrame, ExperimentalClimbRun climb, Material material, string workspaceJSON = null, int measuredHand = -1)
         {
             frame = gameFrame; run = rootRun = climb;
-            RequestedEnabled = workspaceJSON == null || PersonalizedExperiment.AmplificationEnabled;
+            // Keep one selection for the entire course, including its rope/stone sub-runs.
+            // A restart constructs a new link and reads the same saved title preference.
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            developmentDisabled = RC_ReachAmpDevelopmentDisabled() != 0;
+#elif UNITY_EDITOR
+            developmentDisabled = System.Environment.GetEnvironmentVariable("DYNO_DISABLE_AMPLIFICATION") == "1";
+#endif
+            RequestedEnabled = !developmentDisabled && (workspaceJSON == null || PersonalizedExperiment.AmplificationEnabled);
 #if UNITY_VISIONOS && !UNITY_EDITOR
             int loaded;
             if (measuredHand >= 0)
@@ -95,7 +104,7 @@ namespace SuperVision.ReachAmplification
             // ClimbXRInput lives on the same course root (added by ExperimentalClimbRun.Initialize).
             var input = climb != null ? climb.GetComponent<ClimbXRInput>() : null;
             if (input != null) input.ContactOffsetWorld = ContactOffset;
-            if (showDebug && DebugBuild()) CreateDebug(material);
+            if (showDebug && !developmentDisabled && DebugBuild()) CreateDebug(material);
         }
 
         /// On-screen debug displays (the status text above the glove, the real-palm dot, the HOLD
@@ -159,6 +168,7 @@ namespace SuperVision.ReachAmplification
         public bool SetRequestedEnabled(bool value)
         {
             if(run!=null&&!run.IsPaused)return false;
+            value = value && !developmentDisabled;
             if(RequestedEnabled==value)return true;
             RequestedEnabled=value;WorldOffset=Vector3.zero;Gain=1;Phase=0;palmVisible=false;
             run?.Motor?.Suspend();run?.AvailableSummit?.Suspend();

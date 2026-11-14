@@ -101,6 +101,10 @@ namespace SuperVision.ExperimentalClimb
         public bool IsPaused {get;private set;}=true;
         public bool UsedSimulatedInput {get;private set;}
         public event Action Completed;
+        // (PickupPreview.Kind, amount) at the moment of touch, before the vanish animation.
+        // Later stages forward to the first stage's run, where the controller listens.
+        public event Action<int,int> PickupTaken;
+        public void RaisePickupTaken(int kind,int amount)=>PickupTaken?.Invoke(kind,amount);
         ClimbHandFrame mockLeft,mockRight;
         ClimbHandFrame latestLeft,latestRight;
         public ClimbHandFrame LatestHand(int hand)=>hand==0?latestLeft:latestRight;
@@ -192,7 +196,10 @@ namespace SuperVision.ExperimentalClimb
                 var centre=pickup.transform.parent.position;
                 if((left.tracked && (transform.TransformPoint(left.contact)-centre).sqrMagnitude<=PickupTouchRadius*PickupTouchRadius) ||
                    (right.tracked && (transform.TransformPoint(right.contact)-centre).sqrMagnitude<=PickupTouchRadius*PickupTouchRadius))
+                {
                     pickup.PreviewCollect();
+                    RaisePickupTaken((int)pickup.PickupKind,pickup.PlaceholderAmount);
+                }
             }
         }
         public void ResetStageStart()

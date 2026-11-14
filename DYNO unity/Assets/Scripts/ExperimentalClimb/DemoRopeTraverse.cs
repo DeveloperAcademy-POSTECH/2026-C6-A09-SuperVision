@@ -118,6 +118,7 @@ namespace SuperVision.ExperimentalClimb
             MainRun = mainFrame.gameObject.AddComponent<ExperimentalClimbRun>();
             MainRun.estimatedShoulderDrop=GetComponent<ExperimentalClimbRun>().estimatedShoulderDrop;
             MainRun.pickupPrefabs=GetComponent<ExperimentalClimbRun>().pickupPrefabs;
+            MainRun.PickupTaken+=GetComponent<ExperimentalClimbRun>().RaisePickupTaken;
             MainRun.Initialize(prefab,rocks,route);
             var stageWall=rocks.gameObject.AddComponent<ClimbBackdropView>();
             stageWall.BuildStageHolds(route,deck);

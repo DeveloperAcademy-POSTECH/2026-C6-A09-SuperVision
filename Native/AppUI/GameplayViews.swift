@@ -222,7 +222,6 @@ fileprivate struct DevelopmentGameMenu: View {
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
-    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 0.0
 #if DEBUG
     @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
     @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
@@ -271,14 +270,6 @@ fileprivate struct DevelopmentGameMenu: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
 #endif
-                    VStack(spacing: 5) {
-                        HStack {
-                            Text("절벽 표시").font(.headline)
-                            Slider(value: $cliffOpacity, in: 0...1, step: 0.05).tint(.white).accessibilityLabel("절벽 표시량")
-                            Text("\(Int((cliffOpacity * 100).rounded()))%").monospacedDigit().frame(width: 48)
-                        }
-                        Text("0% 윤곽선 · 50% 반투명 · 100% 전체").font(.caption).foregroundStyle(.secondary)
-                    }
 
 #if targetEnvironment(simulator)
                     DisclosureGroup("개발용 종료 UI 확인") {

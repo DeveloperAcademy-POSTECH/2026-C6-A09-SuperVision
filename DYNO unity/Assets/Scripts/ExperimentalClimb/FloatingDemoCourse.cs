@@ -150,6 +150,7 @@ namespace SuperVision.ExperimentalClimb
         public Bounds Bounds { get; }
         public List<CliffFacet> Facets { get; } = new List<CliffFacet>();
         public CliffFacet FacetFor(int i) => Facets[groups[i]];
+        public FloatingClimbFace FaceFor(int hold) => faces[groups[hold]];
         public Vector3 TranslationFor(int hold) => translations[hold];
         public FloatingDemoCourse(bool longReach=false,bool mainCourse=false,bool finalIsland=false,bool approachStone=false, FloatingReachInput reachPlan=null, System.Threading.CancellationToken cancellation=default)
         {

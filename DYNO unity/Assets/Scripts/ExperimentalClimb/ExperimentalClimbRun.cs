@@ -32,6 +32,8 @@ namespace SuperVision.ExperimentalClimb
         public const float SummitHoldClearance=.30f;
         public bool HasGrabbed {get;private set;}
         public Transform MovingRoot => movingRoot;
+        public FloatingCameraPath CameraPath { get; private set; }
+        Vector3 ClimbOffset => new Vector3(-(CameraPath?.X ?? 0), -Motor.Height, 0);
         public ClimbBackdropView Wall => summitBackdrop;
         public DemoRopeTraverse CurrentTraverse => Rope?.MainRun?.CurrentTraverse ?? Rope;
         public float StageProgress => Rope==null ? Mathf.Clamp01(FirstStageProgress) :
@@ -134,6 +136,11 @@ namespace SuperVision.ExperimentalClimb
             gripSettings=settings;
             Motor=new VerticalClimbMotor(settings,new PrototypeGripProvider(settings),this,Holds.Count-1,Layout.GoalHeight);
             if(layout is PersonalizedCourse personal){AffectedHand=personal.Input.affectedSide=="left"?0:personal.Input.affectedSide=="right"?1:-1;Motor.Challenge=new ChallengeGate(personal.Pairs);Motor.PullLimit=RuntimePullLimitFor;}
+            if (layout is FloatingDemoCourse floating)
+            {
+                CameraPath = new FloatingCameraPath(floating);
+                Motor.Pulled += CameraPath.Advance;
+            }
             input=gameObject.AddComponent<ClimbXRInput>();input.gameFrame=transform;
             // Test overlay ("HOLD TEST"): Xcode Debug configuration only, never in Release builds.
             if(SuperVision.ReachAmplification.ReachAmplificationLink.DebugBuild())gameObject.AddComponent<HoldContactDiagnostic>().Run=this;
@@ -142,6 +149,7 @@ namespace SuperVision.ExperimentalClimb
         public void ResetStageStart()
         {
             Motor.ResetToCheckpoint();
+            CameraPath?.Reset();
             Tutorial?.ResetToCheckpoint(); approachingSummit?.ResetToCheckpoint();
             Summit=null; launcherEngaged=false;
             summitBackdrop?.ShowCharge(null,null);
@@ -241,7 +249,7 @@ namespace SuperVision.ExperimentalClimb
                 {
                     if(!launcherEngaged) Motor.Suspend();
                     launcherEngaged=true;
-                    movingRoot.localPosition=Vector3.down*Motor.Height+Tutorial.Offset;
+                    movingRoot.localPosition=ClimbOffset+Tutorial.Offset;
                     summitBackdrop.ShowCharge(Tutorial,summitBackdrop.TutorialHold);
                     if(!owns || Tutorial.Completed)
                     {
@@ -271,11 +279,12 @@ namespace SuperVision.ExperimentalClimb
                 HasGrabbed |= Motor.Grips.Held(0)>=0 || Motor.Grips.Held(1)>=0;
                 if(Motor.Height>previousHeight && Motor.Owner>=0)usedHolds.Add(Motor.Grips.Held(Motor.Owner));
                 if(HasSummit && summitBackdrop.IsBuilt && (Motor.Challenge?.Complete??true)) {
-                    var a=summitBackdrop.SummitEdgeStart-Vector3.up*Motor.Height;
-                    var b=summitBackdrop.SummitEdgeEnd-Vector3.up*Motor.Height;
+                    var a=summitBackdrop.SummitEdgeStart+ClimbOffset;
+                    var b=summitBackdrop.SummitEdgeEnd+ClimbOffset;
                     // Seat-relative eye clearance; movement of scenery preserves live HMD tracking.
                     float landingHeight = summitBackdrop.SummitLanding.y - Motor.Height;
-                    var landing=new Vector3(0,-(landingHeight+summitEyeClearance),-summitBackdrop.SummitLanding.z);
+                    float landingX = CameraPath == null ? 0 : -summitBackdrop.SummitLanding.x-ClimbOffset.x;
+                    var landing=new Vector3(landingX,-(landingHeight+summitEyeClearance),-summitBackdrop.SummitLanding.z);
                     if(approachingSummit==null)
                     {
                         approachingSummit=new SummitTopOut(a,b,landing,gripSettings,new PrototypeGripProvider(gripSettings),-summitHeadToChest + (Layout is FloatingDemoCourse ? .10f : 0),Layout is FloatingDemoCourse ? summitTravelSeconds*.5f : summitTravelSeconds);
@@ -300,7 +309,7 @@ namespace SuperVision.ExperimentalClimb
                 Motor.ResumeFromSummit(Motor.Height-Summit.Offset.y);
                 Summit.ResetToCheckpoint(); Summit=null;
             }
-            movingRoot.localPosition=Vector3.down*Motor.Height+(Summit?.Offset??Vector3.zero);
+            movingRoot.localPosition=ClimbOffset+(Summit?.Offset??Vector3.zero);
             if(summitBackdrop!=null) summitBackdrop.ShowCharge(Summit,summitBackdrop.SummitHold);
             RefreshFeedback();
             if(HasSummit ? Summit!=null && Summit.Completed : Motor.Completed)

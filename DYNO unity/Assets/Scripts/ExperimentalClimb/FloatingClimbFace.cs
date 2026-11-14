@@ -13,6 +13,8 @@ namespace SuperVision.ExperimentalClimb
         public int First => Mount.First;
         public int Count => grips.Length;
         public float Depth => Mount.Center.z;
+        public Vector2 PathStart => new Vector2(HoldArea.center.x, grips[0].y);
+        public Vector2 PathEnd => new Vector2(HoldArea.center.x, grips[Count - 1].y);
 
         internal FloatingClimbFace(Pose[] layout, int first, int count, string rockResource)
         {

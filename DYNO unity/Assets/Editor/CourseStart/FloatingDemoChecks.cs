@@ -118,6 +118,26 @@ public static class FloatingDemoChecks
         SessionState.SetBool(Key,true);
         EditorApplication.isPlaying = true;
     }
+    static readonly System.Collections.Generic.Dictionary<ExperimentalClimbRun, float> jumpXs = new();
+    static bool sawLateralPath;
+    static void VerifyCameraPath(ExperimentalClimbRun run)
+    {
+        if (run == null || run.CameraPath == null) return;
+        sawLateralPath |= Mathf.Abs(run.CameraPath.X) > .01f;
+        bool jumping = run.Tutorial?.Phase == SummitTopOut.Stage.Jumping;
+        if (jumping)
+        {
+            float x = run.MovingRoot.localPosition.x;
+            if (jumpXs.TryGetValue(run, out float launchX) && Mathf.Abs(x - launchX) > .00001f)
+                throw new Exception("Launcher moved sideways during flight");
+            jumpXs[run] = x;
+        }
+        else jumpXs.Remove(run);
+        if (run.Summit == null && run.Rope == null &&
+            Mathf.Abs(run.MovingRoot.localPosition.x + run.CameraPath.X) > .00001f)
+            throw new Exception("World failed to follow the accepted XY path");
+    }
+
     static void Tick()
     {
         try
@@ -186,7 +206,10 @@ public static class FloatingDemoChecks
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(
                         view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);
-                    previous = now;
+                    VerifyCameraPath(view.ClimbRun);
+                VerifyCameraPath(view.ClimbRun.Rope?.MainRun);
+                VerifyCameraPath(view.ClimbRun.Rope?.MainRun.Rope?.MainRun);
+                previous = now;
                 }
                 if(ApproachRegression(view.ClimbRun,now)) {previous=now;return;}
                 if(view.ClimbRun.Rope==null && view.ClimbRun.Motor.Height>.3f)
@@ -273,9 +296,14 @@ public static class FloatingDemoChecks
                     }
                 }
                 else ReplayTraverse(view.ClimbRun, now);
+                VerifyCameraPath(view.ClimbRun);
+                VerifyCameraPath(view.ClimbRun.Rope?.MainRun);
+                VerifyCameraPath(view.ClimbRun.Rope?.MainRun.Rope?.MainRun);
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
+            if (!sawLateralPath) throw new Exception("Replay never traversed a diagonal camera path");
+            Debug.Log("FLOATING_CAMERA_REPLAY_PASS lateral pulls + fixed-X launch");
             if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawSinglePalm || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");

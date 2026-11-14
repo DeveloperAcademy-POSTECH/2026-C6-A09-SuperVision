@@ -161,7 +161,7 @@ namespace SuperVision.ExperimentalClimb
                 float t=Travel/TravelSeconds;
                 float up=Mathf.SmoothStep(0,1,Mathf.Clamp01(t/.6f));
                 float forward=Mathf.SmoothStep(0,1,Mathf.Clamp01((t-.6f)/.4f));
-                Offset=new Vector3(0,Mathf.Lerp(automaticStart.y,landing.y,up),Mathf.Lerp(automaticStart.z,landing.z,forward));
+                Offset=new Vector3(Mathf.Lerp(automaticStart.x,landing.x,forward),Mathf.Lerp(automaticStart.y,landing.y,up),Mathf.Lerp(automaticStart.z,landing.z,forward));
                 if(Travel>=TravelSeconds){Offset=landing;Phase=Stage.Landed;}
                 return;
             }

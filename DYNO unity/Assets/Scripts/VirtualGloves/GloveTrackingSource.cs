@@ -12,16 +12,23 @@ namespace SuperVision.VirtualGloves
         readonly List<XRHandSubsystem> systems = new List<XRHandSubsystem>();
         readonly GlovePose[] frames = { new GlovePose(), new GlovePose() };
         XRHandSubsystem source;
+        // An immersive-space hand provider can be replaced while the former provider
+        // still reports running.  Do not remain subscribed to that quiet provider.
+        const double SourceSilenceSeconds = .5;
+        double lastCaptureTime = double.NegativeInfinity;
         public event Action<int, IReadOnlyGlovePose> Updated;
         void Update()
         {
-            if (source != null && source.running) return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (source != null && source.running && now - lastCaptureTime <= SourceSilenceSeconds) return;
             Detach(); systems.Clear(); SubsystemManager.GetSubsystems(systems);
             foreach (var candidate in systems)
-                if (candidate.running) { source = candidate; source.updatedHands += Capture; break; }
+                if (candidate.running) { source = candidate; source.updatedHands += Capture; lastCaptureTime = now; break; }
         }
         void Capture(XRHandSubsystem subsystem, XRHandSubsystem.UpdateSuccessFlags flags, XRHandSubsystem.UpdateType type)
         {
+            if (subsystem != source) return;
+            lastCaptureTime = Time.realtimeSinceStartupAsDouble;
             // Render both Dynamic and BeforeRender updates; no Swift round-trip.
             var origin = Camera.main != null ? Camera.main.transform.parent : null;
             for (int h = 0; h < 2; h++)
@@ -46,6 +53,7 @@ namespace SuperVision.VirtualGloves
         {
             if (source != null) source.updatedHands -= Capture;
             source = null;
+            lastCaptureTime = double.NegativeInfinity;
             for (int h = 0; h < 2; h++) { frames[h].Reset(false, Time.realtimeSinceStartupAsDouble); Updated?.Invoke(h, frames[h]); }
         }
         void OnDisable() => Detach();

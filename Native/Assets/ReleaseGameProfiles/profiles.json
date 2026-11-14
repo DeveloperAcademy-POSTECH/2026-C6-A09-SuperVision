@@ -1,0 +1,33 @@
+{
+  "schemaVersion" : 1,
+  "profiles" : [
+    {
+      "id" : "medium",
+      "resource" : "height-165-left",
+      "workspaceSHA256" : "06e06f7a2229016b842a7ff04aec3394840cca08bf7cfbf77930bb184eaf6049",
+      "source" : {
+        "attemptID" : "7EC17810-8335-4418-AEBD-89C607120771",
+        "rawSHA256" : "ee3b7f8faf228674eca369d4f08b94a6aac620f5a1167c28226a8ffedef4a4ff",
+        "workspaceSHA256" : "6145bde0d052240785e50dca81d88a54002b81613ee4ceea4b7aee56d9bfef79"
+      },
+      "derivation" : {
+        "schemaVersion" : 1,
+        "maximumCenterExtrapolationFraction" : 0.3
+      }
+    },
+    {
+      "id" : "tall",
+      "resource" : "height-175-left",
+      "workspaceSHA256" : "67226f191ae71c3720e4949a8bdecb05266b7f4bb710b8a4abfeab71f55047ea",
+      "source" : {
+        "attemptID" : "4BAC3761-90DD-4D25-9436-BA2E04EA43D1",
+        "rawSHA256" : "2419d2006fba2cef1e35db5d6ebbd70fdf6d544dad4678a2d4305508e23c8560",
+        "workspaceSHA256" : "2889386fdd9a43056c3cd71d02790bae26c9be60d975b100dc99c5ae3f16bbf4"
+      },
+      "derivation" : {
+        "schemaVersion" : 1,
+        "maximumCenterExtrapolationFraction" : 0.3
+      }
+    }
+  ]
+}

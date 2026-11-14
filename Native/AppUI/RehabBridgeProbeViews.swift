@@ -59,6 +59,7 @@ struct RehabResultsBridgePOCView: View {
         }
         .padding(30)
         .frame(width: 520)
+        .glassBackgroundEffect()
         .onAppear {
             print("[ProbeUI] Results Window appeared")
             readCompletion()

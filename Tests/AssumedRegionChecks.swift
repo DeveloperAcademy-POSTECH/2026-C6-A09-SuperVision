@@ -4,6 +4,8 @@ import simd
 @main struct AssumedRegionChecks {
     static func main() async throws {
         func check(_ condition: Bool,_ text: String = "check") { precondition(condition,text) }
+        check(AssumedReachParameters().maximumCenterExtrapolationFraction == 0.3,
+              "Default center extrapolation should permit bounded measured-path fits")
         let destination=URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
         let state=HandTrackingState(providerRunning:true,handTracked:true,skeletonAvailable:true,wristTracked:true,middleFingerKnuckleTracked:true)
         let frame=ReachFrame(id:"assumed-frame",worldEpochID:"synthetic-assumed-world",origin:[0,1.3,0],right:[1,0,0],forward:[0,0,-1])

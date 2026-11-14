@@ -51,18 +51,21 @@ namespace SuperVision.CourseStart
         {
             Stop(musicSource);
             Stop(ambienceSource);
+            Stop(effectsSource);
         }
 
         public void PauseClimb()
         {
             Pause(musicSource);
             Pause(ambienceSource);
+            Pause(effectsSource); // Freeze an in-flight countdown with the preparation timer.
         }
 
         public void ResumeClimb()
         {
             UnPause(musicSource);
             UnPause(ambienceSource);
+            UnPause(effectsSource);
         }
 
         public void SetVolumes(float music, float effects)

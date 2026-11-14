@@ -30,4 +30,6 @@ UI와 네이티브 설정 읽기 모두 기존 `DYNO_DEVELOPMENT_LAUNCHER` 조�
 
 ## 2026-11-14 후속 요청 — 일시정지 절벽 표시 조절 제거
 
-현재 부유석 코스에서 사용하지 않는 ‘절벽 표시’ 슬라이더·백분율·윤곽선/반투명 안내와 화면의 저장값 바인딩을 제거했다. 게임의 진입/퇴장 연출에 쓰는 내부 표시 기능은 유지한다. 이 변경을 포함한 기기 설치 결과는 후속 기록으로 구분한다.
+현재 부유석 코스에서 사용하지 않는 ‘절벽 표시’ 슬라이더·백분율·윤곽선/반투명 안내와 화면의 저장값 바인딩을 제거했다. 게임의 진입/퇴장 연출에 쓰는 내부 표시 기능은 유지한다. 이 변경은 `c35d342`이며 Debug/development 조건 및 Release 조건의 SwiftUI 구문 검사를 통과했다. 새 Device 일반 export와 Xcode Debug/xros 전체 빌드, 개발 서명 strict 검증을 통과했다. 실제 기기용 앱 실행 파일에서 폐기한 UI 저장 키가 없고 증폭 끄기 설정 키는 있는지 확인했다. export의 변경 Swift3개도 원본과 일치했다.
+
+**기기 설치 완료:** 1세대 Vision Pro의 앱 목록에서 **DYNO Amp 197 / dev.supervision.amplification197 / 1.0 (20261114.19702)**를 확인했다. 기존 DYNO Rocks와 구분되는 별도 앱이다. 첫 전송의 연결 종료와 재시도 시간 초과 후 사용자가 잠금을 해제하고 원격 기기 화면을 열었다. 이후 같은 서명 앱 설치가 성공했고 앱 목록 버전까지 확인했다. 근거는 C6 `output/amplification-title-20261114/device/build-result.json`, `install-unlocked.json`, `installed-app.json`이다. 새 앱의 실제 손/착용 체감은 확인 전이다. 앞의 미설치 문단은 최초 Simulator 검증 당시 기록이다.

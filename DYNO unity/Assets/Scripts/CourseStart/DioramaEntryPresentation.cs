@@ -8,10 +8,14 @@ namespace SuperVision.CourseStart
     // Entry-only visuals. Neither the highlight nor the label has a contact collider.
     public sealed class DioramaEntryPresentation : MonoBehaviour
     {
-        public const float HelpDelay=5f, HelpFadeSeconds=.6f, PulseSeconds=1.5f, IdleDelay=1f;
+        public const float HelpDelay=5f, HelpFadeSeconds=.6f, PulseSeconds=3f, IdleDelay=1f;
         public float HelpOpacity { get; private set; }
         public float PulseStrength { get; private set; }
         public bool IsPulsing { get; private set; }
+        DioramaFloatingHum pulseClock;
+        public void BindPulseClock(DioramaFloatingHum sound) { pulseClock=sound; }
+        public static float PulseAtSeconds(float seconds) =>
+            .5f-.5f*Mathf.Cos(seconds*Mathf.PI*2/PulseSeconds);
         MountainMapSceneView map;
         Transform help,outline;
         Material helpMaterial,edgeMaterial;
@@ -88,10 +92,15 @@ namespace SuperVision.CourseStart
             IsPulsing=waiting && idleSeconds>IdleDelay;
             if(IsPulsing)pulseAge+=Mathf.Min(dt,idleSeconds-IdleDelay);
             else pulseAge=0;
-            float target=IsPulsing ? .5f-.5f*Mathf.Cos(pulseAge*Mathf.PI*2/PulseSeconds) : 0;
+            float phaseSeconds=pulseClock!=null && pulseClock.HasPulseClock ? pulseClock.PlaybackSeconds : pulseAge;
+            float target=IsPulsing ? PulseAtSeconds(phaseSeconds) : 0;
             // Keep brightness and its velocity continuous when touch-waiting ends.
             // The breathing phase stops immediately; the remaining light eases out.
-            if(dt>0)PulseStrength=Mathf.SmoothDamp(PulseStrength,target,ref pulseVelocity,.18f,Mathf.Infinity,dt);
+            // Do not SmoothDamp the live pulse: that would delay the light's peak behind the audio.
+            if(dt>0) {
+                if(IsPulsing){PulseStrength=target;pulseVelocity=0;}
+                else PulseStrength=Mathf.SmoothDamp(PulseStrength,0,ref pulseVelocity,.18f,Mathf.Infinity,dt);
+            }
             if(!IsPulsing && PulseStrength<.0001f) {PulseStrength=0;pulseVelocity=0;}
             outline.gameObject.SetActive(PulseStrength>.0001f);
             var glow=GlowColor;

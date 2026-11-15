@@ -91,11 +91,20 @@ namespace SuperVision.ExperimentalClimb
 
         GameObject holdPrefab;
         Transform movingRoot;
+        // Indexed by PickupPreview.Kind. Null or missing entries place no item.
+        public GameObject[] pickupPrefabs;
+        readonly List<SuperVision.Pickups.PickupPreview> pickups=new List<SuperVision.Pickups.PickupPreview>();
+        public int PickupCount=>pickups.Count;
+        const float PickupDiameter=FloatingDemoCourse.PickupDiameter, PickupTouchRadius=.12f;
         ClimbXRInput input;
         public VerticalClimbMotor Motor {get;private set;}
         public bool IsPaused {get;private set;}=true;
         public bool UsedSimulatedInput {get;private set;}
         public event Action Completed;
+        // (PickupPreview.Kind, amount) at the moment of touch, before the vanish animation.
+        // Later stages forward to the first stage's run, where the controller listens.
+        public event Action<int,int> PickupTaken;
+        public void RaisePickupTaken(int kind,int amount)=>PickupTaken?.Invoke(kind,amount);
         ClimbHandFrame mockLeft,mockRight;
         ClimbHandFrame latestLeft,latestRight;
         public ClimbHandFrame LatestHand(int hand)=>hand==0?latestLeft:latestRight;
@@ -129,6 +138,7 @@ namespace SuperVision.ExperimentalClimb
                 if (layout is FloatingDemoCourse demo) reaction.SetCourseAccent(demo.Purple(i) ? new Color32(152,115,208,255) : FloatingDemoCourse.HoldColor(hand),lightWhenHeld:hand>=0);
                 feedback.Add(reaction);
             }
+            SpawnPickups();
             var settings=new ClimbPrototypeSettings();
             settings.autoGrab = true;
             gripSettings=settings;
@@ -138,6 +148,59 @@ namespace SuperVision.ExperimentalClimb
             // Test overlay ("HOLD TEST"): Xcode Debug configuration only, never in Release builds.
             if(SuperVision.ReachAmplification.ReachAmplificationLink.DebugBuild())gameObject.AddComponent<HoldContactDiagnostic>().Run=this;
             RefreshFeedback();
+        }
+        void SpawnPickups()
+        {
+            if(!(Layout is FloatingDemoCourse route) || pickupPrefabs==null)return;
+            foreach(var placement in route.PickupPlacements)
+            {
+                var prefab=placement.Kind<pickupPrefabs.Length ? pickupPrefabs[placement.Kind] : null;
+                if(prefab==null)continue;
+                // PickupPreview animates its own local transform from the values captured in
+                // Awake, so position and size live on this holder instead.
+                var holder=new GameObject($"Pickup_{pickups.Count+1:00}").transform;
+                holder.SetParent(movingRoot,false);
+                holder.localPosition=placement.Position;
+                var item=Instantiate(prefab,holder);
+                var preview=item.GetComponent<SuperVision.Pickups.PickupPreview>();
+                if(preview==null){Destroy(holder.gameObject);continue;}
+                // Hands are tested by distance below; the prefab's trigger is unused.
+                foreach(var collider in item.GetComponentsInChildren<Collider>(true))collider.enabled=false;
+                float size=0;
+                foreach(var filter in item.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if(filter.sharedMesh==null)continue;
+                    var bounds=filter.sharedMesh.bounds;
+                    var toHolder=holder.worldToLocalMatrix*filter.transform.localToWorldMatrix;
+                    for(int c=0;c<8;c++)
+                    {
+                        var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((c&1)==0?-1:1,(c&2)==0?-1:1,(c&4)==0?-1:1));
+                        size=Mathf.Max(size,toHolder.MultiplyPoint3x4(corner).magnitude*2);
+                    }
+                }
+                if(size>.0001f)holder.localScale=Vector3.one*(PickupDiameter/size);
+                pickups.Add(preview);
+            }
+        }
+        // World centres of the items that can still be taken, for the amplifier's targets.
+        public void CopyActivePickupCentres(List<Vector3> centres)
+        {
+            foreach(var pickup in pickups)
+                if(pickup!=null && !pickup.IsCollecting && pickup.gameObject.activeInHierarchy)centres.Add(pickup.transform.parent.position);
+        }
+        void CollectPickups(ClimbHandFrame left,ClimbHandFrame right)
+        {
+            foreach(var pickup in pickups)
+            {
+                if(pickup==null || pickup.IsCollecting || !pickup.gameObject.activeSelf)continue;
+                var centre=pickup.transform.parent.position;
+                if((left.tracked && (transform.TransformPoint(left.contact)-centre).sqrMagnitude<=PickupTouchRadius*PickupTouchRadius) ||
+                   (right.tracked && (transform.TransformPoint(right.contact)-centre).sqrMagnitude<=PickupTouchRadius*PickupTouchRadius))
+                {
+                    pickup.PreviewCollect();
+                    RaisePickupTaken((int)pickup.PickupKind,pickup.PlaceholderAmount);
+                }
+            }
         }
         public void ResetStageStart()
         {
@@ -221,6 +284,7 @@ namespace SuperVision.ExperimentalClimb
             if(Motor==null || IsPaused || completionSent)return;
             var left=UsedSimulatedInput?mockLeft:input.Read(0);var right=UsedSimulatedInput?mockRight:input.Read(1);
             latestLeft=left;latestRight=right;
+            CollectPickups(left,right);
             double now=Time.realtimeSinceStartupAsDouble;
             var head=Camera.main;
             float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;

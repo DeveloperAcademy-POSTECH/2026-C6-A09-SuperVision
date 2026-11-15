@@ -143,16 +143,6 @@ import UnityFramework
                     d.set(false, forKey: "DYNO.Development.systemSuspended")
                     suspended = false; suspensionPresented = false
                     policy.begin(now: CACurrentMediaTime())
-                    // Reconnect the invisible cue before the HUD's relative
-                    // placement, as on initial entry. Do not create a pause
-                    // menu over the still-disappearing retained Title panel.
-                    open?("development-cue")
-                    for _ in 0..<20 {
-                        if let phase = windows["development-cue"], phase != .background { break }
-                        try? await Task.sleep(for: .milliseconds(50))
-                        guard generation == attempt else { return }
-                    }
-                    open?("development-pause")
                     if suspendedPhase == 8 { open?("development-game-menu") }
                     return
                 }
@@ -207,7 +197,9 @@ import UnityFramework
         }
     }
     private func restoreControls(afterClosing id: String) {
-        guard id != "rehab-settings", policy.watching, !suspended, !transition, !restoring,
+        // Closing retired timer/empty cue windows is intentional, not an interruption.
+        guard id == "development-game-menu" else { return }
+        guard policy.watching, !suspended, !transition, !restoring,
               UIApplication.shared.applicationState != .background, hasForegroundSpace else { return }
         let d = UserDefaults.standard
         // Phase 1 is rendered in the retained title window. Closing an old cue
@@ -215,12 +207,9 @@ import UnityFramework
         guard d.integer(forKey: "DYNO.Development.phase") != 1 else { return }
         guard DevelopmentSessionPolicy.isGame(d.integer(forKey: "DYNO.Development.phase")),
               !d.bool(forKey: "DYNO.Development.nativeRecovery") else { return }
-        if d.integer(forKey: "DYNO.Development.phase") == 3 {
-            d.set(4, forKey: "DYNO.Development.command")
-        }
+        guard [6, 8].contains(d.integer(forKey: "DYNO.Development.phase")) else { return }
         print("[DevelopmentRecovery] Control closed \(id); preserving immersive game")
-        if id == "development-pause" { open?("development-game-menu") }
-        else { open?("development-pause") }
+        open?("development-game-menu")
     }
     func recoverToTitle() async {
         guard !restoring else { return }
@@ -299,11 +288,10 @@ import UnityFramework
             if !suspendRetainedSession() { await recoverToTitle() }
             return
         }
-        let hasControls = ["development-pause", "development-game-menu"].contains {
+        let hasControls = ["development-game-menu"].contains {
             windows[$0] == .active || windows[$0] == .inactive
         }
         if let id = controls.surfaceToRestore(now: now, phase: phase,
-            environmentReady: d.bool(forKey: DevelopmentPausePolicy.environmentReadyKey),
             canRestore: policy.watching && active && spaceActive && fresh && !transition && !restoring,
             hasControls: hasControls) {
             // Stable WindowGroup values also cover final-window X without onDisappear.

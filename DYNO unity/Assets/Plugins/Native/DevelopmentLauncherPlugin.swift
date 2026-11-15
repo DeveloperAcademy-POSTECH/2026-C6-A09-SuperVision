@@ -155,8 +155,8 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
         developmentPreviousPhase = phase
         developmentPreviousEnvironmentReady = environmentReady
         DispatchQueue.main.async {
-            // Keep scene sessions (and their placements) for the whole game visit.
             // Preparing/Dissolving are also visited by Restart; they are not exits.
+            // Native cues exist only while they have content; the menu keeps its placement.
             let inGame = [1, 2, 3, 5, 6, 7, 8, 9, 10].contains(phase)
             func openOnce(_ id: String) {
                 let key = "DYNO.Development.windowPresent." + id
@@ -166,13 +166,16 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
                 if developmentOpenWindows.insert(id).inserted { EnvironmentValues().openWindow(id: id, value: id) }
             }
             if inGame {
-                openOnce("development-cue")
-                // The phase can stay Dissolving while the forest becomes visible.
-                if DevelopmentPausePolicy.isVisible(Int(phase), environmentReady: environmentReady) {
-                    openOnce("development-pause")
-                } else if developmentOpenWindows.remove("development-pause") != nil {
-                    EnvironmentValues().dismissWindow(id: "development-pause")
+                // Only countdown/start/end cues have native content.
+                if ![2, 7, 9].contains(phase) {
+                    if developmentOpenWindows.remove("development-cue") != nil {
+                        EnvironmentValues().dismissWindow(id: "development-cue")
+                    }
+                } else {
+                    openOnce("development-cue")
                 }
+                developmentOpenWindows.remove("development-pause")
+                EnvironmentValues().dismissWindow(id: "development-pause")
                 if [6, 8].contains(phase) {
                     if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                         developmentOpenWindows.remove("development-game-menu")

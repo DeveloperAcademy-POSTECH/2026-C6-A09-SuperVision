@@ -18,6 +18,58 @@ private var measuredGameFlowEnabled: Bool {
 
 private let developmentTitleMailbox = DevelopmentTitleMailbox()
 
+// One native system-font atlas per process, reused for every timer update.
+// The Unity render thread never waits synchronously for the main thread.
+private let wristFontLock = NSLock()
+private var wristFontRequested = false
+private var wristFontPNG: Data?
+@_cdecl("RC_WristCopyFontAtlas")
+public func wristCopyFontAtlas(_ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+    wristFontLock.lock()
+    if let data = wristFontPNG {
+        defer { wristFontLock.unlock() }
+        guard let output, capacity >= data.count else { return -Int32(data.count) }
+        data.copyBytes(to: output, count: data.count)
+        return Int32(data.count)
+    }
+    let request = !wristFontRequested
+    wristFontRequested = true
+    wristFontLock.unlock()
+    if request {
+        DispatchQueue.main.async {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1; format.opaque = false
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1024, height: 128), format: format)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedDigitSystemFont(ofSize: 80, weight: .medium),
+                .foregroundColor: UIColor.white
+            ]
+            let data = renderer.pngData { _ in
+                for (index, character) in "0123456789:".enumerated() {
+                    let text = String(character) as NSString
+                    let size = text.size(withAttributes: attrs)
+                    text.draw(at: CGPoint(x: CGFloat(index * 64) + (64 - size.width) / 2,
+                                          y: (128 - size.height) / 2), withAttributes: attrs)
+                }
+            }
+            wristFontLock.lock(); wristFontPNG = data; wristFontLock.unlock()
+        }
+    }
+    return 0 // Not ready: retain the legible fallback and retry later.
+}
+
+// Explicit simulator-only visual/input fixture. Never substitutes patient hand input.
+@_cdecl("RC_WristHUDPreview")
+public func wristHUDPreview() -> Int32 {
+#if DEBUG && targetEnvironment(simulator)
+    let args = ProcessInfo.processInfo.arguments
+    if args.contains("--wrist-hud-autotest") { return 2 }
+    return args.contains("--wrist-hud-preview") ? 1 : 0
+#else
+    return 0
+#endif
+}
+
 @_cdecl("RC_DevelopmentPopCommand")
 public func developmentPopCommand() -> Int32 {
     guard measuredGameFlowEnabled else { return 0 }
@@ -103,8 +155,8 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
         developmentPreviousPhase = phase
         developmentPreviousEnvironmentReady = environmentReady
         DispatchQueue.main.async {
-            // Keep scene sessions (and their placements) for the whole game visit.
             // Preparing/Dissolving are also visited by Restart; they are not exits.
+            // Native cues exist only while they have content; the menu keeps its placement.
             let inGame = [1, 2, 3, 5, 6, 7, 8, 9, 10].contains(phase)
             func openOnce(_ id: String) {
                 let key = "DYNO.Development.windowPresent." + id
@@ -114,13 +166,16 @@ public func developmentPublish(_ phase: Int32, _ countdown: Int32) {
                 if developmentOpenWindows.insert(id).inserted { EnvironmentValues().openWindow(id: id, value: id) }
             }
             if inGame {
-                openOnce("development-cue")
-                // The phase can stay Dissolving while the forest becomes visible.
-                if DevelopmentPausePolicy.isVisible(Int(phase), environmentReady: environmentReady) {
-                    openOnce("development-pause")
-                } else if developmentOpenWindows.remove("development-pause") != nil {
-                    EnvironmentValues().dismissWindow(id: "development-pause")
+                // Only countdown/start/end cues have native content.
+                if ![2, 7, 9].contains(phase) {
+                    if developmentOpenWindows.remove("development-cue") != nil {
+                        EnvironmentValues().dismissWindow(id: "development-cue")
+                    }
+                } else {
+                    openOnce("development-cue")
                 }
+                developmentOpenWindows.remove("development-pause")
+                EnvironmentValues().dismissWindow(id: "development-pause")
                 if [6, 8].contains(phase) {
                     if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
                         developmentOpenWindows.remove("development-game-menu")

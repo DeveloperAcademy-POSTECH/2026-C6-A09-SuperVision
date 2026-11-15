@@ -200,6 +200,7 @@ namespace SuperVision.CourseStart
         void Awake()
         {
             gameObject.AddComponent<SystemInterruptionObserver>().owner = this;
+            gameObject.AddComponent<WristPauseHUD>().owner = this;
             gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
             courseAudio = gameObject.AddComponent<ClimbingAudioDirector>();
         }

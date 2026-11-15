@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">손목 HUD 남은 시간 상태</title>
+  <desc id="desc">137 대 50 비율의 Unity 캡슐 개념도. 남은 시간만큼 색이 채워지고 경계는 부드럽게 사라집니다. 실제 기기 렌더링 캡처가 아닙니다.</desc>
+  <rect width="1200" height="440" fill="#262c31"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, sans-serif">
+    <text x="48" y="58" fill="white" font-size="28" font-weight="600">손목 HUD · 남은 시간</text>
+    <text x="48" y="94" fill="#bdc6cd" font-size="18">Unity 월드 공간 UI · 7.67 × 2.8cm · 시스템 glass / 배경 블러 아님</text>
+    <text x="212.4" y="151" fill="#dce2e7" font-size="20" text-anchor="middle">시작 · 100%</text>
+    <g transform="translate(48 182) scale(2.4)">
+      <defs>
+        <clipPath id="capsule0"><rect width="137" height="50" rx="25"/></clipPath>
+        <linearGradient id="fade0"><stop offset="100.000%" stop-color="white" stop-opacity="1.0000"/><stop offset="100.000%" stop-color="white" stop-opacity="0.9570"/><stop offset="100.000%" stop-color="white" stop-opacity="0.8438"/><stop offset="100.000%" stop-color="white" stop-opacity="0.6836"/><stop offset="100.000%" stop-color="white" stop-opacity="0.5000"/><stop offset="100.000%" stop-color="white" stop-opacity="0.3164"/><stop offset="100.000%" stop-color="white" stop-opacity="0.1562"/><stop offset="100.000%" stop-color="white" stop-opacity="0.0430"/><stop offset="100.000%" stop-color="white" stop-opacity="0.0000"/></linearGradient>
+        <mask id="remaining0" maskUnits="userSpaceOnUse" x="0" y="0" width="137" height="50"><rect width="137" height="50" fill="white"/></mask>
+        <linearGradient id="base0" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1f2429"/><stop offset="1" stop-color="#252a2f"/></linearGradient>
+      </defs>
+      <g clip-path="url(#capsule0)">
+        <rect width="137" height="50" fill="url(#base0)" opacity=".82"/>
+        <rect width="137" height="50" fill="#b8ff00" opacity=".30" mask="url(#remaining0)"/>
+        <rect x=".5" y=".5" width="136" height="49" rx="24.5" fill="none" stroke="#cdd9e5" stroke-opacity=".30"/>
+        <rect x=".5" y=".5" width="136" height="49" rx="24.5" fill="none" stroke="#b8ff00" stroke-opacity=".40" mask="url(#remaining0)"/>
+      </g>
+      <path d="M22 17v16 M30 17v16" stroke="white" stroke-width="4"/>
+      <path d="M44.5 13v24" stroke="white" stroke-opacity=".20"/>
+      <text x="87" y="25" dominant-baseline="central" text-anchor="middle" fill="white" font-size="22.5" font-weight="500" style="font-variant-numeric:tabular-nums">3:00</text>
+    </g>
+    <text x="600.4" y="151" fill="#dce2e7" font-size="20" text-anchor="middle">중간 · 42%</text>
+    <g transform="translate(436 182) scale(2.4)">
+      <defs>
+        <clipPath id="capsule1"><rect width="137" height="50" rx="25"/></clipPath>
+        <linearGradient id="fade1"><stop offset="35.500%" stop-color="white" stop-opacity="1.0000"/><stop offset="37.125%" stop-color="white" stop-opacity="0.9570"/><stop offset="38.750%" stop-color="white" stop-opacity="0.8438"/><stop offset="40.375%" stop-color="white" stop-opacity="0.6836"/><stop offset="42.000%" stop-color="white" stop-opacity="0.5000"/><stop offset="43.625%" stop-color="white" stop-opacity="0.3164"/><stop offset="45.250%" stop-color="white" stop-opacity="0.1562"/><stop offset="46.875%" stop-color="white" stop-opacity="0.0430"/><stop offset="48.500%" stop-color="white" stop-opacity="0.0000"/></linearGradient>
+        <mask id="remaining1" maskUnits="userSpaceOnUse" x="0" y="0" width="137" height="50"><rect width="137" height="50" fill="url(#fade1)"/></mask>
+        <linearGradient id="base1" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1f2429"/><stop offset="1" stop-color="#252a2f"/></linearGradient>
+      </defs>
+      <g clip-path="url(#capsule1)">
+        <rect width="137" height="50" fill="url(#base1)" opacity=".82"/>
+        <rect width="137" height="50" fill="#e18c18" opacity=".30" mask="url(#remaining1)"/>
+        <rect x=".5" y=".5" width="136" height="49" rx="24.5" fill="none" stroke="#cdd9e5" stroke-opacity=".30"/>
+        <rect x=".5" y=".5" width="136" height="49" rx="24.5" fill="none" stroke="#e18c18" stroke-opacity=".40" mask="url(#remaining1)"/>
+      </g>
+      <path d="M22 17v16 M30 17v16" stroke="white" stroke-width="4"/>
+      <path d="M44.5 13v24" stroke="white" stroke-opacity=".20"/>
+      <text x="87" y="25" dominant-baseline="central" text-anchor="middle" fill="white" font-size="22.5" font-weight="500" style="font-variant-numeric:tabular-nums">1:16</text>
+    </g>
+    <text x="988.4" y="151" fill="#dce2e7" font-size="20" text-anchor="middle">임박 · 8%</text>
+    <g transform="translate(824 182) scale(2.4)">
+      <defs>
+        <clipPath id="capsule2"><rect width="137" height="50" rx="25"/></clipPath>
+        <linearGradient id="fade2"><stop offset="1.500%" stop-color="white" stop-opacity="1.0000"/><stop offset="3.125%" stop-color="white" stop-opacity="0.9570"/><stop offset="4.750%" stop-color="white" stop-opacity="0.8438"/><stop offset="6.375%" stop-color="white" stop-opacity="0.6836"/><stop offset="8.000%" stop-color="white" stop-opacity="0.5000"/><stop offset="9.625%" stop-color="white" stop-opacity="0.3164"/><stop offset="11.250%" stop-color="white" stop-opacity="0.1562"/><stop offset="12.875%" stop-color="white" stop-opacity="0.0430"/><stop offset="14.500%" stop-color="white" stop-opacity="0.0000"/></linearGradient>
+        <mask id="remaining2" maskUnits="userSpaceOnUse" x="0" y="0" width="137" height="50"><rect width="137" height="50" fill="url(#fade2)"/></mask>
+        <linearGradient id="base2" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1f2429"/><stop offset="1" stop-color="#252a2f"/></linearGradient>
+      </defs>
+      <g clip-path="url(#capsule2)">
+        <rect width="137" height="50" fill="url(#base2)" opacity=".82"/>
+        <rect width="137" height="50" fill="#f94826" opacity=".30" mask="url(#remaining2)"/>
+        <rect x=".5" y=".5" width="136" height="49" rx="24.5" fill="none" stroke="#cdd9e5" stroke-opacity=".30"/>
+        <rect x=".5" y=".5" width="136" height="49" rx="24.5" fill="none" stroke="#f94826" stroke-opacity=".40" mask="url(#remaining2)"/>
+      </g>
+      <path d="M22 17v16 M30 17v16" stroke="white" stroke-width="4"/>
+      <path d="M44.5 13v24" stroke="white" stroke-opacity=".20"/>
+      <text x="87" y="25" dominant-baseline="central" text-anchor="middle" fill="white" font-size="22.5" font-weight="500" style="font-variant-numeric:tabular-nums">0:15</text>
+    </g>
+    <text x="48" y="354" fill="#dce2e7" font-size="18">반대쪽 장갑 손끝이 앞쪽 6cm 이내로 접근하면 배경·테두리가 은은하게 밝아집니다.</text>
+    <text x="48" y="392" fill="#9eabb5" font-size="16">구조 설명용 개념도입니다. 실기기의 색 보정·광학 표현과는 차이가 있습니다.</text>
+  </g>
+</svg>

@@ -33,14 +33,27 @@ driver = r'''
         developmentPublish(5, 0)
         await flush()
         precondition(!opened.contains("development-pause"), "Loading/reveal phase must not create a pause window")
-        // The phase stays Dissolving: the readiness edge itself must open the HUD.
+        // The Unity wrist HUD replaces the old native timer even when readiness changes.
         developmentPublishEnvironmentReady(1)
         developmentPublish(5, 0)
         await flush()
-        precondition(opened.filter { $0 == "development-pause" }.count == 1)
+        precondition(!opened.contains("development-pause") && !opened.contains("development-cue"))
         for _ in 0..<10 { developmentPublish(5, 0) }
         await flush()
-        precondition(opened.filter { $0 == "development-pause" }.count == 1, "No duplicate window on repeated ready frames")
+        precondition(opened.isEmpty, "Ready frames must not create empty native controls")
+        for phase: Int32 in [2, 7, 9] {
+            let count = opened.filter { $0 == "development-cue" }.count
+            developmentPublish(phase, 0)
+            await flush()
+            precondition(opened.filter { $0 == "development-cue" }.count == count + 1, "Real cue opens")
+            developmentPublish(phase, 0)
+            await flush()
+            precondition(opened.filter { $0 == "development-cue" }.count == count + 1, "No duplicate cue")
+            developmentPublish(3, 0)
+            await flush()
+            precondition(!developmentOpenWindows.contains("development-cue"), "Playing closes cue")
+            precondition(dismissed.contains("development-cue"))
+        }
         developmentPublish(6, 0)
         await flush()
         precondition(opened.contains("development-game-menu"), "Pause menu remains usable")
@@ -48,16 +61,20 @@ driver = r'''
         developmentPublish(1, 0)
         await flush()
         precondition(dismissed.contains("development-pause"), "Restart removes the old HUD before loading")
-        precondition(opened.filter { $0 == "development-pause" }.count == 1)
+        precondition(!opened.contains("development-pause"))
         developmentPublishEnvironmentReady(1)
         developmentPublish(1, 0)
         await flush()
-        precondition(opened.filter { $0 == "development-pause" }.count == 2, "A new revealed environment opens the HUD again")
+        precondition(!opened.contains("development-pause"), "Restart must not resurrect retired timer")
+        developmentPublish(8, 0)
+        await flush()
+        precondition(developmentOpenWindows.contains("development-game-menu"), "Results remain available")
         developmentPublishEnvironmentReady(0)
         developmentPublish(0, 0)
         await flush()
         precondition(!DevelopmentPausePolicy.isVisible(0, environmentReady: false))
-        print("PAUSE_WINDOW_READINESS_PASS delayed creation/same-phase readiness/no duplicates/restart/pause/title")
+        precondition(!opened.contains("development-pause"), "No phase resurrects retired timer")
+        print("PAUSE_WINDOW_READINESS_PASS retired timer/cue lifecycle/no duplicates/restart/pause/results/title")
     }
 }
 '''

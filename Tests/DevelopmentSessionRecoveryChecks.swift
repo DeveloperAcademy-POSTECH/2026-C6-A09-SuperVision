@@ -73,26 +73,33 @@ import Foundation
             check(activity.update([.inactive]) == [.foreground], "Foreground before active")
             check(activity.update([.active]) == [.active], "Unity resumes once")
         }
-        for phase in [3, 6, 8] {
+        for phase in [6, 8] {
             var controls = DevelopmentControlsPolicy()
-            check(controls.surfaceToRestore(now: 0, phase: phase, environmentReady: true, canRestore: true, hasControls: false) == nil, "Allow window connection")
-            let expected = phase == 3 ? "development-pause" : "development-game-menu"
-            check(controls.surfaceToRestore(now: 1.1, phase: phase, environmentReady: true, canRestore: true, hasControls: false) == expected, "Final-window X restores controls even without disappearance")
-            check(controls.surfaceToRestore(now: 1.5, phase: phase, environmentReady: true, canRestore: true, hasControls: false) == nil, "No repeated window requests")
-            check(controls.surfaceToRestore(now: 2, phase: phase, environmentReady: true, canRestore: true, hasControls: true) == nil, "Visible window preserved")
-            check(controls.surfaceToRestore(now: 20, phase: phase, environmentReady: true, canRestore: false, hasControls: false) == nil, "Home/lost space doesn't reopen controls")
+            check(controls.surfaceToRestore(now: 0, phase: phase, canRestore: true, hasControls: false) == nil, "Allow window connection")
+            let expected = "development-game-menu"
+            check(controls.surfaceToRestore(now: 1.1, phase: phase, canRestore: true, hasControls: false) == expected, "Final-window X restores controls even without disappearance")
+            check(controls.surfaceToRestore(now: 1.5, phase: phase, canRestore: true, hasControls: false) == nil, "No repeated window requests")
+            check(controls.surfaceToRestore(now: 2, phase: phase, canRestore: true, hasControls: true) == nil, "Visible window preserved")
+            check(controls.surfaceToRestore(now: 20, phase: phase, canRestore: false, hasControls: false) == nil, "Home/lost space doesn't reopen controls")
+        }
+        for phase in [1, 2, 3, 5, 7, 9, 10] {
+            var controls = DevelopmentControlsPolicy()
+            for time in [0.0, 2.0, 10.0] {
+                check(controls.surfaceToRestore(now: time, phase: phase,
+                    canRestore: true, hasControls: false) == nil, "Retired timer never resurrects during game or entry")
+            }
         }
         var loadingControls = DevelopmentControlsPolicy()
         for time in [0.0, 4.0, 20.0] {
-            check(loadingControls.surfaceToRestore(now: time, phase: 5, environmentReady: false,
+            check(loadingControls.surfaceToRestore(now: time, phase: 5,
                 canRestore: true, hasControls: false) == nil, "Recovery must not open a HUD over the entry veil")
         }
-        check(loadingControls.surfaceToRestore(now: 21, phase: 5, environmentReady: true,
-            canRestore: true, hasControls: false) == nil, "Ready forest begins the normal missing-window grace period")
-        check(loadingControls.surfaceToRestore(now: 22.1, phase: 5, environmentReady: true,
-            canRestore: true, hasControls: false) == "development-pause", "Recovery works after forest readiness without a phase change")
-        check(loadingControls.surfaceToRestore(now: 25, phase: 5, environmentReady: false,
-            canRestore: true, hasControls: false) == nil, "Restart/loading clears readiness again")
+        check(loadingControls.surfaceToRestore(now: 21, phase: 5,
+            canRestore: true, hasControls: false) == nil, "Dissolving never starts a native timer restore grace period")
+        check(loadingControls.surfaceToRestore(now: 22.1, phase: 5,
+            canRestore: true, hasControls: false) == nil, "Ready forest does not resurrect retired timer")
+        check(loadingControls.surfaceToRestore(now: 25, phase: 5,
+            canRestore: true, hasControls: false) == nil, "Prolonged entry never resurrects retired timer")
         let suite = "DYNO.RecoveryFence.\(UUID())"
         let d = UserDefaults(suiteName: suite)!
         defer { d.removePersistentDomain(forName: suite) }

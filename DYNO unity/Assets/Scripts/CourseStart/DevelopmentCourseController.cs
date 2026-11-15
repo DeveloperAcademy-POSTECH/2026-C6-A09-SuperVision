@@ -182,6 +182,7 @@ namespace SuperVision.CourseStart
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishEnvironmentReady(int ready);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSessionV2(float remaining, int reason, int completed, int total, int simulated, int ropePhase, int seconds, int checkpointFlag);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentRockTiling();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentInterruptionGeneration();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishRetention(int session, int generation, int ready, int suspended);
@@ -193,6 +194,7 @@ namespace SuperVision.CourseStart
             // 16 is the native recovery cleanup of a game the player already left.
             if (command == 2 || command == 16) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn, command == 16);
             else HandleCommand(command);
+            SuperVision.ExperimentalClimb.FloatingRockLibrary.SetTextureTiling(RC_DevelopmentRockTiling());
             effectsVolume = RC_DevelopmentVolume(1);
             courseAudio?.SetVolumes(RC_DevelopmentVolume(0), effectsVolume);
         }

@@ -340,3 +340,6 @@ Scene의 Head pose는 XRHMD 한 출처를 사용한다. 제공되지 않는 trac
 `DYNO.Development.retainedSession`은 위 네 필드의 JSON Data를 하나의 키로 원자적으로 게시한다. 이전 코스/세대의 ready를 새 시도의 응답으로 사용하지 않는다. `systemSuspended`와 `interruptionGeneration`은 네이티브 소유이며, 재개 후 Unity의 동일 코스/세대 `suspended=false` 응답을 확인할 때까지 유지한다. 보관 중 Unity의 일반 창 열기/닫기 부작용은 중지한다. `remaining/completed`는 계속 읽기 전용이다.
 
 진행 상태는 Unity 메모리에 있으며 UserDefaults를 디스크 저장 복원으로 취급하지 않는다. 프로세스 첫 창에서 보관 스냅샷·세대·보관 플래그를 초기화한다. 준비/카운트다운 중 이탈, 명시적 타이틀 선택은 기존 UUID cleanup 계약을 사용한다. 상세: [복구 정책](IMMERSIVE-SESSION-RECOVERY.md).
+
+### #211 돌 무늬 비교
+`RC_DevelopmentRockTiling() -> Int32` returns 1, 2 or 4 (default 4) from `DYNO.Development.rockTiling`. Unity polls during pause as well as play and updates existing authored stone renderer property blocks; new stones inherit the selection. The pause segmented picker persists the selection. No gameplay coordinates or mesh geometry change.

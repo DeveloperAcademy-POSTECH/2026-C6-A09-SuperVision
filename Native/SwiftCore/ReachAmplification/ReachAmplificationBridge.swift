@@ -1,3 +1,10 @@
+//
+//  ReachAmplificationBridge.swift
+//  SuperVision
+//
+//  Created by Minjae Kwon on 11/14/26.
+//
+
 import Foundation
 import simd
 
@@ -227,4 +234,15 @@ public func rcReachAmpBoundaryRayDistance(_ sx: Float, _ sy: Float, _ sz: Float,
     guard let hit = model?.rayDistance(from: [sx, sy, sz], direction: [dx, dy, dz]) else { return 0 }
     output[0] = hit.distance; output[1] = hit.confidence
     return 1
+}
+
+/// Snapshot at course creation. The title and this override share the export's development
+/// condition; a stored development preference has no effect in a production configuration.
+@_cdecl("RC_ReachAmpDevelopmentDisabled")
+public func rcReachAmpDevelopmentDisabled() -> Int32 {
+    #if DYNO_DEVELOPMENT_LAUNCHER
+    return UserDefaults.standard.bool(forKey: "DYNO.Development.disableAmplification") ? 1 : 0
+    #else
+    return 0
+    #endif
 }

@@ -21,15 +21,19 @@ namespace SuperVision.CourseStart
         PlaceholderCourseView course;
         MountainMapPublisher publisher;
         MountainMapSceneView map;
-        Transform rock, platform;
-        Vector3 platformScale;
+        Transform rock;
         Material rockMaterial;
         Vector3 finalMapPosition, finalMapScale, finalRockPosition, finalRockScale;
         Quaternion finalMapRotation, finalRockRotation, startMapRotation, flightRotation;
         Vector3 pedestalScale, pedestalPosition, pivot, miniatureBase, flightPosition, flightScale;
-        float age, turnAge;
-        bool turning, nearPreviously, disposed;
+        public float floatAmplitude = .012f, floatPeriodSeconds = 2.8f;
+        public float gazeConeDegrees = 12f, gazeDwellSeconds = .35f, gazeRepeatPauseSeconds = 1.5f;
+        float age, turnAge, floatingAge, lookingAge, gazeRepeatRemaining;
+        bool turning, handNearPreviously, departurePending, disposed;
+        float departureAt;
+        public bool DeparturePending => departurePending;
         DioramaEntryPresentation presentation;
+        DioramaFloatingHum hum;
 
         public void Initialize(PlaceholderCourseView view, MountainMapPublisher maps, MountainMapSceneView sceneMap)
         {
@@ -42,7 +46,7 @@ namespace SuperVision.CourseStart
             finalRockPosition=wall.position; finalRockRotation=wall.rotation; finalRockScale=wall.lossyScale;
             var bounds=course.Backdrop.SurfaceMesh.bounds;
             pivot=new Vector3(0,course.Backdrop.FloorReference.y+.006f,FloatingDemoCourse.Depth);
-            // Same mesh and surface material at both ends. A broad, low rock supports the model.
+            // Keep the cliff growth mesh hidden until the floating miniature has flown away.
             float deskTop=-.52f;
             pedestalScale=new Vector3(1.20f/bounds.size.x,(deskTop-pivot.y)/(bounds.max.y-pivot.y),.78f/bounds.size.z);
             pedestalPosition=finalRockPosition+finalRockRotation*Vector3.Scale(pivot,finalRockScale-Vector3.Scale(finalRockScale,pedestalScale));
@@ -55,22 +59,13 @@ namespace SuperVision.CourseStart
             rock.gameObject.AddComponent<MeshRenderer>().sharedMaterial=rockMaterial;
             rock.SetPositionAndRotation(pedestalPosition,finalRockRotation);
             rock.localScale=Vector3.Scale(finalRockScale,pedestalScale);
+            rock.gameObject.SetActive(false);
             miniatureBase=course.ClimbRun.transform.TransformPoint(new Vector3(0,deskTop+.006f,.59f));
-            var platformPrefab=Resources.Load<GameObject>("DioramaRockPlatform");
-            if(platformPrefab!=null)
-            {
-                platform=Instantiate(platformPrefab,transform).transform;
-                platform.SetPositionAndRotation(miniatureBase-Vector3.up*.006f,finalRockRotation);
-                // Use the footprint diagonal so the square diorama fits inside the round top.
-                float footprint=new Vector2(map.ModelBounds.size.x*finalMapScale.x,map.ModelBounds.size.z*finalMapScale.z).magnitude*1.30f;
-                platformScale=Vector3.one*Mathf.Max(.4f,footprint*1.18f);
-                platform.localScale=platformScale*.001f;
-                // Keep the original cliff growth mesh for the later handoff only.
-                rock.gameObject.SetActive(false);
-            }
             startMapRotation=finalRockRotation*Quaternion.Euler(0,180,0);
             presentation=gameObject.AddComponent<DioramaEntryPresentation>();
             presentation.Initialize(map);
+            var sound=new GameObject("Diorama floating hum");sound.transform.SetParent(transform,false);
+            hum=sound.AddComponent<DioramaFloatingHum>();hum.Initialize(map.transform);
             SetMiniature(0,0.001f);
             course.SetCliffReveal(0);course.SetHoldReveal(0);
             CurrentStage=Stage.Arriving;
@@ -81,7 +76,21 @@ namespace SuperVision.CourseStart
             var rotation=startMapRotation*Quaternion.Euler(0,degrees,0);
             var bottom=map.ModelBounds.center;bottom.y=map.ModelBounds.min.y;
             map.transform.localScale=finalMapScale*size;
-            map.transform.SetPositionAndRotation(miniatureBase-rotation*Vector3.Scale(bottom,map.transform.localScale),rotation);
+            map.transform.SetPositionAndRotation(miniatureBase+Vector3.up*FloatingOffset(floatingAge,floatAmplitude,floatPeriodSeconds)-rotation*Vector3.Scale(bottom,map.transform.localScale),rotation);
+        }
+        public static float FloatingOffset(float seconds,float amplitude,float period) =>
+            Mathf.Max(0,amplitude)*Mathf.Sin(Mathf.Max(0,seconds)*Mathf.PI*2/Mathf.Max(.1f,period));
+        // Nearest future crest/trough of the sine bob: vertical velocity is zero there.
+        public static float NextFloatingBoundary(float seconds,float period){
+            float p=Mathf.Max(.1f,period), first=p*.25f, half=p*.5f;
+            float next=seconds<first ? first : first+(Mathf.Floor((seconds-first)/half)+1)*half;
+            return next<=seconds ? next+half : next;
+        }
+        // Head-facing proxy only: visionOS does not expose continuous eye gaze.
+        public static bool FacingPoint(Vector3 origin,Vector3 forward,Vector3 target,float coneDegrees) {
+            var direction=target-origin;
+            return direction.sqrMagnitude>.0001f && forward.sqrMagnitude>.0001f &&
+                Vector3.Angle(forward,direction)<=Mathf.Clamp(coneDegrees,1,45);
         }
         static bool Fresh(ClimbHandFrame hand,double now) => hand.tracked && now>=hand.sourceTime && now-hand.sourceTime<=.12;
         float Distance(ClimbHandFrame hand,double now)
@@ -92,7 +101,7 @@ namespace SuperVision.CourseStart
             // The model's stable bounds, not its pulsing colours or an oversized invisible button.
             return Vector3.Distance(map.transform.TransformPoint(bounds.ClosestPoint(local)),course.ClimbRun.transform.TransformPoint(hand.contact));
         }
-        void Next(Stage next) {CurrentStage=next;age=0;presentation?.SetWaiting(next==Stage.WaitingForTouch);}
+        void Next(Stage next) {CurrentStage=next;age=0;hum?.SetFloating(next==Stage.Arriving || next==Stage.WaitingForTouch);presentation?.SetWaiting(next==Stage.WaitingForTouch);}
         static float Ease(float t) {t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
@@ -101,13 +110,16 @@ namespace SuperVision.CourseStart
             // animation steps retain their existing maximum delta.
             float elapsed=Mathf.Max(0,dt);
             dt=Mathf.Clamp(dt,0,.05f);
+            if(CurrentStage==Stage.Arriving || CurrentStage==Stage.WaitingForTouch){
+                floatingAge+=elapsed;
+                if(departurePending)floatingAge=Mathf.Min(floatingAge,departureAt);
+            }
             age+=CurrentStage==Stage.WaitingForTouch ? elapsed : dt;
             if(CurrentStage!=Stage.WaitingForTouch)presentation.Step(0,elapsed,false,false);
             if(CurrentStage==Stage.Arriving)
             {
                 float t=Ease(age/.8f);
                 rockMaterial.SetFloat("_Opacity",t);
-                if(platform!=null)platform.localScale=platformScale*Mathf.Max(.001f,t);
                 SetMiniature(0,Mathf.Max(.001f,1.30f*Ease(Mathf.InverseLerp(.25f,.8f,age))));
                 if(age>=.8f){rockMaterial.SetFloat("_ZWrite",1);rockMaterial.renderQueue=2000;Next(Stage.WaitingForTouch);}
                 return;
@@ -116,18 +128,38 @@ namespace SuperVision.CourseStart
             {
                 float distance=Mathf.Min(Distance(left,now),Distance(right,now));
                 bool near=distance<=.18f;
-                if(near && !nearPreviously && !turning){turning=true;turnAge=0;}
-                nearPreviously=near;
-                bool interacting=near || turning;
+                var head=Camera.main;
+                bool looking=head!=null && head.isActiveAndEnabled && FacingPoint(head.transform.position,
+                    head.transform.forward,TouchPoint,gazeConeDegrees);
+                if(!looking)lookingAge=0;
+                else lookingAge+=elapsed;
+                if(!turning)gazeRepeatRemaining=Mathf.Max(0,gazeRepeatRemaining-elapsed);
+                bool handApproached=near && !handNearPreviously;
+                handNearPreviously=near;
+                if(!departurePending && !turning && (handApproached || (looking && gazeRepeatRemaining<=0 && lookingAge>=Mathf.Max(.05f,gazeDwellSeconds)))) {
+                    turning=true;turnAge=0;
+                }
+                // Head-facing turns are passive presentation, not hand interaction.
+                // Suppressing the pulse on every repeated turn starves its idle timer.
+                bool interacting=near;
                 if(turning)
                 {
                     turnAge+=dt;
                     ProximityTurns=Ease(turnAge/1.1f);
                     SetMiniature(360*ProximityTurns);
-                    if(turnAge>=1.1f){turning=false;SetMiniature(0);}
+                    if(turnAge>=1.1f){
+                        turning=false;lookingAge=0;
+                        gazeRepeatRemaining=Mathf.Max(0,gazeRepeatPauseSeconds);
+                        SetMiniature(0);
+                    }
                 }
-                presentation.Step(age,elapsed,true,interacting);
-                if(distance<=.022f)
+                if(!turning)SetMiniature(0);
+                if(!departurePending && distance<=.022f){
+                    departurePending=true;
+                    departureAt=NextFloatingBoundary(floatingAge,floatPeriodSeconds);
+                }
+                presentation.Step(age,elapsed,!departurePending,interacting);
+                if(departurePending && floatingAge>=departureAt)
                 {
                     flightPosition=map.transform.position;flightRotation=map.transform.rotation;flightScale=map.transform.localScale;
                     Next(Stage.Flying);
@@ -147,14 +179,7 @@ namespace SuperVision.CourseStart
             {
                 float t=Ease(age/ShrinkSeconds);
                 SetRockScale(Vector3.Lerp(pedestalScale,Vector3.one*.004f,t));
-                if(platform!=null)platform.localScale=platformScale*Mathf.Lerp(1,.004f,t);
-                if(age>=ShrinkSeconds) {
-                    if(platform!=null) {
-                        platform.gameObject.SetActive(false);
-                        rock.gameObject.SetActive(true);
-                    }
-                    Next(Stage.Growing);
-                }
+                if(age>=ShrinkSeconds){rock.gameObject.SetActive(true);Next(Stage.Growing);}
                 return;
             }
             if(CurrentStage==Stage.Growing)
@@ -196,12 +221,11 @@ namespace SuperVision.CourseStart
         public void Dispose()
         {
             if(disposed)return;
-            disposed=true;RestoreMap();
+            disposed=true;hum?.Stop();RestoreMap();
             if(course!=null)course.Amplification?.SetDebugPresentation(true);
             if(course!=null && course.Backdrop!=null)course.Backdrop.SetIntroHoldReveal(1);
             if(rock!=null){rock.gameObject.SetActive(false);Destroy(rock.gameObject);}
             if(rockMaterial!=null)Destroy(rockMaterial);
-            if(platform!=null){platform.gameObject.SetActive(false);Destroy(platform.gameObject);}
         }
         void OnDestroy()=>Dispose();
     }

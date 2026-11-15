@@ -97,56 +97,18 @@ struct GamePreparationPanel: View {
 private let gameClock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 private let olive = Color(red: 0.36, green: 0.42, blue: 0.20)
 
+// Keep the legacy scene ID so restored windows from older builds can close.
+// The current timer and pause control are rendered by WristPauseHUD in Unity.
 struct DevelopmentPausePanel: View {
-    @Environment(\.openWindow) private var openWindow
-    @State private var game = GameSnapshot()
-    @State private var appeared = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().stroke(.white.opacity(0.18), lineWidth: 3)
-                Circle().trim(from: 0, to: min(1, max(0, game.remaining / game.duration)))
-                    .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.1), value: game.remaining)
-                Text(game.time).font(.system(size: 22, weight: .semibold)).monospacedDigit()
-                    .contentTransition(.opacity)
-                    .animation(.easeInOut(duration: 0.12), value: game.time)
-                if game.checkpointFlag {
-                    Image(systemName: "flag.fill").font(.caption).offset(y: -24)
-                        .accessibilityLabel("체크포인트 저장")
-                        .transition(.opacity)
-                }
-                if game.resting {
-                    Image(systemName: "pause.fill").font(.caption).offset(y: 24)
-                        .transition(.opacity.combined(with: .scale))
-                }
-            }.animation(.easeOut(duration: 0.18), value: game.checkpointFlag)
-                .scaleEffect(game.resting && !reduceMotion ? 1.08 : 1)
-                .animation(.easeInOut(duration: 0.25), value: game.resting)
-                .frame(width: 116, height: 116).padding(36)
-                .glassBackgroundEffect()
-            Button {
-                if DevelopmentPausePolicy.canPause(game.phase) { playedGameCommand(4) }
-                else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
-                    AppAudio.shared.playButton()
-                    openWindow(id: "development-game-menu", value: "development-game-menu")
-                }
-            } label: {
-                Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
-            }.buttonStyle(.plain).glassBackgroundEffect(in: .capsule)
-                .disabled(!DevelopmentPausePolicy.canInteract(game.phase))
-        }.foregroundStyle(.white).frame(width: 188)
-            .opacity(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady) ? 1 : 0)
-            .allowsHitTesting(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
-            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25),
-                       value: DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
-            .opacity(appeared ? 1 : 0)
-            .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
-            .persistentSystemOverlays(.visible)
-            .modifier(DevelopmentLaunchRecovery(windowID: "development-pause"))
-            .onReceive(gameClock) { _ in game = GameSnapshot() }
+    @Environment(\.dismissWindow) private var dismissWindow
 
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .persistentSystemOverlays(.hidden)
+            .onAppear { dismissWindow(id: "development-pause") }
     }
 }
 
@@ -177,20 +139,20 @@ struct DevelopmentGameCueWindow: View {
     @Environment(\.dismissWindow) private var dismissWindow
     var body: some View {
         Group {
-            if game.phase == 1 {
-                Color.clear.frame(width: 1, height: 1)
-            } else {
+            if [2, 7, 9].contains(game.phase) {
                 DevelopmentGameMenu(game: game, cuesOnly: true)
                     .frame(width: 520, height: 180)
+                    .glassBackgroundEffect()
+            } else {
+                Color.clear.frame(width: 1, height: 1)
             }
         }
-            .glassBackgroundEffect()
             .allowsHitTesting(false)
             .persistentSystemOverlays(.hidden)
             .modifier(DevelopmentLaunchRecovery(windowID: "development-cue"))
             .onReceive(gameClock) { _ in
                 game = GameSnapshot()
-                if game.phase == 1 { dismissWindow(id: "development-cue") }
+                if ![2, 7, 9].contains(game.phase) { dismissWindow(id: "development-cue") }
             }
     }
 }
@@ -208,13 +170,20 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Personalized.status") private var personalizedStatus = ""
 #if DYNO_DEVELOPMENT_LAUNCHER
     @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
+    @AppStorage("DYNO.Development.disableAmplification") private var disableAmplification = false
 #endif
+    private var amplificationDisabledByTitle: Bool {
+#if DYNO_DEVELOPMENT_LAUNCHER
+        disableAmplification
+#else
+        false
+#endif
+    }
     @AppStorage("DYNO.Development.measuredGame") private var measuredGame = false
     @AppStorage("DYNO.Development.bundledMeasurement") private var bundledMeasurement = false
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
-    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 0.0
 #if DEBUG
     @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
     @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
@@ -239,16 +208,18 @@ fileprivate struct DevelopmentGameMenu: View {
                 VStack(spacing: 12) {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
-                    action("그만하기", "stop.fill", 5)
-                    if game.ropePhase > 0 { action("체크포인트부터", "flag", 14) }
+                    action("체크포인트부터", "flag", 14)
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
+                    action("그만하기", "stop.fill", 5)
                     Divider().padding(.vertical, 16)
                     if personalized {
 #if DYNO_DEVELOPMENT_LAUNCHER
                         if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }
 #endif
-                        Toggle("움직임 증폭", isOn: $amplification)
-                        Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
+                        if !amplificationDisabledByTitle {
+                            Toggle("움직임 증폭", isOn: $amplification)
+                            Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
+                        }
                         Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
                     }
                     volume("배경음", value: $music)
@@ -261,14 +232,6 @@ fileprivate struct DevelopmentGameMenu: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
 #endif
-                    VStack(spacing: 5) {
-                        HStack {
-                            Text("절벽 표시").font(.headline)
-                            Slider(value: $cliffOpacity, in: 0...1, step: 0.05).tint(.white).accessibilityLabel("절벽 표시량")
-                            Text("\(Int((cliffOpacity * 100).rounded()))%").monospacedDigit().frame(width: 48)
-                        }
-                        Text("0% 윤곽선 · 50% 반투명 · 100% 전체").font(.caption).foregroundStyle(.secondary)
-                    }
 
 #if targetEnvironment(simulator)
                     DisclosureGroup("개발용 종료 UI 확인") {

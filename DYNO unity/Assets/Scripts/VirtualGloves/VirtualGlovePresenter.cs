@@ -28,6 +28,12 @@ namespace SuperVision.VirtualGloves
             else rigs[hand].SetVisible(false);
         }
         public bool IsVisible(int hand) => rigs[hand] != null && rigs[hand].Visible;
+        public bool TryGetRenderedJoint(int hand, XRHandJointID joint, out Pose pose)
+        {
+            pose = default;
+            return isActiveAndEnabled && presentationEnabled && hand >= 0 && hand < rigs.Length &&
+                rigs[hand] != null && rigs[hand].TryGetRenderedJoint(joint, out pose);
+        }
         public void Initialize(GameObject left, GameObject right, Material material)
         {
             for (int h = 0; h < 2; h++)

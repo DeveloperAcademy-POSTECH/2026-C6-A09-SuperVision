@@ -236,7 +236,7 @@ SwiftUI와 Unity의 저빈도 상태는 `DYNO.Development.command/phase/countdow
 | `RC_DevelopmentPublishSession` | Float remaining(초), Int32 reason/completed/total/simulated | Unity의 읽기 전용 UI 스냅샷. 기존 phase/countdown 게시와 함께 사용 |
 | `RC_DevelopmentVolume` | Int32 channel → Float 0…1 | 0=배경음, 1=효과음. UserDefaults의 musicVolume/effectsVolume 설정을 읽음 |
 
-UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reason`, `completed`, `total`, `simulatedEnd`, `musicVolume`, `effectsVolume`이다. 손 좌표는 이 경로로 보내지 않는다. 새 상태는 기존 명령을 소비한 뒤 등반 모터 처리 뒤 Unity LateUpdate에서 게시한다. `development-pause`는 폭188의 타이머 창이며 시스템 손잡이를 숨긴다. `development-game-menu`는 520×600 고정 크기의 중앙 휴식/결과 창으로 패널 바로 아래 손잡이를 표시한다. `development-cue`는 손잡이 없는 시작/종료 자막이며 입력을 받지 않는다. 세 창은 개발 Export가 등록한다. 자막 창을 먼저 연결한 뒤 타이머를 자막의 오른쪽, 메뉴를 타이머의 왼쪽에 초기 배치 요청하며 실제 위치는 OS/사용자 이동에 따른다. 게임 방문 동안 창 세션을 유지한다(재시작의 Preparing/Dissolving 포함). 메뉴는 디졸브로 숨기고 입력과 시스템 손잡이를 비활성화하며 타이틀/오류에서만 전체 창을 닫는다. `menuPresent`는 숨김 여부가 아닌 메뉴 창의 실제 생명주기 표기이며 사용자가 메뉴를 닫으면 타이머 버튼으로 다시 열 수 있다. 창이 사라지는 이벤트만으로 자동 재개하지 않는다.
+UserDefaults 접두사는 `DYNO.Development.`. 추가 키는 `remaining`, `reason`, `completed`, `total`, `simulatedEnd`, `musicVolume`, `effectsVolume`이다. 손 좌표는 이 경로로 보내지 않는다. 새 상태는 기존 명령을 소비한 뒤 등반 모터 처리 뒤 Unity LateUpdate에서 게시한다. `development-pause`는 폭188의 타이머·일시정지 버튼 창이다. `development-game-menu`는 520×600 고정 크기의 중앙 휴식/결과 창으로 패널 바로 아래 손잡이를 표시한다. `development-cue`는 손잡이 없는 시작/종료 자막이며 입력을 받지 않는다. 세 창은 개발 Export가 등록한다. 자막 창을 먼저 연결한 뒤 타이머·일시정지 버튼 패널은 기존 자막 오른쪽 기준을 유지하되, 배치 계산에만428×240pt 여유를 요청해 이전188×240pt보다 조금 더 오른쪽에 놓는다. 실제 패널 폭188·contentSize와 시스템 이동 손잡이 정렬은 유지한다. 자막 참조가 없으면 시스템 기본 배치를 사용한다. 버튼을 눌러 여는 일시정지 메뉴 창은 기존 시스템 기본 배치를 유지한다. 정확한 물리적 간격과 최종 위치는 OS/사용자 이동에 따른다. 게임 방문 동안 창 세션을 유지한다(재시작의 Preparing/Dissolving 포함). 메뉴는 디졸브로 숨기고 입력과 시스템 손잡이를 비활성화하며 타이틀/오류에서만 전체 창을 닫는다. `menuPresent`는 숨김 여부가 아닌 메뉴 창의 실제 생명주기 표기이며 사용자가 메뉴를 닫으면 타이머 버튼으로 다시 열 수 있다. 창이 사라지는 이벤트만으로 자동 재개하지 않는다.
 
 결과는 실제 제공되는 시간/홀드 수만 표시하며 항상 합성 측정 코스임을 표기한다. 모의 종료는 별도 표기한다. 재시작은 측정 원본을 수정하지 않고 동일 합성 입력에서 임시 코스를 재구성한다. 장기 진행 저장은 추가하지 않았다. 배경음은 Controller의 선택형 AudioClip 연결 지점만 제공하며 기본 Export에는 음원이 없다. 효과음은 기존 코스 하위 AudioSource의 volume을 조절한다.
 
@@ -287,6 +287,8 @@ C# 호출부: `DYNO unity/Assets/Scripts/ReachAmplification/ReachAmplificationLi
 | `RC_ReachAmpEndReach()` / `RC_ReachAmpReset()` | Unity → Swift | 잡지 않고 뻗기 종료 / 오프셋 즉시 제거 |
 | `RC_ReachAmpBoundaryRayDistance(...) -> int` | Unity → Swift | 홀드 배치·디버그용 경계 거리 |
 | `RC_ReachAmpShowsDebug() -> int` | Unity → Swift | 1: Xcode Debug 설정 빌드(화면 디버그 표시: 장갑 위 문구·흰 점·HOLD TEST·홀드 위 문구), 0: Release 설정(표시 안 함). 증폭과는 무관 |
+
+**#197 개발 타이틀 증폭 끄기:** `RC_ReachAmpDevelopmentDisabled() -> Int32`는 `DYNO_DEVELOPMENT_LAUNCHER` 조건에서만 `DYNO.Development.disableAmplification`(bool, 기본false)을 읽어1/0을 반환한다. Release에서는 저장값과 무관하게0이다. `ReachAmplificationLink.Initialize`에서 한 코스의 선택을 고정하고, 끈 상태에서는 양손 표시/접촉 오프셋을0으로 유지하며 증폭 문구·실제 손바닥 점을 생성하지 않는다. 개인화 일시정지 설정이 이를 다시 켜지 못한다. 재시작은 새 link에서 같은 저장값을 읽고, 타이틀에서 다시 켜면 다음 게임부터 기존 증폭을 허용한다. 새 좌표 전달 채널이나 고빈도 UserDefaults 읽기는 추가하지 않는다. Editor 검증은 `DYNO_DISABLE_AMPLIFICATION=1`을 대응 입력으로 사용하며 네이티브 호출·실손 검증과 구분한다.
 
 - 좌표: 측정 좌표계 (미터, 원점 = 측정 시작 머리, +x 오른쪽, +y 위, −z 앞). C#이 게임 시작 머리 기준으로 변환해요.
 - 스레드: 내부 `NSLock`. 고빈도 손 좌표는 이 C ABI로만 전달하고 UserDefaults는 쓰지 않아요.

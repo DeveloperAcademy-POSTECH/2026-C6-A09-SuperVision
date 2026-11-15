@@ -73,7 +73,8 @@ namespace SuperVision.ExperimentalClimb
             var block = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(block);
             block.SetTexture("_BaseMap", stone);
-            block.SetFloat("_TextureTiling", 1f);
+            // Two repeats per metre halve the apparent grain size on nearby tutorial rocks.
+            block.SetFloat("_TextureTiling", 2f);
             block.SetFloat("_NormalStrength", 0f);
             renderer.SetPropertyBlock(block);
         }

@@ -16,8 +16,9 @@ namespace SuperVision.CourseStart
         Transform help,outline;
         Material helpMaterial,edgeMaterial,haloMaterial;
         float idleSeconds,pulseAge,pulseVelocity;
+        float outlineOpacity,outlineVelocity;
         bool disposed;
-        // Fixed white silhouette and halo; preserve the existing pulse opacity.
+        // Solid white core; only the soft outer halo breathes during idle.
         public static Color GlowColor => Color.white;
         // The same fixture can be verified in Edit Mode without delayed-destruction errors.
         static void Release(UnityEngine.Object value){
@@ -92,11 +93,16 @@ namespace SuperVision.CourseStart
             // The breathing phase stops immediately; the remaining light eases out.
             if(dt>0)PulseStrength=Mathf.SmoothDamp(PulseStrength,target,ref pulseVelocity,.18f,Mathf.Infinity,dt);
             if(!IsPulsing && PulseStrength<.0001f) {PulseStrength=0;pulseVelocity=0;}
-            outline.gameObject.SetActive(PulseStrength>.0001f);
+            // Core visibility follows interaction, not the breathing pulse. Once revealed,
+            // alpha=1 prevents the grass colour from bleeding into the white silhouette.
+            if(dt>0)outlineOpacity=Mathf.SmoothDamp(outlineOpacity,IsPulsing?1:0,ref outlineVelocity,.18f,Mathf.Infinity,dt);
+            if(IsPulsing && outlineOpacity>.9999f){outlineOpacity=1;outlineVelocity=0;}
+            if(!IsPulsing && outlineOpacity<.0001f){outlineOpacity=0;outlineVelocity=0;}
+            outline.gameObject.SetActive(outlineOpacity>.0001f || PulseStrength>.0001f);
             var glow=GlowColor;
-            edgeMaterial.SetColor("_Color",new Color(glow.r,glow.g,glow.b,.90f*PulseStrength));
+            edgeMaterial.SetColor("_Color",new Color(glow.r,glow.g,glow.b,outlineOpacity));
             haloMaterial.SetColor("_Color",new Color(glow.r,glow.g,glow.b,.18f*PulseStrength));
-            edgeMaterial.SetFloat("_Width",Mathf.Lerp(.0012f,.0025f,PulseStrength));
+            edgeMaterial.SetFloat("_Width",.0025f);
             haloMaterial.SetFloat("_Width",Mathf.Lerp(.003f,.005f,PulseStrength));
             if(!waiting) {SetWaiting(false);return;}
             HelpOpacity=Mathf.SmoothStep(0,1,Mathf.Clamp01((waitingAge-HelpDelay)/HelpFadeSeconds));

@@ -65,3 +65,7 @@ The selected-colour swatch in IMG_0087.PNG was sampled as RGB (227,104,85), #E36
 ## Fixed white outline (2026-11-15)
 
 Changed the runtime silhouette/halo and shader default from coral #E36855 to white #FFFFFF. Pulse timing, opacity, outline widths, hand/touch dimming, floating and rotation behavior are unchanged. No colour picker was added.
+
+## Solid white core and soft halo (2026-11-15)
+
+The idle inner silhouette now settles at opaque white alpha 1 and fixed 2.5mm width, independently of the breathing cycle. Only the soft outer halo retains the 1.5s pulse and existing opacity/width animation. The one-second idle gate, smooth hand-approach/departure dimming, floating and rotation are retained. No scene exposure, tone mapping or global bloom settings were changed; device appearance still needs verification.

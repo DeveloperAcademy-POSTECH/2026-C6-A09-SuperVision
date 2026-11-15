@@ -88,6 +88,19 @@ public static class TitleAmplificationChecks
                     }
                 }
                 controller.Pause();
+                if (stage == 0)
+                {
+                    var run = view.ClimbRun;
+                    var entry = controller.EntrySequence;
+                    Check(run.Rope == null, "Initial checkpoint is before rope checkpoints");
+                    run.MovingRoot.localPosition = Vector3.up;
+                    controller.HandleCommand(14);
+                    Check(controller.CurrentPhase == DevelopmentCourseController.Phase.Playing &&
+                        view.ClimbRun == run && controller.EntrySequence == entry &&
+                        run.MovingRoot.localPosition == Vector3.zero && run.Motor.Height == 0,
+                        "Initial checkpoint resumes the same course at its start without replaying diorama");
+                    controller.Pause();
+                }
                 Check(amp.SetRequestedEnabled(true) && !amp.RequestedEnabled, "Pause setting cannot override title off");
                 if (stage == 0)
                 {

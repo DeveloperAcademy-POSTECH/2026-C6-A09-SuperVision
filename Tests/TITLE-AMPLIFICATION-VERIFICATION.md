@@ -48,3 +48,11 @@ UI와 네이티브 설정 읽기 모두 기존 `DYNO_DEVELOPMENT_LAUNCHER` 조�
 - visionOS27 Simulator에서 실제 `GameSnapshot`·`DevelopmentPausePanel`·고정 값 창 선언과 최종 배치 코드를 사용한 별도 미리보기를 실행했다. 같은 실행의 동일 cue를 기준으로 이전188pt와 새428pt 배치 요청을 비교했고, 타이머·버튼·손잡이가 크기를 유지하며 조금 오른쪽으로 옮겨짐을 캡처/영상으로 직접 확인했다. 상태는 phase3/환경 준비 완료를 미리 지정했고 오디오·복구 서비스는 대체했다. Unity 게임 전체 실행·직접 일시정지 클릭·실제 손/양안 착용 검증이 아니다.
 - 화면 근거: 같은 폴더의 `timer-before.png`, `timer-after.png`, `timer-right-preview.mp4`(약14초). 비교를 위해 미리보기에서 타이머를 닫았다 다시 열며 실제 게임에 비교 전환은 포함하지 않는다.
 - 이 배치 변경은 PR #198에 추가했다. 사용자 설치 요청 후 `d715e5d`의 Debug 개발 서명을 검증하고 Vision Pro에 **DYNO Amp 197 / dev.supervision.amplification197 / 1.0 (20261115.19703)** 업데이트 설치를 완료했다. 설치 성공과 기기 앱 목록의 새 빌드 번호를 모두 확인했다. 근거는 위 폴더의 `install.json`, `installed-app.json`, `build-result.json`이다. 새 배치의 실손·착용 체감은 사용자 확인 대기다. 게임 시작 직후 홀드 선노출은 계속 후속 수정 대상으로 보류한다.
+
+
+## 2026-11-15 타이틀 간격·메뉴 순서·최초 체크포인트
+
+- 타이틀 세 옵션을 제목 위/스위치 아래로 묶고 항목 간28pt·내부12pt 여백을 적용했다. 기존 설정과 접근성 제목을 유지한다.
+- 일시정지 버튼은 기존 문구로 이어하기→체크포인트부터→처음부터→그만하기 순이다. 체크포인트부터는 초기에도 표시하며 로프 체크포인트가 없으면 현재 코스의 출발 위치로 복귀한다. 디오라마를 다시 시작하지 않고 기존 코스를 재개한다. 로프 이후 복귀는 기존 경로를 사용한다.
+- 실제 Controller의 TitleAmplificationChecks에서 초기 로프 부재·이동 root 주입 후 명령14·동일 코스/진입 객체 유지·root 및 모터 높이0·Playing 재개를 확인했다. 기존 진입/재시작/타이틀/증폭 검사도 exit0으로 통과했다. 로그 checkpoint-start.log의 Unity Search 색인 예외는 제품 경로와 별개다. Swift 구문·diff 검사 통과.
+- 간격 변경과 문구 정정 전 메뉴는 Device Debug/Release 빌드·서명 및 DYNO Amp197 build20261115.19704 설치/기기 앱 목록 확인을 완료했다(ui-install.json, ui-installed-app.json). 최신 문구 복구·초기 체크포인트 변경은 이 설치본에 없으며 새 전체 앱 빌드·실기기 설치/착용 검증 전이다.

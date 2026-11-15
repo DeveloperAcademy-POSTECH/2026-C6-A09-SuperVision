@@ -151,10 +151,19 @@ private struct GameSpaceReadiness {
                         Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
                             .buttonStyle(.borderedProminent)
                             .disabled(opening || authorizationBlocksLaunch)
-                        HStack {
-                            Toggle("잔디 끄기", isOn: $hideGrass)
-                            Toggle("나무 끄기", isOn: $hideTrees)
-                            Toggle("증폭 끄기", isOn: $disableAmplification)
+                        HStack(spacing: 28) {
+                            VStack(spacing: 12) {
+                                Text("잔디 끄기")
+                                Toggle("잔디 끄기", isOn: $hideGrass).labelsHidden()
+                            }
+                            VStack(spacing: 12) {
+                                Text("나무 끄기")
+                                Toggle("나무 끄기", isOn: $hideTrees).labelsHidden()
+                            }
+                            VStack(spacing: 12) {
+                                Text("증폭 끄기")
+                                Toggle("증폭 끄기", isOn: $disableAmplification).labelsHidden()
+                            }
                         }.disabled(pending || opening)
                         Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
                             AppAudio.shared.playButton()

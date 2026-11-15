@@ -246,9 +246,9 @@ fileprivate struct DevelopmentGameMenu: View {
                 VStack(spacing: 12) {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
-                    action("그만하기", "stop.fill", 5)
-                    if game.ropePhase > 0 { action("체크포인트부터", "flag", 14) }
+                    action("체크포인트부터", "flag", 14)
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
+                    action("그만하기", "stop.fill", 5)
                     Divider().padding(.vertical, 16)
                     if personalized {
 #if DYNO_DEVELOPMENT_LAUNCHER

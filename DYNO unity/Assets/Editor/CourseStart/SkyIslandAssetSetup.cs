@@ -21,7 +21,7 @@ public static class SkyIslandAssetSetup
             material.SetTexture("_BaseMap",AssetDatabase.LoadAssetAtPath<Texture2D>(folder+name+"_BaseColor.png"));
             material.SetTexture("_BumpMap",AssetDatabase.LoadAssetAtPath<Texture2D>(folder+name+"_Normal.png"));
             material.EnableKeyword("_NORMALMAP");material.SetFloat("_Smoothness",.12f);
-            SuperVision.CourseStart.SkyIslandBackdrop.ConfigureFadeMaterial(material);
+            SuperVision.CourseStart.SkyIslandBackdrop.ConfigureFadeMaterial(material, writesDepth: false);
             EditorUtility.SetDirty(material);
             var root=new GameObject(name);
             try{

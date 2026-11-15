@@ -113,28 +113,48 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
             }
             foreach (int count in modelCounts) Require(count == 4, "Four instances per supplied model");
             Require(root.GetComponentsInChildren<Collider>(true).Length == 0, "No colliders");
+            var depthShader = Resources.Load<Shader>("SkyIslandDepth");
+            Require(depthShader != null && !ShaderUtil.ShaderHasError(depthShader), "Depth shader compiles");
+            foreach (var r in renderers) Require(r.sharedMaterial.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"), "Fade shader variant referenced by authored material");
             var source = renderers[0].sharedMaterial;
             var sourceColor = source.GetColor("_BaseColor");
             var sourceQueue = source.renderQueue;
             var sourceSurface = source.GetFloat("_Surface");
             background.SetAscent(0);
             foreach (var r in renderers) Require(!r.enabled, "Hidden in forest");
+            var depths = Array.FindAll(root.GetComponentsInChildren<Renderer>(), r => r.sharedMaterial.shader == depthShader);
+            Require(depths.Length == renderers.Length, "One depth renderer per island");
+            foreach (var r in depths)
+            {
+                Require(!r.enabled, "No invisible depth in forest");
+                Require(r.sharedMaterial.renderQueue > 2980 && r.sharedMaterial.renderQueue < source.renderQueue, "Depth between panorama and colour");
+                Require(r.GetComponent<MeshFilter>().sharedMesh == r.transform.parent.GetComponent<MeshFilter>().sharedMesh, "Depth and colour share mesh");
+                Require(r.transform.localPosition == Vector3.zero && r.transform.localRotation == Quaternion.identity && r.transform.localScale == Vector3.one, "Matching depth transform");
+            }
             background.SetAscent(.5f);
             Require(background.Opacity == 0, "Hidden before sky reveal");
             background.SetAscent(.725f);
             Require(Mathf.Abs(background.Opacity - .5f) < .001f, "Half fade");
-            foreach (var r in renderers) Require(r.enabled, "Visible during fade");
+            foreach (var r in renderers)
+            {
+                Require(r.enabled, "Visible during fade");
+                Require(r.sharedMaterial.GetFloat("_ZWrite") == 1, "Colour depth remains enabled");
+                Require(Mathf.Abs(r.sharedMaterial.GetColor("_BaseColor").a - .5f) < .001f, "Half alpha preserved");
+            }
+            foreach (var r in depths) Require(r.enabled, "Nearest-surface depth before fade colour");
             var instance = renderers[0].sharedMaterial;
             background.SetAscent(1);
             Require(background.Opacity == 1 && instance.GetColor("_BaseColor").a == 1, "Full reveal");
+            foreach (var r in depths) Require(!r.enabled, "Extra depth draw disabled at full reveal");
             background.SetAscent(.8f);
             background.SetAscent(1);
             Require(instance == renderers[0].sharedMaterial, "No repeated material allocation");
             Require(source.GetColor("_BaseColor") == sourceColor && source.renderQueue == sourceQueue && source.GetFloat("_Surface") == sourceSurface, "Shared material unchanged");
             background.SetAscent(0);
-            foreach (var r in renderers) Require(!r.enabled, "Reset hides all islands");
+            foreach (var r in root.GetComponentsInChildren<Renderer>()) Require(!r.enabled, "Reset hides colour and depth");
+            Require(root.GetComponentsInChildren<Renderer>().Length == renderers.Length * 2, "Repeated fades do not add renderers");
             foreach (var scene in EditorBuildSettings.scenes) Require(!scene.path.Contains("SkyIsland"), "No preview scene in builds");
-            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 12 islands, 360 coverage, safe distance/dome bounds, 4 per model, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes");
+            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 12 islands, 360 coverage, safe distance/dome bounds, 4 per model, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
         }
         finally { DestroyImmediate(root); }
         var window = CreateInstance<SkyIslandLayoutPreview>();

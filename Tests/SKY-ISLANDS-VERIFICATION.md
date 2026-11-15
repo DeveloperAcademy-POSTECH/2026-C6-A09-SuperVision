@@ -46,3 +46,16 @@ Prefab Mode에서 섬 루트의 Transform만 바꾸면 모델 재가공은 필�
 - 기존 `python3 Tests/check_forest_visibility_optimization.py`는 숲 바위 occlusion 설정 검사에서 실패한다.
   수정 전 HEAD 파일들을 사용해도 동일하게 실패함을 재현했다. 이번 작업에서 이 Scene이나 기존 검사 조건은 변경하지 않았다.
 - visionOS 전체 빌드, 실제 게임의 전환 통합 실행, Vision Pro 가독성·겹침·성능은 미검증.
+
+## 깊이 렌더링 수정 (2026-11-14)
+
+- 완전 표시 후에도 Transparent/ZWrite Off였던 회귀를 재현했다. 세 모델 모두 뒤쪽 삼각형이 앞쪽을 덮어 보였다.
+- `SkyIslandBackdrop`은 실행 중 자신이 소유한 색 재질에 ZWrite On을 적용한다. URP가 검증하는 원본 투명 재질과 분리한다.
+- 페이드 중에는 같은 Mesh와 Transform을 공유하는 `SkyIslandDepth`가 가장 가까운 면의 깊이를 먼저 기록한다. 그 뒤 기존 URP Lit 색상·Normal Map·알파를 적용한다.
+- 깊이 패스는 panorama(2980) 뒤, 섬 색상(3000) 앞인 2990에서 실행한다. 색을 그리지 않으며 XR instancing/stereo 매크로를 사용한다.
+- 숨김/초기화 때 깊이 렌더러도 비활성화한다. 완전 표시 상태에서는 추가 깊이 그리기를 끄고 색 패스만 깊이를 기록한다.
+- 12개 배치, 표시 시점, 원본 FBX/PNG/EXR, Scene 및 게임 판정은 변경하지 않았다.
+- `Tools > SuperVision > Sky Islands > Verify depth and fade rendering`: 기존 깨짐 재현 / 실제 수정의 50% 페이드 / 완전 표시를 세 모델 모두 동일 카메라·조명으로 캡처했다. 삼각형 깨짐 제거와 페이드 유지 확인.
+- 기존 배치·페이드 검사에 깊이 shader 오류, queue 순서, 공유 mesh·동일 transform, 숨김/재설정 시 깊이 비활성화, 반복 전환 시 렌더러 수 유지 검사를 추가했고 Unity Editor에서 통과했다.
+- 진단용 `HOLD TEST` 글씨 중첩은 별도 현상으로 이번 수정에 포함하지 않았다.
+- 기존 Xcode export는 갱신하지 않았다. visionOS 전체 재빌드 및 Vision Pro의 양안 표시·성능은 후속 실기기 확인이 필요하다.

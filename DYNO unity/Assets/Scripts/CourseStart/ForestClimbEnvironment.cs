@@ -291,9 +291,10 @@ namespace SuperVision.CourseStart
             floorTerrain = visualRoot.GetComponentInChildren<Terrain>(true);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
             treeInstances = visualRoot.GetComponentsInChildren<DYNOCameraTreeInstances>(true);
-            foreach (var name in new[] { "tree_01_fuller", "tree_02" }) {
-                var tree = visualRoot.transform.Find(name);
-                if (tree != null) foreach (var renderer in tree.GetComponentsInChildren<Renderer>(true)) treeRenderers.Add(renderer);
+            foreach (Transform tree in visualRoot.transform) {
+                if (!tree.name.StartsWith("tree_01_fuller", System.StringComparison.Ordinal) &&
+                    !tree.name.StartsWith("tree_02", System.StringComparison.Ordinal)) continue;
+                foreach (var renderer in tree.GetComponentsInChildren<Renderer>(true)) treeRenderers.Add(renderer);
             }
             if (floorTerrain != null) { originalTreeDistance = floorTerrain.treeDistance; originalDetailDistance = floorTerrain.detailObjectDistance; }
 #endif

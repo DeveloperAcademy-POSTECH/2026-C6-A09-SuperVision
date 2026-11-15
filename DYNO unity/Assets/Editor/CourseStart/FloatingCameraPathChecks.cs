@@ -37,13 +37,22 @@ public static class FloatingCameraPathChecks
                 Near(path.X, targetX, "Face interior stays vertical");
                 path.Reset();
                 Near(path.X, 0, "Checkpoint clears lateral progress");
+                float slope = Mathf.Abs(targetX / (entry - exit));
+                foreach (float extra in new[] { 0f, (entry - exit) * .5f, entry - exit - .0001f, entry - exit + .0001f, 1f })
+                {
+                    path.Reset();
+                    path.Advance(a.First + a.Count - 1, 0, exit + extra);
+                    path.Advance(b.First + 1, exit + extra, exit + extra + .001f);
+                    Near(path.X, Mathf.MoveTowards(0, targetX, .001f * slope), "Over-pull must not steepen the connection");
+                }
+                path.Reset();
                 // The motor can resume above an entry after a vertical jump.
                 path.Advance(b.First + 1, entry + 1, entry + 1.01f);
-                Near(path.X, Mathf.MoveTowards(0, targetX, .01f), "Post-jump pull is continuous");
+                Near(path.X, Mathf.MoveTowards(0, targetX, .01f * slope), "Post-jump pull is continuous");
                 path.Advance(b.First + 1, entry + 1.01f, entry + 2);
                 Near(path.X, targetX, "Post-jump pull converges");
                 path.Advance(a.First, entry + 2, entry + 2.01f);
-                Near(path.X, Mathf.MoveTowards(targetX, 0, .01f), "Earlier face regrab is continuous");
+                Near(path.X, Mathf.MoveTowards(targetX, 0, .01f * slope), "Earlier face regrab is continuous");
             }
             Debug.Log("FLOATING_CAMERA_PATH_PASS vertical/diagonal/skip/regrab/jump-resume/checkpoint");
             EditorApplication.Exit(0);

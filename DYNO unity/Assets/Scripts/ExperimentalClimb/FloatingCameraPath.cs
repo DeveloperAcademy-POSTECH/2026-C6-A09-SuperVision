@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace SuperVision.ExperimentalClimb
 {
-    // Like the maker, vertical progress comes from the accepted pull and steers toward
-    // the acquired face's entry. Jump height is supplied by the motor on the next pull.
+    // Accepted vertical pull advances laterally at the authored connection slope.
     public sealed class FloatingCameraPath
     {
         readonly FloatingDemoCourse course;
@@ -15,28 +14,37 @@ namespace SuperVision.ExperimentalClimb
         {
             this.course = course;
             origin = course.Faces[0].PathStart;
+            Reset();
         }
 
-        public void Reset() => X = 0;
+        FloatingClimbFace activeFace;
+        float lateralPerRise;
+
+        public void Reset()
+        {
+            X = 0;
+            activeFace = course.Faces[0];
+            lateralPerRise = 0;
+        }
 
         public void Advance(int hold, float before, float after)
         {
             float rise = after - before;
             if (rise <= 0) return;
             var face = course.FaceFor(hold);
-            Vector2 entry = face.PathStart - origin;
-            float remaining = entry.y - before;
-            if (remaining > 0)
+            if (face != activeFace)
             {
-                float transition = Mathf.Min(rise, remaining);
-                X = Mathf.Lerp(X, entry.x, transition / remaining);
+                var earlier = face.First > activeFace.First ? activeFace : face;
+                var later = face.First > activeFace.First ? face : activeFace;
+                Vector2 connection = later.PathStart - earlier.PathEnd;
+                // Keep the authored connection slope even after over-pulling or jumping.
+                // A zero-height connection uses a finite 1:1 recovery rather than a snap.
+                lateralPerRise = Mathf.Abs(connection.y) > .00001f
+                    ? Mathf.Abs(connection.x / connection.y) : 1f;
+                activeFace = face;
             }
-            else
-            {
-                // A jump or a long pull may pass the entry height. Resume smoothly
-                // toward whichever face is actually held, including a skipped first grip.
-                X = Mathf.MoveTowards(X, entry.x, rise);
-            }
+            float targetX = face.PathStart.x - origin.x;
+            X = Mathf.MoveTowards(X, targetX, rise * lateralPerRise);
         }
     }
 }

@@ -45,6 +45,7 @@ namespace SuperVision.ReachAmplification
         ExperimentalClimbRun run;
         readonly float[] output = new float[4];
         float[] centers = new float[0], radii = new float[0];
+        readonly System.Collections.Generic.List<Vector3> pickupCentres = new System.Collections.Generic.List<Vector3>();
         float nextHoldSync;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         int lastHeld = -1;
@@ -238,7 +239,9 @@ namespace SuperVision.ReachAmplification
         {
             var eligible=new System.Collections.Generic.List<int>();
             for(int n=0;n<run.Count;n++)if(run.Holds[n]!=null&&run.Holds[n].gameObject.activeInHierarchy&&(!(run.Layout is PersonalizedCourse p)||p.IsAvailable(n)))eligible.Add(n);
-            int count=eligible.Count;
+            // Gap items are reach targets too: the paretic glove is amplified toward them like a hold.
+            pickupCentres.Clear(); run.CopyActivePickupCentres(pickupCentres);
+            int count=eligible.Count+pickupCentres.Count;
             if (centers.Length != count * 3) { centers = new float[count * 3]; radii = new float[count]; }
             int i=0;
             foreach(int n in eligible) {
@@ -246,6 +249,10 @@ namespace SuperVision.ReachAmplification
                 var local=run.Layout[n].position-Vector3.up*run.Motor.Height+(run.Summit?.Offset??Vector3.zero);
                 var p=ToMeasurement(run.transform.TransformPoint(local));
                 centers[i*3]=p.x;centers[i*3+1]=p.y;centers[i*3+2]=p.z;radii[i]=HoldRadius;i++;
+            }
+            foreach(var world in pickupCentres) {
+                var p=ToMeasurement(world);
+                centers[i*3]=p.x;centers[i*3+1]=p.y;centers[i*3+2]=p.z;radii[i]=FloatingDemoCourse.PickupDiameter*.5f;i++;
             }
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_ReachAmpSetHolds(centers, radii, count);

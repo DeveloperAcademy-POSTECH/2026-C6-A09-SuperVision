@@ -16,7 +16,18 @@ namespace SuperVision.CourseStart
         Transform help,outline;
         Material helpMaterial,edgeMaterial,haloMaterial;
         float idleSeconds,pulseAge,pulseVelocity;
+        float outlineOpacity,outlineVelocity;
         bool disposed;
+        // Solid white core; only the soft outer halo breathes during idle.
+        public static Color GlowColor => Color.white;
+        // The same fixture can be verified in Edit Mode without delayed-destruction errors.
+        static void Release(UnityEngine.Object value){
+            if(value==null)return;
+#if UNITY_EDITOR
+            if(!Application.isPlaying){DestroyImmediate(value);return;}
+#endif
+            Destroy(value);
+        }
 
         public void Initialize(MountainMapSceneView sceneMap)
         {
@@ -36,7 +47,7 @@ namespace SuperVision.CourseStart
 
             help=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             help.name="Diorama touch help";
-            var collider=help.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
+            var collider=help.GetComponent<Collider>();collider.enabled=false;Release(collider);
             help.SetParent(transform,false);
             help.localScale=new Vector3(.32f,.0512f,1);
             helpMaterial=new Material(Resources.Load<Shader>("MinimapCallout")) {
@@ -82,11 +93,16 @@ namespace SuperVision.CourseStart
             // The breathing phase stops immediately; the remaining light eases out.
             if(dt>0)PulseStrength=Mathf.SmoothDamp(PulseStrength,target,ref pulseVelocity,.18f,Mathf.Infinity,dt);
             if(!IsPulsing && PulseStrength<.0001f) {PulseStrength=0;pulseVelocity=0;}
-            outline.gameObject.SetActive(PulseStrength>.0001f);
-            var lime=new Color(.78f,.96f,.38f);
-            edgeMaterial.SetColor("_Color",new Color(lime.r,lime.g,lime.b,.90f*PulseStrength));
-            haloMaterial.SetColor("_Color",new Color(lime.r,lime.g,lime.b,.18f*PulseStrength));
-            edgeMaterial.SetFloat("_Width",Mathf.Lerp(.0012f,.0025f,PulseStrength));
+            // Core visibility follows interaction, not the breathing pulse. Once revealed,
+            // alpha=1 prevents the grass colour from bleeding into the white silhouette.
+            if(dt>0)outlineOpacity=Mathf.SmoothDamp(outlineOpacity,IsPulsing?1:0,ref outlineVelocity,.18f,Mathf.Infinity,dt);
+            if(IsPulsing && outlineOpacity>.9999f){outlineOpacity=1;outlineVelocity=0;}
+            if(!IsPulsing && outlineOpacity<.0001f){outlineOpacity=0;outlineVelocity=0;}
+            outline.gameObject.SetActive(outlineOpacity>.0001f || PulseStrength>.0001f);
+            var glow=GlowColor;
+            edgeMaterial.SetColor("_Color",new Color(glow.r,glow.g,glow.b,outlineOpacity));
+            haloMaterial.SetColor("_Color",new Color(glow.r,glow.g,glow.b,.18f*PulseStrength));
+            edgeMaterial.SetFloat("_Width",.0025f);
             haloMaterial.SetFloat("_Width",Mathf.Lerp(.003f,.005f,PulseStrength));
             if(!waiting) {SetWaiting(false);return;}
             HelpOpacity=Mathf.SmoothStep(0,1,Mathf.Clamp01((waitingAge-HelpDelay)/HelpFadeSeconds));
@@ -110,11 +126,11 @@ namespace SuperVision.CourseStart
             disposed=true;
             SetWaiting(false);
             if(outline!=null)outline.gameObject.SetActive(false);
-            if(outline!=null)Destroy(outline.gameObject);
-            if(help!=null)Destroy(help.gameObject);
-            if(helpMaterial!=null)Destroy(helpMaterial);
-            if(edgeMaterial!=null)Destroy(edgeMaterial);
-            if(haloMaterial!=null)Destroy(haloMaterial);
+            if(outline!=null)Release(outline.gameObject);
+            if(help!=null)Release(help.gameObject);
+            if(helpMaterial!=null)Release(helpMaterial);
+            if(edgeMaterial!=null)Release(edgeMaterial);
+            if(haloMaterial!=null)Release(haloMaterial);
         }
         void OnDestroy()=>Dispose();
     }

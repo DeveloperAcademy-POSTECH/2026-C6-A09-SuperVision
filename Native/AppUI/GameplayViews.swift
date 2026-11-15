@@ -97,56 +97,18 @@ struct GamePreparationPanel: View {
 private let gameClock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 private let olive = Color(red: 0.36, green: 0.42, blue: 0.20)
 
+// Keep the legacy scene ID so restored windows from older builds can close.
+// The current timer and pause control are rendered by WristPauseHUD in Unity.
 struct DevelopmentPausePanel: View {
-    @Environment(\.openWindow) private var openWindow
-    @State private var game = GameSnapshot()
-    @State private var appeared = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().stroke(.white.opacity(0.18), lineWidth: 3)
-                Circle().trim(from: 0, to: min(1, max(0, game.remaining / game.duration)))
-                    .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.1), value: game.remaining)
-                Text(game.time).font(.system(size: 22, weight: .semibold)).monospacedDigit()
-                    .contentTransition(.opacity)
-                    .animation(.easeInOut(duration: 0.12), value: game.time)
-                if game.checkpointFlag {
-                    Image(systemName: "flag.fill").font(.caption).offset(y: -24)
-                        .accessibilityLabel("체크포인트 저장")
-                        .transition(.opacity)
-                }
-                if game.resting {
-                    Image(systemName: "pause.fill").font(.caption).offset(y: 24)
-                        .transition(.opacity.combined(with: .scale))
-                }
-            }.animation(.easeOut(duration: 0.18), value: game.checkpointFlag)
-                .scaleEffect(game.resting && !reduceMotion ? 1.08 : 1)
-                .animation(.easeInOut(duration: 0.25), value: game.resting)
-                .frame(width: 116, height: 116).padding(36)
-                .glassBackgroundEffect()
-            Button {
-                if DevelopmentPausePolicy.canPause(game.phase) { playedGameCommand(4) }
-                else if !UserDefaults.standard.bool(forKey: "DYNO.Development.menuPresent") {
-                    AppAudio.shared.playButton()
-                    openWindow(id: "development-game-menu", value: "development-game-menu")
-                }
-            } label: {
-                Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity).padding(.vertical, 10)
-            }.buttonStyle(.plain).glassBackgroundEffect(in: .capsule)
-                .disabled(!DevelopmentPausePolicy.canInteract(game.phase))
-        }.foregroundStyle(.white).frame(width: 188)
-            .opacity(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady) ? 1 : 0)
-            .allowsHitTesting(DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
-            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.25),
-                       value: DevelopmentPausePolicy.isVisible(game.phase, environmentReady: game.environmentReady))
-            .opacity(appeared ? 1 : 0)
-            .onAppear { withAnimation(.easeInOut(duration: 0.25)) { appeared = true } }
-            .persistentSystemOverlays(.visible)
-            .modifier(DevelopmentLaunchRecovery(windowID: "development-pause"))
-            .onReceive(gameClock) { _ in game = GameSnapshot() }
+    @Environment(\.dismissWindow) private var dismissWindow
 
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .persistentSystemOverlays(.hidden)
+            .onAppear { dismissWindow(id: "development-pause") }
     }
 }
 
@@ -177,7 +139,7 @@ struct DevelopmentGameCueWindow: View {
     @Environment(\.dismissWindow) private var dismissWindow
     var body: some View {
         Group {
-            if [2, 9, 7].contains(game.phase) {
+            if [2, 7, 9].contains(game.phase) {
                 DevelopmentGameMenu(game: game, cuesOnly: true)
                     .frame(width: 520, height: 180)
                     .glassBackgroundEffect()
@@ -190,7 +152,7 @@ struct DevelopmentGameCueWindow: View {
             .modifier(DevelopmentLaunchRecovery(windowID: "development-cue"))
             .onReceive(gameClock) { _ in
                 game = GameSnapshot()
-                if game.phase == 1 { dismissWindow(id: "development-cue") }
+                if ![2, 7, 9].contains(game.phase) { dismissWindow(id: "development-cue") }
             }
     }
 }

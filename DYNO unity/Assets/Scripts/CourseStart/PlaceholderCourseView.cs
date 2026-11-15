@@ -16,6 +16,8 @@ namespace SuperVision.CourseStart
         public Material material;
         public Material gloveMaterial;
         public GameObject holdPrefab;
+        // Optional gap items (Prefabs/Pickups). Missing prefabs simply place nothing.
+        public GameObject timePickupPrefab, scorePickupPrefab;
         public GameObject leftGlovePrefab, rightGlovePrefab;
         public VirtualGlovePresenter Gloves { get; private set; }
         public SuperVision.ReachAmplification.ReachAmplificationLink Amplification { get; private set; }
@@ -30,6 +32,9 @@ namespace SuperVision.CourseStart
         public bool showDevelopmentWall;
         public CliffStyle cliffStyle = new CliffStyle();
         public ClimbGroundStyle groundStyle = new ClimbGroundStyle();
+        [Tooltip("Visual footing width in metres, independent of the descending scenery.")]
+        public float userFootplateWidth=1.2f, userFootplateSurfaceOffset=.02f;
+        UserFootplate userFootplate;
         public ClimbBackdropView Backdrop { get; private set; }
         [Tooltip("Designer-authored forest scene loaded additively for each climbing course.")]
         public string environmentSceneName = ForestEnvironmentScene.Name;
@@ -156,6 +161,12 @@ namespace SuperVision.CourseStart
             PlacementPose = placement.pose;
             CoursePose = new Pose(coursePosition, placement.pose.rotation);
             content.transform.SetPositionAndRotation(CoursePose.position, CoursePose.rotation);
+            var footplatePrefab=Resources.Load<GameObject>("PlayerMiniDeck");
+            if(footplatePrefab!=null){
+                userFootplate=Instantiate(footplatePrefab).AddComponent<UserFootplate>();
+                userFootplate.Initialize(content.transform,placement.pose.position,GroundWorldY,placement.pose.rotation,
+                    userFootplateWidth,userFootplateSurfaceOffset);
+            }else Debug.LogWarning("PlayerMiniDeck prefab missing; run Tools/SuperVision/Bake user MiniDeck.");
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);
             var wall = new GameObject("Procedural cliff");
@@ -163,7 +174,9 @@ namespace SuperVision.CourseStart
             Backdrop = wall.AddComponent<ClimbBackdropView>();
             climbRun = content.AddComponent<ExperimentalClimbRun>();
             climbRun.estimatedShoulderDrop=estimatedShoulderDrop;
+            climbRun.pickupPrefabs = new[] { timePickupPrefab, scorePickupPrefab };
             climbRun.Initialize(holdPrefab, scenery, layout, cliffStyle.mountOverlap);
+            if(userFootplate!=null)userFootplate.Bind(climbRun);
             if(measuredHand>=0)climbRun.AffectedHand=measuredHand;
             if(layout is PersonalizedCourse personalized)content.AddComponent<ChallengePresentation>().Initialize(climbRun,personalized,material);
             // The additive forest has no camera, AR session or XR Origin.
@@ -242,6 +255,7 @@ namespace SuperVision.CourseStart
         public void SetFloorReveal(float value)
         {
             floorReveal = Mathf.Clamp01(value);
+            if(userFootplate!=null)userFootplate.SetVisible(floorReveal>.001f);
             forestEnvironment?.SetFloorReveal(floorReveal);
         }
 
@@ -403,6 +417,8 @@ namespace SuperVision.CourseStart
             floorReveal = cliffReveal = holdReveal = environmentReveal = 0;
             if (Gloves != null) { Gloves.enabled = false; Gloves = null; }
             Amplification = null; // destroyed with content; OnDestroy resets the Swift amplifier
+            if(userFootplate!=null)userFootplate.SetVisible(false);
+            userFootplate=null;
             Destroy(content); content = null; Backdrop = null; forestEnvironment=null;EnvironmentRoot=null;
         }
 

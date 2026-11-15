@@ -17,6 +17,7 @@ namespace SuperVision.CourseStart
         float musicGain=1f;
         AudioClip ropeMusic;
         float effectsVolume = 1f;
+        public float EffectsVolume => effectsVolume;
 
         void Awake()
         {

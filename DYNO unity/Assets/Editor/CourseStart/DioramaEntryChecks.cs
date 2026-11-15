@@ -28,6 +28,12 @@ public static class DioramaEntryChecks
     static DioramaEntryChecks(){if(SessionState.GetBool(Key,false))EditorApplication.update+=Tick;}
     public static void Run()
     {
+        Check(DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.forward,Vector3.forward,12),"Facing model accepted");
+        Check(!DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.forward,Vector3.back,12),"Behind head rejected");
+        Check(!DioramaEntrySequence.FacingPoint(Vector3.zero,Vector3.zero,Vector3.forward,12),"Invalid forward rejected");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(0,.012f,2.8f))<.00001f,"Floating starts without a jump");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(.7f,.012f,2.8f)-.012f)<.00001f,"Floating reaches the configured amplitude");
+        Check(Mathf.Abs(DioramaEntrySequence.FloatingOffset(2.8f,.012f,2.8f))<.00001f,"Floating is periodic");
         UnityEditor.Build.Profile.BuildProfile.SetActiveBuildProfile(null);
         EditorBuildSettings.scenes=ForestEnvironmentSceneSetup.MainAndForestScenes;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
@@ -87,6 +93,8 @@ public static class DioramaEntryChecks
             Check(now<deadline && controller.CurrentPhase!=DevelopmentCourseController.Phase.Error,"Entry stalled: "+scenario+" "+controller.CurrentPhase);
             Check(Vector3.Distance(Camera.main.transform.position,cameraPosition)<.00001f && Quaternion.Angle(Camera.main.transform.rotation,cameraRotation)<.001f,"Entry moved camera");
             var view=controller.courseView;var intro=controller.EntrySequence;var maps=controller.GetComponent<MountainMapPublisher>();
+            if(intro!=null && (intro.CurrentStage==DioramaEntrySequence.Stage.Arriving || intro.CurrentStage==DioramaEntrySequence.Stage.WaitingForTouch))
+                Check(!intro.RockVisual.gameObject.activeSelf,"Floating miniature must have no visible rock pedestal");
             if (scenario == 0 && !maps.enabled && controller.CurrentPhase == DevelopmentCourseController.Phase.Dissolving)
             {
                 if (resumeMapAt == 0) resumeMapAt = now + 8;
@@ -120,12 +128,18 @@ public static class DioramaEntryChecks
                 {
                     waitingSeconds+=Mathf.Max(Time.unscaledDeltaTime,0);
                     float age=waitingSeconds;
+                    if(intro.DeparturePending){
+                        Check(presentation.HelpOpacity==0,"Accepted touch hides the help while waiting for the float boundary");
+                        // An accepted fresh touch remains latched after the hand moves away.
+                        view.ClimbRun.SetSimulatedHands(default,default);
+                        return;
+                    }
                     minimumPulse=Mathf.Min(minimumPulse,presentation.PulseStrength);
                     maximumPulse=Mathf.Max(maximumPulse,presentation.PulseStrength);
                     // Keep one opening idle long enough to observe the real timer and fade.
                     if(scenario==3) {
                         if(age<.95f)Check(presentation.PulseStrength==0,"Outline appeared before one idle second");
-                        if(intro.IsSpinning)Check(!presentation.IsPulsing,"Outline kept breathing during spin");
+                        if(age>1.2f && age<1.9f)Check(presentation.IsPulsing,"Head-only rotation must not suppress idle glow");
                         if(age>2.05f && age<2.15f)Check(presentation.PulseStrength>.01f,"Spin abruptly cut off the outline");
                         if(age>2.55f && age<3.0f)Check(presentation.PulseStrength<.1f,"Outline did not fade during spin");
                         if(age>3.6f && age<4.0f)Check(!presentation.IsPulsing,"Outline resumed before one idle second after spin");
@@ -150,7 +164,7 @@ public static class DioramaEntryChecks
                         var bounds=maps.MapRoot.GetComponent<MountainMapSceneView>().ModelBounds;
                         var point=bounds.center;point.y=bounds.max.y;
                         view.ClimbRun.SetSimulatedHands(Hand(maps.MapRoot.TransformPoint(point)+Vector3.up*.10f,now),default);
-                        if(age>1.9)Check(intro.ProximityTurns>.95f,"Approach did not complete one turn");
+                        if(age>1.9)Check(intro.ProximityTurns>.95f,"Hand approach must complete one turn");
                         return;
                     }
                     if(scenario==0){Debug.Log("INTRO_WAIT_STALE_APPROACH_CANCEL_PASS");Abort(now);return;}

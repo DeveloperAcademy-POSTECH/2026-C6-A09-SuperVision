@@ -18,6 +18,21 @@ namespace SuperVision.CourseStart
         // Scene activation alone still leaves the player looking at the white cover.
         public bool EnvironmentPresented { get; private set; }
         public float RemainingSeconds { get; private set; } = 180;
+        // Star items only; holds and time do not score. Not shown in the HUD.
+        public int Score { get; private set; }
+        // A clock adds its seconds the moment it is touched, never above the session's
+        // starting time; a star adds its points.
+        void TakePickup(int kind, int amount)
+        {
+            if (CurrentPhase != Phase.Playing || amount <= 0) return;
+            if (kind == 0)
+            {
+                float sessionSeconds = courseView != null && courseView.Demo == DemoTerrain.None ? 180 : 300;
+                RemainingSeconds = Mathf.Min(sessionSeconds, RemainingSeconds + amount);
+                if (RemainingSeconds > 10f) timeWarningPlayed = false;
+            }
+            else Score += amount;
+        }
         public int EndReason { get; private set; } // 1=quit, 2=timeout, 3=completed
         public bool SimulatedEnd { get; private set; }
         float endingSeconds;
@@ -185,6 +200,7 @@ namespace SuperVision.CourseStart
         void Awake()
         {
             gameObject.AddComponent<SystemInterruptionObserver>().owner = this;
+            gameObject.AddComponent<WristPauseHUD>().owner = this;
             gameObject.AddComponent<SuperVision.MountainMinimap.MountainMapPublisher>();
             courseAudio = gameObject.AddComponent<ClimbingAudioDirector>();
         }
@@ -302,7 +318,7 @@ namespace SuperVision.CourseStart
             entryTiming.Mark("start-command");
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             PersonalizedExperiment.Status("");
-            RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; EndReason = 0; SimulatedEnd = false;
+            RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; Score = 0; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             pausedFrom=Phase.Playing; preparationPausedSeconds=0;
             EnvironmentPresented = false;
@@ -445,7 +461,7 @@ namespace SuperVision.CourseStart
                 bool built=false;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden;
                 // the finished world is revealed only after the transition cover is opaque.
-                try { courseView.Prepare(placement, measuredHand, preparedPlan, floatingReach);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);built=true; }
+                try { courseView.Prepare(placement, measuredHand, preparedPlan, floatingReach);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);courseView.ClimbRun.PickupTaken+=TakePickup;built=true; }
                 catch(Exception error){PreparationFailed("course-build", "클라이밍 환경을 만들지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", error);}
                 if(!built)yield break;
                 entryTiming.Mark("course-created");

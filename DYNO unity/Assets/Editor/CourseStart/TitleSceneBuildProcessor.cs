@@ -28,6 +28,8 @@ public sealed class TitleSceneBuildProcessor : IProcessSceneWithReport
         if (view.material == null) throw new InvalidOperationException("Preview material missing");
         view.holdPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab");
         if (view.holdPrefab == null) throw new InvalidOperationException("Team hold prefab missing");
+        view.timePickupPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Pickups/TimePickup.prefab");
+        view.scorePickupPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Pickups/ScorePickup.prefab");
         view.environmentSceneName = ForestEnvironmentScene.Name;
         view.cliffStyle.summitRock = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ThirdParty/KenneyNature/rock_largeA.fbx");
         GloveEditorAssets.Configure(view);

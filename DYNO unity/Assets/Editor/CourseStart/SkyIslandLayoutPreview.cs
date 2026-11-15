@@ -93,25 +93,38 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
         {
             var background = root.GetComponent<SkyIslandBackdrop>();
             var renderers = root.GetComponentsInChildren<Renderer>();
-            Require(root.transform.childCount == 12 && renderers.Length == 12, "Twelve islands");
+            Require(root.transform.childCount == 6 && renderers.Length == 6, "Six islands");
             var angles = new System.Collections.Generic.List<float>();
             var modelCounts = new int[3];
+            float minWidth = float.PositiveInfinity, maxWidth = 0;
+            float minApparent = float.PositiveInfinity, maxApparent = 0;
+            float minHeight = float.PositiveInfinity, maxHeight = float.NegativeInfinity;
             foreach (Transform island in root.transform)
             {
                 var p = island.localPosition;
                 float distance = new Vector2(p.x, p.z).magnitude;
                 Require(distance >= 25 && distance + island.localScale.x < 80, "Distant and inside sky dome");
+                float width = island.localScale.x;
+                minWidth = Mathf.Min(minWidth, width); maxWidth = Mathf.Max(maxWidth, width);
+                minApparent = Mathf.Min(minApparent, width / distance); maxApparent = Mathf.Max(maxApparent, width / distance);
+                minHeight = Mathf.Min(minHeight, p.y); maxHeight = Mathf.Max(maxHeight, p.y);
                 angles.Add(Mathf.Repeat(Mathf.Atan2(p.x, p.z) * Mathf.Rad2Deg, 360));
                 for (int i = 0; i < 3; i++)
                     if (island.name.StartsWith("Island_" + (i + 1).ToString("00") + "_")) modelCounts[i]++;
             }
             angles.Sort();
+            float minGap = 360, maxGap = 0;
             for (int i = 0; i < angles.Count; i++)
             {
                 float next = i + 1 < angles.Count ? angles[i + 1] : angles[0] + 360;
-                Require(next - angles[i] <= 60, "360 coverage without large empty sectors");
+                float gap = next - angles[i];
+                minGap = Mathf.Min(minGap, gap); maxGap = Mathf.Max(maxGap, gap);
+                Require(gap <= 120, "Islands distributed around viewer");
             }
-            foreach (int count in modelCounts) Require(count == 4, "Four instances per supplied model");
+            Require(minGap <= 30 && maxGap >= 70, "Clustered and open sectors instead of equal spacing");
+            Require(maxWidth / minWidth >= 4 && maxApparent / minApparent >= 6, "Strong physical and visible size variation");
+            Require(maxHeight - minHeight >= 20, "Varied elevations");
+            foreach (int count in modelCounts) Require(count > 0, "All supplied models represented");
             Require(root.GetComponentsInChildren<Collider>(true).Length == 0, "No colliders");
             var depthShader = Resources.Load<Shader>("SkyIslandDepth");
             Require(depthShader != null && !ShaderUtil.ShaderHasError(depthShader), "Depth shader compiles");
@@ -154,7 +167,7 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
             foreach (var r in root.GetComponentsInChildren<Renderer>()) Require(!r.enabled, "Reset hides colour and depth");
             Require(root.GetComponentsInChildren<Renderer>().Length == renderers.Length * 2, "Repeated fades do not add renderers");
             foreach (var scene in EditorBuildSettings.scenes) Require(!scene.path.Contains("SkyIsland"), "No preview scene in builds");
-            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 12 islands, 360 coverage, safe distance/dome bounds, 4 per model, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
+            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 6 islands, irregular 360 spacing, scale/apparent-size/height variation, safe distance/dome bounds, all 3 models, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
         }
         finally { DestroyImmediate(root); }
         var window = CreateInstance<SkyIslandLayoutPreview>();

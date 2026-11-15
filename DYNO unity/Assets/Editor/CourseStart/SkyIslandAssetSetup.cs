@@ -53,14 +53,15 @@ public static class SkyIslandAssetSetup
         try
         {
             root.AddComponent<SuperVision.CourseStart.SkyIslandBackdrop>();
-            // Irregular spacing and alternating silhouettes avoid a uniform ring of copies.
-            // 0 degrees is course-forward; leave its central corridor clear for holds.
-            var angles = new[] { 28f, 54f, 82f, 112f, 143f, 174f, 202f, 233f, 263f, 293f, 319f, 337f };
-            var distances = new[] { 35f, 58f, 43f, 65f, 39f, 56f, 45f, 68f, 36f, 59f, 44f, 63f };
-            var heights = new[] { 3f, -7f, 8f, 1f, -6f, 12f, 4f, -8f, 9f, -3f, 2f, 14f };
-            var widths = new[] { 9f, 7f, 12f, 8f, 13f, 7f, 10f, 8f, 12f, 7f, 11f, 6f };
-            var yaws = new[] { 25f, 138f, -35f, 74f, 191f, -86f, 46f, 220f, 113f, -12f, 262f, 165f };
-            var models = new[] { 1, 3, 2, 1, 2, 3, 1, 3, 2, 1, 2, 3 };
+            // Six authored placements: two loose pairs and two isolated islands.
+            // Vary apparent size as well as physical scale; avoid an evenly spaced ring.
+            // 0 degrees is course-forward, with the central hold corridor left clear.
+            var angles = new[] { 30f, 51f, 142f, 213f, 236f, 314f };
+            var distances = new[] { 61f, 43f, 64f, 48f, 66f, 35f };
+            var heights = new[] { 12f, -9f, 6f, 15f, -12f, -4f };
+            var widths = new[] { 3f, 7f, 5.5f, 12f, 2.5f, 16f };
+            var yaws = new[] { 27f, 143f, -58f, 216f, 76f, -21f };
+            var models = new[] { 1, 3, 2, 1, 2, 3 };
             for (int i = 0; i < angles.Length; i++)
             {
                 var prefab = Resources.Load<GameObject>("SkyIslands/Island_" + models[i].ToString("00"));
@@ -73,7 +74,7 @@ public static class SkyIslandAssetSetup
                 island.transform.localScale = Vector3.one * widths[i];
             }
             PrefabUtility.SaveAsPrefabAsset(root, path);
-            Debug.Log("SKY_ISLAND_LAYOUT_CREATED: 12 decorative islands around 360 degrees, no course/hold changes");
+            Debug.Log("SKY_ISLAND_LAYOUT_CREATED: 6 decorative islands with irregular spacing and varied sizes, no course/hold changes");
         }
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }

@@ -93,7 +93,11 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
         {
             var background = root.GetComponent<SkyIslandBackdrop>();
             var renderers = root.GetComponentsInChildren<Renderer>();
-            Require(root.transform.childCount == 6 && renderers.Length == 6, "Six islands");
+            Require(root.transform.childCount == 7 && renderers.Length == 7, "Seven islands");
+            var rightIsland = root.transform.Find("Island_02_07");
+            Require(rightIsland != null && Vector3.Distance(rightIsland.localPosition, new Vector3(50, 6, 0)) < .001f,
+                "Additional island fills course-right at 90 degrees without following the head");
+            Require(Vector3.Distance(rightIsland.localScale, Vector3.one * 8) < .001f, "Right island width 8m");
             var angles = new System.Collections.Generic.List<float>();
             var modelCounts = new int[3];
             float minWidth = float.PositiveInfinity, maxWidth = 0;
@@ -167,7 +171,7 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
             foreach (var r in root.GetComponentsInChildren<Renderer>()) Require(!r.enabled, "Reset hides colour and depth");
             Require(root.GetComponentsInChildren<Renderer>().Length == renderers.Length * 2, "Repeated fades do not add renderers");
             foreach (var scene in EditorBuildSettings.scenes) Require(!scene.path.Contains("SkyIsland"), "No preview scene in builds");
-            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 6 islands, irregular 360 spacing, scale/apparent-size/height variation, safe distance/dome bounds, all 3 models, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
+            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 7 islands, additional course-right island, irregular 360 spacing, scale/apparent-size/height variation, safe distance/dome bounds, all 3 models, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
         }
         finally { DestroyImmediate(root); }
         var window = CreateInstance<SkyIslandLayoutPreview>();

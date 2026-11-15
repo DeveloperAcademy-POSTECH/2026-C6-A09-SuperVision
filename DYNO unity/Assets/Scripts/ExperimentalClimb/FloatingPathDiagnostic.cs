@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace SuperVision.ExperimentalClimb
 {
@@ -13,7 +14,11 @@ namespace SuperVision.ExperimentalClimb
         GameObject drawing;
         Transform marker;
         Vector2 origin;
-        Material faceMaterial, pathMaterial, markerMaterial;
+        Material faceMaterial, pathMaterial, markerMaterial, freeMaterial, edgeMaterial, traceMaterial;
+        Mesh corridorMesh;
+        LineRenderer trail, activeBand;
+        readonly List<Vector3> history = new();
+        float previousHeight;
 
         public void Initialize(ExperimentalClimbRun owner, FloatingDemoCourse course)
         {
@@ -25,6 +30,12 @@ namespace SuperVision.ExperimentalClimb
             faceMaterial = new Material(shader) { color = new Color(1, .78f, .12f, .8f) };
             pathMaterial = new Material(shader) { color = new Color(0, 1, .9f, .9f) };
             markerMaterial = new Material(shader) { color = Color.white };
+            freeMaterial = new Material(shader) { color = new Color(0, .85f, .7f, .10f) };
+            edgeMaterial = new Material(shader) { color = new Color(1, .45f, .05f, .16f) };
+            traceMaterial = new Material(shader) { color = new Color(1, .25f, .85f, .95f) };
+            DrawCorridor(course);
+            trail = Line("Actual movement trail", new Vector3[0], traceMaterial, .003f, false);
+            activeBand = Line("Active free width", new Vector3[2], markerMaterial, .002f, false);
             var path = new Vector3[course.Faces.Count * 2];
             for (int i = 0; i < course.Faces.Count; i++)
             {
@@ -53,7 +64,7 @@ namespace SuperVision.ExperimentalClimb
             drawing.SetActive(false);
         }
 
-        void Line(string label, Vector3[] points, Material material, float width, bool loop)
+        LineRenderer Line(string label, Vector3[] points, Material material, float width, bool loop)
         {
             var node = new GameObject(label);
             node.transform.SetParent(drawing.transform, false);
@@ -66,6 +77,56 @@ namespace SuperVision.ExperimentalClimb
             line.loop = loop;
             line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             line.receiveShadows = false;
+            return line;
+        }
+
+        void DrawCorridor(FloatingDemoCourse course)
+        {
+            var vertices = new List<Vector3>();
+            var free = new List<int>();
+            var edges = new List<int>();
+            for (int f = 0; f < course.Faces.Count; f++)
+            {
+                float start = f == 0 ? course.Faces[f].PathStart.y : course.Faces[f - 1].PathEnd.y;
+                float end = course.Faces[f].PathEnd.y;
+                int steps = Mathf.Max(1, Mathf.CeilToInt((end - start) / .02f));
+                var left = new Vector3[steps + 1];
+                var right = new Vector3[steps + 1];
+                for (int i = 0; i <= steps; i++)
+                {
+                    float y = Mathf.Lerp(start, end, (float)i / steps);
+                    var band = run.CameraPath.Sample(f, y);
+                    int index = vertices.Count;
+                    left[i] = new Vector3(band.Center - band.HalfWidth, y, PathDepth);
+                    right[i] = new Vector3(band.Center + band.HalfWidth, y, PathDepth);
+                    vertices.Add(left[i]);
+                    vertices.Add(new Vector3(band.Center - band.FreeHalfWidth, y, PathDepth));
+                    vertices.Add(new Vector3(band.Center + band.FreeHalfWidth, y, PathDepth));
+                    vertices.Add(right[i]);
+                    if (i == 0) continue;
+                    for (int strip = 0; strip < 3; strip++)
+                    {
+                        var triangles = strip == 1 ? free : edges;
+                        int a = index - 4 + strip;
+                        triangles.AddRange(new[] { a, a + 1, a + 4, a + 1, a + 5, a + 4 });
+                    }
+                }
+                Line("Corridor left " + f, left, pathMaterial, .002f, false);
+                Line("Corridor right " + f, right, pathMaterial, .002f, false);
+            }
+            corridorMesh = new Mesh { name = "Camera freedom and correction bands" };
+            corridorMesh.SetVertices(vertices);
+            corridorMesh.subMeshCount = 2;
+            corridorMesh.SetTriangles(free, 0);
+            corridorMesh.SetTriangles(edges, 1);
+            corridorMesh.RecalculateBounds();
+            var surface = new GameObject("Camera corridor");
+            surface.transform.SetParent(drawing.transform, false);
+            surface.AddComponent<MeshFilter>().sharedMesh = corridorMesh;
+            var renderer = surface.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = new[] { freeMaterial, edgeMaterial };
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         void LateUpdate()
@@ -74,6 +135,20 @@ namespace SuperVision.ExperimentalClimb
             drawing.SetActive(!run.IsPaused && !run.IsCompleted && run.Rope == null);
             var applied = run.MovingRoot.localPosition;
             marker.localPosition = new Vector3(origin.x - applied.x, origin.y - applied.y, PathDepth);
+            if (run.Motor.Height == 0 && previousHeight > 0) history.Clear();
+            previousHeight = run.Motor.Height;
+            if (!drawing.activeSelf) return;
+            var position = marker.localPosition;
+            if (history.Count == 0 || Vector3.Distance(history[history.Count - 1], position) >= .01f)
+            {
+                if (history.Count == 2048) history.RemoveAt(0);
+                history.Add(position);
+                trail.positionCount = history.Count;
+                trail.SetPositions(history.ToArray());
+            }
+            var band = run.CameraPath.Sample(run.CameraPath.ActiveFace, position.y);
+            activeBand.SetPosition(0, new Vector3(band.Center - band.FreeHalfWidth, position.y, PathDepth));
+            activeBand.SetPosition(1, new Vector3(band.Center + band.FreeHalfWidth, position.y, PathDepth));
         }
 
         void OnDestroy()
@@ -82,6 +157,10 @@ namespace SuperVision.ExperimentalClimb
             Destroy(faceMaterial);
             Destroy(pathMaterial);
             Destroy(markerMaterial);
+            Destroy(freeMaterial);
+            Destroy(edgeMaterial);
+            Destroy(traceMaterial);
+            Destroy(corridorMesh);
         }
     }
 }

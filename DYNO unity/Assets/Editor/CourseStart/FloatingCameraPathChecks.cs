@@ -5,56 +5,63 @@ using UnityEngine;
 
 public static class FloatingCameraPathChecks
 {
-    static void Near(float actual, float expected, string label)
+    static void Check(bool condition, string message)
     {
-        if (Mathf.Abs(actual - expected) > .00001f)
-            throw new Exception(label + ": " + actual + " != " + expected);
+        if (!condition) throw new Exception(message);
     }
 
     public static void Run()
     {
         try
         {
+            bool corrected = false;
             foreach (bool upper in new[] { false, true })
             {
                 var course = new FloatingDemoCourse(mainCourse: true, finalIsland: upper);
                 var path = new FloatingCameraPath(course);
-                var a = course.Faces[0];
-                var b = course.Faces[1];
-                float exit = a.PathEnd.y - a.PathStart.y;
-                float entry = b.PathStart.y - a.PathStart.y;
-                float targetX = b.PathStart.x - a.PathStart.x;
-                path.Advance(a.First + a.Count - 1, 0, exit);
-                Near(path.X, 0, "First face is vertical");
-                path.Advance(b.First + 1, exit, exit);
-                Near(path.X, 0, "Grabbing alone cannot move the world");
-                float mid = (exit + entry) * .5f;
-                path.Advance(b.First + 1, exit, mid);
-                Near(path.X, targetX * .5f, "Skipped first hold follows connection");
-                path.Advance(b.First + 1, mid, entry);
-                Near(path.X, targetX, "Connection reaches next face");
-                path.Advance(b.First + b.Count - 1, entry, entry + .10f);
-                Near(path.X, targetX, "Face interior stays vertical");
-                path.Reset();
-                Near(path.X, 0, "Checkpoint clears lateral progress");
-                float slope = Mathf.Abs(targetX / (entry - exit));
-                foreach (float extra in new[] { 0f, (entry - exit) * .5f, entry - exit - .0001f, entry - exit + .0001f, 1f })
+                path.Advance(0, 0, .5f);
+                Check(path.X == 0, "Free zone must allow vertical-only ascent");
+                for (int f = 1; f < course.Faces.Count; f++)
                 {
-                    path.Reset();
-                    path.Advance(a.First + a.Count - 1, 0, exit + extra);
-                    path.Advance(b.First + 1, exit + extra, exit + extra + .001f);
-                    Near(path.X, Mathf.MoveTowards(0, targetX, .001f * slope), "Over-pull must not steepen the connection");
+                    var a = course.Faces[f - 1];
+                    var b = course.Faces[f];
+                    var middle = path.Sample(f, (a.PathEnd.y + b.PathStart.y) * .5f);
+                    Check(Mathf.Abs(middle.HalfWidth - FloatingCameraPath.ConnectionHalfWidth) < .00001f,
+                        "Connection must have a wider corridor");
+                    var entry = path.Sample(f, b.PathStart.y);
+                    Check(entry.HalfWidth == FloatingCameraPath.FaceHalfWidth, "Width must return smoothly at face entry");
+                    foreach (float extra in new[] { 0f, .1f, .5f, 1f })
+                    {
+                        path.Reset();
+                        float height = b.PathStart.y - course.Faces[0].PathStart.y + extra;
+                        int hold = b.First + b.Count - 1;
+                        path.Advance(hold, height, height);
+                        Check(path.X == 0, "Acquisition or a paused sample must not move");
+                        path.Advance(hold, height, height + .01f);
+                        Check(Mathf.Abs(path.X) <= .00012f, "Initial correction must ramp in");
+                        for (int i = 0; i < 100; i++)
+                        {
+                            float before = path.X;
+                            float y = height + .01f + i * .01f;
+                            path.Advance(hold, y, y + .01f);
+                            Check(Mathf.Abs(path.X - before) <= .002501f, "Lateral speed exceeded ascent limit");
+                        }
+                        corrected |= Mathf.Abs(path.X) > .001f;
+                        float stopped = path.X;
+                        path.Advance(hold, height, height);
+                        Check(path.X == stopped, "No ascent must freeze correction");
+                        path.Reset();
+                        Check(path.X == 0 && path.ActiveFace == 0, "Checkpoint must clear correction");
+                        var split = new FloatingCameraPath(course);
+                        path.Advance(hold, height, height + .2f);
+                        for (int i = 0; i < 20; i++)
+                            split.Advance(hold, height + i * .01f, height + (i + 1) * .01f);
+                        Check(Mathf.Abs(path.X - split.X) < .00002f, "Sample segmentation changed correction");
+                    }
                 }
-                path.Reset();
-                // The motor can resume above an entry after a vertical jump.
-                path.Advance(b.First + 1, entry + 1, entry + 1.01f);
-                Near(path.X, Mathf.MoveTowards(0, targetX, .01f * slope), "Post-jump pull is continuous");
-                path.Advance(b.First + 1, entry + 1.01f, entry + 2);
-                Near(path.X, targetX, "Post-jump pull converges");
-                path.Advance(a.First, entry + 2, entry + 2.01f);
-                Near(path.X, Mathf.MoveTowards(targetX, 0, .01f * slope), "Earlier face regrab is continuous");
             }
-            Debug.Log("FLOATING_CAMERA_PATH_PASS vertical/diagonal/skip/regrab/jump-resume/checkpoint");
+            Check(corrected, "No edge correction was exercised");
+            Debug.Log("FLOATING_CORRIDOR_PASS free ascent/widening/ramp/overpull/skip/ascent cap/pause/reset/sample rate");
             EditorApplication.Exit(0);
         }
         catch (Exception error)

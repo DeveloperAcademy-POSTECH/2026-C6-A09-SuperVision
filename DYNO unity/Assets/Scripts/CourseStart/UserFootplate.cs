@@ -39,9 +39,12 @@ namespace SuperVision.CourseStart
             SetVisible(false);
         }
         public void SetVisible(bool visible){gameObject.SetActive(visible);}
+        // Manual gripping/pulling retains footing. Hide only when the real cliff's
+        // automatic top-out/jump starts, and keep hidden after landing.
+        // The pull argument is retained for existing callers; its magnitude is not a trigger.
         public static bool LandingPhase(SummitTopOut.Stage phase,float pull=0) =>
-            (phase==SummitTopOut.Stage.Pulling && pull>0) || phase==SummitTopOut.Stage.Automatic ||
-            phase==SummitTopOut.Stage.Jumping || phase==SummitTopOut.Stage.Landed;
+            phase==SummitTopOut.Stage.Automatic || phase==SummitTopOut.Stage.Jumping ||
+            phase==SummitTopOut.Stage.Landed;
         public static bool SummitVisibility(bool hasSummitHold,SummitTopOut.Stage phase,float pull) =>
             hasSummitHold && LandingPhase(phase,pull);
         public static bool HideForRun(ExperimentalClimbRun value){

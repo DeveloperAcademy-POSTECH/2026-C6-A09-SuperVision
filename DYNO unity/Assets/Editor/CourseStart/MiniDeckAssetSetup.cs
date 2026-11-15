@@ -82,8 +82,9 @@ public static class MiniDeckAssetSetup
                 if(SuperVision.CourseStart.UserFootplate.SummitVisibility(false,phase,.2f))
                     throw new Exception("Jump-only/absent cliff must never hide footing");
             }
-            if(!SuperVision.CourseStart.UserFootplate.SummitVisibility(true,SuperVision.ExperimentalClimb.SummitTopOut.Stage.Pulling,.01f))
-                throw new Exception("Actual cliff pull must start the fade");
+            foreach(float pull in new[]{.01f,.2f,1f})
+                if(SuperVision.CourseStart.UserFootplate.SummitVisibility(true,SuperVision.ExperimentalClimb.SummitTopOut.Stage.Pulling,pull))
+                    throw new Exception("Manual cliff pulling must retain footing until automatic top-out starts");
             if(SuperVision.CourseStart.UserFootplate.SummitVisibility(true,SuperVision.ExperimentalClimb.SummitTopOut.Stage.Pulling,-.01f))
                 throw new Exception("Moving down from the edge is not an ascent");
             var expected=new Vector3(2,.22f,3);

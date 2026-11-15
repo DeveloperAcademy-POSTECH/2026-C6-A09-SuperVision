@@ -14,25 +14,27 @@ import UIKit
 /// ReleaseGameProfileStore resolves the same identifier to the signed bundle
 /// resource; never use the legacy synthetic fixture for a height profile.
 private enum DemoCourseProfile: String, CaseIterable, Identifiable {
+    case petite
     case short
     case medium
     case tall
+    case extraTall
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .petite: return "140 ~ 150 cm"
         case .short: return "150 ~ 160 cm"
         case .medium: return "160 ~ 170 cm"
         case .tall: return "170 ~ 180 cm"
+        case .extraTall: return "180 ~ 190 cm"
         }
     }
 
-    var measurementIsAvailable: Bool { self != .short }
+    var measurementIsAvailable: Bool { true }
 
-    var availabilityMessage: String? {
-        measurementIsAvailable ? nil : "측정 데이터를 준비 중이에요"
-    }
+    var availabilityMessage: String? { nil }
 }
 
 @MainActor
@@ -328,7 +330,7 @@ struct ProductionTitleView: View {
 
             Spacer(minLength: 24)
 
-            VStack(spacing: 13) {
+            VStack(spacing: 16) {
                 ForEach(DemoCourseProfile.allCases) { profile in
                     Button {
                         AppAudio.shared.playButton()
@@ -339,7 +341,7 @@ struct ProductionTitleView: View {
                             .foregroundStyle(selectedProfile == profile ? brandAccent : .primary)
                             .frame(maxWidth: .infinity)
                             .padding(.horizontal, 24)
-                            .frame(height: 72)
+                            .padding(.vertical, 24)
                     }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: 20))
@@ -358,7 +360,7 @@ struct ProductionTitleView: View {
                     }
                 }
             }
-            .frame(width: 500)
+            .frame(maxWidth: .infinity)
 
             Spacer(minLength: 24)
 
@@ -369,15 +371,16 @@ struct ProductionTitleView: View {
                 Text("시작하기")
                     .font(.title3.bold())
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .frame(width: 500)
+            .frame(maxWidth: .infinity)
             .disabled(selectedProfile?.measurementIsAvailable != true || busy || !permissionReady)
         }
-        .padding(38)
-        .frame(width: 610, height: 600)
+        .padding(30)
+        .frame(width: 610, height: 700)
         .glassBackgroundEffect()
     }
 
@@ -404,7 +407,7 @@ struct ProductionTitleView: View {
     private func panelHeader(_ title: String) -> some View {
         ZStack(alignment: .leading) {
             Text(title)
-                .font(.title2.weight(.semibold))
+                .font(.title.weight(.semibold))
                 .frame(maxWidth: .infinity)
 
             Button {
@@ -459,7 +462,7 @@ struct ProductionTitleView: View {
             }
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
+                .padding(.vertical, 20)
         }
         .buttonStyle(.plain)
         .glassBackgroundEffect(in: .capsule)

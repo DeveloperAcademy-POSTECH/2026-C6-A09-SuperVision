@@ -77,3 +77,7 @@ The runtime colour and shader default now use neutral HDR RGB (3,3,3), alpha unc
 ## Inner white silhouette only (2026-11-15)
 
 Removed the outer halo renderer and material completely, including their per-frame colour/width updates and disposal. Only the bright HDR-white inner silhouette remains. Its original 1.5-second pulse, 0.90 × PulseStrength opacity, 1.2–2.5 mm width, idle delay and hand/departure fade are unchanged. The regression check requires exactly one outline renderer and no outer halo. On-device appearance still requires re-export and confirmation.
+
+## Nearby hands retain the glow (2026-11-15)
+
+Hand proximity no longer resets the idle timer or dims the silhouette. The existing proximity argument remains compatible with entry/checkpoint callers, but pulse state depends only on waiting for touch. Constant or repeated approach/withdrawal must produce the same pulse samples as no nearby hand. The single HDR-white inner outline, 1.5-second cycle, original alpha/width animation and one-second initial delay remain unchanged. An accepted touch still ends waiting and fades the glow for departure. This does not change contact distance, rotation or departure timing.

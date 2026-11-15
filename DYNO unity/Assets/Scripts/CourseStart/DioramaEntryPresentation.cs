@@ -82,12 +82,14 @@ namespace SuperVision.CourseStart
         {
             if(disposed)return;
             float dt=Mathf.Max(0,deltaTime);
-            idleSeconds=waiting && !interacting ? idleSeconds+dt : 0;
-            IsPulsing=waiting && !interacting && idleSeconds>IdleDelay;
+            // Keep the proximity argument for existing entry/checkpoint callers.
+            // A nearby hand must not reset or dim the pulse; only leaving touch-waiting does.
+            idleSeconds=waiting ? idleSeconds+dt : 0;
+            IsPulsing=waiting && idleSeconds>IdleDelay;
             if(IsPulsing)pulseAge+=Mathf.Min(dt,idleSeconds-IdleDelay);
             else pulseAge=0;
             float target=IsPulsing ? .5f-.5f*Mathf.Cos(pulseAge*Mathf.PI*2/PulseSeconds) : 0;
-            // Keep brightness and its velocity continuous when a hand interrupts.
+            // Keep brightness and its velocity continuous when touch-waiting ends.
             // The breathing phase stops immediately; the remaining light eases out.
             if(dt>0)PulseStrength=Mathf.SmoothDamp(PulseStrength,target,ref pulseVelocity,.18f,Mathf.Infinity,dt);
             if(!IsPulsing && PulseStrength<.0001f) {PulseStrength=0;pulseVelocity=0;}

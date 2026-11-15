@@ -589,6 +589,26 @@ public static class SuperVisionVisionOSPostprocessor
             entry = entry.Replace("Window(\"" + id + "\", id: \"" + id + "\")", "DevelopmentGameControlScene(id: \"" + id + "\")");
         }
         entry = entry.Replace(".developmentSecondaryScene()", "");
+        // Reserve extra width only while visionOS chooses the timer's placement.
+        // contentSize still fits the visible panel to 188 points; the larger
+        // placement footprint moves its center farther right of the same cue.
+        // Normalize the full declaration so existing exports migrate too.
+        const string timerDeclaration = "DevelopmentGameControlScene(id: \"development-pause\")";
+        const string menuDeclaration = "DevelopmentGameControlScene(id: \"development-game-menu\")";
+        int timerStart = entry.IndexOf(timerDeclaration, StringComparison.Ordinal);
+        int menuStart = entry.IndexOf(menuDeclaration, StringComparison.Ordinal);
+        if (timerStart < 0 || menuStart <= timerStart)
+            throw new InvalidOperationException("Game control scene order changed; review timer placement integration.");
+        string timerScene = timerDeclaration + " { DevelopmentPausePanel() }\n" +
+            "        .windowStyle(.plain)\n" +
+            "        .windowResizability(.contentSize)\n" +
+            "        .defaultWindowPlacement { _, context in\n" +
+            "            if let cue = context.windows.first(where: { $0.id == \"development-cue\" }) {\n" +
+            "                return WindowPlacement(.trailing(cue), size: CGSize(width: 428, height: 240))\n" +
+            "            }\n" +
+            "            return WindowPlacement()\n" +
+            "        }\n        ";
+        entry = entry.Remove(timerStart, menuStart - timerStart).Insert(timerStart, timerScene);
         // A system X can disconnect the HUD before placement is applied.
         // Never return a WindowProxy relative to the window being closed.
         entry = Regex.Replace(entry,

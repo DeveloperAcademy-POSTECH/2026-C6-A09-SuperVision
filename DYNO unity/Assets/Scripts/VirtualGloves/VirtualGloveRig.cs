@@ -15,6 +15,19 @@ namespace SuperVision.VirtualGloves
         Renderer[] renderers;
         Material material;
         public bool Visible { get; private set; }
+        // Read after Apply: includes amplification, authored proportions and finger adjustment.
+        // This is presentation data only; never feed it back into measurement or grip input.
+        public bool TryGetRenderedJoint(XRHandJointID joint, out Pose pose)
+        {
+            pose = default;
+            if (!Visible || !isActiveAndEnabled || bones == null) return false;
+            foreach (var bone in bones)
+                if (bone.xrHandJointID == joint && bone.jointTransform != null) {
+                    pose = new Pose(bone.jointTransform.position, bone.jointTransform.rotation);
+                    return true;
+                }
+            return false;
+        }
         public void Initialize(GameObject prefab, Material template, Color color)
         {
             // Instantiate inactive so the sample's automatic drivers never subscribe.

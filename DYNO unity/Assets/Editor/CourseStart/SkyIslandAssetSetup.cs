@@ -56,9 +56,11 @@ public static class SkyIslandAssetSetup
             // Six authored placements: two loose pairs and two isolated islands.
             // Vary apparent size as well as physical scale; avoid an evenly spaced ring.
             // 0 degrees is course-forward, with the central hold corridor left clear.
-            var angles = new[] { 30f, 51f, 142f, 213f, 236f, 314f };
-            var distances = new[] { 61f, 43f, 64f, 48f, 66f, 35f };
-            var heights = new[] { 12f, -9f, 6f, 15f, -12f, -4f };
+            // Balance the headset view: right medium island at +27 degrees; both
+            // large left-side islands farther away, preserving their authored scale.
+            var angles = new[] { 30f, 27f, 142f, 213f, 236f, 314f };
+            var distances = new[] { 61f, 43f, 64f, 62f, 66f, 52f };
+            var heights = new[] { 12f, 2f, 6f, 15f, -12f, -4f };
             var widths = new[] { 3f, 7f, 5.5f, 12f, 2.5f, 16f };
             var yaws = new[] { 27f, 143f, -58f, 216f, 76f, -21f };
             var models = new[] { 1, 3, 2, 1, 2, 3 };

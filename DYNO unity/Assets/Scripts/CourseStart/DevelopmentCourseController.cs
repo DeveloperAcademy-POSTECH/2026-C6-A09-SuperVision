@@ -266,9 +266,10 @@ namespace SuperVision.CourseStart
             else if (command == 6 && (CurrentPhase == Phase.Paused || CurrentPhase == Phase.Results)) { ReturnToTitle(); Begin(); }
             else if (command == 7 && CurrentPhase == Phase.Paused) EndSession(3, true);
             else if (command == 8 && CurrentPhase == Phase.Paused) EndSession(2, true);
-            else if (command == 14 && CurrentPhase == Phase.Paused && courseView.ClimbRun?.Rope != null)
+            else if (command == 14 && CurrentPhase == Phase.Paused && courseView.ClimbRun != null)
             {
-                courseView.ClimbRun.Rope.ReturnToCheckpoint();
+                if (courseView.ClimbRun.Rope != null) courseView.ClimbRun.Rope.ReturnToCheckpoint();
+                else courseView.ClimbRun.ResetStageStart();
                 Resume();
             }
             else if (command == 11) PrepareSystemResume();

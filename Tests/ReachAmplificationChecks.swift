@@ -1,3 +1,10 @@
+//
+//  ReachAmplificationChecks.swift
+//  SuperVision
+//
+//  Created by Minjae Kwon on 11/14/26.
+//
+
 import Foundation
 import simd
 
@@ -65,6 +72,23 @@ func checkContinuity(_ outputs: [ReachBoundaryAmplifier.Output], rate: Float, _ 
 @main
 struct ReachAmplificationChecks {
     static func main() async throws {
+        let key = "DYNO.Development.disableAmplification"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+        check(rcReachAmpDevelopmentDisabled() == 0, "Title override defaults to off")
+        UserDefaults.standard.set(true, forKey: key)
+#if DYNO_DEVELOPMENT_LAUNCHER
+        check(rcReachAmpDevelopmentDisabled() == 1, "Development title preference crosses native bridge")
+#else
+        check(rcReachAmpDevelopmentDisabled() == 0, "Production ignores stored development preference")
+#endif
+        UserDefaults.standard.set(false, forKey: key)
+        check(rcReachAmpDevelopmentDisabled() == 0, "Title can restore amplification")
+        print("PASS title preference default/off/on and compilation gate")
         let repo = URL(fileURLWithPath: CommandLine.arguments[1])
         let temp = URL(fileURLWithPath: CommandLine.arguments[2])
 
@@ -555,7 +579,11 @@ struct ReachAmplificationChecks {
         check(heldPhase != 2, "RC_ReachAmpSetHolding(1) stops the reach")
         rcReachAmpSetHolding(0)
         rcReachAmpEndReach(); rcReachAmpReset()
+#if DEBUG
+        check(rcReachAmpShowsDebug() == 1, "debug displays available with the DEBUG condition")
+#else
         check(rcReachAmpShowsDebug() == 0, "debug displays off without the DEBUG condition (Release)")
+#endif
         check(rcReachAmpUpdate(handStart.x, handStart.y, handStart.z, 10, 1, &out) >= 0 && SIMD3<Float>(out[0], out[1], out[2]) == .zero, "reset drops the offset")
         check(rcReachAmpUpdate(0, 0, 0, 10, 0, nil) == -1, "null output rejected")
 

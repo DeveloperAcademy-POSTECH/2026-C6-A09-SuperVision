@@ -80,6 +80,7 @@ namespace SuperVision.ExperimentalClimb
             destination.SetParent(moving,false);
             destination.gameObject.SetActive(false);
             rockMaterial = new Material(wall.GetComponent<MeshRenderer>().sharedMaterial);
+            rockMaterial.SetFloat("_UseRockUV", 0f);
             rockMaterial.SetFloat("_Reveal",1.1f); rockMaterial.SetFloat("_RevealTopY",4);
             rockMaterial.SetFloat("_Opacity",1); rockMaterial.SetFloat("_ZWrite",1); rockMaterial.renderQueue=2000;
 
@@ -100,7 +101,9 @@ namespace SuperVision.ExperimentalClimb
                 body.transform.SetParent(frame.transform,false);
                 stoneMesh=stone.BuildIslands(stone[stone.Count-1].position.y+.06f);
                 body.AddComponent<MeshFilter>().sharedMesh=stoneMesh;
-                body.AddComponent<MeshRenderer>().sharedMaterial=rockMaterial;
+                var stoneRenderer = body.AddComponent<MeshRenderer>();
+                stoneRenderer.sharedMaterial = rockMaterial;
+                FloatingRockLibrary.ApplyStone(stoneRenderer);
                 StoneRun=frame.AddComponent<ExperimentalClimbRun>();
                 StoneRun.estimatedShoulderDrop=GetComponent<ExperimentalClimbRun>().estimatedShoulderDrop;
                 StoneRun.Initialize(prefab,body.transform,stone);
@@ -114,7 +117,9 @@ namespace SuperVision.ExperimentalClimb
             float deck=route[route.Count-1].position.y+.33f;
             mainMesh = route.BuildIslands(deck);
             rocks.gameObject.AddComponent<MeshFilter>().sharedMesh = mainMesh;
-            rocks.gameObject.AddComponent<MeshRenderer>().sharedMaterial = rockMaterial;
+            var islandRenderer = rocks.gameObject.AddComponent<MeshRenderer>();
+            islandRenderer.sharedMaterial = rockMaterial;
+            FloatingRockLibrary.ApplyStone(islandRenderer);
             MainRun = mainFrame.gameObject.AddComponent<ExperimentalClimbRun>();
             MainRun.estimatedShoulderDrop=GetComponent<ExperimentalClimbRun>().estimatedShoulderDrop;
             MainRun.pickupPrefabs=GetComponent<ExperimentalClimbRun>().pickupPrefabs;

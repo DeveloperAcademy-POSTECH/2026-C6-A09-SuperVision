@@ -170,13 +170,20 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Personalized.status") private var personalizedStatus = ""
 #if DYNO_DEVELOPMENT_LAUNCHER
     @AppStorage("DYNO.Personalized.syntheticExample") private var syntheticExample = false
+    @AppStorage("DYNO.Development.disableAmplification") private var disableAmplification = false
 #endif
+    private var amplificationDisabledByTitle: Bool {
+#if DYNO_DEVELOPMENT_LAUNCHER
+        disableAmplification
+#else
+        false
+#endif
+    }
     @AppStorage("DYNO.Development.measuredGame") private var measuredGame = false
     @AppStorage("DYNO.Development.bundledMeasurement") private var bundledMeasurement = false
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
-    @AppStorage("DYNO.Development.cliffOpacity") private var cliffOpacity = 0.0
 #if DEBUG
     @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
     @AppStorage("DYNO.Development.hideTrees") private var hideTrees = true
@@ -201,16 +208,18 @@ fileprivate struct DevelopmentGameMenu: View {
                 VStack(spacing: 12) {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
-                    action("그만하기", "stop.fill", 5)
-                    if game.ropePhase > 0 { action("체크포인트부터", "flag", 14) }
+                    action("체크포인트부터", "flag", 14)
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
+                    action("그만하기", "stop.fill", 5)
                     Divider().padding(.vertical, 16)
                     if personalized {
 #if DYNO_DEVELOPMENT_LAUNCHER
                         if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }
 #endif
-                        Toggle("움직임 증폭", isOn: $amplification)
-                        Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
+                        if !amplificationDisabledByTitle {
+                            Toggle("움직임 증폭", isOn: $amplification)
+                            Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
+                        }
                         Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
                     }
                     volume("배경음", value: $music)
@@ -223,14 +232,6 @@ fileprivate struct DevelopmentGameMenu: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
 #endif
-                    VStack(spacing: 5) {
-                        HStack {
-                            Text("절벽 표시").font(.headline)
-                            Slider(value: $cliffOpacity, in: 0...1, step: 0.05).tint(.white).accessibilityLabel("절벽 표시량")
-                            Text("\(Int((cliffOpacity * 100).rounded()))%").monospacedDigit().frame(width: 48)
-                        }
-                        Text("0% 윤곽선 · 50% 반투명 · 100% 전체").font(.caption).foregroundStyle(.secondary)
-                    }
 
 #if targetEnvironment(simulator)
                     DisclosureGroup("개발용 종료 UI 확인") {

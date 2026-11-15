@@ -182,6 +182,7 @@ public static class FloatingDemoChecks
                     if(ClipSource("Forest")==null || ClipSource("CottageCore")!=null)
                         throw new Exception("Course must start with forest only");
                     VerifyHandPresentation(view);
+                    AuthoredRockChecks.Verify(view);
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(
                         view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);
@@ -232,7 +233,7 @@ public static class FloatingDemoChecks
                                 var l=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.2f)),now);
                                 var r=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.8f)),now);
                                 l.contact.y-=mainStroke;r.contact.y-=mainStroke;
-                                l.wrist.y=r.wrist.y=.11f-mainStroke;
+                                l.wrist.y=r.wrist.y=lower.Tutorial.ChargeReferenceHeight+.04f-mainStroke;
                                 lower.SetSimulatedHands(l,r);
                             }
                         }
@@ -334,10 +335,11 @@ public static class FloatingDemoChecks
         var hold=view.Backdrop.TutorialHold;
         var left=Frame(run.transform.InverseTransformPoint(hold.FrontPoint(.24f)),now);
         var right=Frame(run.transform.InverseTransformPoint(hold.FrontPoint(.76f)),now);
-        // Stop both wrists just below the captured head; never approach the chest.
+        // Begin above the same shoulder reference used by the charged pull.
         stroke=Mathf.Min(.18f,stroke);
         left.contact.y-=stroke; right.contact.y-=Mathf.Max(0,stroke-.04f);
-        left.wrist.y=.10f-stroke; right.wrist.y=.10f-Mathf.Max(0,stroke-.04f);
+        left.wrist.y=action.ChargeReferenceHeight+.04f-stroke;
+        right.wrist.y=action.ChargeReferenceHeight+.04f-Mathf.Max(0,stroke-.04f);
         run.SetSimulatedHands(left,right);
     }
     static void VerifyVisibleBars(ExperimentalClimbRun run)

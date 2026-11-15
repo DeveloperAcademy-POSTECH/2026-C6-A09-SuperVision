@@ -23,8 +23,17 @@ static void Main() {
     }
     Require(integrated.Contains(".restorationBehavior(DevelopmentWindowRestoration.behavior)"), "Avoid restoring a prior HUD placement on supported systems");
     Require(!integrated.Contains(".leading(timer)"), "Menu placement cannot reference the just-closed HUD");
+    int timer = integrated.IndexOf("DevelopmentGameControlScene(id: \"development-pause\")", StringComparison.Ordinal);
+    int menu = integrated.IndexOf("DevelopmentGameControlScene(id: \"development-game-menu\")", StringComparison.Ordinal);
+    string timerScene = integrated.Substring(timer, menu-timer);
+    Require(timerScene.Contains("WindowPlacement(.trailing(cue), size: CGSize(width: 428, height: 240))"),
+        "Timer keeps the cue anchor and reserves extra horizontal placement clearance");
+    Require(timerScene.Contains(".windowResizability(.contentSize)"), "Visible timer keeps fitting its original content");
+    Require(integrated.Substring(menu).Contains("WindowPlacement(size: CGSize(width: 520, height: 600))"), "Pause menu keeps system default placement");
     string legacy = entry + "\nWindowGroup(id: \"development-cue\") { DevelopmentGameCueWindow() }\nWindowGroup(id: \"development-pause\") { DevelopmentPausePanel() }\nWindowGroup(id: \"development-game-menu\") { DevelopmentGameMenuWindow() }";
     Require(AddTitleGameWindows(legacy) == AddTitleGameWindows(AddTitleGameWindows(legacy)), "Existing exports migrate once");
+    Require(AddTitleGameWindows(legacy).Contains("CGSize(width: 428, height: 240)"), "Existing exports gain the same right-side timer default");
+
     bool rejected = false;
     try { AddTitleGameWindows(entry + "\nWindowGroup(id: \"development-cue\") {}"); } catch (InvalidOperationException) { rejected = true; }
     Require(rejected, "Incomplete scene declarations rejected");

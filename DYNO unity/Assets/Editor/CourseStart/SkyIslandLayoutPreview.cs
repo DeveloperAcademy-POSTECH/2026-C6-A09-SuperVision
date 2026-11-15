@@ -97,7 +97,15 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
             var rightIsland = root.transform.Find("Island_02_07");
             Require(rightIsland != null && Vector3.Distance(rightIsland.localPosition, new Vector3(50, 6, 0)) < .001f,
                 "Additional island fills course-right at 90 degrees without following the head");
-            Require(Vector3.Distance(rightIsland.localScale, Vector3.one * 8) < .001f, "Right island width 8m");
+            Require(Vector3.Distance(rightIsland.localScale, Vector3.one * 12) < .001f, "Right island width 12m");
+            string[] sizeNames = { "Island_01_01", "Island_03_02", "Island_02_03", "Island_01_04", "Island_02_05", "Island_03_06", "Island_02_07" };
+            float[] sizeWidths = { 4.5f, 10.5f, 8.25f, 18f, 3.75f, 16f, 12f };
+            for (int i = 0; i < sizeNames.Length; i++)
+            {
+                var island = root.transform.Find(sizeNames[i]);
+                Require(island != null && Vector3.Distance(island.localScale, Vector3.one * sizeWidths[i]) < .001f,
+                    "Requested scale, preserving front-left island: " + sizeNames[i]);
+            }
             var angles = new System.Collections.Generic.List<float>();
             var modelCounts = new int[3];
             float minWidth = float.PositiveInfinity, maxWidth = 0;
@@ -107,7 +115,18 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
             {
                 var p = island.localPosition;
                 float distance = new Vector2(p.x, p.z).magnitude;
-                Require(distance >= 25 && distance + island.localScale.x < 80, "Distant and inside sky dome");
+                Require(distance >= 25, "Distant decorative islands");
+                // Width is a diameter, not a radius. Check the actual expanded bounds
+                // instead of rejecting the enlarged 18m island with distance + full width.
+                foreach (var meshRenderer in island.GetComponentsInChildren<Renderer>())
+                {
+                    var bounds = meshRenderer.bounds;
+                    for (int x = -1; x <= 1; x += 2)
+                    for (int y = -1; y <= 1; y += 2)
+                    for (int z = -1; z <= 1; z += 2)
+                        Require((bounds.center + Vector3.Scale(bounds.extents, new Vector3(x, y, z))).magnitude < 80,
+                            "Actual island bounds inside sky dome");
+                }
                 float width = island.localScale.x;
                 minWidth = Mathf.Min(minWidth, width); maxWidth = Mathf.Max(maxWidth, width);
                 minApparent = Mathf.Min(minApparent, width / distance); maxApparent = Mathf.Max(maxApparent, width / distance);
@@ -126,7 +145,9 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
                 Require(gap <= 120, "Islands distributed around viewer");
             }
             Require(minGap <= 30 && maxGap >= 70, "Clustered and open sectors instead of equal spacing");
-            Require(maxWidth / minWidth >= 4 && maxApparent / minApparent >= 6, "Strong physical and visible size variation");
+            // Keeping the largest front-left island unchanged while enlarging all others
+            // reduces the intended apparent-size ratio from 8.12 to approximately 5.42.
+            Require(maxWidth / minWidth >= 4 && maxApparent / minApparent >= 5.4f, "Strong physical and visible size variation");
             Require(maxHeight - minHeight >= 20, "Varied elevations");
             foreach (int count in modelCounts) Require(count > 0, "All supplied models represented");
             Require(root.GetComponentsInChildren<Collider>(true).Length == 0, "No colliders");

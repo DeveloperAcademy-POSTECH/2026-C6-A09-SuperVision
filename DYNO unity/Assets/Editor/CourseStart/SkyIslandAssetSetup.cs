@@ -57,11 +57,11 @@ public static class SkyIslandAssetSetup
             // Vary apparent size as well as physical scale; avoid an evenly spaced ring.
             // 0 degrees is course-forward, with the central hold corridor left clear.
             // Balance the headset view: right medium island at +27 degrees; both
-            // large left-side islands farther away, preserving their authored scale.
+            // large left-side islands farther away, preserving the front-left island scale; all other islands enlarged by 1.5x.
             var angles = new[] { 30f, 27f, 142f, 213f, 236f, 314f, 90f };
             var distances = new[] { 61f, 43f, 64f, 62f, 66f, 52f, 50f };
             var heights = new[] { 12f, 2f, 6f, 15f, -12f, -4f, 6f };
-            var widths = new[] { 3f, 7f, 5.5f, 12f, 2.5f, 16f, 8f };
+            var widths = new[] { 4.5f, 10.5f, 8.25f, 18f, 3.75f, 16f, 12f };
             var yaws = new[] { 27f, 143f, -58f, 216f, 76f, -21f, -35f };
             var models = new[] { 1, 3, 2, 1, 2, 3, 2 };
             for (int i = 0; i < angles.Length; i++)

@@ -17,8 +17,8 @@ namespace SuperVision.CourseStart
         Material helpMaterial,edgeMaterial,haloMaterial;
         float idleSeconds,pulseAge,pulseVelocity;
         bool disposed;
-        // Coral sampled from the selected-colour swatch in IMG_0087.PNG (#E36855).
-        public static Color GlowColor => new Color(227f/255f,104f/255f,85f/255f);
+        // Fixed white silhouette and halo; preserve the existing pulse opacity.
+        public static Color GlowColor => Color.white;
         // The same fixture can be verified in Edit Mode without delayed-destruction errors.
         static void Release(UnityEngine.Object value){
             if(value==null)return;
@@ -93,9 +93,9 @@ namespace SuperVision.CourseStart
             if(dt>0)PulseStrength=Mathf.SmoothDamp(PulseStrength,target,ref pulseVelocity,.18f,Mathf.Infinity,dt);
             if(!IsPulsing && PulseStrength<.0001f) {PulseStrength=0;pulseVelocity=0;}
             outline.gameObject.SetActive(PulseStrength>.0001f);
-            var coral=GlowColor;
-            edgeMaterial.SetColor("_Color",new Color(coral.r,coral.g,coral.b,.90f*PulseStrength));
-            haloMaterial.SetColor("_Color",new Color(coral.r,coral.g,coral.b,.18f*PulseStrength));
+            var glow=GlowColor;
+            edgeMaterial.SetColor("_Color",new Color(glow.r,glow.g,glow.b,.90f*PulseStrength));
+            haloMaterial.SetColor("_Color",new Color(glow.r,glow.g,glow.b,.18f*PulseStrength));
             edgeMaterial.SetFloat("_Width",Mathf.Lerp(.0012f,.0025f,PulseStrength));
             haloMaterial.SetFloat("_Width",Mathf.Lerp(.003f,.005f,PulseStrength));
             if(!waiting) {SetWaiting(false);return;}

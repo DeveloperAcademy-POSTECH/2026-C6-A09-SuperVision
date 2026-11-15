@@ -27,9 +27,9 @@ public static class DioramaGlowChecks
             float before=glow.PulseStrength;
             var renderer=root.transform.Find("Entry outline only/Bright silhouette").GetComponent<Renderer>();
             var displayed=renderer.sharedMaterial.GetColor("_Color");
-            var expected=new Color(227f/255f,104f/255f,85f/255f);
+            var expected=Color.white;
             if(Vector3.Distance(new Vector3(displayed.r,displayed.g,displayed.b),new Vector3(expected.r,expected.g,expected.b))>.001f ||
-                Mathf.Abs(displayed.a-.9f*before)>.001f)throw new Exception("Fixed coral must preserve pulse alpha");
+                Mathf.Abs(displayed.a-.9f*before)>.001f)throw new Exception("Fixed white must preserve pulse alpha");
             glow.Step(age,0,true,false);
             if(glow.PulseStrength!=before)throw new Exception("Zero elapsed time changed the glow");
             for(int i=0;i<90;i++)glow.Step(age,dt,true,true);

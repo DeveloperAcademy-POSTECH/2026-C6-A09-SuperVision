@@ -56,8 +56,12 @@ A fresh hand entering 18 cm starts one turn again, alongside the repeating head-
 
 ## Outline visibility with repeated head-facing turns (2026-11-13)
 
-The silhouette shader, mesh, width and pulse were retained from 066457f. The final colour is now fixed to the selected coral described below. Rotation used to reset the one-second idle gate; repeated head-facing turns left insufficient time for the 1.5-second pulse to reach its peak. Only actual nearby hands now suppress the idle glow, so the existing pulse remains visible during head-only rotations. Touch/departure still fade it out. The removed dark pedestal is not restored; contrast against grass can still be lower than in the older pedestal video.
+The silhouette shader, mesh, width and pulse were retained from 066457f. The current colour is fixed white (#FFFFFF); the previous coral selection is retained below as history. Rotation used to reset the one-second idle gate; repeated head-facing turns left insufficient time for the 1.5-second pulse to reach its peak. Only actual nearby hands now suppress the idle glow, so the existing pulse remains visible during head-only rotations. Touch/departure still fade it out. The removed dark pedestal is not restored; contrast against grass can still be lower than in the older pedestal video.
 
 ## Fixed coral outline (2026-11-13)
 
 The selected-colour swatch in IMG_0087.PNG was sampled as RGB (227,104,85), #E36855. Runtime and shader defaults now use this fixed coral. The temporary colour picker, preset UI, local colour persistence, native bridge exports and Unity polling have been removed. Old saved tuning values are no longer read. Rotation/pulse continuity and hand/touch dimming are preserved. Screenshot sampling is a visual reference; headset colour appearance still needs confirmation.
+
+## Fixed white outline (2026-11-15)
+
+Changed the runtime silhouette/halo and shader default from coral #E36855 to white #FFFFFF. Pulse timing, opacity, outline widths, hand/touch dimming, floating and rotation behavior are unchanged. No colour picker was added.

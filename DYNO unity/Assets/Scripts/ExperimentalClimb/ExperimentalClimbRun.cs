@@ -262,6 +262,13 @@ namespace SuperVision.ExperimentalClimb
                 if(found && bounds.size.magnitude>.001f)
                 {
                     float size=Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
+                    if (hold.UsesAuthoredVariant)
+                    {
+                        var oriented = hold.gameObject.AddComponent<OrientedHoldContact>();
+                        oriented.Fit();
+                        var dimensions = Vector3.Scale(oriented.LocalBounds.size,hold.transform.lossyScale);
+                        size = Mathf.Max(dimensions.x,Mathf.Max(dimensions.y,dimensions.z));
+                    }
                     hold.transform.localScale*=(hold.IsCrossHold ? CrossHoldSize : hold.UsesAuthoredVariant ? NewBasicHoldSize : HoldVisualSize)/size;
                 }
             }
@@ -270,7 +277,7 @@ namespace SuperVision.ExperimentalClimb
                 ? new AuthoredHoldMountSurface(floating,movingRoot) : null)
             {
                 for(int i=0;i<Holds.Count;i++) {
-                    var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
+                    var contact=Holds[i].GetComponent<OrientedHoldContact>() ?? Holds[i].gameObject.AddComponent<OrientedHoldContact>();
                     contact.Fit();
                     if (Holds[i].UsesAuthoredVariant)
                     {

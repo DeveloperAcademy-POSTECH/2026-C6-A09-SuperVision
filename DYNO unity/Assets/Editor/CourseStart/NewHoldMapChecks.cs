@@ -34,6 +34,7 @@ public static class NewHoldMapChecks
     static ExperimentalClimbRun BuildStage(FloatingDemoCourse layout)
     {
         var root = new GameObject("Additional stage sizing check");
+        root.transform.rotation = Quaternion.Euler(0,37,0);
         var moving = new GameObject("Moving rock").transform;
         moving.SetParent(root.transform,false);
         var stage = root.AddComponent<ExperimentalClimbRun>();
@@ -53,7 +54,11 @@ public static class NewHoldMapChecks
         {
             foreach (var hold in run.Holds)
             {
-                if (!hold.UsesAuthoredVariant || hold.IsCrossHold) continue;
+                if (!hold.UsesAuthoredVariant) continue;
+                var dimensions = Vector3.Scale(hold.GetComponent<OrientedHoldContact>().LocalBounds.size,hold.transform.lossyScale);
+                float actualSize = Mathf.Max(dimensions.x,Mathf.Max(dimensions.y,dimensions.z));
+                Check(Mathf.Abs(actualSize-(hold.IsCrossHold ? ExperimentalClimbRun.CrossHoldSize : ExperimentalClimbRun.NewBasicHoldSize))<.001f,"Size must be independent of course heading");
+                if (hold.IsCrossHold) continue;
                 var contact=hold.GetComponent<OrientedHoldContact>();
                 float depth=contact.LocalBounds.size.z*Mathf.Abs(hold.transform.lossyScale.z);
                 Check(depth>=.034f,"Minimum new hold depth");

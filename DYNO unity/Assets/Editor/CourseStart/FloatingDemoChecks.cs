@@ -266,6 +266,9 @@ public static class FloatingDemoChecks
                                     lower.Rope.StoneRun.MovingRoot.localPosition!=Vector3.zero)
                                     throw new Exception("Flagged island checkpoint failed to restore");
                                 restoredIsland=true;stoneReplay=null;
+                                // Returning now enters a new diorama rest after active climbing.
+                                // Freeze the current timer, not the previous rest's value.
+                                restAt=now;frozenTime=controller.RemainingSeconds;
                             }
                             stoneReplay ??= new ClimbCourseReplay(lower.Rope.StoneRun,firstHold:0);
                             stoneReplay.Tick((float)(now-previous),now);

@@ -247,7 +247,12 @@ namespace SuperVision.ReachAmplification
             foreach(int n in eligible) {
                 // Use the final fitted CONTACT in the same moving course frame as acquisition.
                 var local=run.Layout[n].position-Vector3.up*run.Motor.Height+(run.Summit?.Offset??Vector3.zero);
-                var p=ToMeasurement(run.transform.TransformPoint(local));
+                var world=run.transform.TransformPoint(local);
+                var contact=run.Holds[n].GetComponent<OrientedHoldContact>();
+                if (run.Holds[n].UsesAuthoredVariant && contact!=null)
+                    world=contact.Surface!=null ? contact.Surface.FrontPoint(.5f)
+                        : contact.transform.TransformPoint(contact.LocalBounds.center);
+                var p=ToMeasurement(world);
                 centers[i*3]=p.x;centers[i*3+1]=p.y;centers[i*3+2]=p.z;radii[i]=HoldRadius;i++;
             }
             foreach(var world in pickupCentres) {

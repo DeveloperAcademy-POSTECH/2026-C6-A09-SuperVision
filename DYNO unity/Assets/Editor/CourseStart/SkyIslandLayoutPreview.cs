@@ -93,18 +93,20 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
         {
             var background = root.GetComponent<SkyIslandBackdrop>();
             var renderers = root.GetComponentsInChildren<Renderer>();
-            Require(root.transform.childCount == 7 && renderers.Length == 7, "Seven islands");
+            Require(root.transform.childCount == 5 && renderers.Length == 5, "Five islands");
             var rightIsland = root.transform.Find("Island_02_07");
-            Require(rightIsland != null && Vector3.Distance(rightIsland.localPosition, new Vector3(50, 6, 0)) < .001f,
-                "Additional island fills course-right at 90 degrees without following the head");
+            Require(rightIsland != null && Vector3.Distance(rightIsland.localPosition, new Vector3(50, 4, 0)) < .001f,
+                "Pointed right island lowered from 6m to 4m; course-right bearing unchanged");
             Require(Vector3.Distance(rightIsland.localScale, Vector3.one * 12) < .001f, "Right island width 12m");
-            string[] sizeNames = { "Island_01_01", "Island_03_02", "Island_02_03", "Island_01_04", "Island_02_05", "Island_03_06", "Island_02_07" };
-            float[] sizeWidths = { 4.5f, 10.5f, 8.25f, 18f, 3.75f, 16f, 12f };
+            Require(root.transform.Find("Island_01_01") == null && root.transform.Find("Island_02_05") == null,
+                "Overlapping front-right small island and rear-left small island removed");
+            string[] sizeNames = { "Island_03_02", "Island_02_03", "Island_01_04", "Island_03_06", "Island_02_07" };
+            float[] sizeWidths = { 10.5f, 8.25f, 18f, 16f, 12f };
             for (int i = 0; i < sizeNames.Length; i++)
             {
                 var island = root.transform.Find(sizeNames[i]);
                 Require(island != null && Vector3.Distance(island.localScale, Vector3.one * sizeWidths[i]) < .001f,
-                    "Requested scale, preserving front-left island: " + sizeNames[i]);
+                    "Original size of remaining island: " + sizeNames[i]);
             }
             var angles = new System.Collections.Generic.List<float>();
             var modelCounts = new int[3];
@@ -144,11 +146,10 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
                 minGap = Mathf.Min(minGap, gap); maxGap = Mathf.Max(maxGap, gap);
                 Require(gap <= 120, "Islands distributed around viewer");
             }
-            Require(minGap <= 30 && maxGap >= 70, "Clustered and open sectors instead of equal spacing");
-            // Keeping the largest front-left island unchanged while enlarging all others
-            // reduces the intended apparent-size ratio from 8.12 to approximately 5.42.
-            Require(maxWidth / minWidth >= 4 && maxApparent / minApparent >= 5.4f, "Strong physical and visible size variation");
-            Require(maxHeight - minHeight >= 20, "Varied elevations");
+            Require(maxGap - minGap >= 30, "Irregular spacing after removing the overlapping pair");
+            // Removing both smallest islands narrows the size range without resizing survivors.
+            Require(maxWidth / minWidth >= 2 && maxApparent / minApparent >= 2, "Physical and visible size variation");
+            Require(maxHeight - minHeight >= 15, "Varied elevations");
             foreach (int count in modelCounts) Require(count > 0, "All supplied models represented");
             Require(root.GetComponentsInChildren<Collider>(true).Length == 0, "No colliders");
             var depthShader = Resources.Load<Shader>("SkyIslandDepth");
@@ -192,7 +193,7 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
             foreach (var r in root.GetComponentsInChildren<Renderer>()) Require(!r.enabled, "Reset hides colour and depth");
             Require(root.GetComponentsInChildren<Renderer>().Length == renderers.Length * 2, "Repeated fades do not add renderers");
             foreach (var scene in EditorBuildSettings.scenes) Require(!scene.path.Contains("SkyIsland"), "No preview scene in builds");
-            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 7 islands, additional course-right island, irregular 360 spacing, scale/apparent-size/height variation, safe distance/dome bounds, all 3 models, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
+            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 5 islands, two small islands removed, pointed course-right island lowered 2m, irregular 360 spacing, scale/apparent-size/height variation, safe distance/dome bounds, all 3 models, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
         }
         finally { DestroyImmediate(root); }
         var window = CreateInstance<SkyIslandLayoutPreview>();

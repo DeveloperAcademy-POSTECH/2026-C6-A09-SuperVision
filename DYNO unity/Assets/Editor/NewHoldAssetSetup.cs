@@ -36,11 +36,12 @@ public static class NewHoldAssetSetup
                 PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Models+name+".fbx"),model.transform);
                 var bounds=BoundsOf(model);
                 // Align the thin imported axis with the existing holder's front/back axis.
-                if(bounds.size.y<bounds.size.z)model.transform.localRotation=Quaternion.Euler(-90,180,0);
-                else model.transform.localRotation=Quaternion.Euler(0,180,0);
+                if(bounds.size.y<bounds.size.z)model.transform.localRotation=Quaternion.Euler(-90,0,0);
+                else model.transform.localRotation=Quaternion.identity;
                 model.transform.localRotation = Quaternion.AngleAxis(180, Vector3.forward) * model.transform.localRotation;
                 bounds=BoundsOf(model);
                 if(bounds.size.z>=Mathf.Min(bounds.size.x,bounds.size.y))throw new Exception("Front axis is not aligned: "+name);
+                VerifyBackPlane(model, bounds);
                 bool basic=Array.IndexOf(Names,name)>=1 && Array.IndexOf(Names,name)<=5;
                 if(basic)model.transform.localScale*=.12f/Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
                 bounds=BoundsOf(model);
@@ -77,6 +78,30 @@ public static class NewHoldAssetSetup
         }
         AssetDatabase.SaveAssets();
     }
+    static void VerifyBackPlane(GameObject model, Bounds bounds)
+    {
+        float frontArea = 0, backArea = 0;
+        float tolerance = bounds.size.z * .025f;
+        foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
+        {
+            var mesh = filter.sharedMesh;
+            var vertices = mesh.vertices;
+            var triangles = mesh.triangles;
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                var a = filter.transform.TransformPoint(vertices[triangles[i]]);
+                var b = filter.transform.TransformPoint(vertices[triangles[i+1]]);
+                var c = filter.transform.TransformPoint(vertices[triangles[i+2]]);
+                float area = Vector3.Cross(b-a,c-a).magnitude * .5f;
+                if (Mathf.Max(a.z,Mathf.Max(b.z,c.z)) < bounds.min.z+tolerance) frontArea += area;
+                if (Mathf.Min(a.z,Mathf.Min(b.z,c.z)) > bounds.max.z-tolerance) backArea += area;
+            }
+        }
+        if (backArea <= frontArea)
+            throw new Exception("Flat back faces player: " + model.name + " front=" + frontArea + " back=" + backArea);
+        Debug.Log("NEW_HOLD_BACK_PLANE_PASS front=" + frontArea + " back=" + backArea);
+    }
+
     static Bounds BoundsOf(GameObject model)
     {
         var renderers=model.GetComponentsInChildren<Renderer>();var b=renderers[0].bounds;

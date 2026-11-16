@@ -55,7 +55,7 @@ public static class NewHoldMapChecks
                 Check(names.Any(n=>n!="Hold06_Cross"),"New basic models must appear in real map");
                 cross=run.Holds.FindIndex(h=>h.IsCrossHold);
                 Check(cross>=0,"Occasional cross must appear");
-                Check(FloatingDemoCourse.HoldColor(-1)==new Color32(181,157,123,255),"Darker beige basic holds");
+                Check(FloatingDemoCourse.HoldColor(-1)==new Color32(145,133,116,255),"Darker beige basic holds");
                 run.SetPaused(false);
                 phase=1;
             }

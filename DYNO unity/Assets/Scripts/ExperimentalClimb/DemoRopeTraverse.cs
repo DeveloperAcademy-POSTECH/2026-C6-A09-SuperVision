@@ -41,6 +41,7 @@ namespace SuperVision.ExperimentalClimb
         double checkpointUntil;
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
         public int GrippedHand => gripping;
+        GameObject checkpointMarker;
         float travel, pulled;
         double sampleTime;
         int gripping = -1;
@@ -75,6 +76,10 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
+            // This island's companion exists throughout the climb, not just after
+            // landing. Parenting to its scenery preserves map visibility and movement.
+            if(checkpointMarker==null)
+                checkpointMarker=CheckpointCharacterMarker.Place(scenery,wall.SummitLanding,tutorial.MainCourse);
             var route = tutorial.ReachPlan != null
                 ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, final: tutorial.MainCourse)
                 : new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
@@ -178,6 +183,8 @@ namespace SuperVision.ExperimentalClimb
             // EnterRest runs once, when top-out commits this island as the return point.
             Sound(landing,transform.position-transform.up*.9f,.70f);
             checkpointUntil=Time.unscaledTimeAsDouble+1.8;
+            // Both checkpoints wait for a fresh diorama touch; companions were
+            // already placed in Prepare, so do not recreate the old trail sign.
             WaitForDiorama();
         }
         void SetDestinationOpacity(float alpha)
@@ -427,6 +434,7 @@ namespace SuperVision.ExperimentalClimb
             if(rockMaterial!=null) Release(rockMaterial);
             if(mainMesh!=null) Release(mainMesh);
             if(stoneMesh!=null) Release(stoneMesh);
+            if(checkpointMarker!=null) Release(checkpointMarker);
         }
     }
 }

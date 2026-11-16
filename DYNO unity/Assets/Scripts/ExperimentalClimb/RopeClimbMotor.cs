@@ -1,0 +1,78 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+using System;
+using UnityEngine;
+
+namespace SuperVision.ExperimentalClimb
+{
+    // Metres in the fixed course frame. Geometry remains owned by the rope view.
+    public sealed class RopeClimbMotor
+    {
+        readonly int count;
+        readonly float pitch;
+        Vector3 wrist;
+        double sampleTime, releasedSince = -1;
+        float strokeFloor;
+        public float Ascent { get; private set; }
+        public int Climbed => Math.Min(count, (int)Math.Floor((Ascent + .000001f) / pitch));
+        public int Hand { get; private set; } = -1;
+        public int Target { get; private set; } = -1;
+        public int LastHand { get; private set; } = -1;
+        public bool Complete => Climbed == count;
+        public RopeClimbMotor(int count, float pitch)
+        {
+            if(count<1 || !Finite(pitch) || pitch<=0)throw new ArgumentOutOfRangeException();
+            this.count=count;this.pitch=pitch;
+        }
+        static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
+        static bool Finite(Vector3 p)=>Finite(p.x)&&Finite(p.y)&&Finite(p.z);
+        static bool Fresh(ClimbHandFrame f,double now)=>f.tracked&&Finite(f.wrist)&&Finite(f.contact)&&now>=f.sourceTime&&now-f.sourceTime<=.12;
+        public void Release(){Hand=Target=-1;sampleTime=0;releasedSince=-1;}
+        public void Reset(){Release();Ascent=0;LastHand=-1;}
+        bool Near(ClimbHandFrame f,double now,Func<int,Vector3> point)
+        {
+            if(!Fresh(f,now))return false;
+            for(int i=Math.Max(0,Climbed-1);i<Math.Min(count,Climbed+2);i++)
+                if(Vector3.Distance(f.contact,point(i))<=.14f)return true;
+            return false;
+        }
+        public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,Func<int,Vector3> point)
+        {
+            if(Complete)return;
+            if(Hand<0)
+            {
+                if(LastHand>=0&&!Near(left,now,point)&&!Near(right,now,point))
+                {
+                    if(releasedSince<0)releasedSince=now;
+                    if(now-releasedSince>=.25)LastHand=-1;
+                }
+                else releasedSince=-1;
+                for(int h=0;h<2;h++)
+                {
+                    var f=h==0?left:right;
+                    if(h==LastHand||!Fresh(f,now))continue;
+                    int nearest=-1;float distance=.085f;
+                    for(int i=Climbed;i<Math.Min(count,Climbed+2);i++)
+                    {
+                        float d=Vector3.Distance(f.contact,point(i));
+                        if(d<=distance){distance=d;nearest=i;}
+                    }
+                    if(nearest<0)continue;
+                    Hand=h;Target=nearest;wrist=f.wrist;sampleTime=f.sourceTime;strokeFloor=Climbed*pitch;
+                    break;
+                }
+                return; // Acquisition never earns travel.
+            }
+            var hand=Hand==0?left:right;
+            if(!Fresh(hand,now)||Vector3.Distance(hand.contact,point(Target))>.14f){Release();return;}
+            if(hand.sourceTime==sampleTime)return;
+            double gap=hand.sourceTime-sampleTime;
+            var delta=wrist-hand.wrist;wrist=hand.wrist;sampleTime=hand.sourceTime;
+            if(gap<=0||gap>.12||delta.magnitude>.15f||delta.magnitude/gap>2.5){Release();return;}
+            float end=(Target+1)*pitch;
+            Ascent=Mathf.Clamp(Ascent+delta.y,strokeFloor,end);
+            if(Ascent<end-.0001f)return;
+            Ascent=end;LastHand=Hand;Release();
+        }
+    }
+}
+#endif

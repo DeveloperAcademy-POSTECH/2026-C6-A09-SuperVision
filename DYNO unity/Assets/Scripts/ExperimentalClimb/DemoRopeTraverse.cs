@@ -49,8 +49,7 @@ namespace SuperVision.ExperimentalClimb
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
         public bool PalmContact(int hand) => palmContact[hand];
         public int GrippedHand => gripping;
-        Mesh signMesh;
-        Material signMaterial;
+        GameObject summitMarker;
         float travel, pulled;
         double sampleTime;
         int gripping = -1;
@@ -215,37 +214,8 @@ namespace SuperVision.ExperimentalClimb
                 StoneRun.SetPaused(false);
                 return;
             }
-            // Install the sign in the terrain frame. Its post reaches the actual summit deck.
-            var signRoot=new GameObject("Summit trail sign").transform;
-            signRoot.SetParent(scenery,false);
-            signRoot.position=transform.TransformPoint(new Vector3(.04f,-.33f,.68f));
-            signMaterial=new Material(rockMaterial);
-            signMaterial.SetFloat("_TerrainColors",0);
-            signMaterial.SetFloat("_Opacity",1);
-            signMaterial.SetFloat("_ZWrite",1);
-            signMaterial.renderQueue=2000;
-            signMaterial.SetColor("_BaseColor",new Color(.65f,.40f,.20f));
-            var post=GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(post.GetComponent<Collider>());
-            post.transform.SetParent(signRoot,false);
-            post.transform.localPosition=new Vector3(0,-.4f,.022f);
-            post.transform.localScale=new Vector3(.035f,.84f,.026f);
-            post.GetComponent<Renderer>().sharedMaterial=signMaterial;
-            var outline=new Vector2[]{ new(-.15f,0),new(-.07f,.055f),new(.13f,.046f),new(.13f,-.046f),new(-.07f,-.055f) };
-            var points=new List<Vector3>();
-            var triangles=new List<int>();
-            for(int k=0;k<outline.Length;k++)
-            {
-                int j=(k+1)%outline.Length;
-                Vector3 a=outline[k], b=outline[j], thick=Vector3.forward*.025f;
-                int n=points.Count;
-                points.AddRange(new[]{Vector3.zero,a,b,thick,b+thick,a+thick,a,a+thick,b,b,a+thick,b+thick});
-                for(int i=0;i<12;i++) triangles.Add(n+i);
-            }
-            signMesh=new Mesh {name="Carved trail arrow"};
-            signMesh.SetVertices(points);signMesh.SetTriangles(triangles,0);signMesh.RecalculateNormals();
-            signRoot.gameObject.AddComponent<MeshFilter>().sharedMesh=signMesh;
-            signRoot.gameObject.AddComponent<MeshRenderer>().sharedMaterial=signMaterial;
+            // Keep the marker at the original post's base with the same total height.
+            if(summitMarker==null)summitMarker=SummitFlagMarker.Place(scenery,transform);
             ReturnToCheckpoint();
         }
         void SetDestinationOpacity(float alpha)
@@ -507,8 +477,7 @@ namespace SuperVision.ExperimentalClimb
             if(rockMaterial!=null) Destroy(rockMaterial);
             if(mainMesh!=null) Destroy(mainMesh);
             if(stoneMesh!=null) Destroy(stoneMesh);
-            if(signMesh!=null) Destroy(signMesh);
-            if(signMaterial!=null) Destroy(signMaterial);
+            if(summitMarker!=null) Destroy(summitMarker);
         }
     }
 }

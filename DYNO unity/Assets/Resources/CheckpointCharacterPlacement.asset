@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 16ad496367ec54e45955a24ac9daf3c2, type: 3}
+  m_Name: CheckpointCharacterPlacement
+  m_EditorClassIdentifier: Assembly-CSharp::SuperVision.ExperimentalClimb.CheckpointCharacterPlacementSettings
+  firstOffset: {x: -0.54, y: 0, z: 1.88}
+  secondOffset: {x: -1.873, y: 0, z: 0.358}
+  secondYawOffsetDegrees: 30

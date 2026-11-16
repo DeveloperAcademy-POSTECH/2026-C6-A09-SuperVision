@@ -136,7 +136,7 @@ private struct GameSpaceReadiness {
                 GamePreparationPanel(
                     message: opening ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) :
                         (preparationStatus.isEmpty ? "클라이밍 환경을 준비하고 있어요." : preparationStatus),
-                    detail: "손 추적과 주변 환경을 준비한 뒤 시작합니다."
+                    detail: "한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다."
                 )
                 // Match the development title's default glass, rather than the
                 // preparation panel's former always-on darker card.
@@ -282,9 +282,19 @@ private struct GameSpaceReadiness {
             if recovery.suspendedPhase != 8 {
                 Text(String(format: "남은 시간 %d:%02d", recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
                     .monospacedDigit()
+                Text("이어서 플레이하기 전에 손바닥과 손가락이 보이도록 한 손을 시야 앞에 두세요.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             if recovery.resuming {
-                ProgressView("게임 공간과 추적을 준비하고 있어요…")
+                VStack(spacing: 8) {
+                    ProgressView("게임 공간과 손 추적을 준비하고 있어요…")
+                    Text("손바닥과 손가락 관절이 보이도록 한 손을 시야 앞에 두세요.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
             }
             Button(recovery.suspendedPhase == 8 ? "결과로 돌아가기" : "이어서 플레이") {
                 AppAudio.shared.playButton()
@@ -439,8 +449,12 @@ private struct GameSpaceReadiness {
                 defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")
                 reportProgress("클라이밍 환경과 홀드를 준비하고 있어요.")
                 print("[MeasuredGameTransition] Stable tracking confirmed; start command sent")
-                // The title follows Unity phases directly. Keep measured results open until Unity accepts them.
-                if result == nil { return nil }
+                // Keep the loading surface through Unity's first preparation
+                // phase for every entry route. In particular, a headset just
+                // put back on can have a usable raw head frame while its Unity
+                // placement pose still awaits a fresh origin event. Waiting
+                // here lets an eventual preparation failure return a specific
+                // retry message instead of leaving recovery to the watchdog.
             } else {
                 reportProgress(readiness.waitingMessage)
             }

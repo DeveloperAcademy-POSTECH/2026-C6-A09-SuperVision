@@ -9,6 +9,11 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;
+        public const float NewBasicHoldSize=.16f, CrossHoldSize=.36f;
+        public const float CrossContactPadding=.008f, CrossGripSlack=.035f;
+        public float ContactPaddingFor(int hold) => Holds[hold].IsCrossHold ? CrossContactPadding : gripSettings.contactPadding;
+        public float GripSlackFor(int hold) => Holds[hold].IsCrossHold ? CrossGripSlack : gripSettings.maximumGripSlack;
+        public float MountOverlapFor(int hold) => Holds[hold].UsesAuthoredVariant ? Mathf.Min(mountOverlap,.002f) : mountOverlap;
         [Tooltip("HMD-to-estimated-shoulder offset in metres. Used only by jump input, never by hold placement; not an anatomical measurement.")]
         [Range(0f, .5f)] public float estimatedShoulderDrop = SummitTopOut.DefaultEstimatedShoulderDrop;
         public const float AdditionalHoldPullDistance=.30f;
@@ -20,7 +25,7 @@ namespace SuperVision.ExperimentalClimb
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
         float mountOverlap;
         public SummitTopOut Tutorial {get;private set;}
-        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height < FloatingDemoCourse.JumpDeck + .25f;
+        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f;
         bool launcherEngaged;
 
         ClimbPrototypeSettings gripSettings;
@@ -123,13 +128,15 @@ namespace SuperVision.ExperimentalClimb
         public int CourseUsed => UsedHoldCount+(Rope?.StoneRun?.UsedHoldCount ?? 0)+(Rope?.MainRun?.CourseUsed ?? 0);
         public int CourseCount => Count+(preparedRope?.StoneRun?.Count ?? 0)+(preparedRope?.MainRun?.CourseCount ?? 0);
         public float Height(int hold)=>Layout[hold].position.y;
-        public float Distance(int hold,Vector3 contact)=>hold>=0&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
-        public bool AcceptsHand(int hold,int hand) => !(Layout is FloatingDemoCourse route) ||
-            route.HandFor(hold)<0 || route.HandFor(hold)==hand;
+        public bool IsHoldAvailable(int hold) => hold>=0 && hold<Holds.Count && Holds[hold].gameObject.activeSelf;
+        public float Distance(int hold,Vector3 contact)=>IsHoldAvailable(hold)&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
+        public bool AcceptsHand(int hold,int hand) => IsHoldAvailable(hold) && (!(Layout is FloatingDemoCourse route) ||
+            route.HandFor(hold)<0 || route.HandFor(hold)==hand);
         public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
             holdPrefab=prefab; movingRoot=scenery;mountOverlap=overlap;
+            int crossSlot = layout is FloatingDemoCourse floatingLayout ? CrossHoldPlacement.Select(floatingLayout) : -1;
             for(int i=0;i<Layout.Count;i++)
             {
                 var placement=Layout[i];
@@ -137,6 +144,7 @@ namespace SuperVision.ExperimentalClimb
                 var restriction = hand==0 ? HoldHand.Left : hand==1 ? HoldHand.Right : HoldHand.Either;
                 var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",restriction);
                 if(hold==null)throw new InvalidOperationException("Team hold spawn failed");
+                hold.UseCrossVariant = i == crossSlot;
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
@@ -292,6 +300,7 @@ namespace SuperVision.ExperimentalClimb
         }
         public void ResetStageStart()
         {
+            crossJumps?.Suspend();
             Motor.ResetToCheckpoint();
             Tutorial?.ResetToCheckpoint(); approachingSummit?.ResetToCheckpoint();
             Summit=null; launcherEngaged=false;
@@ -311,6 +320,7 @@ namespace SuperVision.ExperimentalClimb
             // Reset history on both edges: no paused motion or stale velocity earns rise.
             Rope?.StoneRun?.SetPaused(paused || Rope.Phase!=DemoRopeTraverse.Stage.ApproachStone);
             Rope?.MainRun?.SetPaused(paused || Rope.Phase != DemoRopeTraverse.Stage.Main);
+            crossJumps?.Suspend();
             Motor?.Suspend();AvailableSummit?.Suspend(); Tutorial?.Suspend(); Rope?.ResetGrip();
             summitBackdrop?.ShowCharge(null,null);
             RefreshFeedback();
@@ -342,17 +352,37 @@ namespace SuperVision.ExperimentalClimb
                 if(found && bounds.size.magnitude>.001f)
                 {
                     float size=Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
-                    hold.transform.localScale*=HoldVisualSize/size;
+                    if (hold.UsesAuthoredVariant)
+                    {
+                        var oriented = hold.gameObject.AddComponent<OrientedHoldContact>();
+                        oriented.Fit();
+                        var dimensions = Vector3.Scale(oriented.LocalBounds.size,hold.transform.lossyScale);
+                        size = Mathf.Max(dimensions.x,Mathf.Max(dimensions.y,dimensions.z));
+                    }
+                    hold.transform.localScale*=(hold.IsCrossHold ? CrossHoldSize : hold.UsesAuthoredVariant ? NewBasicHoldSize : HoldVisualSize)/size;
                 }
             }
-            for(int i=0;i<Holds.Count;i++) {
-                var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
-                contact.Fit();
-                if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,mountOverlap);
-                else contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);
-                contacts.Add(contact);
-                var back=contact.LocalBounds.center; back.z=contact.LocalBounds.max.z;
-                feedback[i].ConfigureApproachAnchor(contact.transform.TransformPoint(back));
+            using (var mounting = Layout is FloatingDemoCourse floating && Holds.Exists(h => h.UsesAuthoredVariant) &&
+                (summitBackdrop == null || summitBackdrop.Demo == DemoTerrain.Islands)
+                ? new AuthoredHoldMountSurface(floating,movingRoot) : null)
+            {
+                for(int i=0;i<Holds.Count;i++) {
+                    var contact=Holds[i].GetComponent<OrientedHoldContact>() ?? Holds[i].gameObject.AddComponent<OrientedHoldContact>();
+                    contact.Fit();
+                    if (Holds[i].UsesAuthoredVariant)
+                    {
+                        float depth = contact.LocalBounds.size.z * Mathf.Abs(Holds[i].transform.lossyScale.z);
+                        Holds[i].EnsureMinimumDepth(depth,.035f);
+                        contact.Fit();
+                    }
+                    if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,MountOverlapFor(i));
+                    else contact.Mount(Layout.FacetFor(i),movingRoot,MountOverlapFor(i));
+                    if (Holds[i].UsesAuthoredVariant) mounting?.Seat(contact,MountOverlapFor(i));
+                    if (Holds[i].IsCrossHold) contact.UseMeshSurface();
+                    contacts.Add(contact);
+                    var back=contact.LocalBounds.center; back.z=contact.LocalBounds.max.z;
+                    feedback[i].ConfigureApproachAnchor(contact.transform.TransformPoint(back));
+                }
             }
             MinimumSummitHeight=Layout.Bounds.max.y;
             foreach(var contact in contacts) {
@@ -363,10 +393,16 @@ namespace SuperVision.ExperimentalClimb
                     MinimumSummitHeight=Mathf.Max(MinimumSummitHeight,top+gripSettings.contactPadding+SummitHoldClearance);
                 }
             }
+            crossJumps = gameObject.AddComponent<CrossHoldJumps>();
+            crossJumps.Initialize(this, gripSettings);
             Physics.SyncTransforms();
             VisualsFitted = true;
+            // Keep route indices stable for measured transitions, while removing the
+            // rope arrival grip from rendering, acquisition and amplification targets.
+            if (Layout is FloatingDemoCourse arrival && arrival.HasRopeArrival) Holds[0].gameObject.SetActive(false);
             RefreshFeedback();
         }
+        CrossHoldJumps crossJumps;
         void LateUpdate()
         {
             if(Motor==null || IsPaused || completionSent)return;
@@ -376,7 +412,8 @@ namespace SuperVision.ExperimentalClimb
             double now=Time.realtimeSinceStartupAsDouble;
             var head=Camera.main;
             float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;
-            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < FloatingDemoCourse.JumpDeck + .25f))
+            if(crossJumps != null && crossJumps.Step(left,right,now,headHeight,Time.unscaledDeltaTime)) return;
+            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f))
             {
                 Tutorial.HeadHeight=headHeight; Tutorial.EstimatedShoulderDrop=estimatedShoulderDrop;
                 if(!launcherEngaged)
@@ -387,7 +424,7 @@ namespace SuperVision.ExperimentalClimb
                     Tutorial.MinimumPull=-Motor.Height;
                 }
                 Tutorial.Step(left,right,now,Time.unscaledDeltaTime);
-                bool owns=Tutorial.Grips.Held(0)>=0 || Tutorial.Grips.Held(1)>=0 ||
+                bool owns=(Tutorial.Grips.Held(0)>=0 && Tutorial.Grips.Held(1)>=0) ||
                     Tutorial.Phase==SummitTopOut.Stage.Jumping || Tutorial.GaugeVisible;
                 if(owns || launcherEngaged || Tutorial.Completed)
                 {

@@ -19,7 +19,7 @@ namespace SuperVision.ExperimentalClimb
         public int LastHand { get; private set; } = -1;
         // Place the revealed rope at its final reachable depth. No scenery retreat or forced yaw.
         const float RopeDepth = .40f;
-        float RopeRise => StoneRun!=null ? FloatingDemoCourse.ApproachStoneRise : 0;
+        float RopeRise => StoneRun!=null ? StoneRun.Layout.GoalHeight : 0;
         public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f + Pitch*Climbed,RopeDepth)));
         public CheckpointDioramaTouch CheckpointDiorama { get; private set; }
         public ExperimentalClimbRun MainRun { get; private set; }

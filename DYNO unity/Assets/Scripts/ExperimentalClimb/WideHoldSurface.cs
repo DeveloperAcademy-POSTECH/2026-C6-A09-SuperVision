@@ -8,8 +8,10 @@ namespace SuperVision.ExperimentalClimb
     {
         readonly List<Vector3> triangles=new List<Vector3>();
         Bounds bounds;
+        public float HorizontalContactPadding { get; set; }
         public void Initialize(OrientedHoldContact contact)
         {
+            triangles.Clear();
             bounds=contact.LocalBounds;
             foreach(var f in GetComponentsInChildren<MeshFilter>()) {
                 var renderer=f.GetComponent<Renderer>();
@@ -32,7 +34,16 @@ namespace SuperVision.ExperimentalClimb
             float broad=Vector3.Distance(world,transform.TransformPoint(bounds.ClosestPoint(p)));
             if(broad>.2f)return broad; // Beyond every grip/exit threshold.
             float best=float.PositiveInfinity;
-            for(int i=0;i<triangles.Count;i+=3)best=Mathf.Min(best,(p-Closest(p,triangles[i],triangles[i+1],triangles[i+2])).sqrMagnitude);
+            for(int i=0;i<triangles.Count;i+=3)
+            {
+                best=Mathf.Min(best,(p-Closest(p,triangles[i],triangles[i+1],triangles[i+2])).sqrMagnitude);
+                if (HorizontalContactPadding<=0) continue;
+                float extension=HorizontalContactPadding/Mathf.Abs(transform.lossyScale.x);
+                var left=p-Vector3.right*extension;
+                var right=p+Vector3.right*extension;
+                best=Mathf.Min(best,(left-Closest(left,triangles[i],triangles[i+1],triangles[i+2])).sqrMagnitude);
+                best=Mathf.Min(best,(right-Closest(right,triangles[i],triangles[i+1],triangles[i+2])).sqrMagnitude);
+            }
             return Mathf.Sqrt(best)*Mathf.Abs(transform.lossyScale.x); // Holder scale is uniform.
         }
         public Vector3 SurfacePoint(Vector3 worldPoint)

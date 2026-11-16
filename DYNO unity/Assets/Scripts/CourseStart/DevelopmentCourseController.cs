@@ -318,6 +318,10 @@ namespace SuperVision.CourseStart
             if (CurrentPhase != Phase.Title) return;
             entryTiming = new CourseEntryTiming();
             entryTiming.Mark("start-command");
+            // A cold visionOS install can otherwise compile the first Metal program
+            // while the entry veil is already covering the display. Publish Preparing
+            // before waiting so the native title keeps its preparation surface visible.
+            CurrentPhase = Phase.Preparing;
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             PersonalizedExperiment.Status("");
             RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; Score = 0; EndReason = 0; SimulatedEnd = false;
@@ -330,6 +334,10 @@ namespace SuperVision.CourseStart
         {
             const double placementTimeoutSeconds = 10;
             CurrentPhase = Phase.Preparing;
+            PersonalizedExperiment.Status("게임 그래픽을 준비하고 있어요.");
+            entryTiming.Mark("shader-warmup-wait-start");
+            yield return GameplayShaderWarmup.WaitForCompletion();
+            entryTiming.Mark("shader-warmup-ready");
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
             PlacementDiagnostics.Mark("prepare-begin");
 #endif

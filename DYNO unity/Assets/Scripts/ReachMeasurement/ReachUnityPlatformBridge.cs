@@ -116,7 +116,16 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(old!=null) { markerMaterial=old.markerMaterial; old.enabled=false; if(old.source!=null) old.source.enabled=false; }
         // Sample visualization is independent of XRHandSubsystem and native providers.
         HideSampleHandVisualization(gameObject.scene);
-        previousBackground=Application.runInBackground; Application.runInBackground=true;
+        previousBackground=Application.runInBackground;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        // visionOS revokes the process' GPU submission permission as soon as the
+        // immersive space/app backgrounds. Keeping Unity's player loop alive at
+        // that point produced thousands of BackgroundExecutionNotPermitted Metal
+        // errors and eventually a SIGKILL on a cold first entry.
+        Application.runInBackground=false;
+#else
+        Application.runInBackground=true;
+#endif
         headCamera=Camera.main;
         if(headCamera!=null) { headCamera.clearFlags=CameraClearFlags.SolidColor; headCamera.backgroundColor=Color.clear; }
         if(headCamera!=null) trackingSpace=headCamera.transform.parent;
@@ -432,7 +441,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         resultView?.Dispose();
         spatialProgress?.Dispose();
         observedTrail?.Dispose();
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        // Do not re-enable a background player loop while teardown is happening
+        // after an immersive-space dismissal.
+        Application.runInBackground=false;
+#else
         Application.runInBackground=previousBackground;
+#endif
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if(originalHandsRunning && loader!=null) loader.StartHandSubsystem();
 #endif

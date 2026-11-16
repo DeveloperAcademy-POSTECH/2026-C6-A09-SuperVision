@@ -58,6 +58,7 @@ import UnityFramework
         // abandon the run once the space is gone or the whole app backgrounds.
         let abandon = !hasForegroundSpace || UIApplication.shared.applicationState == .background
         guard abandon else { return }
+        print("[DevelopmentRecovery] interruption: phase=\(UserDefaults.standard.integer(forKey: "DYNO.Development.phase")) space=\(hasForegroundSpace) appState=\(UIApplication.shared.applicationState.rawValue) transition=\(transition)")
         if suspendRetainedSession() { return }
         abandonUnretainedGame()
     }
@@ -272,6 +273,7 @@ import UnityFramework
         // The inactivity notification may have found the space still attached, and
         // a later close while the app stays inactive sends no other notification.
         if !restoring, policy.spaceLost(now: now, spaceAttached: hasForegroundSpace, transitioning: transition) {
+            print("[DevelopmentRecovery] recovery reason=space-lost phase=\(phase) active=\(active) transition=\(transition)")
             if !suspendRetainedSession() { abandonUnretainedGame() }
             return
         }
@@ -285,6 +287,7 @@ import UnityFramework
         }
         if policy.needsRecovery(now: now, phase: phase, heartbeatFresh: fresh,
                                 appActive: active, spaceActive: spaceActive, transitioning: transition) {
+            print("[DevelopmentRecovery] recovery reason=watchdog phase=\(phase) active=\(active) foregroundSpace=\(hasForegroundSpace) rendererReady=\(rendererReady) heartbeatAge=\(String(format: "%.2f", age)) transition=\(transition)")
             if !suspendRetainedSession() { await recoverToTitle() }
             return
         }

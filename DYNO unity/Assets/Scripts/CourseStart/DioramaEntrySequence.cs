@@ -102,14 +102,17 @@ namespace SuperVision.CourseStart
         static bool Fresh(ClimbHandFrame hand,double now) => hand.tracked && now>=hand.sourceTime && now-hand.sourceTime<=.12;
         float Distance(ClimbHandFrame hand,double now)
         {
-            if(!Fresh(hand,now))return float.PositiveInfinity;
-            Vector3 local=map.transform.InverseTransformPoint(course.ClimbRun.transform.TransformPoint(hand.contact));
-            var bounds=map.ModelBounds;
-            // The model's stable bounds, not its pulsing colours or an oversized invisible button.
-            return Vector3.Distance(map.transform.TransformPoint(bounds.ClosestPoint(local)),course.ClimbRun.transform.TransformPoint(hand.contact));
+            return DistanceToModel(hand,now,course.ClimbRun.transform,map);
+        }
+        public static float DistanceToModel(ClimbHandFrame hand,double now,Transform handSpace,MountainMapSceneView sceneMap)
+        {
+            if(!Fresh(hand,now) || sceneMap==null)return float.PositiveInfinity;
+            Vector3 world=handSpace.TransformPoint(hand.contact);
+            Vector3 local=sceneMap.transform.InverseTransformPoint(world);
+            return Vector3.Distance(sceneMap.transform.TransformPoint(sceneMap.ModelBounds.ClosestPoint(local)),world);
         }
         void Next(Stage next) {CurrentStage=next;age=0;hum?.SetFloating(next==Stage.Arriving || next==Stage.WaitingForTouch);presentation?.SetWaiting(next==Stage.WaitingForTouch);}
-        static float Ease(float t) {t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
+        public static float Ease(float t) {t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
             if(disposed || Complete)return;

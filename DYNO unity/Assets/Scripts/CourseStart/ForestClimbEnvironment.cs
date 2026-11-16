@@ -108,7 +108,12 @@ namespace SuperVision.CourseStart
             SetFloorReveal(0f);
             SetEnvironmentReveal(0f);
         }
-        void OnDisable() => Restore();
+        void OnDisable()
+        {
+            if (skyIslands != null) skyIslands.SetAscent(0);
+            skyIslandFrameCaptured = false;
+            Restore();
+        }
         void OnDestroy()
         {
             if (panoramaDome != null) Destroy(panoramaDome);
@@ -120,9 +125,35 @@ namespace SuperVision.CourseStart
         }
 
         ExperimentalClimbRun demoRun;
+        SkyIslandBackdrop skyIslands;
+        Vector3 skyIslandOrigin;
+        Quaternion skyIslandRotation;
+        bool skyIslandFrameCaptured;
+        void UpdateSkyIslands(float ascent)
+        {
+            if (skyIslands == null)
+            {
+                var prefab = Resources.Load<GameObject>("SkyIslands/Backdrop");
+                if (prefab == null) return;
+                skyIslands = Instantiate(prefab, transform).GetComponent<SkyIslandBackdrop>();
+            }
+            if (!skyIslandFrameCaptured)
+            {
+                skyIslandOrigin = Camera.main.transform.position;
+                var forward = Vector3.ProjectOnPlane(demoRun.transform.forward, Vector3.up);
+                skyIslandRotation = forward.sqrMagnitude > .001f
+                    ? Quaternion.LookRotation(forward, Vector3.up) : Quaternion.identity;
+                skyIslandFrameCaptured = true;
+            }
+            // Outside the descending/hidden forest root. Looking around does not drag the islands.
+            skyIslands.transform.SetPositionAndRotation(skyIslandOrigin, skyIslandRotation);
+            skyIslands.SetAscent(ascent);
+        }
+
         public void BindSkyCourse(ExperimentalClimbRun run)
         {
-            demoRun=run;
+            demoRun = run;
+            skyIslandFrameCaptured = false;
         }
         void LateUpdate()
         {
@@ -133,6 +164,7 @@ namespace SuperVision.CourseStart
             {
                 float ascent=Mathf.Clamp01((demoRun.Rope?.Ascent ?? 0)/(DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch));
                 panoramaMaterial.SetFloat("_SkyAscent",ascent);
+                UpdateSkyIslands(ascent);
                 // At rest the authored skybox is the sole forest background. The rope
                 // layer contains only clouds/sky, with coverage driven by actual ascent.
                 bool cloudsVisible=ascent>0;
@@ -143,6 +175,7 @@ namespace SuperVision.CourseStart
                 if(visualRoot.activeSelf!=(ascent<.5f)) visualRoot.SetActive(ascent<.5f);
                 return;
             }
+            if (skyIslands != null) skyIslands.SetAscent(0);
             if (panoramaDome == null || environmentReveal <= .001f || Camera.main == null) return;
 #if !(UNITY_VISIONOS && !UNITY_EDITOR)
             if (environmentReveal >= .999f) return;

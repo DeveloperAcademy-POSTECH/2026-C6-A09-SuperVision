@@ -3,7 +3,8 @@ using System;
 using UnityEditor;
 using UnityEngine;
 
-// Bake the supplied model once; builds use the prefab and never need source-folder access.
+// MiniDeck02 replaces the model/colour texture at the existing asset paths and GUIDs.
+// Builds use the same PlayerMiniDeck prefab; runtime placement/fading are unchanged.
 [InitializeOnLoad]
 public static class MiniDeckAssetSetup
 {
@@ -18,16 +19,16 @@ public static class MiniDeckAssetSetup
     public static void Bake(){
         GameObject root=null;
         try {
-            var importer=(TextureImporter)AssetImporter.GetAtPath(Folder+"MiniDeck_Normal.png");
-            if(importer.textureType!=TextureImporterType.NormalMap){importer.textureType=TextureImporterType.NormalMap;importer.SaveAndReimport();}
             var shader=Shader.Find("Universal Render Pipeline/Lit");
             if(shader==null)throw new InvalidOperationException("URP Lit shader is missing");
             const string matPath=Folder+"MiniDeck.mat";
             var mat=AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if(mat==null){mat=new Material(shader);AssetDatabase.CreateAsset(mat,matPath);}
             mat.SetTexture("_BaseMap",AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+"MiniDeck_BaseColor.png"));
-            mat.SetTexture("_BumpMap",AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+"MiniDeck_Normal.png"));
-            mat.EnableKeyword("_NORMALMAP");mat.SetFloat("_Smoothness",.2f);
+            // The replacement includes only a colour map. The old model's normal map
+            // has a different UV layout and must not be applied to MiniDeck02.
+            mat.SetTexture("_BumpMap",null);
+            mat.DisableKeyword("_NORMALMAP");mat.SetFloat("_Smoothness",.2f);
             EditorUtility.SetDirty(mat);
             root=new GameObject("Player MiniDeck");
             var model=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"MiniDeck.fbx"),root.transform);

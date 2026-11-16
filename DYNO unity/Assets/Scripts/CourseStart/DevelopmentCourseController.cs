@@ -359,7 +359,11 @@ namespace SuperVision.CourseStart
         }
         IEnumerator Prepare()
         {
-            const double placementTimeoutSeconds = 10;
+            // Headset re-entry can report a tracked head before the package pose
+            // driver has received the first pose from its new origin. Keep the
+            // title's preparation surface up through that settling period rather
+            // than turning a normal re-entry delay into an Error/title fallback.
+            const double placementTimeoutSeconds = 40;
             CurrentPhase = Phase.Preparing;
             PersonalizedExperiment.Status("게임 그래픽을 준비하고 있어요.");
             entryTiming.Mark("shader-warmup-wait-start");
@@ -464,6 +468,8 @@ namespace SuperVision.CourseStart
                 bool ready=false;
                 while(PreparationNow<deadline) {
                     if(gate.Observe(ReadPlacementSample(),out placement)){ready=true;break;}
+                    if (PreparationNow >= deadline - placementTimeoutSeconds + 8)
+                        PersonalizedExperiment.Status("머리 위치와 정면 방향을 확인하고 있어요. 편안히 앉아 주변을 천천히 둘러봐 주세요.");
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
                     var driver=Camera.main!=null?Camera.main.GetComponent<CoursePoseReadiness>():null;
                     string reason=driver!=null?driver.CaptureEvidence().reason:"no-pose-driver";
@@ -854,6 +860,8 @@ namespace SuperVision.CourseStart
                 }
                 yield return null;
             }
+            var evidence = observer != null ? JsonUtility.ToJson(observer.CaptureEvidence()) : "no-pose-observer";
+            Debug.LogWarning("[DevelopmentCourse] retained-resume-pose-timeout evidence=" + evidence);
             resumePreparation = null;
         }
         // immediate: native recovery after the player left the game (for example a

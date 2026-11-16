@@ -231,6 +231,10 @@ struct ProductionTitleView: View {
                 Text(String(format: "남은 시간 %d:%02d", recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
+                Text("이어서 플레이하기 전에 손바닥과 손가락이 보이도록 한 손을 시야 앞에 두세요.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             VStack(spacing: 14) {
                 menuButton(showsResults ? "결과로 돌아가기" : "이어서 플레이", systemImage: "play.fill") {
@@ -246,7 +250,13 @@ struct ProductionTitleView: View {
             .padding(.top, 8)
             .disabled(recovery.resuming)
             if recovery.resuming {
-                ProgressView("게임 공간과 추적을 준비하고 있어요…")
+                VStack(spacing: 8) {
+                    ProgressView("게임 공간과 손 추적을 준비하고 있어요…")
+                    Text("손바닥과 손가락 관절이 보이도록 한 손을 시야 앞에 두세요.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
             } else if let error = recovery.resumeError {
                 Text(error)
                     .font(.footnote)
@@ -255,7 +265,7 @@ struct ProductionTitleView: View {
             }
         }
         .padding(36)
-        .frame(width: 560, height: 420)
+        .frame(width: 560, height: 460)
         .glassBackgroundEffect(in: .rect(cornerRadius: 34), displayMode: .always)
     }
 
@@ -441,7 +451,7 @@ struct ProductionTitleView: View {
                 GamePreparationPanel(
                     message: openingGame ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) :
                         (preparingGame ? (preparationStatus.isEmpty ? "클라이밍 환경을 준비하고 있어요." : preparationStatus) : "권한을 확인하고 있어요"),
-                    detail: openingGame || preparingGame ? "손 추적과 주변 환경을 준비한 뒤 시작합니다." : nil
+                    detail: openingGame || preparingGame ? "한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다." : nil
                 )
                 .glassBackgroundEffect()
             }

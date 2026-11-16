@@ -119,6 +119,24 @@ public static class PoseReadinessChecks
         InputSystem.QueueDeltaStateEvent(hmd.isTracked,(byte)1);PoseEvent(expected,expectedRotation);
         Check(Ready(),"Tracked HMD must recover with fresh pose");
         Debug.Log("UNSUPPORTED_TRACKING_STATE_REPRODUCED_AND_FIXED: raw pose changes, bound zero state freezes camera; unbound state plus isTracked restores pose");
+        for (int visit = 0; visit < 3; visit++) {
+            InputSystem.DisableDevice(hmd);
+            poseDriver.positionInput.action.Disable();
+            poseDriver.rotationInput.action.Disable();
+            driver.BeginPlacementVisit();
+            driver.RecoverHeadInput();
+            Check(hmd.enabled && poseDriver.positionInput.action.enabled && poseDriver.rotationInput.action.enabled,
+                "Re-entry reconnects disabled HMD and pose actions");
+            Check(!Ready(), "Reconnection alone cannot approve cached camera");
+            InputSystem.QueueDeltaStateEvent(hmd.isTracked, (byte)1);
+            expected += new Vector3(.1f, 0, .1f);
+            expectedRotation = Quaternion.Euler(0, 30 + visit * 10, 0);
+            PoseEvent(expected, expectedRotation);
+            Check(Ready(), "Re-entry accepts new coherent pose events");
+            Check((driver.transform.localPosition-expected).sqrMagnitude<1e-8f &&
+                Quaternion.Angle(driver.transform.localRotation,expectedRotation)<.01f,
+                "Repeated re-entry actually moves and rotates the camera");
+        }
     }
     static CourseHeadSample AppliedSample()
     {

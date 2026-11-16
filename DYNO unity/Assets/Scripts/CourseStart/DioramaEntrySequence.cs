@@ -65,7 +65,7 @@ namespace SuperVision.CourseStart
             presentation=gameObject.AddComponent<DioramaEntryPresentation>();
             presentation.Initialize(map);
             var sound=new GameObject("Diorama floating hum");sound.transform.SetParent(transform,false);
-            hum=sound.AddComponent<DioramaFloatingHum>();hum.Initialize(map.transform);
+            hum=sound.AddComponent<DioramaFloatingHum>();hum.Initialize(map.transform);presentation.BindPulseClock(hum);
             SetMiniature(0,0.001f);
             course.SetCliffReveal(0);course.SetHoldReveal(0);
             CurrentStage=Stage.Arriving;

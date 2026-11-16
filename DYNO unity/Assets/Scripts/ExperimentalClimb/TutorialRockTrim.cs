@@ -54,7 +54,7 @@ internal static class TutorialRockTrim {
  }
  shaped[i]=v;
  }
- mesh.vertices=shaped;mesh.RecalculateBounds();TrimBack(mesh,2f);if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
+ mesh.vertices=shaped;mesh.RecalculateBounds();TrimBack(mesh,1.5f);if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
  }
  // Cut the unseen back in Z without compressing the summit or climbing face.
  static void TrimBack(Mesh mesh,float metres){

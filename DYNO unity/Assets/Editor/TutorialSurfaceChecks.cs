@@ -51,7 +51,7 @@ using SuperVision.ExperimentalClimb;
  Object.Destroy(fresh.gameObject);Tiling(4);
  var original=Resources.Load<Mesh>("FloatingRocks/Tutorial");var actual=controller.courseView.Backdrop.SurfaceMesh;
  if(actual.bounds.size.x>original.bounds.size.x-2+.001f || Mathf.Abs(actual.bounds.center.x)>.03f)throw new System.Exception("Shaped rock must fit trimmed width and center on route");
- if(Mathf.Abs(original.bounds.max.z-actual.bounds.max.z-2)>.001f)throw new System.Exception("Back must be trimmed by exactly 2 metres");
+ if(Mathf.Abs(original.bounds.max.z-actual.bounds.max.z-1.5f)>.001f)throw new System.Exception("Back must be trimmed by exactly 1.5 metres");
  Debug.Log("TUTORIAL_BACK_AND_SCALE_PASS back="+actual.bounds.max.z+" floating=1 tutorial=4");
  Debug.Log("TUTORIAL_SURFACE_CHECK_PASS long="+System.Environment.GetEnvironmentVariable("TEXTURE_LONG")+" width="+actual.bounds.size.x+" raycast support and summit landing unchanged");SessionState.EraseBool(Key);EditorApplication.Exit(0);
  }catch(System.Exception e){Debug.LogException(e);SessionState.EraseBool(Key);EditorApplication.Exit(1);}}

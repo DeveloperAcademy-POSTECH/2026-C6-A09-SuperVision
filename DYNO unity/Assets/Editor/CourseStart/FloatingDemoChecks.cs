@@ -14,7 +14,7 @@ public static class FloatingDemoChecks
     static DevelopmentCourseController controller;
     static FloatingEnvironmentChecks environmentChecks;
     static ClimbCourseReplay replay,mainReplay,upperReplay,stoneReplay;
-    static bool secondRest,mainJump,restoredIsland,sawSinglePalm;
+    static bool secondRest,mainJump,restoredIsland,sawCheckpointTouch;
     static int approachPhase;
     static double approachAt;
     static bool ApproachRegression(ExperimentalClimbRun run,double now)
@@ -74,6 +74,8 @@ public static class FloatingDemoChecks
     static float stroke, peak, launchPull;
     static bool sawSettle, sawTutorialTouch, sawSummitTouch;
     static double restAt, pullAt;
+    static int checkpointReadyID;
+    static double checkpointReadyAt;
     static int testedKnot = -1;
     static bool returned, sawFade, sawGroundDrop;
     static float frozenTime, ropeStartTime;
@@ -166,9 +168,8 @@ public static class FloatingDemoChecks
                     var prepared=view.ClimbRun.GetComponent<DemoRopeTraverse>();
                     if(prepared==null || prepared.DestinationOpacity!=0 || view.ClimbRun.Rope!=null)
                         throw new Exception("Hidden rope route must be ready before climbing");
-                    var oldLeft=Quaternion.Euler(0,-28,0)*new Vector3(-.105f,-.13f,.40f);
-                    if(Vector3.Distance(oldLeft,prepared.PanelCenter(1))>.001f)
-                        throw new Exception("New right panel must occupy the previous left panel position");
+                    foreach(var node in prepared.GetComponentsInChildren<Transform>(true))
+                        if(node.name=="Two palm departure panels")throw new Exception("Removed checkpoint palm panels returned");
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
                     if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
@@ -276,7 +277,7 @@ public static class FloatingDemoChecks
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawSinglePalm || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             environmentChecks.Complete();
@@ -285,7 +286,7 @@ public static class FloatingDemoChecks
                 command = 15; approachPhase=0;approachAt=0;brushPassed=false;brushPhase=0;brushAt=0; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
                 environmentChecks = null;
                 Camera.main.transform.SetPositionAndRotation(new Vector3(1, 1.4f, -2), Quaternion.Euler(0, 67, 0));
-                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restoredIsland=false; sawSinglePalm=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
+                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restoredIsland=false; sawCheckpointTouch=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;
             }
@@ -367,12 +368,15 @@ public static class FloatingDemoChecks
             if(rope.DestinationOpacity>.05f && rope.DestinationOpacity<.95f) sawFade=true;
             if(restAt==0) { restAt=now; frozenTime=controller.RemainingSeconds; }
             if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
-            var age=now-restAt;
-            if(age>.7 && age<1 && rope.PalmContact(0) && !rope.PalmContact(1)) sawSinglePalm=true;
-            if(age<1 && rope.Phase!=DemoRopeTraverse.Stage.Rest) throw new Exception("Early departure");
-            Camera.main.transform.rotation=age<.5 ? Quaternion.Euler(0,90,0) : run.transform.rotation*Quaternion.LookRotation((rope.PanelCenter(0)+rope.PanelCenter(1))*.5f);
-            left=Frame(rope.PanelCenter(0),now);
-            if(age<.5 || age>1.05) right=Frame(rope.PanelCenter(1),now);
+            var sequence=rope.CheckpointDiorama;
+            if(sequence!=null && sequence.Phase==CheckpointDioramaTouch.Stage.WaitingForTouch)
+            {
+                // First show a fresh hand outside the model, then touch it with one hand only.
+                var point=run.transform.InverseTransformPoint(sequence.TouchPoint);
+                if(checkpointReadyID!=sequence.GetInstanceID()) { checkpointReadyID=sequence.GetInstanceID(); checkpointReadyAt=now; }
+                if(now-checkpointReadyAt<.35) left=Frame(point+Vector3.up*.30f,now);
+                else { left=Frame(point,now); sawCheckpointTouch=true; }
+            }
             ropeStartTime=controller.RemainingSeconds;
         }
         else if(rope.Phase==DemoRopeTraverse.Stage.Climb)

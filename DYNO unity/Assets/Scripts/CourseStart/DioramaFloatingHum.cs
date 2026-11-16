@@ -7,6 +7,10 @@ namespace SuperVision.CourseStart
     public sealed class DioramaFloatingHum : MonoBehaviour
     {
         public float gain=.14f, fadeSeconds=.35f;
+        // Audio sample time is the visual clock too, so looping and pause cannot drift.
+        public float PlaybackSeconds => source != null && source.clip != null
+            ? (float)source.timeSamples / source.clip.frequency : 0f;
+        public bool HasPulseClock => source != null && source.clip != null;
         AudioSource source;
         Transform anchor;
         DevelopmentCourseController controller;

@@ -6,11 +6,10 @@ import simd
 import UnityFramework
 #endif
 
+// 측정 데이터의 모양과 원본 기록을 결과로 바꾸는 계산 수행
 // Pure data API. No SwiftUI, ReachSession or scene dependency.
 enum ReachAffectedSide: String, Codable, CaseIterable { case left, right }
-// Missing identifier + schema 1 is the historical bilateral protocol.
-// New protocols must opt in explicitly; never infer completion from empty arm slots.
-enum ReachMeasurementProtocol: String, Codable {
+enum ReachMeasurementProtocol: String, Codable { // 어떤 측정인지, 좌표의 기준이 무엇인지?
     case affectedThreePlaneV1 = "affected-three-plane-v1"
     case unaffectedForwardKinematicsV1 = "unaffected-forward-kinematics-v1"
     static func validate(version: Int, identifier: Self?) throws {
@@ -20,7 +19,7 @@ enum ReachMeasurementProtocol: String, Codable {
         }
     }
 }
-struct ReachFrame: Codable {
+struct ReachFrame: Codable { // 측정 좌표계: Unity 좌표계 변환 방법
     var id: String
     var worldEpochID: String
     var origin = "initialHead"
@@ -32,7 +31,7 @@ struct ReachFrame: Codable {
     init(id: String = UUID().uuidString, worldEpochID: String, origin: SIMD3<Float>, right: SIMD3<Float>, forward: SIMD3<Float>) {
         self.id = id; self.worldEpochID = worldEpochID
         canonicalWorldFromMeasurement = [right.x,right.y,right.z,0, 0,1,0,0,
-            -forward.x,-forward.y,-forward.z,0, origin.x,origin.y,origin.z,1]
+            -forward.x,-forward.y,-forward.z,0, origin.x,origin.y,origin.z,1] // 4x4
     }
     func unityWorld(_ p: Position3D, registeredWorldEpochID: String) throws -> Position3D {
         guard registeredWorldEpochID == worldEpochID else { throw ReachDataError.registrationRequired }
@@ -60,7 +59,7 @@ struct ReachFrame: Codable {
               simd_dot(simd_cross(x,y),z)>0.999 else { throw ReachDataError.invalid("non-rigid frame") }
     }
 }
-struct ReachTrackingFlag: Codable {
+struct ReachTrackingFlag: Codable { // 원본 데이터: 손 좌표 한 건의 기록 형식
     var name: String; var known: Bool; var value: Bool
     static func flags(_ state: HandTrackingState) -> [Self] {
         [("providerRunning",state.providerRunning),("handTracked",state.handTracked),("skeletonAvailable",state.skeletonAvailable),
@@ -68,7 +67,7 @@ struct ReachTrackingFlag: Codable {
             .map { .init(name:$0.0,known:$0.1 != nil,value:$0.1 ?? false) }
     }
 }
-struct ReachRawObservation: Codable {
+struct ReachRawObservation: Codable { 
     var id: String
     var sequence: Int
     var time: Double // monotonic seconds in this arm recording, never wall-clock time
@@ -112,7 +111,7 @@ extension ReachRawObservation {
 
 // Shared by the live trail and final three-plane summary. A short break can connect
 // its two observed endpoints; no interpolated position becomes a palm sample.
-enum ReachPalmPath {
+enum ReachPalmPath { // 손 경로 잇기: 관측 점들을 선으로 이을지 끊을지 판단
     static let maximumRecoveryInterval = 0.40
     private static let recoverableLosses: Set<String> = [
         "handUnavailable", "handNotTracked", "skeletonUnavailable",
@@ -167,14 +166,14 @@ enum ReachPalmPath {
         }
     }
 }
-struct ReachRawArm: Codable {
+struct ReachRawArm: Codable { // 원본 기록: raw.json 구조
     var hand: AffectedHand
     var workflowStatus: String
     var observations: [ReachRawObservation]
     var events: [SessionEvent]
     var report: ReachReport?
 }
-struct ReachRawRecord: Codable {
+struct ReachRawRecord: Codable { 
     var schemaVersion = 1
     var measurementProtocol: ReachMeasurementProtocol? = nil
     var forwardReach: ReachForwardReachMeasurement? = nil
@@ -202,7 +201,7 @@ struct ReachRawRecord: Codable {
         }
     }
 }
-struct ReachWorkspaceParameters: Codable {
+struct ReachWorkspaceParameters: Codable { // 결과 형식: workspace.json 구조와 조회 함수
     var cellSize: Float = 0.04
     var maxTimeGap: Double = 0.4
     var maxLinkDistance: Float = 0.04
@@ -333,7 +332,7 @@ enum ReachDataError: Error, LocalizedError {
         case .registrationRequired: "현재 공간에 기준 좌표계를 다시 등록해야 합니다." }
     }
 }
-enum ReachWorkspaceBuilder {
+enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
     static func build(_ raw: ReachRawRecord, parameters: ReachWorkspaceParameters = .init(), assumedParameters: AssumedReachParameters = .init()) throws -> ReachWorkspaceResult {
         try parameters.validate()
         try ReachMeasurementProtocol.validate(version: raw.schemaVersion, identifier: raw.measurementProtocol)
@@ -422,7 +421,7 @@ enum ReachWorkspaceBuilder {
 // DAS3 d6f2ff0d49ada37bd6c3c1edbacc101ea8d9af92, model/das3.osim:
 // GH_y / GH_z / GH_yy rotations Y-Z-Y; EL_x axis and ranges; hu/ur/rc offsets.
 // See Docs/UNAFFECTED-REACH-MODEL.md for sources, frame mapping and non-identifiability.
-struct ReachKinematicParameters: Codable {
+struct ReachKinematicParameters: Codable { // 건측 추정: 팔 관절 모델로 건측 도달 범위를 계산
     var sourceRevision = "DAS3/d6f2ff0d49ada37bd6c3c1edbacc101ea8d9af92"
     var lower: [Float] = [-2.9671, -0.5236, -3.0892, 0.08726646]
     var upper: [Float] = [3.0543, 1.4661, 3.1241, 2.44346095]

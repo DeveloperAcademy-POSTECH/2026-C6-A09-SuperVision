@@ -26,9 +26,21 @@ using SuperVision.ExperimentalClimb;
  if(block.GetFloat("_RockUVTiling")!=4)throw new System.Exception("Intro must inherit 4x texture setting");
  }
  if(controller.CurrentPhase!=DevelopmentCourseController.Phase.Playing)return;
+ var view=controller.courseView;var hold=view.ClimbRun.Holds[0];
+ var feedback=hold.GetComponent<SuperVision.Climbing.HoldFeedbackController>();
+ var field=feedback.GetType().GetField("visualRoot",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+ var visual=(Transform)field.GetValue(feedback);var rootPosition=hold.transform.position;var rootScale=hold.transform.localScale;
+ view.SetHoldReveal(1);float full=visual.localScale.magnitude;
+ view.SetHoldReveal(.12f);float small=visual.localScale.magnitude;
+ feedback.GetType().GetMethod("LateUpdate",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(feedback,null);
+ if(small>=full*.8f || visual.localScale.magnitude>=full*.8f)throw new System.Exception("Hold model must grow visibly and survive feedback update");
+ if(hold.transform.position!=rootPosition || hold.transform.localScale!=rootScale)throw new System.Exception("Growth must not move or scale hold contact root");
+ view.SetHoldReveal(1);
+ if(Mathf.Abs(visual.localScale.magnitude-full)>.00001f)throw new System.Exception("Hold must recover full presentation size");
+ Debug.Log("HOLD_GROWTH_PASS visual growth, feedback update, fixed contact root, final size");
  AuthoredRockChecks.Verify(controller.courseView);
  var original=Resources.Load<Mesh>("FloatingRocks/Tutorial");var actual=controller.courseView.Backdrop.SurfaceMesh;
- if(Mathf.Abs(original.bounds.size.x-actual.bounds.size.x-1)>.001f)throw new System.Exception("Width must reduce by exactly 1m");
+ if(Mathf.Abs(original.bounds.size.x-actual.bounds.size.x-2)>.001f)throw new System.Exception("Width must reduce by exactly 2m");
  Debug.Log("TUTORIAL_SURFACE_CHECK_PASS long="+System.Environment.GetEnvironmentVariable("TEXTURE_LONG")+" width="+actual.bounds.size.x+" raycast support and summit landing unchanged");SessionState.EraseBool(Key);EditorApplication.Exit(0);
  }catch(System.Exception e){Debug.LogException(e);SessionState.EraseBool(Key);EditorApplication.Exit(1);}}
 }

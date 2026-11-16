@@ -18,7 +18,7 @@ internal static class TutorialRockTrim {
  for(int j=1;j+1<poly.Count;j++)Triangle(poly[0],poly[j],poly[j+1],verts,indices);
  }
  Cap(left,Vector3.left,verts,indices);Cap(right,Vector3.right,verts,indices);
- var mesh=new Mesh{name=source.name+" trimmed 1m",indexFormat=IndexFormat.UInt32};var p2=new List<Vector3>();var n2=new List<Vector3>();var u2=new List<Vector2>();var c2=new List<Color>();
+ var mesh=new Mesh{name=source.name+" trimmed "+(margin*2)+"m",indexFormat=IndexFormat.UInt32};var p2=new List<Vector3>();var n2=new List<Vector3>();var u2=new List<Vector2>();var c2=new List<Color>();
  foreach(var v in verts){p2.Add(v.p);n2.Add(v.n);u2.Add(v.uv);c2.Add(v.c);}mesh.SetVertices(p2);mesh.SetNormals(n2);mesh.SetUVs(0,u2);mesh.SetColors(c2);mesh.SetTriangles(indices,0);mesh.RecalculateBounds();if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
  }
  static List<V> Clip(List<V> input,float x,bool above,List<Vector3> edge){

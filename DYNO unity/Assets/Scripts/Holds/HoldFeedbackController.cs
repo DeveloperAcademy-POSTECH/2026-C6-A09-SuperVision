@@ -82,6 +82,7 @@ namespace SuperVision.Climbing
         private bool availableForActiveHand = true;
         private float completedAt = -100f;
         private float presentationAlpha = 1f;
+        private float presentationGrowth = 1f;
         private Color? courseAccent;
         private bool lightWhenHeld;
         private float gripLight, arrivalPulse;
@@ -244,6 +245,7 @@ namespace SuperVision.Climbing
             state = HoldFeedbackState.Idle;
             completedAt = -100f;
             presentationAlpha = 1f;
+            presentationGrowth = 1f;
             if (scaleIsValid && visualRoot != null)
             {
                 visualRoot.localScale = baseScale * (approachReady ? .6f : 1f);
@@ -470,6 +472,17 @@ namespace SuperVision.Climbing
             ApplyStateColor();
         }
 
+        // Animate only Visual; keep the fitted hold root/contact geometry stable.
+        public void SetPresentationGrowth(float amount)
+        {
+            presentationGrowth = Mathf.Clamp01(amount);
+            if (!scaleIsValid || visualRoot == null) return;
+            float restingScale = approachReady ? .6f : 1f;
+            visualRoot.localScale = baseScale * restingScale * presentationGrowth;
+            if (approachReady)
+                visualRoot.localPosition = basePosition + visualRoot.localRotation * Vector3.Scale(baseScale - visualRoot.localScale, approachAnchor);
+        }
+
         private void LateUpdate()
         {
             float nextLight=Mathf.MoveTowards(gripLight,lightWhenHeld ? (state==HoldFeedbackState.Holding ? 1 : correctNear ? .65f : 0) : 0,
@@ -505,7 +518,7 @@ namespace SuperVision.Climbing
 
             if(approachReady) multiplier=state==HoldFeedbackState.Holding || correctNear ? 1f : wrongNear ? .3f : .6f;
             float k = 1f - Mathf.Exp(-(approachReady ? 12f : scaleResponseSpeed) * Time.deltaTime);
-            visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, baseScale * multiplier, k);
+            visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, baseScale * multiplier * presentationGrowth, k);
             if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
             UpdateChalkResidue();
         }
@@ -1080,6 +1093,7 @@ namespace SuperVision.Climbing
             state = HoldFeedbackState.Idle;
             completedAt = -100f;
             presentationAlpha = 1f;
+            presentationGrowth = 1f;
             availableForActiveHand = true;
             HideChalkResidue();
             if (scaleIsValid && visualRoot != null)

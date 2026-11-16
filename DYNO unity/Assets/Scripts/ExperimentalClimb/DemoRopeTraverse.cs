@@ -1,6 +1,8 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using System.Collections.Generic;
 using UnityEngine;
+using SuperVision.CourseStart;
+using SuperVision.MountainMinimap;
 
 namespace SuperVision.ExperimentalClimb
 {
@@ -15,13 +17,11 @@ namespace SuperVision.ExperimentalClimb
         public const float Pitch = .20f;
         public int Climbed { get; private set; }
         public int LastHand { get; private set; } = -1;
-        public Vector3 PanelCenter(int hand) => PanelYaw * new Vector3(hand == 0 ? -.105f : .105f,-.13f,.40f);
-        float RopeDepth => StoneRun!=null ? .40f : .92f;
+        // Place the revealed rope at its final reachable depth. No scenery retreat or forced yaw.
+        const float RopeDepth = .40f;
         float RopeRise => StoneRun!=null ? FloatingDemoCourse.ApproachStoneRise : 0;
         public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f + Pitch*Climbed,RopeDepth)));
-        static readonly Quaternion DepartureTurn = Quaternion.Euler(0,6,0);
-        // Moving one panel pitch along the arc puts the right palm at the former left palm.
-        static readonly Quaternion PanelYaw=Quaternion.Euler(0,-28,0)*Quaternion.Euler(0,-2*Mathf.Atan2(.105f,.40f)*Mathf.Rad2Deg,0);
+        public CheckpointDioramaTouch CheckpointDiorama { get; private set; }
         public ExperimentalClimbRun MainRun { get; private set; }
         public ExperimentalClimbRun StoneRun {get;private set;}
         Mesh stoneMesh,mainMesh;
@@ -29,16 +29,9 @@ namespace SuperVision.ExperimentalClimb
         Transform scenery, destination;
         readonly Dictionary<Material,Material> ropeMaterials = new Dictionary<Material,Material>();
         public float DestinationOpacity { get; private set; }
-        const float RevealSeconds = .8f;
-        const float ApproachSeconds = 1.4f;
-        const float AlignSeconds = 1.45f;
+        public float revealSeconds = 2f;
         Vector3 checkpoint, ropeBase, approachEnd, summitEnd, handAtGrab;
-        GameObject panels;
-        Material panelMaterial, rockMaterial;
-        readonly Renderer[] palmRenderers=new Renderer[2];
-        readonly float[] palmBlend=new float[2];
-        readonly bool[] palmContact=new bool[2];
-        MaterialPropertyBlock palmBlock;
+        Material rockMaterial;
 
         readonly Transform[] knots=new Transform[Knots];
         readonly Renderer[][] knotRenderers=new Renderer[Knots][];
@@ -47,7 +40,6 @@ namespace SuperVision.ExperimentalClimb
         AudioClip landing;
         double checkpointUntil;
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
-        public bool PalmContact(int hand) => palmContact[hand];
         public int GrippedHand => gripping;
         GameObject checkpointMarker;
         float travel, pulled;
@@ -65,7 +57,6 @@ namespace SuperVision.ExperimentalClimb
         public void Prepare(Transform moving, ClimbBackdropView wall, GameObject prefab)
         {
             knotBlock=new MaterialPropertyBlock();
-            palmBlock=new MaterialPropertyBlock();
             scenery = moving;
             var emitter=new GameObject("Climb interaction audio");
             emitter.transform.SetParent(transform,false);
@@ -168,23 +159,6 @@ namespace SuperVision.ExperimentalClimb
             }
             AddSegment("RopeTop",y+Knots*Pitch,Pitch*.5f+.02f);
             SetDestinationOpacity(0);
-            if(StoneRun!=null) return;
-            panels = new GameObject("Two palm departure panels");
-            panels.SetActive(false);
-            panels.transform.SetParent(transform,false);
-            panelMaterial = new Material(Resources.Load<Shader>("DemoPalmPanel"));
-            panelMaterial.color = new Color(1,1,1,.32f);
-            for(int hand=0;hand<2;hand++)
-            {
-                var panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                Destroy(panel.GetComponent<Collider>());
-                panel.transform.SetParent(panels.transform,false);
-                panel.transform.localPosition = PanelCenter(hand);
-                panel.transform.localRotation = PanelYaw;
-                panel.transform.localScale = new Vector3(hand==0 ? .19f : -.19f,.20f,1);
-                panel.GetComponent<Renderer>().sharedMaterial = panelMaterial;
-                palmRenderers[hand]=panel.GetComponent<Renderer>();
-            }
         }
         static void Sign(Transform parent, Vector3 point,string label,float width)
         {
@@ -209,16 +183,9 @@ namespace SuperVision.ExperimentalClimb
             // EnterRest runs once, when top-out commits this island as the return point.
             Sound(landing,transform.position-transform.up*.9f,.70f);
             checkpointUntil=Time.unscaledTimeAsDouble+1.8;
-            if(StoneRun!=null)
-            {
-                destination.localRotation=Quaternion.identity;
-                destination.gameObject.SetActive(true);
-                StoneRun.gameObject.SetActive(true);
-                Phase=Stage.ApproachStone;
-                StoneRun.SetPaused(false);
-                return;
-            }
-            ReturnToCheckpoint();
+            // Both checkpoints wait for a fresh diorama touch; companions were
+            // already placed in Prepare, so do not recreate the old trail sign.
+            WaitForDiorama();
         }
         void SetDestinationOpacity(float alpha)
         {
@@ -281,11 +248,24 @@ namespace SuperVision.ExperimentalClimb
         }
         static bool Fresh(ClimbHandFrame hand,double now) =>
             hand.tracked && now >= hand.sourceTime && now-hand.sourceTime <= .12;
-        bool TouchesPanel(ClimbHandFrame frame,int hand,double now)
+        void WaitForDiorama()
         {
-            if (!Fresh(frame,now)) return false;
-            var offset=(frame.measurementPalmKnown ? frame.measurementPalm : frame.contact)-PanelCenter(hand);
-            return Mathf.Abs(offset.x)<=.105f && Mathf.Abs(offset.y)<=.11f && Mathf.Abs(offset.z)<=.065f;
+            if(CheckpointDiorama!=null) { CheckpointDiorama.Dispose(); Release(CheckpointDiorama.gameObject); CheckpointDiorama=null; }
+            Phase=Stage.Rest; travel=0; ResetGrip(); Climbed=0; pulled=0; LastHand=-1;
+            destination.localRotation=Quaternion.identity;
+            SetDestinationOpacity(0); destination.gameObject.SetActive(false);
+            if(StoneRun!=null) { StoneRun.SetPaused(true); StoneRun.gameObject.SetActive(false); }
+            scenery.localPosition=checkpoint;
+        }
+        void EnsureCheckpointDiorama()
+        {
+            if(CheckpointDiorama!=null)return;
+            var maps=GetComponentInParent<MountainMapPublisher>();
+            if(maps==null || maps.MapRoot==null || Camera.main==null)return;
+            var root=new GameObject("Checkpoint diorama touch");root.transform.SetParent(transform,false);
+            var sequence=root.AddComponent<CheckpointDioramaTouch>();
+            if(sequence.Initialize(maps,transform))CheckpointDiorama=sequence;
+            else Destroy(root);
         }
         public void ReturnToCheckpoint()
         {
@@ -293,7 +273,7 @@ namespace SuperVision.ExperimentalClimb
             if(Phase==Stage.ApproachStone)
             {
                 StoneRun.ResetStageStart();
-                scenery.localPosition=checkpoint;
+                WaitForDiorama();
                 return;
             }
             if(Phase==Stage.Main || Phase==Stage.FinishLanding)
@@ -312,12 +292,7 @@ namespace SuperVision.ExperimentalClimb
             }
 
 
-            scenery.localRotation=Quaternion.identity;
-            destination.localRotation=PanelYaw;
-            Phase=Stage.Rest; travel=0; ResetGrip(); Climbed=0; pulled=0; LastHand=-1;
-            SetDestinationOpacity(0); destination.gameObject.SetActive(false);
-            scenery.localPosition=checkpoint; panels.SetActive(true);
-            ClearPalms();
+            WaitForDiorama();
         }
         void Sound(AudioClip clip,Vector3 position,float gain)
         {
@@ -339,30 +314,18 @@ namespace SuperVision.ExperimentalClimb
                 renderer.SetPropertyBlock(knotBlock);
             }
         }
-        void ClearPalms()
-        {
-            for(int h=0;h<2;h++) { palmContact[h]=false; palmBlend[h]=0; ApplyPalm(h); }
-        }
-        void ApplyPalm(int h)
-        {
-            if(palmRenderers[h]==null)return;
-            palmRenderers[h].GetPropertyBlock(palmBlock);
-            palmBlock.SetFloat("_Contact",Mathf.SmoothStep(0,1,palmBlend[h]));
-            palmRenderers[h].SetPropertyBlock(palmBlock);
-        }
         public void ResetGrip()
         {
             if(gripping>=0) ShadeRope(Vector3.zero,false);
             gripping=-1; sampleTime=0; releasedSince=-1;
-            if(Phase==Stage.Rest && panels!=null)
-                ClearPalms();
+            CheckpointDiorama?.SuspendInput();
         }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
             if(Phase==Stage.ApproachStone)
             {
                 travel+=dt;
-                if(DestinationOpacity<1) SetDestinationOpacity(Mathf.SmoothStep(0,1,travel/RevealSeconds));
+                if(DestinationOpacity<1) SetDestinationOpacity(Mathf.SmoothStep(0,1,travel/Mathf.Max(.1f,revealSeconds)));
                 scenery.localPosition=checkpoint+StoneRun.MovingRoot.localPosition;
                 if(StoneRun.IsCompleted)
                 {
@@ -391,42 +354,27 @@ namespace SuperVision.ExperimentalClimb
             }
             if (Phase==Stage.Rest)
             {
-                var camera=Camera.main;
-                if(camera==null) return;
-                var direction=transform.TransformPoint((PanelCenter(0)+PanelCenter(1))*.5f)-camera.transform.position;
-                bool looking=Vector3.Dot(camera.transform.forward,direction.normalized)>.88f;
-                float alpha=Mathf.MoveTowards(panelMaterial.color.a,looking?1f:.32f,dt*3);
-                panelMaterial.color=new Color(1,1,1,alpha);
-                for(int h=0;h<2;h++) {
-                    palmContact[h]=looking && TouchesPanel(h==0?left:right,h,now);
-                    palmBlend[h]=Mathf.MoveTowards(palmBlend[h],palmContact[h]?1:0,dt/(palmContact[h]?.15f:.25f));
-                    ApplyPalm(h);
+                EnsureCheckpointDiorama();
+                if(CheckpointDiorama==null)return;
+                CheckpointDiorama.Step(left,right,now,dt);
+                if(CheckpointDiorama.Complete)
+                {
+                    destination.gameObject.SetActive(true);
+                    if(StoneRun!=null)StoneRun.gameObject.SetActive(true);
+                    Phase=Stage.Approach;travel=0;
                 }
-                if(PalmContact(0) && PalmContact(1))
-                { destination.gameObject.SetActive(true); Phase=Stage.Approach; travel=0; }
                 return;
             }
             if(Phase==Stage.Approach)
             {
-                travel+=Mathf.Min(dt,.05f);
-                float alpha=Mathf.SmoothStep(0,1,Mathf.Clamp01(travel/RevealSeconds));
-                float alignment=Mathf.SmoothStep(0,1,Mathf.Clamp01(travel/AlignSeconds));
-                var turn=Quaternion.Slerp(Quaternion.identity,DepartureTurn,alignment);
-                // The newly revealed route starts by the palms and settles along calibrated forward.
-                destination.localRotation=Quaternion.Inverse(turn)*Quaternion.Slerp(PanelYaw,Quaternion.identity,alignment);
-                scenery.localRotation=turn;
-                if(DestinationOpacity<1) SetDestinationOpacity(alpha);
-                panelMaterial.color=new Color(1,1,1,1-alpha);
-                for(int h=0;h<2;h++) {
-                    palmBlend[h]=Mathf.MoveTowards(palmBlend[h],1,dt/.15f); ApplyPalm(h);
-                }
-                if(alpha>=1 && panels.activeSelf) panels.SetActive(false);
-                float progress=Mathf.Clamp01((travel-AlignSeconds)/ApproachSeconds);
-                scenery.localPosition=turn*checkpoint+Vector3.back*.52f*Mathf.SmoothStep(0,1,progress);
-                if(progress>=1)
+                travel+=Mathf.Clamp(dt,0,.05f);
+                float alpha=DioramaEntrySequence.Ease(travel/Mathf.Max(.1f,revealSeconds));
+                SetDestinationOpacity(alpha);
+                // Only the next map fades in. Never move/rotate the camera or the old scenery.
+                if(alpha>=1)
                 {
-                    approachEnd=scenery.localPosition;
-                    Phase=Stage.Climb;
+                    if(StoneRun!=null) { Phase=Stage.ApproachStone; StoneRun.SetPaused(false); }
+                    else { approachEnd=scenery.localPosition; Phase=Stage.Climb; }
                 }
                 return;
             }
@@ -471,15 +419,22 @@ namespace SuperVision.ExperimentalClimb
                 MainRun.SetPaused(false);
             }
         }
+        static void Release(UnityEngine.Object value)
+        {
+            if(value==null)return;
+#if UNITY_EDITOR
+            if(!Application.isPlaying){DestroyImmediate(value);return;}
+#endif
+            Destroy(value);
+        }
         void OnDestroy()
         {
-            foreach(var material in ropeMaterials.Values) Destroy(material);
-            if(panels!=null) Destroy(panels);
-            if(panelMaterial!=null) Destroy(panelMaterial);
-            if(rockMaterial!=null) Destroy(rockMaterial);
-            if(mainMesh!=null) Destroy(mainMesh);
-            if(stoneMesh!=null) Destroy(stoneMesh);
-            if(checkpointMarker!=null) Destroy(checkpointMarker);
+            foreach(var material in ropeMaterials.Values) Release(material);
+            if(CheckpointDiorama!=null) { CheckpointDiorama.Dispose(); Release(CheckpointDiorama.gameObject); }
+            if(rockMaterial!=null) Release(rockMaterial);
+            if(mainMesh!=null) Release(mainMesh);
+            if(stoneMesh!=null) Release(stoneMesh);
+            if(checkpointMarker!=null) Release(checkpointMarker);
         }
     }
 }

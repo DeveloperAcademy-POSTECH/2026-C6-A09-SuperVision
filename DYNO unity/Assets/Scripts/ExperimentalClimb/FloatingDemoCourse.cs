@@ -121,12 +121,20 @@ namespace SuperVision.ExperimentalClimb
         public bool LongReach { get; }
         public FloatingReachInput ReachPlan { get; }
         public List<(int A, int B, int Hand, float SupportedLength, Vector3 Start)> PersonalizedTransitions { get; } = new();
-        // Kind follows PickupPreview.Kind (0 time, 1 score). Measured is true when the
-        // affected arm's measured range set the item's lateral position and depth.
-        public List<(Vector3 Position, int Kind, bool Measured)> PickupPlacements { get; } = new();
-        public const float PickupFraction = .8f, PickupDiameter = .10f, PickupClearance = .015f;
-        // Depth behind the grip plane: a share of the measured front-to-back hand range.
-        public const float PickupDepthFraction = .3f, PickupMaximumDepth = .18f, PickupMinimumDepth = .04f, PickupUnmeasuredDepth = .10f;
+        // Kind follows PickupPreview.Kind (0 time, 1 score). Measured is true when the affected
+        // arm's measured range set the lateral position and the depth limit. Position is the
+        // planned spot; ExperimentalClimbRun moves it from Entry as deep into the real rock gap
+        // as it fits, up to MaxDepth behind the grip plane and between MinY and MaxY. Entry.x is
+        // the farthest sideways spot the measured reach supports; any x from HoldX to it may be used.
+        public List<(Vector3 Position, int Kind, bool Measured, Vector3 Entry, float MaxDepth, float MinY, float MaxY, float HoldX)> PickupPlacements { get; } = new();
+        public const float PickupFraction = .92f, PickupDiameter = .10f, PickupClearance = .015f;
+        // Deepest an item may sit behind the grip plane. The amplified glove passes the measured
+        // boundary by at most (Gmax − 1) × the reach, so this share of the measured front-to-back
+        // hand range is as deep as the paretic hand can still take it.
+        public const float PickupDepthFraction = .4f, PickupMaximumDepth = .30f, PickupMinimumDepth = .04f, PickupUnmeasuredDepth = .12f;
+        public const float PickupEntryForward = .06f;
+        // Clocks in the whole climb: two on the lower islands, one on the upper. Other gaps hold stars.
+        public int PickupClocks => FinalIsland ? 1 : 2;
         public const float JumpDeck = 1.65f;
         public const float Depth = .46f;
         public int HandFor(int hold)
@@ -214,14 +222,15 @@ namespace SuperVision.ExperimentalClimb
             Bounds=bounds;
         }
 
-        // One item inside each vertical gap between two stones: above the lower stone's
-        // grass and behind the grip plane. Purple A→B gaps carry no item.
+        // One item for each vertical gap between two stones, on the affected side of the lower
+        // stone's last hold. Purple A→B gaps carry no item.
         //
         // The measured region ends near the grip plane (holds are taken with the amplified
         // glove), so "inside the region" cannot decide depth: it is always false behind a
-        // hold. Depth is instead a share of the measured front-to-back hand range, capped by
-        // the room under the upper stone. ReachAmplificationLink offers each item to the
-        // amplifier as a target, exactly like a hold.
+        // hold. Depth is limited by a share of the measured front-to-back hand range instead.
+        // The rocks are authored meshes that only exist on the main thread, so this plans the
+        // entry point and limits; ExperimentalClimbRun fits the item into the real gap.
+        // ReachAmplificationLink offers each item to the amplifier as a target, like a hold.
         void PlacePickups(System.Threading.CancellationToken cancellation)
         {
             var side = (ReachPlan?.Hand ?? 1) == 0 ? Vector3.left : Vector3.right;
@@ -236,22 +245,15 @@ namespace SuperVision.ExperimentalClimb
             {
                 var lower = Facets[group]; var upper = Facets[group + 1];
                 int b = upper.First, a = b - 1;
-                float gap = upper.Bottom - lower.Top;
-                if (challenge[b] || gap <= 0) continue;
+                if (challenge[b] || holds[b].position.y - holds[a].position.y <= PickupDiameter) continue;
                 var anchor = holds[a].position;
-                // Keep the item between both stones' grip edges (BuildIslands seats each
-                // near edge at least 10 cm beyond its outermost hold).
+                // Keep the item between both stones' outermost holds.
                 float lowLeft = float.PositiveInfinity, lowRight = float.NegativeInfinity, upLeft = lowLeft, upRight = lowRight;
                 for (int i = lower.First; i < lower.First + lower.Count; i++) { lowLeft = Mathf.Min(lowLeft, holds[i].position.x); lowRight = Mathf.Max(lowRight, holds[i].position.x); }
                 for (int i = upper.First; i < upper.First + upper.Count; i++) { upLeft = Mathf.Min(upLeft, holds[i].position.x); upRight = Mathf.Max(upRight, holds[i].position.x); }
                 float left = Mathf.Max(lowLeft, upLeft) - .10f + PickupDiameter * .5f;
                 float right = Mathf.Min(lowRight, upRight) + .10f - PickupDiameter * .5f;
                 if (left > right) left = right = (left + right) * .5f;
-                // Behind its near edge the upper stone's underside falls to its tail:
-                // tail / run in BuildIslands is about 1.3 for a broad shelf, .55 otherwise.
-                bool broad = upper.Count >= 5 || upper.First + upper.Count == Count;
-                float room = gap - PickupDiameter - PickupClearance * 2;
-                float depth = Mathf.Min(reachDepth, room / (broad ? 1.3f : .55f));
 
                 Vector3 palm = anchor; bool hasPalm = false; float bestFit = float.PositiveInfinity;
                 if (ReachPlan != null)
@@ -262,14 +264,22 @@ namespace SuperVision.ExperimentalClimb
                         if (fit >= bestFit) continue;
                         bestFit = fit; palm = candidate; hasPalm = true;
                     }
+                // Sideways: as far toward the affected side as the measured region supports.
                 float lateral = hasPalm
                     ? Mathf.Max(0, PersonalizedCourse.SupportedRayLength(palm, side, ReachPlan.Supports) * PickupFraction - PersonalizedCourse.BoundaryReserve)
                     : 0;
-                var position = new Vector3(Mathf.Clamp(anchor.x + side.x * lateral, left, right),
-                    lower.Top + PickupClearance + PickupDiameter * .5f, anchor.z + depth);
-                // Too low a gap to go behind the edge: sit in the opening itself.
-                if (depth < PickupMinimumDepth) { position.z = anchor.z; position.y = (lower.Top + upper.Bottom) * .5f; }
-                PickupPlacements.Add((position, PickupPlacements.Count % 2, hasPalm));
+                float x = Mathf.Clamp(anchor.x + side.x * lateral, left, right);
+                float middle = (holds[a].position.y + holds[b].position.y) * .5f;
+                var entry = new Vector3(x, middle, anchor.z - PickupEntryForward);
+                // Without a rock mesh to fit against (Editor checks) the item stays at the opening.
+                PickupPlacements.Add((new Vector3(x, middle, anchor.z), 1, hasPalm, entry, reachDepth, holds[a].position.y, holds[b].position.y, Mathf.Clamp(anchor.x, left, right)));
+            }
+            // Spread the clocks evenly over this stage's gaps.
+            int clocks = Mathf.Min(PickupClocks, PickupPlacements.Count);
+            for (int k = 0; k < clocks; k++)
+            {
+                int index = Mathf.Min(PickupPlacements.Count - 1, (int)((k + .5f) * PickupPlacements.Count / clocks));
+                var placement = PickupPlacements[index]; placement.Kind = 0; PickupPlacements[index] = placement;
             }
         }
 
@@ -334,7 +344,7 @@ namespace SuperVision.ExperimentalClimb
             mesh.vertices = vertices;
             mesh.normals = normals;
             mesh.RecalculateBounds();
-            return mesh;
+            return TutorialRockTrim.Cut(mesh, 1f);
         }
     }
 }

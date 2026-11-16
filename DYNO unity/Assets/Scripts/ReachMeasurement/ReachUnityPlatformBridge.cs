@@ -19,7 +19,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [Serializable] public class Surface { public string id,kind; public float[] matrix; public float width,depth; }
     [Serializable] public class Sensors {
         public string narrationAttempt; public int completedCue;
-        public bool immersiveReady,providerRunning,headValid,planesRunning;
+        public bool immersiveReady,providerRunning,headValid,planesRunning,gameplayHandsReady;
         public float[] head; public Hand left=new Hand(),right=new Hand();
         public Surface[] planes=Array.Empty<Surface>(); public int handPermission,worldPermission; public string error="";
     }
@@ -95,6 +95,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #if UNITY_VISIONOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void RC_ReachPublishSensors([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
     [DllImport("__Internal")] static extern int RC_ReachReadControl();
+    [DllImport("__Internal")] static extern int RC_DevelopmentSystemSuspended();
     [DllImport("__Internal")] static extern int RC_ReachReadPalmsWithWristReference(IntPtr provider,[Out] int[] flags,[Out] float[] positions,[Out] double[] sourceTimes,[Out] int[] fallbackValid);
     [DllImport("__Internal")] static extern void RC_ReachResetWristReferences();
     [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
@@ -192,6 +193,10 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     }
     void OnHands(XRHandSubsystem source,XRHandSubsystem.UpdateSuccessFlags flags,XRHandSubsystem.UpdateType type) {
         if(type!=XRHandSubsystem.UpdateType.Dynamic) return;
+        var l = ReadHand(source.leftHand,(flags&XRHandSubsystem.UpdateSuccessFlags.LeftHandJoints)!=0);
+        var r = ReadHand(source.rightHand,(flags&XRHandSubsystem.UpdateSuccessFlags.RightHandJoints)!=0);
+        gameplayHandsAt = (l.tracked && l.wristValid && l.knuckleValid) ||
+            (r.tracked && r.wristValid && r.knuckleValid) ? Time.realtimeSinceStartupAsDouble : double.NegativeInfinity;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         return; // Read the coherent raw native snapshot below, including skeleton validity.
 #else
@@ -200,10 +205,16 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         right=ReadHand(source.rightHand,(flags&XRHandSubsystem.UpdateSuccessFlags.RightHandJoints)!=0);
 #endif
     }
+    double gameplayHandsAt = double.NegativeInfinity;
     void Update() {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         int control=RC_ReachReadControl();
-        if (course != null && course.courseView != null && course.courseView.Demo != SuperVision.ExperimentalClimb.DemoTerrain.None &&
+        // Native recovery turns the transport control off before Unity receives
+        // its interruption generation. Without this guard the still-Playing
+        // course immediately forces XR Hands back on in that one-frame window,
+        // leaving the provider in a Stopped/Running race after Home returns.
+        bool nativeSystemSuspended = RC_DevelopmentSystemSuspended() != 0;
+        if (!nativeSystemSuspended && course != null && course.courseView != null && course.courseView.Demo != SuperVision.ExperimentalClimb.DemoTerrain.None &&
             !course.SystemSuspended && (course.CurrentPhase == SuperVision.CourseStart.DevelopmentCourseController.Phase.Preparing ||
             course.CurrentPhase == SuperVision.CourseStart.DevelopmentCourseController.Phase.Countdown ||
             course.CurrentPhase == SuperVision.CourseStart.DevelopmentCourseController.Phase.Playing))
@@ -349,6 +360,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             narrationAttempt=narration.Attempt, completedCue=narration.CompletedCue,
 #endif
             immersiveReady=VisionOS.IsImmersiveSpaceReady(),providerRunning=nativeHandsRunning,
+            gameplayHandsReady=hands!=null && hands.running && Time.realtimeSinceStartupAsDouble-gameplayHandsAt<.25,
             headValid=headTracked && headCamera!=null,head=CanonicalMatrix(headCamera!=null ? headCamera.transform.localToWorldMatrix : Matrix4x4.identity),
             left=fresh ? left : new Hand(),right=fresh ? right : new Hand(),
             planesRunning=planes!=null && planes.enabled && planes.subsystem!=null && planes.subsystem.running,

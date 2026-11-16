@@ -23,6 +23,10 @@ namespace SuperVision.ReachAmplification
     public sealed class ReachAmplificationLink : MonoBehaviour, IGlovePoseMapping
     {
         public float maxGain = 1.4f;
+        // Rubio Ballester et al. 2015 introduced the amplification progressively over a block of
+        // trials so patients stay unaware of it. Here Gmax rises continuously from 1 to maxGain over
+        // this many seconds of unpaused play, then stays at maxGain; 0 applies maxGain at once.
+        public float gainRampSeconds = 200f;
         public float onsetFraction = 0f;
         public float marginBase = .01f, marginExtra = .03f;
         public bool showDebug = true;
@@ -34,6 +38,17 @@ namespace SuperVision.ReachAmplification
         public int PareticHand { get; private set; } = -1;
         public Vector3 WorldOffset { get; private set; }
         public float Gain { get; private set; } = 1;
+        /// Unpaused play time with amplification on, since this game (or re-enabling) began.
+        public float AmplifiedPlaySeconds { get; private set; }
+        /// Gmax for the next reach: 1 at the start, maxGain after `gainRampSeconds`.
+        public float RampedMaxGain => gainRampSeconds <= 0 ? maxGain
+            : 1 + (Mathf.Max(1, maxGain) - 1) * Mathf.Clamp01(AmplifiedPlaySeconds / gainRampSeconds);
+        float appliedMaxGain = -1;
+        // Two-hand holds (tutorial jump hold, summit bar): either hand this close to the bar.
+        const float TwoHandRange = .30f, TwoHandLevelRange = .15f, TwoHandTargetRadius = .03f;
+        /// The bar a hand is going for, or null. While set, the bar replaces the ordinary holds as
+        /// the paretic target. The height limit is separate: see `UpdateTwoHandLimit`.
+        public SummitTopOut TwoHandBar { get; private set; }
         public int Phase { get; private set; }
 
         static readonly int WristIndex = XRHandJointID.Wrist.ToIndex();
@@ -69,6 +84,7 @@ namespace SuperVision.ReachAmplification
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpSetHolds(float[] centers, float[] radii, int count);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpUpdate(float x, float y, float z, double time, int tracked, float[] output);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpSetHolding(int holding);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpSetVerticalLimit(float y, int enabled);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_ReachAmpReset();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpShowsDebug();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReachAmpDevelopmentDisabled();
@@ -98,7 +114,8 @@ namespace SuperVision.ReachAmplification
             Active = loaded == 1;
             PareticHand = measuredHand >= 0 ? measuredHand : (Active ? RC_ReachAmpModelHand() : -1);
             Active = Active && PareticHand >= 0;
-            if (Active) { RC_ReachAmpConfigure(maxGain, onsetFraction, marginBase, marginExtra); RC_ReachAmpReset(); }
+            AmplifiedPlaySeconds = 0;
+            if (Active) { ApplyGainRamp(); RC_ReachAmpReset(); }
 #endif
             Debug.Log(Active ? $"[ReachAmp] boundary loaded from {BoundarySource(workspaceJSON, measuredHand)}; amplifying {(PareticHand == 0 ? "left" : "right")} hand"
                              : "[ReachAmp] off: no completed measurement with a usable boundary (or Editor)");
@@ -166,12 +183,23 @@ namespace SuperVision.ReachAmplification
             return WorldOffset;
         }
 
+        // Swift fixes each target's Gmax when a reach departs; a new value applies from the next
+        // reach, so raising it while the hand holds a hold never moves the glove.
+        void ApplyGainRamp()
+        {
+            appliedMaxGain = RampedMaxGain;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RC_ReachAmpConfigure(RampedMaxGain, onsetFraction, marginBase, marginExtra);
+#endif
+        }
         public bool SetRequestedEnabled(bool value)
         {
             if(run!=null&&!run.IsPaused)return false;
             value = value && !developmentDisabled;
             if(RequestedEnabled==value)return true;
             RequestedEnabled=value;WorldOffset=Vector3.zero;Gain=1;Phase=0;palmVisible=false;
+            // Turned back on: introduce it gradually again instead of resuming at full strength.
+            if(value){AmplifiedPlaySeconds=0;if(Active)ApplyGainRamp();}
             run?.Motor?.Suspend();run?.AvailableSummit?.Suspend();
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_ReachAmpReset();lastHeld=-1;
@@ -207,17 +235,23 @@ namespace SuperVision.ReachAmplification
                     nextHoldSync = 0;
 #if UNITY_VISIONOS && !UNITY_EDITOR
                     RC_ReachAmpReset();
+                    RC_ReachAmpSetVerticalLimit(0, 0);
                     lastHeld = -1;
 #endif
+                    TwoHandBar = null;
                 }
             }
             if (run == null) { UpdateDebug(); return; }
             if (run.Layout is PersonalizedCourse && run.IsPaused)SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
             if (!Effective) { paused=run.IsPaused; if(run.Layout is PersonalizedCourse&&!(run.Layout is PersonalizedCourse limited&&limited.RuntimeSupportLimited))PersonalizedExperiment.Status(!RequestedEnabled?"증폭 꺼짐 · 양손 1:1":"증폭 사용 불가 · 측정 경계 모델 없음"); UpdateDebug(); return; }
             bool nowPaused = run.IsPaused;
+            // Pause, countdown and system exits do not advance the ramp. A long first frame after
+            // a resume counts as at most 0.1 s.
+            if (!nowPaused) AmplifiedPlaySeconds += Mathf.Min(Time.unscaledDeltaTime, .1f);
 #if UNITY_VISIONOS && !UNITY_EDITOR
             // Pause/countdown/completion: drop the offset at once (no motion is rewarded then).
             if (nowPaused && !paused) { RC_ReachAmpReset(); lastHeld = -1; }
+            UpdateTwoHandLimit(nowPaused);
             if (!nowPaused)
             {
                 // Grabbed (with the amplified contact): freeze the offset. Released: let it fade.
@@ -226,7 +260,11 @@ namespace SuperVision.ReachAmplification
                 if (held >= 0 && lastHeld < 0) RC_ReachAmpSetHolding(1);
                 else if (held < 0 && lastHeld >= 0) RC_ReachAmpSetHolding(0);
                 lastHeld = held;
-                if (Time.unscaledTime >= nextHoldSync) { SyncHolds(); nextHoldSync = Time.unscaledTime + .2f; }
+                if (Time.unscaledTime >= nextHoldSync)
+                {
+                    SyncHolds(); nextHoldSync = Time.unscaledTime + .2f;
+                    if (appliedMaxGain < RampedMaxGain) ApplyGainRamp();
+                }
             }
 #endif
             paused = nowPaused;
@@ -234,9 +272,67 @@ namespace SuperVision.ReachAmplification
             UpdateDebug();
         }
 
+        // The bar the run is currently offering to both hands.
+        SummitTopOut OfferedBar() => run.Summit ?? (run.InTutorial ? run.Tutorial : run.AvailableSummit);
+        static float SegmentDistance(Vector3 p, Vector3 a, Vector3 b, out float t)
+        {
+            float length = (b - a).sqrMagnitude;
+            t = length > 1e-8f ? Mathf.Clamp01(Vector3.Dot(p - a, b - a) / length) : 0;
+            return Vector3.Distance(p, Vector3.Lerp(a, b, t));
+        }
+        // Paretic contact without the amplification offset, in the run's game frame.
+        Vector3 RealPareticContact() => run.LatestHand(PareticHand).contact - run.transform.InverseTransformVector(WorldOffset);
+#if UNITY_VISIONOS && !UNITY_EDITOR
+        void UpdateTwoHandLimit(bool nowPaused)
+        {
+            SummitTopOut bar = nowPaused ? null : OfferedBar();
+            int level = 0; float limit = 0;
+            if (bar != null)
+            {
+                int healthy = 1 - PareticHand;
+                var unaffected = run.LatestHand(healthy); var paretic = run.LatestHand(PareticHand);
+                Vector3 a = bar.Point(0), b = bar.Point(1);
+                bool unaffectedHolds = bar.Grips.Held(healthy) >= 0;
+                float unaffectedDistance = unaffected.tracked ? SegmentDistance(unaffected.contact, a, b, out _) : float.PositiveInfinity;
+                bool near = unaffectedHolds || bar.Grips.Held(PareticHand) >= 0 || unaffectedDistance <= TwoHandRange ||
+                    (paretic.tracked && SegmentDistance(RealPareticContact(), a, b, out _) <= TwoHandRange);
+                if (!near) bar = null;
+                // Level the gloves only once the unaffected hand is itself at the bar. While it is
+                // still low (holding a lower hold, or the paretic hand goes first) its height would
+                // cap the paretic glove far below the bar and the glove could not come up.
+                else if ((unaffectedHolds || unaffectedDistance <= TwoHandLevelRange) && unaffected.tracked && unaffected.measurementPalmKnown)
+                {
+                    // The paretic hand has come up to the bar too: show it at the unaffected hand's
+                    // height so both reach the hold level. Otherwise only keep it from passing it.
+                    bool pareticAtBar = bar.Grips.Held(PareticHand) >= 0 ||
+                        (paretic.tracked && SegmentDistance(RealPareticContact(), a, b, out _) <= TwoHandRange);
+                    level = pareticAtBar ? 2 : 1;
+                    // Same palm definition as the paretic input: wrist–middle knuckle midpoint.
+                    limit = ToMeasurement(run.transform.TransformPoint(unaffected.measurementPalm)).y;
+                }
+            }
+            RC_ReachAmpSetVerticalLimit(limit, level);
+            if (bar != TwoHandBar) { TwoHandBar = bar; nextHoldSync = 0; }
+        }
+#endif
+
         // Holds move with the scenery while climbing; Swift ignores updates during a reach.
         void SyncHolds()
         {
+            if (TwoHandBar != null)
+            {
+                // One target: the nearest point on the paretic hand's half of the bar.
+                Vector3 a = TwoHandBar.Point(0), b = TwoHandBar.Point(1);
+                SegmentDistance(RealPareticContact(), a, b, out float t);
+                t = PareticHand == 0 ? Mathf.Min(t, .5f) : Mathf.Max(t, .5f);
+                var point = ToMeasurement(run.transform.TransformPoint(Vector3.Lerp(a, b, t)));
+                if (centers.Length != 3) { centers = new float[3]; radii = new float[1]; }
+                centers[0] = point.x; centers[1] = point.y; centers[2] = point.z; radii[0] = TwoHandTargetRadius;
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                RC_ReachAmpSetHolds(centers, radii, 1);
+#endif
+                return;
+            }
             var eligible=new System.Collections.Generic.List<int>();
             for(int n=0;n<run.Count;n++)if(run.Holds[n]!=null&&run.Holds[n].gameObject.activeInHierarchy&&(!(run.Layout is PersonalizedCourse p)||p.IsAvailable(n)))eligible.Add(n);
             // Gap items are reach targets too: the paretic glove is amplified toward them like a hold.
@@ -292,7 +388,7 @@ namespace SuperVision.ReachAmplification
             // English only: the built-in font has no Hangul.
             string state = Phase == 2 ? "reaching" : Phase == 1 ? "resting" : "idle";
             label.text = !RequestedEnabled ? "AMP OFF · 1:1" : !Active ? "AMP OFF\nno completed measurement" :
-                $"AMP {(PareticHand == 0 ? "L" : "R")}  G {Gain:F2}  {state}\noffset {WorldOffset.magnitude * 100f:F1} cm";
+                $"AMP {(PareticHand == 0 ? "L" : "R")}  G {Gain:F2}/{RampedMaxGain:F2}  {state}\noffset {WorldOffset.magnitude * 100f:F1} cm";
             Vector3 anchor = hand ? realPalm + WorldOffset + Vector3.up * .09f
                 : frame != null ? frame.TransformPoint(new Vector3(0, -.3f, .6f)) : transform.position;
             label.transform.position = anchor;

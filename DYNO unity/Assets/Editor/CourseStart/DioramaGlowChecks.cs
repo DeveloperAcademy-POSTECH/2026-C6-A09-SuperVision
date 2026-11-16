@@ -8,6 +8,11 @@ public static class DioramaGlowChecks
 {
     [MenuItem("Tools/SuperVision/Verify diorama glow during rotation")]
     public static void Run(){
+        foreach(float t in new[]{0f,.75f,1.5f,2.25f,3f,4.5f}) {
+            float expected=(t==1.5f || t==4.5f)?1f:(t==.75f || t==2.25f)?.5f:0f;
+            if(Mathf.Abs(DioramaEntryPresentation.PulseAtSeconds(t)-expected)>.00001f)
+                throw new Exception("Audio envelope / light phase mismatch at "+t);
+        }
         var reference=Measure(0);
         foreach(int proximity in new[]{1,2})
         {

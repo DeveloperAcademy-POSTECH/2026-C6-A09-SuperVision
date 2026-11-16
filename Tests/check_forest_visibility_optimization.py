@@ -39,6 +39,13 @@ def main() -> None:
     hold_contact = HOLD_CONTACT.read_text()
 
     require(forest, "SetEnvironmentReveal", FOREST)
+    require(forest, "PrewarmFinalPresentation", FOREST)
+    require(forest, "System.Action<float> setEnvironmentReveal", FOREST)
+    require(forest, "rendererBatchSize = Mathf.Max(1, rendererBatchSize)", FOREST)
+    require(forest, "grassClusterBatchSize = Mathf.Max(1, grassClusterBatchSize)", FOREST)
+    require(placeholder, "PrewarmEnvironmentPresentation", PLACEHOLDER)
+    require(placeholder, "PrewarmFinalPresentation(SetEnvironmentReveal)", PLACEHOLDER)
+    require(controller, "yield return courseView.PrewarmEnvironmentPresentation()", CONTROLLER)
     require(forest, "panoramaDome.SetActive(false);", FOREST)
     require(forest, "visibilityOptimization.Configure(visualRoot, floorTerrain)", FOREST)
     require(shader, "ZTest LEqual", SHADER)

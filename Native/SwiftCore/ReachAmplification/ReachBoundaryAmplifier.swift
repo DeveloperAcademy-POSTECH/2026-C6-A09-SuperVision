@@ -11,7 +11,7 @@ import simd
 /// 2. At departure every hold gets its own reach R = distance from the start to the
 ///    measured boundary in that hold's direction (`ReachBoundaryModel.rayDistance`).
 ///    - Hold inside the boundary (|t| < R − margin): gain 1, no amplification.
-///    - Hold on or beyond the boundary: G grows from 1 at the start to Gmax at R.
+///    - Hold on or beyond the boundary: G = Gmax for the whole reach (the paper's constant G).
 ///    - Hold in an unknown direction: gain 1.
 ///    With no holds, the boundary crossing along the departure direction is the target.
 /// 3. Every frame the paper's equations (1)–(4) run per target with the current G,
@@ -22,12 +22,11 @@ import simd
 public struct ReachBoundaryAmplifier: Sendable {
 
     public struct Configuration: Equatable, Sendable {
-        /// Paper's G at the boundary (the paper used 1.4).
+        /// Paper's constant G during a reach (the paper used 1.4).
         public var maxGain: Float = 1.4
-        /// G stays 1 up to this fraction of R, then grows (0 = from the start point).
+        /// G stays 1 until the hand has moved this fraction of R toward the target, then it is
+        /// maxGain (0 = from the start point, as in the paper).
         public var onsetFraction: Float = 0
-        /// G reaches maxGain at this fraction of R.
-        public var fullFraction: Float = 1
         /// Hold counts as "on the boundary" when |t| ≥ R − margin,
         /// margin = marginBase + marginExtra × (1 − boundary confidence).
         public var marginBase: Float = 0.01
@@ -181,6 +180,31 @@ public struct ReachBoundaryAmplifier: Sendable {
     /// True while the offset is frozen for a held hold.
     public var isHolding: Bool { heldOffset != nil }
 
+    /// Two-hand holds: height (measurement frame, m) of the unaffected palm, or nil for none.
+    /// While set, amplification never lifts the virtual palm above max(real palm, this height):
+    /// two hands raised level show level gloves, and a lower paretic hand is lifted at most up
+    /// to the unaffected one. The offset still changes only as fast as the rate limit allows,
+    /// so setting or clearing it never moves the glove by itself. Not cleared by `reset`.
+    public var virtualCeilingY: Float?
+
+    /// Two-hand holds, with `virtualCeilingY` set: a paretic palm below the unaffected one is
+    /// shown at the unaffected palm's height, whatever the gain, boundary or reach state. Both
+    /// hands then reach the hold level. The glove still gets there only through the rate limit
+    /// (at most 1.8 × the hand's speed), so a hand that does not move is not lifted.
+    public private(set) var matchesCeilingHeight = false
+
+    /// Unaffected palm height for a two-hand hold (nil = none) and whether the paretic glove is
+    /// lifted to it. Turning the lift off hands the offset to the usual fade, so the glove
+    /// returns to the real hand as it moves instead of dropping.
+    public mutating func setTwoHandHeight(_ height: Float?, matches: Bool) {
+        let lifted = virtualCeilingY != nil && matchesCeilingHeight
+        virtualCeilingY = height
+        matchesCeilingHeight = height != nil && matches
+        guard lifted, !matchesCeilingHeight, heldOffset == nil, let last = lastOutput, simd_length(last.offset) > 1e-6 else { return }
+        if case .reaching = stage { return }
+        release = Release(offset: last.offset, remaining: simd_length(last.offset), lastReal: nil)
+    }
+
     /// The virtual hand grabbed a hold. The reach ends and the current offset stays FIXED
     /// while holding, so the glove stays on the hold as the hand pulls (the hold and the
     /// hand move together while climbing). No new reach starts until `endHold`.
@@ -252,10 +276,13 @@ public struct ReachBoundaryAmplifier: Sendable {
         if case .reaching(let reach) = stage {
             let result = amplified(reach: reach, hand: real)
             gain = result.gain
-            offset = limitedOffset(result.position + fadingReleaseOffset(at: real) - real, real: real)
+            offset = limitedOffset(belowCeiling(result.position + fadingReleaseOffset(at: real) - real, real: real), real: real)
         } else {
-            offset = fadingReleaseOffset(at: real)
+            let fading = fadingReleaseOffset(at: real)
+            // With a ceiling, a leftover offset above it comes down through the rate limit too.
+            offset = virtualCeilingY == nil ? fading : limitedOffset(belowCeiling(fading, real: real), real: real)
         }
+        offset = notRisingAboveCeiling(offset, real: real)
         let output = Output(realHand: real, virtualHand: real + offset, gain: gain, phase: phase)
         lastOutput = output
         return output
@@ -362,7 +389,7 @@ public struct ReachBoundaryAmplifier: Sendable {
         return holds.contains { simd_distance(glove, $0.center) - $0.radius <= configuration.anchorHoldDistance }
     }
 
-    /// Paper equations (1)–(4) per target with G(d), blended by intent weights.
+    /// Paper equations (1)–(4) per target with the reach's constant G, blended by intent weights.
     private func amplified(reach: Reach, hand: SIMD3<Float>) -> (position: SIMD3<Float>, gain: Float) {
         guard !reach.targets.isEmpty else { return (hand, 1) }
         let c = configuration
@@ -376,8 +403,8 @@ public struct ReachBoundaryAmplifier: Sendable {
                 let t = target.position - reach.start
                 let length = simd_length(t)
                 let progress = length > 1e-3 ? simd_dot(hand - reach.start, t / length) : 0
-                g = ReachPaperAmplifier.rampedGain(progress: progress, reach: r, maxGain: target.maxGain,
-                                                   onsetFraction: c.onsetFraction, fullFraction: c.fullFraction)
+                g = ReachPaperAmplifier.reachGain(progress: progress, reach: r, maxGain: target.maxGain,
+                                                  onsetFraction: c.onsetFraction)
                 if weight > 0 {
                     offset += weight * (ReachPaperAmplifier.amplify(start: reach.start, hand: hand, target: target.position, gain: g) - hand)
                 }
@@ -394,6 +421,30 @@ public struct ReachBoundaryAmplifier: Sendable {
         let speed = simd_distance(position, last.position) / Float(time - last.time)
         stillSince = speed < configuration.stillSpeed ? (stillSince ?? time) : nil
         return stillSince.map { time - $0 } ?? 0
+    }
+
+    /// `offset` with its upward part cut so the virtual palm stays at or below `virtualCeilingY`
+    /// (or at the real palm when that is already higher). Sideways, depth and downward parts stay.
+    private func belowCeiling(_ offset: SIMD3<Float>, real: SIMD3<Float>) -> SIMD3<Float> {
+        guard let ceiling = virtualCeilingY, ceiling.isFinite else { return offset }
+        var limited = offset
+        let room = max(0, ceiling - real.y)
+        limited.y = matchesCeilingHeight ? room : min(offset.y, room)
+        return limited
+    }
+
+    /// The rate limit lets the offset shrink only 0.8 × the hand's step, so a hand rising toward
+    /// the ceiling would carry the glove past it. A glove that was at or below the ceiling stops
+    /// there instead. A glove already above it (ceiling just set, or the unaffected hand is
+    /// lower) is left to the rate limit: it keeps moving with the hand and comes down gradually,
+    /// never hanging in place.
+    private func notRisingAboveCeiling(_ offset: SIMD3<Float>, real: SIMD3<Float>) -> SIMD3<Float> {
+        guard let ceiling = virtualCeilingY, ceiling.isFinite, let last = lastOutput else { return offset }
+        let room = max(0, ceiling - real.y)
+        guard offset.y > room, last.virtualHand.y <= max(ceiling, last.realHand.y) + 1e-4 else { return offset }
+        var limited = offset
+        limited.y = room
+        return limited
     }
 
     /// Moves the offset toward `wanted` by no more than rate × the real hand's movement.

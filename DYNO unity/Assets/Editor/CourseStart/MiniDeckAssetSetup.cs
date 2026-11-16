@@ -3,7 +3,8 @@ using System;
 using UnityEditor;
 using UnityEngine;
 
-// Bake the supplied model once; builds use the prefab and never need source-folder access.
+// MiniDeck02 replaces the model/colour texture at the existing asset paths and GUIDs.
+// Builds use the same PlayerMiniDeck prefab; runtime placement/fading are unchanged.
 [InitializeOnLoad]
 public static class MiniDeckAssetSetup
 {
@@ -18,16 +19,16 @@ public static class MiniDeckAssetSetup
     public static void Bake(){
         GameObject root=null;
         try {
-            var importer=(TextureImporter)AssetImporter.GetAtPath(Folder+"MiniDeck_Normal.png");
-            if(importer.textureType!=TextureImporterType.NormalMap){importer.textureType=TextureImporterType.NormalMap;importer.SaveAndReimport();}
             var shader=Shader.Find("Universal Render Pipeline/Lit");
             if(shader==null)throw new InvalidOperationException("URP Lit shader is missing");
             const string matPath=Folder+"MiniDeck.mat";
             var mat=AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if(mat==null){mat=new Material(shader);AssetDatabase.CreateAsset(mat,matPath);}
             mat.SetTexture("_BaseMap",AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+"MiniDeck_BaseColor.png"));
-            mat.SetTexture("_BumpMap",AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+"MiniDeck_Normal.png"));
-            mat.EnableKeyword("_NORMALMAP");mat.SetFloat("_Smoothness",.2f);
+            // The replacement includes only a colour map. The old model's normal map
+            // has a different UV layout and must not be applied to MiniDeck02.
+            mat.SetTexture("_BumpMap",null);
+            mat.DisableKeyword("_NORMALMAP");mat.SetFloat("_Smoothness",.2f);
             EditorUtility.SetDirty(mat);
             root=new GameObject("Player MiniDeck");
             var model=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"MiniDeck.fbx"),root.transform);
@@ -60,7 +61,9 @@ public static class MiniDeckAssetSetup
                 throw new Exception("Prefab footprint/top normalization is incorrect");
             var plate=instance.AddComponent<SuperVision.CourseStart.UserFootplate>();
             var head=new Vector3(2,1.4f,3);
-            plate.Initialize(parent.transform,head,.2f,Quaternion.Euler(0,35,0),1.2f,.02f);
+            plate.Initialize(parent.transform,head,.2f,Quaternion.Euler(0,35,0),.72f,.02f,.15f);
+            if(Vector3.Distance(instance.transform.localScale,Vector3.one*.72f)>.0001f)
+                throw new Exception("Footplate must be uniformly 0.6 times its previous 1.2m width");
             if(instance.activeSelf)throw new Exception("Plate leaked before forest reveal");
             plate.SetVisible(true);
             var meshRenderer=instance.GetComponentInChildren<Renderer>();
@@ -87,14 +90,14 @@ public static class MiniDeckAssetSetup
                     throw new Exception("Manual cliff pulling must retain footing until automatic top-out starts");
             if(SuperVision.CourseStart.UserFootplate.SummitVisibility(true,SuperVision.ExperimentalClimb.SummitTopOut.Stage.Pulling,-.01f))
                 throw new Exception("Moving down from the edge is not an ascent");
-            var expected=new Vector3(2,.22f,3);
+            var expected=new Vector3(2,.22f,3)-Quaternion.Euler(0,35,0)*Vector3.forward*.15f;
             if(Vector3.Distance(instance.transform.position,expected)>.0001f)throw new Exception("Floor/head placement mismatch");
             var before=instance.transform.position;
             var scenery=new GameObject("Descending scenery");scenery.transform.SetParent(parent.transform);scenery.transform.localPosition=Vector3.down*20;
             if(Vector3.Distance(before,instance.transform.position)>.0001f)throw new Exception("Footplate descended with scenery");
             plate.SetVisible(false);
             if(instance.activeSelf)throw new Exception("Hidden plate remained active");
-            Debug.Log("USER_FOOTPLATE_PASS floor alignment/entry visibility/scenery independence/no colliders/real-cliff-only fade");
+            Debug.Log("USER_FOOTPLATE_PASS 0.72m uniform scale/15cm course-back offset/floor alignment/entry visibility/scenery independence/no colliders/real-cliff-only fade");
         }finally{UnityEngine.Object.DestroyImmediate(instance);UnityEngine.Object.DestroyImmediate(parent);}
         var utility=new PreviewRenderUtility();GameObject visual=null;
         try {

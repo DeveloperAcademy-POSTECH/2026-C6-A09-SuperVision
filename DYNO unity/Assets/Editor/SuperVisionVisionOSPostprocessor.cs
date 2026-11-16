@@ -148,6 +148,14 @@ public static class SuperVisionVisionOSPostprocessor
         ConfigureMeasurementImmersionSelection(exportRoot, measurementOnly);
         foreach (string path in Directory.GetFiles(exportRoot, "UnitySwiftUISceneDelegate.swift", SearchOption.AllDirectories))
             File.WriteAllText(path, ConfigureSceneActivityCode(File.ReadAllText(path)));
+        string[] compositorRenderers = Directory.GetFiles(
+            exportRoot, "UnityAppController+Rendering+visionOS.mm", SearchOption.AllDirectories);
+        if (compositorRenderers.Length != 1)
+            throw new InvalidOperationException(
+                "Expected exactly one UnityAppController+Rendering+visionOS.mm, found " + compositorRenderers.Length +
+                ". Unity's visionOS compositor source changed; do not patch its background render loop automatically.");
+        File.WriteAllText(compositorRenderers[0],
+            ConfigureCompositorBackgroundPauseCode(File.ReadAllText(compositorRenderers[0])));
 
         string[] entrypoints = Directory.GetFiles(
             exportRoot, "UnityMetalMainApp.swift", SearchOption.AllDirectories);
@@ -617,11 +625,106 @@ public static class SuperVisionVisionOSPostprocessor
         return entry;
     }
 
+    // Unity's visionOS compositor loop normally keeps repainting after resigning active.
+    // That is incompatible with a real headset background transition: visionOS revokes
+    // the Metal drawable while the loop is still submitting work. Unity may immediately
+    // unpause itself while UIApplication is still reported as active, so this needs an
+    // explicit native gate rather than relying on UnityPause alone.
+    internal static string ConfigureCompositorBackgroundPauseCode(string code)
+    {
+        const string marker = "// SUPERVISION BACKGROUND COMPOSITOR GATE";
+        const string legacyMarker = "// SUPERVISION PAUSED BACKGROUND COMPOSITOR";
+        const string vendorLoop = @"        if(_didResignActive)
+        {
+            UnityDisplayLinkCallback(0.0);
+            [self repaint];
+        }
+        else if (!UnityIsPaused())";
+        const string legacyPatchedLoop = @"        // SUPERVISION PAUSED BACKGROUND COMPOSITOR
+        // The delegate explicitly pauses Unity before its drawable is revoked.
+        // Do not let the compositor's resign-active loop submit another frame.
+        if(_didResignActive && !UnityIsPaused())
+        {
+            UnityDisplayLinkCallback(0.0);
+            [self repaint];
+        }
+        else if (!UnityIsPaused())";
+
+        if (code.Contains(marker))
+        {
+            if (!code.Contains("_SuperVisionBackgroundRenderingPaused") ||
+                !code.Contains("setSuperVisionBackgroundRenderingPaused:"))
+                throw new InvalidOperationException("Managed compositor background gate changed unexpectedly.");
+            return code;
+        }
+        // Upgrade an export produced by the first pause-only fix to the explicit
+        // render gate below. A fresh Unity export still contains vendorLoop.
+        if (code.Contains(legacyMarker))
+        {
+            if (!code.Contains(legacyPatchedLoop))
+                throw new InvalidOperationException("Legacy compositor pause patch changed unexpectedly.");
+            code = code.Replace(legacyPatchedLoop, vendorLoop);
+        }
+        if (!code.Contains(vendorLoop))
+            throw new InvalidOperationException(
+                "Unity visionOS compositor background loop changed; review pause integration before exporting.");
+        const string dispatchFlag = "static bool _ShouldDispatchRepaint = false;";
+        if (!code.Contains(dispatchFlag))
+            throw new InvalidOperationException("Unity visionOS compositor dispatch flag changed; cannot install background gate.");
+        code = code.Replace(dispatchFlag, dispatchFlag + "\nstatic bool _SuperVisionBackgroundRenderingPaused = false;");
+
+        const string engineReady = @"    if (self.engineLoadState == kUnityEngineLoadStateNotStarted)
+        return;
+
+    auto isRendererRunning";
+        const string gatedEngineReady = @"    if (self.engineLoadState == kUnityEngineLoadStateNotStarted)
+        return;
+
+    // SUPERVISION BACKGROUND COMPOSITOR GATE
+    // Scene lifecycle owns this flag because UIApplication can still report active
+    // while visionOS has already revoked the compositor drawable.
+    if (_SuperVisionBackgroundRenderingPaused)
+        return;
+
+    auto isRendererRunning";
+        if (!code.Contains(engineReady))
+            throw new InvalidOperationException("Unity visionOS compositor entry changed; cannot install background gate.");
+        code = code.Replace(engineReady, gatedEngineReady);
+
+        const string bridgeStart = @"@implementation UnityVisionOSCompositorBridge
+
++ (void)setLayerRenderer:";
+        const string gatedBridgeStart = @"@implementation UnityVisionOSCompositorBridge
+
++ (void)setSuperVisionBackgroundRenderingPaused:(NSNumber*)value
+{
+    _SuperVisionBackgroundRenderingPaused = value.boolValue;
+    if (!_SuperVisionBackgroundRenderingPaused && _ShouldDispatchRepaint &&
+        _UnityAppController.engineLoadState >= kUnityEngineLoadStateAppReady)
+        [_UnityAppController repaintDisplayLink];
+}
+
++ (void)setLayerRenderer:";
+        if (!code.Contains(bridgeStart))
+            throw new InvalidOperationException("Unity visionOS compositor bridge changed; cannot install background gate.");
+        return code.Replace(bridgeStart, gatedBridgeStart);
+    }
+
     // A closed HUD must not send applicationDidEnterBackground while the compositor
     // or another window is active. Keep the original Unity delegate and initialization.
     internal static string ConfigureSceneActivityCode(string code)
     {
         const string marker = "// SUPERVISION AGGREGATE SCENE ACTIVITY";
+        // Unity's generated scene delegate only imports SwiftUI.  The framework
+        // owns the public pause API, so add its module explicitly before using it
+        // below.  Keep this upgrade-safe: Unity can regenerate the delegate on
+        // every Device SDK build.
+        if (!Regex.IsMatch(code, @"(?m)^[ \t]*import[ \t]+UnityFramework[ \t]*$"))
+        {
+            MatchCollection imports = Regex.Matches(code, @"(?m)^[ \t]*import[ \t]+\S+[ \t]*$");
+            int insertion = imports.Count == 0 ? 0 : imports[imports.Count - 1].Index + imports[imports.Count - 1].Length;
+            code = code.Insert(insertion, (insertion == 0 ? "" : "\n") + "import UnityFramework\n");
+        }
         if (code.Contains(marker))
         {
             int start = code.IndexOf("\n    " + marker, StringComparison.Ordinal);
@@ -629,19 +732,63 @@ public static class SuperVisionVisionOSPostprocessor
             if (start < 0 || closing < start) throw new InvalidOperationException("Aggregate scene delegate changed.");
             code = code.Remove(start, closing - start);
         }
-        else foreach (var pair in new[] {
-            new[] { "didBecomeActive", ".active" }, new[] { "willResignActive", ".inactive" },
-            new[] { "didEnterBackground", ".background" }, new[] { "willEnterForeground", ".inactive" } })
+        // Normalize the callbacks on fresh AND previously patched exports. Merely
+        // replacing the managed helpers leaves old aggregate-only callbacks unwired.
+        // Scope by callback name: foreground and resign-active both use .inactive,
+        // but only resign-active should invoke the immersive pause helper.
+        foreach (var pair in new[] {
+            new[] { "sceneDidBecomeActive", "didBecomeActive", ".active", "immersiveSceneDidBecomeActive(scene); " },
+            new[] { "sceneWillResignActive", "willResignActive", ".inactive", "immersiveSceneWillResignActive(scene); " },
+            new[] { "sceneDidEnterBackground", "didEnterBackground", ".background", "immersiveSceneDidEnterBackground(scene); " },
+            new[] { "sceneWillEnterForeground", "willEnterForeground", ".inactive", "" } })
         {
-            string call = "unity." + pair[0] + "()";
-            if (!code.Contains(call)) throw new InvalidOperationException("Unity scene lifecycle changed: " + call);
-            code = code.Replace(call, "updateActivity(scene, " + pair[1] + ")");
+            string pattern = @"(\bfunc\s+" + pair[0] + @"\s*\(\s*_\s+scene\s*:\s*UIScene\s*\)\s*\{)([^{}]*)(\})";
+            MatchCollection callbacks = Regex.Matches(code, pattern);
+            if (callbacks.Count != 1)
+                throw new InvalidOperationException("Unity scene lifecycle callback changed: " + pair[0]);
+            Match callback = callbacks[0];
+            string aggregate = "updateActivity(scene, " + pair[2] + ")";
+            string replacement = pair[3] + aggregate;
+            string body = Regex.Replace(callback.Groups[2].Value, @"\s+", "");
+            if (body != "unity." + pair[1] + "()" &&
+                body != Regex.Replace(aggregate, @"\s+", "") &&
+                body != Regex.Replace(replacement, @"\s+", ""))
+                throw new InvalidOperationException("Unity scene lifecycle callback body changed: " + pair[0]);
+            code = code.Remove(callback.Index, callback.Length).Insert(callback.Index,
+                callback.Groups[1].Value + "\n        " + replacement + "\n    }");
         }
         int end = code.LastIndexOf('}');
         if (end < 0) throw new InvalidOperationException("Unity scene delegate class missing");
         return code.Insert(end, @"
     // SUPERVISION AGGREGATE SCENE ACTIVITY
     private static var activity = DevelopmentSceneActivityPolicy()
+    private func isImmersiveScene(_ scene: UIScene) -> Bool {
+        scene.session.role.rawValue == ""CPSceneSessionRoleImmersiveSpaceApplication""
+    }
+    // UIKit can keep the title window foreground-active while visionOS has
+    // already revoked the immersive compositor drawable.  Gate that renderer
+    // from the immersive scene callback itself; the aggregate window policy is
+    // intentionally too permissive for this hardware-level transition.
+    private func immersiveSceneDidBecomeActive(_ scene: UIScene) {
+        guard isImmersiveScene(scene) else { return }
+        // A surviving title window can suppress aggregate activation. Restore
+        // Unity focus as well as rendering so Input System receives foreground.
+        unity.didBecomeActive()
+        UnityFramework.getInstance()?.pause(false)
+        print(""[SuperVisionCompositor] immersive-active; rendering resumed"")
+        setCompositorRenderingPaused(false)
+    }
+    private func immersiveSceneWillResignActive(_ scene: UIScene) {
+        guard isImmersiveScene(scene) else { return }
+        print(""[SuperVisionCompositor] immersive-inactive; rendering paused"")
+        setCompositorRenderingPaused(true)
+    }
+    private func immersiveSceneDidEnterBackground(_ scene: UIScene) {
+        guard isImmersiveScene(scene) else { return }
+        print(""[SuperVisionCompositor] immersive-background; framework paused"")
+        setCompositorRenderingPaused(true)
+        UnityFramework.getInstance()?.pause(true)
+    }
     private func updateActivity(_ scene: UIScene, _ nextActivity: DevelopmentSceneActivityPolicy.Activity?) {
         var states = UIApplication.shared.connectedScenes.filter { $0 !== scene }.map { item -> DevelopmentSceneActivityPolicy.Activity in
             let activity: DevelopmentSceneActivityPolicy.Activity
@@ -651,20 +798,40 @@ public static class SuperVisionVisionOSPostprocessor
             default: activity = .background
             }
             return DevelopmentSceneActivityPolicy.preservingImmersion(activity,
-                immersive: item.session.role.rawValue == ""CPSceneSessionRoleImmersiveSpaceApplication"")
+                immersive: isImmersiveScene(item))
         }
         if let nextActivity {
             states.append(DevelopmentSceneActivityPolicy.preservingImmersion(nextActivity,
-                immersive: scene.session.role.rawValue == ""CPSceneSessionRoleImmersiveSpaceApplication""))
+                immersive: isImmersiveScene(scene)))
         }
         for event in Self.activity.update(states) {
             switch event {
-            case .foreground: unity.willEnterForeground()
-            case .active: unity.didBecomeActive()
-            case .inactive: DevelopmentSessionRecovery.shared.applicationInterrupted(); unity.willResignActive()
-            case .background: unity.didEnterBackground()
+            case .foreground:
+                unity.willEnterForeground()
+                UnityFramework.getInstance()?.pause(false)
+            case .active:
+                unity.didBecomeActive()
+                UnityFramework.getInstance()?.pause(false)
+                setCompositorRenderingPaused(false)
+            case .inactive:
+                setCompositorRenderingPaused(true)
+                DevelopmentSessionRecovery.shared.applicationInterrupted(); unity.willResignActive()
+            case .background:
+                // `Application.runInBackground` is a policy hint.  On a real
+                // headset the compositor can revoke the drawable before Unity's
+                // normal background callback completes, leaving a render loop
+                // that repeatedly submits to an invalid Metal connection. Pause
+                // the framework first, then forward the standard lifecycle event.
+                setCompositorRenderingPaused(true)
+                UnityFramework.getInstance()?.pause(true)
+                unity.didEnterBackground()
             }
         }
+    }
+    private func setCompositorRenderingPaused(_ paused: Bool) {
+        let bridge = NSClassFromString(""UnityVisionOSCompositorBridge"") as? NSObject.Type
+        bridge?.perform(Selector((""setSuperVisionBackgroundRenderingPaused:"")),
+                        with: NSNumber(value: paused))
     }
     func sceneDidDisconnect(_ scene: UIScene) { updateActivity(scene, nil) }
 ");

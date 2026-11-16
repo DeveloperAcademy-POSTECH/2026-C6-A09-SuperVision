@@ -305,7 +305,9 @@ namespace SuperVision.CourseStart
                 float local = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(order * .64f, order * .64f + .36f, holdReveal));
                 if (Demo != DemoTerrain.None)
                 {
-                    hold.GetComponent<HoldFeedbackController>().SetPresentationAlpha(local);
+                    var feedback = hold.GetComponent<HoldFeedbackController>();
+                    feedback.SetPresentationAlpha(local);
+                    feedback.SetPresentationGrowth(Mathf.Lerp(.28f, 1, local));
                 }
                 hold.transform.localScale = Demo == DemoTerrain.None ? baseScale * Mathf.Lerp(.28f, 1, local) : baseScale;
                 // This is the first place a hold is ever returned to the camera-visible

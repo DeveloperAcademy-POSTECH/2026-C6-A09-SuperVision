@@ -344,7 +344,7 @@ namespace SuperVision.ExperimentalClimb
             mesh.vertices = vertices;
             mesh.normals = normals;
             mesh.RecalculateBounds();
-            return mesh;
+            return TutorialRockTrim.Cut(mesh, 1f);
         }
     }
 }

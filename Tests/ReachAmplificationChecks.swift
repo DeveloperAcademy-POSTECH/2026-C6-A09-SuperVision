@@ -376,6 +376,32 @@ struct ReachAmplificationChecks {
                 check(rising.last!.virtualHand.y >= rising.last!.realHand.y - 1e-4, "low ceiling: the glove is never below the real palm")
             }
 
+            // Two-hand lift: the paretic glove is shown at the unaffected palm's height even with
+            // no gain at all (Gmax 1, as at the start of the time ramp), and returns without a drop.
+            do {
+                var lift = ReachBoundaryAmplifier(model: uniform)
+                lift.configuration.maxGain = 1
+                lift.setHolds(wall)
+                time = 0
+                var path = rest(&lift, at: palm, start: &time, seconds: 0.5)
+                letGo(&lift)
+                let stop = palm + (goal - palm) * 0.7
+                lift.setTwoHandHeight(goal.y, matches: true)
+                path += move(&lift, from: palm, to: stop, start: &time, seconds: 1.0)
+                check(path.last!.virtualHand.y > path.last!.realHand.y + 0.05, "two-hand lift: the glove is above the real palm without gain")
+                check(abs(path.last!.virtualHand.y - goal.y) < 0.01, "two-hand lift: the glove reaches the unaffected palm's height (\(path.last!.virtualHand.y) vs \(goal.y))")
+                check(path.allSatisfy { $0.virtualHand.y <= max($0.realHand.y, goal.y) + 1e-4 }, "two-hand lift: never above the unaffected palm")
+                checkContinuity(path, rate: 0.8, "two-hand lift")
+                let still = rest(&lift, at: stop, start: &time, seconds: 0.3)
+                check(abs(still.last!.virtualHand.y - path.last!.virtualHand.y) < 1e-3, "two-hand lift: a still hand is not moved")
+                lift.setTwoHandHeight(nil, matches: false)
+                var back = rest(&lift, at: stop, start: &time, seconds: 0.1)
+                check(abs(back.last!.virtualHand.y - still.last!.virtualHand.y) < 1e-3, "two-hand lift off: no drop while the hand is still")
+                back += move(&lift, from: stop, to: palm, start: &time, seconds: 1.0)
+                checkContinuity(back, rate: 1.0, "two-hand lift off")
+                check(simd_length(back.last!.offset) < 0.005, "two-hand lift off: the glove returns to the real hand")
+            }
+
             // Pulling the hand back toward the body comes closer to no hold: no reach.
             var back = ReachBoundaryAmplifier(model: uniform)
             back.setHolds(wall)

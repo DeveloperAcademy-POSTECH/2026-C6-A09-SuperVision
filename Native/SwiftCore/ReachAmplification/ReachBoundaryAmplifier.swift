@@ -187,6 +187,24 @@ public struct ReachBoundaryAmplifier: Sendable {
     /// so setting or clearing it never moves the glove by itself. Not cleared by `reset`.
     public var virtualCeilingY: Float?
 
+    /// Two-hand holds, with `virtualCeilingY` set: a paretic palm below the unaffected one is
+    /// shown at the unaffected palm's height, whatever the gain, boundary or reach state. Both
+    /// hands then reach the hold level. The glove still gets there only through the rate limit
+    /// (at most 1.8 × the hand's speed), so a hand that does not move is not lifted.
+    public private(set) var matchesCeilingHeight = false
+
+    /// Unaffected palm height for a two-hand hold (nil = none) and whether the paretic glove is
+    /// lifted to it. Turning the lift off hands the offset to the usual fade, so the glove
+    /// returns to the real hand as it moves instead of dropping.
+    public mutating func setTwoHandHeight(_ height: Float?, matches: Bool) {
+        let lifted = virtualCeilingY != nil && matchesCeilingHeight
+        virtualCeilingY = height
+        matchesCeilingHeight = height != nil && matches
+        guard lifted, !matchesCeilingHeight, heldOffset == nil, let last = lastOutput, simd_length(last.offset) > 1e-6 else { return }
+        if case .reaching = stage { return }
+        release = Release(offset: last.offset, remaining: simd_length(last.offset), lastReal: nil)
+    }
+
     /// The virtual hand grabbed a hold. The reach ends and the current offset stays FIXED
     /// while holding, so the glove stays on the hold as the hand pulls (the hold and the
     /// hand move together while climbing). No new reach starts until `endHold`.
@@ -410,7 +428,8 @@ public struct ReachBoundaryAmplifier: Sendable {
     private func belowCeiling(_ offset: SIMD3<Float>, real: SIMD3<Float>) -> SIMD3<Float> {
         guard let ceiling = virtualCeilingY, ceiling.isFinite else { return offset }
         var limited = offset
-        limited.y = min(offset.y, max(0, ceiling - real.y))
+        let room = max(0, ceiling - real.y)
+        limited.y = matchesCeilingHeight ? room : min(offset.y, room)
         return limited
     }
 

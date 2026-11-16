@@ -24,7 +24,7 @@ public static class DioramaPedestalChecks
             var rock=new GameObject("Cliff transition").transform;rock.SetParent(root.transform);rock.gameObject.SetActive(false);
             Set("map",map);Set("presentation",presentation);Set("rock",rock);
             Set("finalRockScale",Vector3.one);Set("finalRockRotation",Quaternion.identity);
-            Set("pedestalScale",Vector3.one*.2f);Set("finalMapScale",Vector3.one*.105f);
+            Set("emergenceDepth",2f);Set("pedestalScale",Vector3.one*.2f);Set("finalMapScale",Vector3.one*.105f);
             Set("startMapRotation",Quaternion.identity);Set("miniatureBase",new Vector3(0,-.5f,.6f));
             var setMiniature=typeof(DioramaEntrySequence).GetMethod("SetMiniature",BindingFlags.NonPublic|BindingFlags.Instance);
             foreach(float degrees in new[]{0f,90f,180f,360f}) {
@@ -47,7 +47,17 @@ public static class DioramaPedestalChecks
             for(int i=0;i<50 && intro.CurrentStage!=DioramaEntrySequence.Stage.Growing;i++)intro.Step(default,default,i*.05,.05f);
             Check(intro.CurrentStage==DioramaEntrySequence.Stage.Growing && rock.gameObject.activeSelf,
                 "Hidden cliff must activate at growth even without a pedestal prefab");
-            Check(rock.localScale.magnitude<.01f,"Cliff must start growth from the small transition scale");
+            Check(Vector3.Distance(rock.localScale,Vector3.one*.5f)<.00001f,"Cliff must start at half size");
+            Check(Mathf.Abs(rock.position.y+2)<.00001f,"Half-size cliff must begin underground");
+            var emerge=typeof(DioramaEntrySequence).GetMethod("SetRockEmergence",BindingFlags.NonPublic|BindingFlags.Instance);
+            float previousSize=.5f,previousY=-2;
+            for(int i=0;i<=100;i++) {
+                emerge.Invoke(intro,new object[]{i/100f});
+                Check(rock.localScale.x>=previousSize && rock.localScale.x<=1,"Growth must be monotonic 50–100%");
+                Check(rock.position.y>=previousY,"Emergence must rise without sinking back");
+                previousSize=rock.localScale.x;previousY=rock.position.y;
+            }
+            Check(rock.localScale==Vector3.one && rock.position==Vector3.zero,"Final pose must match live cliff exactly");
             Debug.Log("FLOATING_DIORAMA_HANDOFF_PASS no pedestal/floating/rotation/flight/hidden cliff/growth handoff");
             presentation.Dispose();
         } finally {

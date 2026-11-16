@@ -50,6 +50,9 @@ namespace SuperVision.CourseStart
         Terrain floorTerrain;
         Coroutine cliffAlignment;
         Transform courseAnchor;
+        Transform authoredDeck;
+        Vector3 authoredDeckPosition;
+        Quaternion authoredDeckRotation;
         GameObject panoramaDome;
         Mesh panoramaMesh;
         Material panoramaMaterial;
@@ -289,7 +292,20 @@ namespace SuperVision.CourseStart
         {
             courseAnchor = anchor;
             if (courseAnchor != null)
+            {
                 PlaceAt(courseAnchor.position);
+                AlignDeckToCourse(courseAnchor);
+            }
+        }
+
+        void AlignDeckToCourse(Transform anchor)
+        {
+            if (authoredDeck == null) return;
+            var forward = Vector3.ProjectOnPlane(anchor.forward, Vector3.up);
+            if (forward.sqrMagnitude < .0001f) return;
+            var yaw = Quaternion.LookRotation(forward.normalized, Vector3.up);
+            authoredDeck.localPosition = yaw * authoredDeckPosition;
+            authoredDeck.localRotation = yaw * authoredDeckRotation;
         }
 
         IEnumerator AlignToCliffWhenBuilt(ClimbBackdropView cliff)
@@ -320,6 +336,12 @@ namespace SuperVision.CourseStart
                 return;
             }
             visualRoot = authoredRoot.gameObject;
+            authoredDeck = authoredRoot.Find("DYNO_WoodDeck_Center");
+            if (authoredDeck != null)
+            {
+                authoredDeckPosition = authoredDeck.localPosition;
+                authoredDeckRotation = authoredDeck.localRotation;
+            }
             grassInstances = visualRoot.GetComponentsInChildren<DYNOCameraGrassInstances>(true);
             floorTerrain = visualRoot.GetComponentInChildren<Terrain>(true);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS

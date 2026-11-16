@@ -41,6 +41,10 @@ namespace SuperVision.CourseStart
         bool countdownCuePlayed, timeWarningPlayed;
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
+        [Tooltip("Initial horizontal view offset for the forest, in degrees to the right.")]
+        public float forestInitialViewYaw = 70f;
+        XROrigin yawAdjustedOrigin;
+        float appliedForestYaw;
         [Tooltip("Disable to restore the pre-intro floating demo start without changing its course.")]
         public bool dioramaEntryEnabled = true;
         public DioramaEntrySequence EntrySequence { get; private set; }
@@ -322,6 +326,7 @@ namespace SuperVision.CourseStart
             // while the entry veil is already covering the display. Publish Preparing
             // before waiting so the native title keeps its preparation surface visible.
             CurrentPhase = Phase.Preparing;
+            ApplyForestInitialYaw();
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             PersonalizedExperiment.Status("");
             RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; Score = 0; EndReason = 0; SimulatedEnd = false;
@@ -329,6 +334,30 @@ namespace SuperVision.CourseStart
             pausedFrom=Phase.Playing; preparationPausedSeconds=0;
             EnvironmentPresented = false;
             preparation = StartCoroutine(RunPreparation(Prepare()));
+        }
+        void ApplyForestInitialYaw()
+        {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            if (yawAdjustedOrigin != null || courseView == null) return;
+            var camera = Camera.main;
+            var origin = camera != null ? camera.GetComponentInParent<XROrigin>() : null;
+            if (origin == null || origin.Camera != camera) {
+                Debug.LogWarning("[DevelopmentCourse] Cannot apply initial forest view yaw: XR Origin unavailable.");
+                return;
+            }
+            appliedForestYaw = forestInitialViewYaw;
+            origin.transform.RotateAround(camera.transform.position, Vector3.up, appliedForestYaw);
+            yawAdjustedOrigin = origin;
+#endif
+        }
+        void RestoreForestInitialYaw()
+        {
+            if (yawAdjustedOrigin == null) return;
+            var camera = yawAdjustedOrigin.Camera;
+            if (camera != null)
+                yawAdjustedOrigin.transform.RotateAround(camera.transform.position, Vector3.up, -appliedForestYaw);
+            yawAdjustedOrigin = null;
+            appliedForestYaw = 0;
         }
         IEnumerator Prepare()
         {
@@ -932,6 +961,7 @@ namespace SuperVision.CourseStart
             courseAudio?.StopClimb();
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; }
             if (environmentAlreadyCleared) courseView?.DisposeEntryVeil(); else courseView?.Clear();
+            RestoreForestInitialYaw();
             Countdown = 0; CurrentPhase = Phase.Title;
         }
         void CancelPlanning()
@@ -943,6 +973,7 @@ namespace SuperVision.CourseStart
 
         void OnDestroy()
         {
+            RestoreForestInitialYaw();
             CancelPlanning();
             ClearEntrySequence();
         }

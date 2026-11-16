@@ -66,27 +66,26 @@ namespace SuperVision.ExperimentalClimb
             return (route[next-1].position.y + route[next].position.y) * .5f;
         }
 
-        static readonly List<Renderer> stoneRenderers = new List<Renderer>();
+        static readonly List<Renderer> tutorialRenderers = new List<Renderer>();
         static int textureTiling = 4;
         public static void SetTextureTiling(int value)
         {
             value = value == 1 || value == 2 ? value : 4;
             if (textureTiling == value) return;
             textureTiling = value;
-            for (int i = stoneRenderers.Count - 1; i >= 0; i--)
+            for (int i = tutorialRenderers.Count - 1; i >= 0; i--)
             {
-                var renderer = stoneRenderers[i];
-                if (!renderer) { stoneRenderers.RemoveAt(i); continue; }
+                var renderer = tutorialRenderers[i];
+                if (!renderer) { tutorialRenderers.RemoveAt(i); continue; }
                 var block = new MaterialPropertyBlock();
                 renderer.GetPropertyBlock(block);
-                block.SetFloat("_TextureTiling", textureTiling);
                 block.SetFloat("_RockUVTiling", textureTiling);
                 renderer.SetPropertyBlock(block);
             }
         }
         public static void ApplyTutorialTiling(Renderer renderer)
         {
-            if (!stoneRenderers.Contains(renderer)) stoneRenderers.Add(renderer);
+            if (!tutorialRenderers.Contains(renderer)) tutorialRenderers.Add(renderer);
             var block = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(block);
             block.SetFloat("_RockUVTiling", textureTiling);
@@ -94,15 +93,13 @@ namespace SuperVision.ExperimentalClimb
         }
         public static void ApplyStone(Renderer renderer)
         {
-            if (!stoneRenderers.Contains(renderer)) stoneRenderers.Add(renderer);
             var stone = Resources.Load<Texture2D>("FloatingRocks/Stone");
             if (!stone) throw new InvalidOperationException("Missing floating rock albedo");
             var block = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(block);
             block.SetTexture("_BaseMap", stone);
-            // Four repeats per metre quarter the original grain size on nearby tutorial rocks.
-            block.SetFloat("_TextureTiling", textureTiling);
-                block.SetFloat("_RockUVTiling", textureTiling);
+            // Restore the authored floating-stone scale; tutorial comparison is separate.
+            block.SetFloat("_TextureTiling", 1f);
             block.SetFloat("_NormalStrength", 0f);
             renderer.SetPropertyBlock(block);
         }

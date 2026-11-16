@@ -54,7 +54,25 @@ internal static class TutorialRockTrim {
  }
  shaped[i]=v;
  }
- mesh.vertices=shaped;mesh.RecalculateBounds();if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
+ mesh.vertices=shaped;mesh.RecalculateBounds();TrimBack(mesh,1f);if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
+ }
+ // Cut the unseen back in Z without compressing the summit or climbing face.
+ static void TrimBack(Mesh mesh,float metres){
+ float back=mesh.bounds.max.z-metres;
+ var p=mesh.vertices;var n=mesh.normals;var uv=mesh.uv;var c=mesh.colors;var triangles=mesh.triangles;
+ var vertices=new List<V>();var ids=new List<int>();var edge=new List<Vector3>();
+ for(int i=0;i<triangles.Length;i+=3){
+ var poly=new List<V>();for(int j=0;j<3;j++){int k=triangles[i+j];poly.Add(new V{p=new Vector3(p[k].z,p[k].x,p[k].y),n=n[k],uv=uv[k],c=c[k]});}
+ poly=Clip(poly,back,false,edge);
+ // Convert back before retaining the original triangles.
+ for(int j=0;j<poly.Count;j++){var v=poly[j];v.p=new Vector3(v.p.y,v.p.z,v.p.x);poly[j]=v;}
+ for(int j=1;j+1<poly.Count;j++)Triangle(poly[0],poly[j],poly[j+1],vertices,ids);
+ }
+ var caps=new List<V>();var capIds=new List<int>();Cap(edge,Vector3.right,caps,capIds);
+ int first=vertices.Count;foreach(var value in caps){var v=value;v.p=new Vector3(v.p.y,v.p.z,v.p.x);v.n=Vector3.forward;vertices.Add(v);}foreach(int k in capIds)ids.Add(first+k);
+ var positions=new List<Vector3>();var normals=new List<Vector3>();var uvs=new List<Vector2>();var colors=new List<Color>();
+ foreach(var v in vertices){positions.Add(v.p);normals.Add(v.n);uvs.Add(v.uv);colors.Add(v.c);}
+ mesh.Clear();mesh.SetVertices(positions);mesh.SetNormals(normals);mesh.SetUVs(0,uvs);mesh.SetColors(colors);mesh.SetTriangles(ids,0);mesh.RecalculateBounds();
  }
  static List<V> Clip(List<V> input,float x,bool above,List<Vector3> edge){
  var output=new List<V>();if(input.Count==0)return output;

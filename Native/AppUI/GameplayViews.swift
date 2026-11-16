@@ -223,7 +223,7 @@ fileprivate struct DevelopmentGameMenu: View {
                         }
                         Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
                     }
-                    Picker("돌 무늬", selection: $rockTiling) {
+                    Picker("튜토리얼 돌 무늬", selection: $rockTiling) {
                         Text("1배").tag(1)
                         Text("2배").tag(2)
                         Text("4배").tag(4)

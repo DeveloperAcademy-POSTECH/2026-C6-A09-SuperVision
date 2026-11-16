@@ -39,8 +39,20 @@ using SuperVision.ExperimentalClimb;
  if(Mathf.Abs(visual.localScale.magnitude-full)>.00001f)throw new System.Exception("Hold must recover full presentation size");
  Debug.Log("HOLD_GROWTH_PASS visual growth, feedback update, fixed contact root, final size");
  AuthoredRockChecks.Verify(controller.courseView);
+ // The tutorial comparison must never change the floating-stone material.
+ var library=typeof(FloatingDemoCourse).Assembly.GetType("SuperVision.ExperimentalClimb.FloatingRockLibrary");
+ void Tiling(int n)=>library.GetMethod("SetTextureTiling").Invoke(null,new object[]{n});
+ Tiling(2);
+ var other=view.ClimbRun.GetComponent<DemoRopeTraverse>().MainRun.MovingRoot.GetComponent<Renderer>();
+ var stoneBlock=new MaterialPropertyBlock();other.GetPropertyBlock(stoneBlock);
+ if(stoneBlock.GetFloat("_TextureTiling")!=1)throw new System.Exception("Floating stone must retain original 1x scale");
+ var fresh=new GameObject("new stone scale check").AddComponent<MeshRenderer>();library.GetMethod("ApplyStone").Invoke(null,new object[]{fresh});fresh.GetPropertyBlock(stoneBlock);
+ if(stoneBlock.GetFloat("_TextureTiling")!=1)throw new System.Exception("New floating stones must inherit original scale");
+ Object.Destroy(fresh.gameObject);Tiling(4);
  var original=Resources.Load<Mesh>("FloatingRocks/Tutorial");var actual=controller.courseView.Backdrop.SurfaceMesh;
  if(actual.bounds.size.x>original.bounds.size.x-2+.001f || Mathf.Abs(actual.bounds.center.x)>.03f)throw new System.Exception("Shaped rock must fit trimmed width and center on route");
+ if(Mathf.Abs(original.bounds.max.z-actual.bounds.max.z-1)>.001f)throw new System.Exception("Back must be trimmed by exactly 1 metre");
+ Debug.Log("TUTORIAL_BACK_AND_SCALE_PASS back="+actual.bounds.max.z+" floating=1 tutorial=4");
  Debug.Log("TUTORIAL_SURFACE_CHECK_PASS long="+System.Environment.GetEnvironmentVariable("TEXTURE_LONG")+" width="+actual.bounds.size.x+" raycast support and summit landing unchanged");SessionState.EraseBool(Key);EditorApplication.Exit(0);
  }catch(System.Exception e){Debug.LogException(e);SessionState.EraseBool(Key);EditorApplication.Exit(1);}}
 }

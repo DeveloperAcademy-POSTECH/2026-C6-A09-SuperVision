@@ -49,7 +49,7 @@ namespace SuperVision.ExperimentalClimb
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
         public bool PalmContact(int hand) => palmContact[hand];
         public int GrippedHand => gripping;
-        GameObject summitMarker;
+        GameObject checkpointMarker;
         float travel, pulled;
         double sampleTime;
         int gripping = -1;
@@ -205,6 +205,8 @@ namespace SuperVision.ExperimentalClimb
             // EnterRest runs once, when top-out commits this island as the return point.
             Sound(landing,transform.position-transform.up*.9f,.70f);
             checkpointUntil=Time.unscaledTimeAsDouble+1.8;
+            if(checkpointMarker==null)
+                checkpointMarker=CheckpointCharacterMarker.Place(scenery,GetComponent<ExperimentalClimbRun>().Wall.SummitLanding,StoneRun!=null);
             if(StoneRun!=null)
             {
                 destination.localRotation=Quaternion.identity;
@@ -214,8 +216,6 @@ namespace SuperVision.ExperimentalClimb
                 StoneRun.SetPaused(false);
                 return;
             }
-            // Keep the marker at the original post's base with the same total height.
-            if(summitMarker==null)summitMarker=SummitFlagMarker.Place(scenery,transform);
             ReturnToCheckpoint();
         }
         void SetDestinationOpacity(float alpha)
@@ -477,7 +477,7 @@ namespace SuperVision.ExperimentalClimb
             if(rockMaterial!=null) Destroy(rockMaterial);
             if(mainMesh!=null) Destroy(mainMesh);
             if(stoneMesh!=null) Destroy(stoneMesh);
-            if(summitMarker!=null) Destroy(summitMarker);
+            if(checkpointMarker!=null) Destroy(checkpointMarker);
         }
     }
 }

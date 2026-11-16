@@ -25,6 +25,7 @@ namespace SuperVision.ExperimentalClimb
 
         ClimbPrototypeSettings gripSettings;
         ClimbBackdropView summitBackdrop;
+        GameObject summitDecoration;
         public SummitTopOut Summit {get;private set;}
         SummitTopOut approachingSummit;
         public SummitTopOut AvailableSummit => Summit ?? approachingSummit;
@@ -79,6 +80,10 @@ namespace SuperVision.ExperimentalClimb
             summitBackdrop = backdrop;
             if (Motor == null) return;
             Motor.KeepContactsAtGoal = true;
+            // Only the last island owns the flag and four summit companions. Its
+            // moving scenery carries them through ascent, landing and checkpoint resets.
+            if(Layout is FloatingDemoCourse finalRoute && finalRoute.FinalIsland && summitDecoration==null)
+                summitDecoration=SummitFlagMarker.PlaceOnFinalSummit(movingRoot,backdrop.SummitLanding);
             if (Layout is FloatingDemoCourse route && route.MainCourse && backdrop.SummitHold != null)
             {
                 // At the extra ceiling, both bar contacts are at or below the last
@@ -376,6 +381,10 @@ namespace SuperVision.ExperimentalClimb
                 }
                 else FinishCourse();
             }
+        }
+        void OnDestroy()
+        {
+            if(summitDecoration!=null)Destroy(summitDecoration);
         }
         void FinishCourse()
         {

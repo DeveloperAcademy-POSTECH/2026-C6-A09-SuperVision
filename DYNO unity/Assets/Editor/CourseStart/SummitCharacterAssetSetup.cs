@@ -36,6 +36,16 @@ public static class SummitCharacterAssetSetup
         }
         finally{UnityEngine.Object.DestroyImmediate(group);}
     }
+    [MenuItem("Tools/SuperVision/Bake checkpoint characters")]
+    public static void BakeCheckpointCharacters()
+    {
+        const string output="Assets/Resources/CheckpointCharacters/";
+        if(!AssetDatabase.IsValidFolder("Assets/Resources/CheckpointCharacters"))AssetDatabase.CreateFolder("Assets/Resources","CheckpointCharacters");
+        BakeOne("Cha07","Blue_Facet",output);
+        BakeOne("Cha12","Purple_Crimp",output);
+        AssetDatabase.SaveAssets();
+        Debug.Log("CHECKPOINT_CHARACTERS_BAKED original idle rigs and materials");
+    }
     static Material BodyMaterial(string folder,string name)
     {
         string prefix=Art+folder+"/"+name;
@@ -72,7 +82,7 @@ public static class SummitCharacterAssetSetup
         if(material==null){var shader=Shader.Find("Universal Render Pipeline/Lit");if(shader==null)throw new Exception("URP Lit missing");material=new Material(shader);AssetDatabase.CreateAsset(material,path);}
         return material;
     }
-    static void BakeOne(string folder,string name)
+    static void BakeOne(string folder,string name,string outputFolder=ResourcesFolder)
     {
         string sourcePath=Art+folder+"/"+name+".fbx";
         var importer=(ModelImporter)AssetImporter.GetAtPath(sourcePath);
@@ -84,7 +94,7 @@ public static class SummitCharacterAssetSetup
         foreach(var asset in AssetDatabase.LoadAllAssetsAtPath(sourcePath))
             if(asset is AnimationClip clip && !clip.name.StartsWith("__preview__")){idle=clip;break;}
         if(idle==null)throw new Exception("Supplied idle animation missing: "+name);
-        string controllerPath=ResourcesFolder+name+".controller";
+        string controllerPath=outputFolder+name+".controller";
         var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
         if(controller==null)controller=AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
         var machine=controller.layers[0].stateMachine;
@@ -122,9 +132,9 @@ public static class SummitCharacterAssetSetup
             animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;animator.cullingMode=AnimatorCullingMode.AlwaysAnimate;
             foreach(var collider in root.GetComponentsInChildren<Collider>(true))UnityEngine.Object.DestroyImmediate(collider);
             foreach(var bodyComponent in root.GetComponentsInChildren<Rigidbody>(true))UnityEngine.Object.DestroyImmediate(bodyComponent);
-            PrefabUtility.SaveAsPrefabAsset(root,ResourcesFolder+name+".prefab");
+            PrefabUtility.SaveAsPrefabAsset(root,outputFolder+name+".prefab");
             // Remove the obsolete generated frozen mesh, retaining the original FBX.
-            if(AssetDatabase.LoadAssetAtPath<Mesh>(ResourcesFolder+name+".asset")!=null)AssetDatabase.DeleteAsset(ResourcesFolder+name+".asset");
+            if(AssetDatabase.LoadAssetAtPath<Mesh>(outputFolder+name+".asset")!=null)AssetDatabase.DeleteAsset(outputFolder+name+".asset");
         }
         finally{UnityEngine.Object.DestroyImmediate(root);}
     }

@@ -66,29 +66,11 @@ namespace SuperVision.ExperimentalClimb
             return (route[next-1].position.y + route[next].position.y) * .5f;
         }
 
-        static readonly List<Renderer> tutorialRenderers = new List<Renderer>();
-        static int textureTiling = 4;
-        public static void SetTextureTiling(int value)
-        {
-            value = value == 1 || value == 2 ? value : 4;
-            if (textureTiling == value) return;
-            textureTiling = value;
-            for (int i = tutorialRenderers.Count - 1; i >= 0; i--)
-            {
-                var renderer = tutorialRenderers[i];
-                if (!renderer) { tutorialRenderers.RemoveAt(i); continue; }
-                var block = new MaterialPropertyBlock();
-                renderer.GetPropertyBlock(block);
-                block.SetFloat("_RockUVTiling", textureTiling);
-                renderer.SetPropertyBlock(block);
-            }
-        }
         public static void ApplyTutorialTiling(Renderer renderer)
         {
-            if (!tutorialRenderers.Contains(renderer)) tutorialRenderers.Add(renderer);
             var block = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(block);
-            block.SetFloat("_RockUVTiling", textureTiling);
+            block.SetFloat("_RockUVTiling", 4f);
             renderer.SetPropertyBlock(block);
         }
         public static void ApplyStone(Renderer renderer)

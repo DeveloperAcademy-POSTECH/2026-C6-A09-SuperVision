@@ -341,5 +341,5 @@ Scene의 Head pose는 XRHMD 한 출처를 사용한다. 제공되지 않는 trac
 
 진행 상태는 Unity 메모리에 있으며 UserDefaults를 디스크 저장 복원으로 취급하지 않는다. 프로세스 첫 창에서 보관 스냅샷·세대·보관 플래그를 초기화한다. 준비/카운트다운 중 이탈, 명시적 타이틀 선택은 기존 UUID cleanup 계약을 사용한다. 상세: [복구 정책](IMMERSIVE-SESSION-RECOVERY.md).
 
-### #216 튜토리얼 돌 무늬 비교
-`RC_DevelopmentRockTiling() -> Int32` returns 1, 2 or 4 (default 4) from `DYNO.Development.rockTiling`. Unity polls during pause as well as play and updates tutorial and intro-rock renderer property blocks; new tutorial visuals inherit the selection. Floating-course stones retain their original `_TextureTiling=1` and are excluded from this setting. The pause segmented picker persists the selection. No gameplay coordinates or mesh geometry change.
+### #216 바위 무늬 배율
+튜토리얼/등장 바위는 Unity에서 `_RockUVTiling=4`로 고정합니다. 일반 부유석은 원래 `_TextureTiling=1`을 유지합니다. 일시정지 비교 메뉴와 네이티브 배율 브리지는 제거했으며 과거 `DYNO.Development.rockTiling` 저장값은 읽지 않습니다.

@@ -246,10 +246,3 @@ public func developmentCliffOpacity() -> Float {
     let value = UserDefaults.standard.object(forKey: "DYNO.Development.cliffOpacity") as? NSNumber
     return min(1, max(0, value?.floatValue ?? 0))
 }
-
-@_cdecl("RC_DevelopmentRockTiling")
-public func developmentRockTiling() -> Int32 {
-    let value = UserDefaults.standard.object(forKey: "DYNO.Development.rockTiling") as? NSNumber
-    let tiling = value?.int32Value ?? 4
-    return tiling == 1 || tiling == 2 ? tiling : 4
-}

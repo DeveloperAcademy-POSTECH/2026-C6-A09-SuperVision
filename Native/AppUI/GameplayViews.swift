@@ -183,7 +183,6 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Development.bundledMeasurement") private var bundledMeasurement = false
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
-    @AppStorage("DYNO.Development.rockTiling") private var rockTiling = 4
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
 #if DEBUG
     @AppStorage("DYNO.Development.hideGrass") private var hideGrass = true
@@ -223,11 +222,6 @@ fileprivate struct DevelopmentGameMenu: View {
                         }
                         Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
                     }
-                    Picker("튜토리얼 돌 무늬", selection: $rockTiling) {
-                        Text("1배").tag(1)
-                        Text("2배").tag(2)
-                        Text("4배").tag(4)
-                    }.pickerStyle(.segmented)
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
 #if DEBUG

@@ -107,16 +107,14 @@ struct ReachAmplificationChecks {
         let onLine = start + 0.1 * simd_normalize(target - start)
         check(simd_distance(ReachPaperAmplifier.amplify(start: start, hand: onLine, target: target, gain: 1.4), start + (onLine - start) * 1.4) < 1e-6, "on-line extent")
 
-        // MARK: G(d) ramp
-        check(ReachPaperAmplifier.rampedGain(progress: 0, reach: 0.4, maxGain: 1.4) == 1, "G = 1 at the start point")
-        check(near(ReachPaperAmplifier.rampedGain(progress: 0.2, reach: 0.4, maxGain: 1.4), 1.2, 1e-5), "G halfway")
-        check(ReachPaperAmplifier.rampedGain(progress: 0.4, reach: 0.4, maxGain: 1.4) == 1.4, "G = Gmax at the boundary")
-        check(ReachPaperAmplifier.rampedGain(progress: 0.28, reach: 0.4, maxGain: 1.4, onsetFraction: 0.75) == 1, "onset fraction keeps G = 1 inside")
-        var previousGain: Float = 1
-        for i in 0...100 {
-            let g = ReachPaperAmplifier.rampedGain(progress: Float(i) * 0.005, reach: 0.4, maxGain: 1.4)
-            check(g >= previousGain - 1e-6, "G(d) is monotonic"); previousGain = g
+        // MARK: G during a reach: the paper's constant
+        check(ReachPaperAmplifier.reachGain(progress: 0, reach: 0.4, maxGain: 1.4) == 1, "G = 1 before moving toward the target")
+        for i in 1...100 {
+            check(ReachPaperAmplifier.reachGain(progress: Float(i) * 0.005, reach: 0.4, maxGain: 1.4) == 1.4, "G is the constant Gmax during the reach")
         }
+        check(ReachPaperAmplifier.reachGain(progress: 0.28, reach: 0.4, maxGain: 1.4, onsetFraction: 0.75) == 1, "onset fraction keeps G = 1 inside")
+        check(ReachPaperAmplifier.reachGain(progress: 0.31, reach: 0.4, maxGain: 1.4, onsetFraction: 0.75) == 1.4, "Gmax past the onset")
+        check(ReachPaperAmplifier.reachGain(progress: 0.2, reach: 0.4, maxGain: 1) == 1, "Gmax 1 (start of the grab ramp): no amplification")
 
         // MARK: Boundary model from three arcs with different radii
         let c = SIMD3<Float>(0.2, -0.25, -0.1)
@@ -185,8 +183,7 @@ struct ReachAmplificationChecks {
             check(touched, "boundary hold is touched")
             check(touchedRealProgress < 0.9 * R && touchedRealProgress > 0.6 * R, "glove reaches the boundary hold before the real hand")
             let reaching = outputs.filter { $0.phase == .reaching }
-            check(!reaching.isEmpty && reaching.first!.gain < 1.05, "G ≈ 1 right after departure")
-            check(reaching.map(\.gain).max()! > 1.3, "G grows toward the boundary")
+            check(!reaching.isEmpty && near(reaching.first!.gain, 1.4, 1e-4), "G = Gmax from departure (paper's constant G)")
             check(simd_length(reaching.first!.offset) < 0.003, "no jump at departure")
             checkContinuity(outputs, rate: 0.8, "boundary hold")
             outputs = move(&amp, from: rest0 + forward * (0.9 * R), to: rest0, start: &time, seconds: 1.0)
@@ -299,9 +296,9 @@ struct ReachAmplificationChecks {
             check(simd_distance(startPoint, rest0) < 0.02, "start point is where the hand rested")
             for output in path[departure...] {
                 let progress = simd_dot(output.realHand - startPoint, simd_normalize(targetPoint - startPoint))
-                let g = ReachPaperAmplifier.rampedGain(progress: progress, reach: reach, maxGain: 1.4)
+                let g = ReachPaperAmplifier.reachGain(progress: progress, reach: reach, maxGain: 1.4)
                 let expected = ReachPaperAmplifier.amplify(start: startPoint, hand: output.realHand, target: targetPoint, gain: g)
-                check(simd_distance(output.virtualHand, expected) < 0.002, "single-target output matches equations (1)–(4) with G(d)")
+                check(simd_distance(output.virtualHand, expected) < 0.002, "single-target output matches equations (1)–(4) with constant G")
             }
         }
         // (g) Mid-wall: holds above AND below the hand, as while climbing. Their middle is level
@@ -328,6 +325,56 @@ struct ReachAmplificationChecks {
             check(amp.currentTargets.contains { $0.holdIndex == next && $0.isAmplifiable }, "next hold beyond the boundary is amplifiable")
             check(outputs.map(\.gain).max()! > 1.3 && outputs.map { simd_length($0.offset) }.max()! > 0.03, "mid-wall reach is amplified")
             checkContinuity(outputs, rate: 0.8, "mid-wall reach")
+
+            // Two-hand hold: the unaffected palm's height is a ceiling for the virtual palm.
+            // Level hands → level gloves; a lower paretic hand is lifted no higher than the other.
+            for (ceiling, label) in [(goal.y, "unaffected hand at the goal height"), (palm.y + 0.2, "unaffected hand halfway")] {
+                var capped = ReachBoundaryAmplifier(model: uniform)
+                capped.setHolds(wall)
+                capped.virtualCeilingY = ceiling
+                time = 0
+                var limited = rest(&capped, at: palm, start: &time, seconds: 0.5)
+                letGo(&capped)
+                limited += move(&capped, from: palm, to: goal, start: &time, seconds: 1.0)
+                check(limited.contains { $0.phase == .reaching }, "\(label): the reach still departs")
+                check(limited.allSatisfy { $0.virtualHand.y <= max($0.realHand.y, ceiling) + 1e-4 }, "\(label): glove never above the unaffected palm")
+                check(limited.last!.virtualHand.y <= limited.last!.realHand.y + 1e-4 || ceiling > limited.last!.realHand.y, "\(label): level hands show level gloves")
+                checkContinuity(limited, rate: 0.8, label)
+            }
+            // Setting the ceiling under an existing offset brings the glove down without a jump.
+            do {
+                var late = ReachBoundaryAmplifier(model: uniform)
+                late.setHolds(wall)
+                time = 0
+                var path = rest(&late, at: palm, start: &time, seconds: 0.5)
+                letGo(&late)
+                let halfway = palm + (goal - palm) * 0.5
+                path += move(&late, from: palm, to: halfway, start: &time, seconds: 0.6)
+                check(path.last!.offset.y > 0.02, "ceiling setup: the glove is above the real palm")
+                late.virtualCeilingY = halfway.y
+                path += move(&late, from: halfway, to: goal, start: &time, seconds: 0.6)
+                checkContinuity(path, rate: 0.8, "ceiling set mid-reach")
+                check(path.last!.virtualHand.y <= path.last!.realHand.y + 1e-3, "ceiling set mid-reach: the glove comes down to the real palm")
+            }
+
+            // The unaffected hand is still low (ceiling under the paretic palm) while the glove carries
+            // an offset: the glove must keep rising with the hand, never hang in place.
+            do {
+                var low = ReachBoundaryAmplifier(model: uniform)
+                low.setHolds(wall)
+                time = 0
+                var path = rest(&low, at: palm, start: &time, seconds: 0.5)
+                letGo(&low)
+                let halfway = palm + (goal - palm) * 0.5
+                path += move(&low, from: palm, to: halfway, start: &time, seconds: 0.6)
+                check(path.last!.offset.y > 0.02, "low ceiling setup: the glove is above the real palm")
+                low.virtualCeilingY = palm.y - 0.3
+                let rising = move(&low, from: halfway, to: goal, start: &time, seconds: 0.6)
+                for (a, b) in zip(rising, rising.dropFirst()) where b.realHand.y - a.realHand.y > 1e-4 {
+                    check(b.virtualHand.y > a.virtualHand.y, "low ceiling: the glove keeps rising with the hand")
+                }
+                check(rising.last!.virtualHand.y >= rising.last!.realHand.y - 1e-4, "low ceiling: the glove is never below the real palm")
+            }
 
             // Pulling the hand back toward the body comes closer to no hold: no reach.
             var back = ReachBoundaryAmplifier(model: uniform)
@@ -366,7 +413,7 @@ struct ReachAmplificationChecks {
             func raise(_ amp: inout ReachBoundaryAmplifier, time: inout Double) -> [ReachBoundaryAmplifier.Output] {
                 rest(&amp, at: lap, start: &time, seconds: 0.5) + move(&amp, from: lap, to: wallGoal, start: &time, seconds: 1.0)
             }
-            /// Starts inside the boundary with G = 1 and no jump, 1:1 until then.
+            /// Starts inside the boundary with no jump, 1:1 until then.
             func checkStartsInside(_ amp: ReachBoundaryAmplifier, _ outputs: [ReachBoundaryAmplifier.Output], _ label: String,
                                    hold: Int = next, minimumGain: Float = 1.3, start: SIMD3<Float>? = nil, targets: [ReachBoundaryAmplifier.Target]? = nil) {
                 guard let departure = outputs.firstIndex(where: { $0.phase == .reaching }), let s = start ?? amp.currentStart else {
@@ -375,7 +422,9 @@ struct ReachAmplificationChecks {
                 check(isInside(s), "\(label): start point is inside the boundary")
                 check(outputs.contains { simd_distance($0.realHand, s) < 1e-5 }, "\(label): start point is a real hand position")
                 check(outputs[..<departure].allSatisfy { simd_length($0.offset) < 1e-6 }, "\(label): 1:1 before the reach starts")
-                check(outputs[departure].gain < 1.05 && simd_length(outputs[departure].offset) < 0.003, "\(label): G ≈ 1 and no jump at departure")
+                // Constant G wants (G − 1)·m at once; the offset may grow only 0.8 × the hand's step.
+                let step = departure > 0 ? simd_distance(outputs[departure - 1].realHand, outputs[departure].realHand) : 0
+                check(simd_length(outputs[departure].offset) <= 0.8 * step + 1e-4, "\(label): no jump at departure (\(simd_length(outputs[departure].offset)) m vs step \(step) m)")
                 check((targets ?? amp.currentTargets).contains { $0.holdIndex == hold && $0.isAmplifiable }, "\(label): the hold beyond the boundary is amplifiable")
                 check(outputs.map(\.gain).max()! > minimumGain, "\(label): amplified toward the boundary (G \(outputs.map(\.gain).max()!))")
                 checkContinuity(outputs, rate: 0.8, label)
@@ -394,7 +443,7 @@ struct ReachAmplificationChecks {
             time = 0
             let raised = raise(&amp, time: &time)
             checkStartsInside(amp, raised, "raise from the lap")
-            check(raised[...unlimitedEarly].allSatisfy { $0.gain < 1.05 }, "raise from the lap: G still ≈ 1 where it used to be Gmax")
+            check(raised[...unlimitedEarly].allSatisfy { $0.phase != .reaching && simd_length($0.offset) < 1e-6 }, "raise from the lap: still 1:1 where it used to be Gmax")
             // Just outside the boundary (next to a hold) a reach needs the start anchor, and resting
             // at the hold sets it: the next reach starts there and is amplified.
             let highPalm = wall[6].center + [0, 0, 0.06]

@@ -66,20 +66,6 @@ ShaderVariantCollection:
         passType: 13
       - keywords: _ALPHATEST_ON _NORMALMAP _SPECULAR_COLOR
         passType: 13
-  - first: {fileID: 4800000, guid: 4ea0489fa6d24c7fb9da2c8b25326db6, type: 3}
-    second:
-      variants:
-      - keywords: 
-        passType: 0
-      - keywords: INSTANCING_ON
-        passType: 0
-  - first: {fileID: 4800000, guid: b7e0f8c0ce825489583bbf76714156fc, type: 3}
-    second:
-      variants:
-      - keywords: 
-        passType: 0
-      - keywords: INSTANCING_ON
-        passType: 0
   - first: {fileID: 4800000, guid: ad292f99199ec4b19b0e94319502bdde, type: 3}
     second:
       variants:
@@ -87,6 +73,13 @@ ShaderVariantCollection:
         passType: 13
       - keywords: INSTANCING_ON
         passType: 13
+  - first: {fileID: 4800000, guid: b7e0f8c0ce825489583bbf76714156fc, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+      - keywords: INSTANCING_ON
+        passType: 0
   - first: {fileID: 4800000, guid: 3399debde3c042378facddb6dddc2dc8, type: 3}
     second:
       variants:
@@ -96,6 +89,13 @@ ShaderVariantCollection:
     second:
       variants:
       - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: 4ea0489fa6d24c7fb9da2c8b25326db6, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+      - keywords: INSTANCING_ON
         passType: 0
   - first: {fileID: -6465566751694194690, guid: 1cb2241322e1a2949ac32ffe097c5c55, type: 3}
     second:

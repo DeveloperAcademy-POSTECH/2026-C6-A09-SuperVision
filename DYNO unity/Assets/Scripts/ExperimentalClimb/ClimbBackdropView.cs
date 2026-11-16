@@ -167,8 +167,11 @@ namespace SuperVision.ExperimentalClimb
         Transform gauge;
         public void ShowCharge(SummitTopOut action, WideHoldSurface hold)
         {
-            if(gauge==null) return;
             bool visible=action!=null && hold!=null && action.GaugeVisible;
+            // Main stages have only the summit bar; its gauge must not depend
+            // on construction of the tutorial's separate jump hold.
+            if(visible) EnsureChargeGauge();
+            if(gauge==null) return;
             if(gauge.gameObject.activeSelf!=visible) gauge.gameObject.SetActive(visible);
             if(!visible) return;
             gauge.position=hold.transform.position+transform.up*.115f-transform.forward*.025f;
@@ -178,6 +181,10 @@ namespace SuperVision.ExperimentalClimb
         {
             FloorReference=new Vector3(0,-1.15f,FloatingDemoCourse.Depth);
             TutorialHold=FitLongHold(FloatingDemoCourse.JumpDeck,faceDepth);
+        }
+        void EnsureChargeGauge()
+        {
+            if(gauge!=null) return;
             gauge=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             Destroy(gauge.GetComponent<Collider>());
             gauge.SetParent(transform,false);

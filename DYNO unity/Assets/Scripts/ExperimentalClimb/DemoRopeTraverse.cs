@@ -85,6 +85,10 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
+            // This island's companion exists throughout the climb, not just after
+            // landing. Parenting to its scenery preserves map visibility and movement.
+            if(checkpointMarker==null)
+                checkpointMarker=CheckpointCharacterMarker.Place(scenery,wall.SummitLanding,tutorial.MainCourse);
             var route = tutorial.ReachPlan != null
                 ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, final: tutorial.MainCourse)
                 : new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
@@ -205,8 +209,6 @@ namespace SuperVision.ExperimentalClimb
             // EnterRest runs once, when top-out commits this island as the return point.
             Sound(landing,transform.position-transform.up*.9f,.70f);
             checkpointUntil=Time.unscaledTimeAsDouble+1.8;
-            if(checkpointMarker==null)
-                checkpointMarker=CheckpointCharacterMarker.Place(scenery,GetComponent<ExperimentalClimbRun>().Wall.SummitLanding,StoneRun!=null);
             if(StoneRun!=null)
             {
                 destination.localRotation=Quaternion.identity;

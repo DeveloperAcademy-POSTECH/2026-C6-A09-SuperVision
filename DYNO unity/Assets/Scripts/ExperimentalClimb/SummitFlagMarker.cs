@@ -21,6 +21,8 @@ namespace SuperVision.ExperimentalClimb
                 var point=companion.localPosition;point.x*=.65f;companion.localPosition=point;
                 companion.localRotation=Quaternion.LookRotation(new Vector3(-.04f-point.x,0,-.68f-point.z),Vector3.up);
             }
+            var placement=Resources.Load<SummitDecorationPlacementSettings>("SummitDecorationPlacement");
+            if(placement!=null)SummitDecorationPlacementSettings.Apply(marker.transform,landing,placement.poses);
             return marker;
         }
         public static GameObject Place(Transform scenery,Transform courseFrame)
@@ -36,7 +38,7 @@ namespace SuperVision.ExperimentalClimb
             marker.transform.SetPositionAndRotation(courseFrame.TransformPoint(baseInCourse),courseFrame.rotation);
             var flag=Object.Instantiate(prefab,marker.transform,false);flag.name="Summit flag";
             flag.transform.localScale=Vector3.one*Height;
-            Object.Instantiate(characters,marker.transform,false);
+            Object.Instantiate(characters,marker.transform,false).name="SummitCharacters";
             return marker;
         }
     }

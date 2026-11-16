@@ -19,11 +19,27 @@ namespace SuperVision.ExperimentalClimb
             foreach(Transform companion in marker.transform.GetChild(1))
             {
                 var point=companion.localPosition;point.x*=.65f;companion.localPosition=point;
-                companion.localRotation=Quaternion.LookRotation(new Vector3(-.04f-point.x,0,-.68f-point.z),Vector3.up);
             }
             var placement=Resources.Load<SummitDecorationPlacementSettings>("SummitDecorationPlacement");
             if(placement!=null)SummitDecorationPlacementSettings.Apply(marker.transform,landing,placement.poses);
+            FaceCharactersTowardLanding(marker.transform,landing);
             return marker;
+        }
+        public static void FaceCharactersTowardLanding(Transform marker,Vector3 landing)
+        {
+            var characters=marker.Find("SummitCharacters");
+            if(characters==null)return;
+            var frame=marker.parent;
+            var target=frame!=null?frame.TransformPoint(landing):landing;
+            var up=frame!=null?frame.up:Vector3.up;
+            foreach(Transform companion in characters)
+            {
+                // The model's eyes face +Z. Use the final position after all saved
+                // group/individual transforms, rather than the old flag-local origin.
+                var toward=Vector3.ProjectOnPlane(target-companion.position,up);
+                if(toward.sqrMagnitude>.000001f)
+                    companion.rotation=Quaternion.LookRotation(toward,up);
+            }
         }
         public static GameObject Place(Transform scenery,Transform courseFrame)
             => Place(scenery,courseFrame,BaseInCourse);

@@ -68,7 +68,7 @@ public sealed class SummitDecorationPlacementWindow : EditorWindow
     {
         EditorGUILayout.LabelField("정상 깃발·캐릭터 함께 편집",EditorStyles.boldLabel);
         if(EditorApplication.isPlayingOrWillChangePlaymode){EditorGUILayout.HelpBox("Play 모드를 종료하면 편집할 수 있습니다.",MessageType.Info);return;}
-        EditorGUILayout.HelpBox("① 아래 목록 또는 Scene에서 모델 선택\n② 이동·회전·크기 조절 → ③ 전체 배치 저장\n‘전체’를 선택하면 깃발과 네 캐릭터를 함께 옮깁니다. 바위는 코스 기준으로 고정됩니다.",MessageType.Info);
+        EditorGUILayout.HelpBox("① 아래 목록 또는 Scene에서 모델 선택\n② 위치·크기 조절 → ③ 전체 배치 저장\n캐릭터는 사용자 착지 지점을 향해 자동 회전합니다. 깃발과 전체 그룹의 회전은 직접 조절할 수 있습니다.",MessageType.Info);
         var stage=StageUtility.GetCurrentStage() as SummitDecorationPreviewStage;
         if(stage==null || stage.Marker==null){if(GUILayout.Button("정상 바위와 장식 미리보기 열기",GUILayout.Height(35)))OpenPreview();return;}
         var active=Selection.activeTransform;
@@ -98,7 +98,9 @@ public sealed class SummitDecorationPlacementWindow : EditorWindow
         {
             EditorGUI.BeginChangeCheck();
             var p=EditorGUILayout.Vector3Field("위치 (m)",target.localPosition);
-            var r=EditorGUILayout.Vector3Field("회전 (도)",target.localEulerAngles);
+            Vector3 r;
+            using(new EditorGUI.DisabledScope(selected>=2))
+                r=EditorGUILayout.Vector3Field(selected>=2?"회전 (자동)":"회전 (도)",target.localEulerAngles);
             var s=EditorGUILayout.Vector3Field("크기",target.localScale);
             if(EditorGUI.EndChangeCheck()){Undo.RecordObject(target,"정상 장식 조절");target.localPosition=p;target.localRotation=Quaternion.Euler(r);target.localScale=s;SceneView.RepaintAll();}
         }
@@ -106,7 +108,7 @@ public sealed class SummitDecorationPlacementWindow : EditorWindow
         EditorGUILayout.EndScrollView();EditorGUILayout.Space();
         if(GUILayout.Button("전체 배치 저장",GUILayout.Height(36)))
         {
-            try{Save(SummitDecorationPlacementSettings.Capture(stage.Marker));CaptureDraft();message="전체 배치를 저장했습니다. 다음 게임 실행과 새 빌드에 적용됩니다.";ShowNotification(new GUIContent("정상 배치 저장 완료"));}
+            try{SummitFlagMarker.FaceCharactersTowardLanding(stage.Marker,Vector3.zero);Save(SummitDecorationPlacementSettings.Capture(stage.Marker));CaptureDraft();message="전체 배치를 저장했습니다. 다음 게임 실행과 새 빌드에 적용됩니다.";ShowNotification(new GUIContent("정상 배치 저장 완료"));}
             catch(ArgumentException error){message=error.Message;}
         }
         if(GUILayout.Button("전체를 저장된 배치로 되돌리기")){stage.ReloadSaved();CaptureDraft();stage.Select(selected);message="저장된 전체 배치를 불러왔습니다.";}

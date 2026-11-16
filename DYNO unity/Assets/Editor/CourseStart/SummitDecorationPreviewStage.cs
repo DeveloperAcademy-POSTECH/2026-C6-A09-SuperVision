@@ -107,8 +107,10 @@ public sealed class SummitDecorationPreviewStage : PreviewSceneStage
     }
     void Tick()
     {
-        if(marker==null || !animate)return;
+        if(marker==null)return;
         double now=EditorApplication.timeSinceStartup;if(now-lastTick<1d/30)return;lastTick=now;
+        SummitFlagMarker.FaceCharactersTowardLanding(marker,Vector3.zero);
+        if(!animate){SceneView.RepaintAll();return;}
         foreach(var animator in marker.GetComponentsInChildren<Animator>())
         {
             if(animator.runtimeAnimatorController==null)continue;

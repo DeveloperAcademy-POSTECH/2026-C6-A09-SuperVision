@@ -23,17 +23,17 @@ MonoBehaviour:
     scale: {x: 0.875, y: 0.875, z: 0.875}
   - path: SummitCharacters/Orange_Wedge
     position: {x: -0.45499998, y: 0, z: 0.1}
-    rotation: {x: 0, y: 0.97026354, z: 0, w: 0.24205115}
+    rotation: {x: 0, y: -0.811075376, z: 0, w: 0.584941650}
     scale: {x: 0.25875, y: 0.25875, z: 0.25875}
   - path: SummitCharacters/Green_Pockets
     position: {x: -0.1755, y: 0, z: -0.29}
-    rotation: {x: 0, y: 0.98605555, z: 0, w: 0.1664165}
+    rotation: {x: 0, y: -0.696409448, z: 0, w: 0.717644675}
     scale: {x: 0.20249999, y: 0.20249999, z: 0.20249999}
   - path: SummitCharacters/Peach_Knob
     position: {x: 0.18849999, y: 0, z: -0.26}
-    rotation: {x: 0, y: 0.9691271, z: 0, w: -0.24656174}
+    rotation: {x: 0, y: -0.705018488, z: 0, w: 0.709188925}
     scale: {x: 0.20249999, y: 0.20249999, z: 0.20249999}
   - path: SummitCharacters/Teal_Crescent
     position: {x: 0.4745, y: 0, z: 0.04}
-    rotation: {x: 0, y: 0.95226544, z: 0, w: -0.30527127}
+    rotation: {x: 0, y: -0.756574882, z: 0, w: 0.653907064}
     scale: {x: 0.25875, y: 0.25875, z: 0.25875}

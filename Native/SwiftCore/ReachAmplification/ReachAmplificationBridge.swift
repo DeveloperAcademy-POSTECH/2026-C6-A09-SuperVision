@@ -143,7 +143,8 @@ public func rcReachAmpLoadWorkspaceJSON(_ json: UnsafePointer<CChar>?, _ hand: I
     return ReachAmplificationRuntime.install(model)
 }
 
-/// maxGain: G at the boundary (paper 1.4). onsetFraction: G stays 1 up to this fraction of R.
+/// maxGain: the paper's constant G during a reach (1.4). onsetFraction: G stays 1 until the hand has
+/// moved this fraction of R toward the target (0 = paper).
 /// marginBase/marginExtra (m): boundary-hold tolerance, base + extra × (1 − confidence).
 @_cdecl("RC_ReachAmpConfigure")
 public func rcReachAmpConfigure(_ maxGain: Float, _ onsetFraction: Float, _ marginBase: Float, _ marginExtra: Float) {
@@ -202,6 +203,16 @@ public func rcReachAmpEndReach() {
 public func rcReachAmpSetHolding(_ holding: Int32) {
     ReachAmplificationRuntime.lock.withLock {
         if holding != 0 { ReachAmplificationRuntime.amplifier.beginHold() } else { ReachAmplificationRuntime.amplifier.endHold() }
+    }
+}
+
+/// Two-hand holds. enabled = 1: `y` is the unaffected palm's height (measurement frame, m); the
+/// paretic glove is never amplified above it (or above the real paretic palm when that is higher).
+/// enabled = 0: no limit. Changing it never moves the glove by itself.
+@_cdecl("RC_ReachAmpSetVerticalLimit")
+public func rcReachAmpSetVerticalLimit(_ y: Float, _ enabled: Int32) {
+    ReachAmplificationRuntime.lock.withLock {
+        ReachAmplificationRuntime.amplifier.virtualCeilingY = enabled != 0 && y.isFinite ? y : nil
     }
 }
 

@@ -14,8 +14,9 @@ import simd
 ///
 /// m: real hand displacement from the start position
 /// t: vector from the start position to the target
-/// G: extent gain. The paper used a constant 1.4. Here G may grow during the reach
-///    (`rampedGain`), which leaves the four equations unchanged.
+/// G: extent gain, constant during a reach as in the paper (1.4; see `reachGain`).
+///    The paper raised the amplification gradually across trials, not within one; the game
+///    does that by raising Gmax with play time (ReachAmplificationLink.gainRampSeconds).
 public enum ReachPaperAmplifier {
 
     /// Virtual hand position from the paper's equations (1)–(4).
@@ -35,26 +36,17 @@ public enum ReachPaperAmplifier {
         return start + ma
     }
 
-    /// Gain G(d) that grows during a reach (AmplificationDemo `ReachGainProfile`).
+    /// Gain for one target during a reach: the paper's constant G.
     ///
-    ///     G(d) = 1                                         d ≤ a = onsetFraction · R
-    ///     G(d) = 1 + (Gmax − 1) · smoothstep((d − a) / w)  a < d < b,  w = b − a
-    ///     G(d) = Gmax                                      d ≥ b = fullFraction · R
+    ///     G(d) = 1       d ≤ onsetFraction · R   (not yet moving toward the target)
+    ///     G(d) = Gmax    d > onsetFraction · R
     ///
     /// d: progress toward the target (m · t̂), R: reach in that direction.
-    /// With the default (0 … 1·R) G is 1 at the start point and Gmax at the boundary.
-    public static func rampedGain(progress d: Float, reach: Float, maxGain: Float,
-                                  onsetFraction: Float = 0, fullFraction: Float = 1) -> Float {
-        let r = max(reach, 1e-3)
-        let a = onsetFraction * r
-        let b = max(fullFraction, onsetFraction + 1e-3) * r
-        guard maxGain > 1, d > a else { return 1 }
-        return 1 + (maxGain - 1) * smoothstep((d - a) / (b - a))
-    }
-
-    public static func smoothstep(_ u: Float) -> Float {
-        let x = simd_clamp(u, 0, 1)
-        return x * x * (3 - 2 * x)
+    /// With onsetFraction 0 (default) G is Gmax as soon as the hand moves toward the target.
+    /// The glove still never jumps: `ReachBoundaryAmplifier` limits how fast the offset grows.
+    public static func reachGain(progress d: Float, reach: Float, maxGain: Float, onsetFraction: Float = 0) -> Float {
+        guard maxGain > 1, d > onsetFraction * max(reach, 1e-3) else { return 1 }
+        return maxGain
     }
 
     /// How likely the patient is reaching for each target, from the movement direction.

@@ -6,6 +6,12 @@ namespace SuperVision.ExperimentalClimb
     public sealed class OrientedHoldContact : MonoBehaviour
     {
         public Bounds LocalBounds { get; private set; }
+        public WideHoldSurface Surface { get; private set; }
+        public void UseMeshSurface()
+        {
+            Surface = gameObject.AddComponent<WideHoldSurface>();
+            Surface.Initialize(this);
+        }
         public void Fit()
         {
             bool found=false;Bounds bounds=default;
@@ -26,6 +32,7 @@ namespace SuperVision.ExperimentalClimb
         }
         public float Distance(Vector3 worldPoint)
         {
+            if (Surface != null) return Surface.Distance(worldPoint);
             var closest=LocalBounds.ClosestPoint(transform.InverseTransformPoint(worldPoint));
             return Vector3.Distance(worldPoint,transform.TransformPoint(closest));
         }

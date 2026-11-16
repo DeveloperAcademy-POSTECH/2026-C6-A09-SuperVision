@@ -22,6 +22,12 @@ public static class NewHoldAssetSetup
     {
         foreach(string name in Names)
         {
+            var importer = (ModelImporter)AssetImporter.GetAtPath(Models+name+".fbx");
+            if (name == "Hold06_Cross" && !importer.isReadable)
+            {
+                importer.isReadable = true;
+                importer.SaveAndReimport();
+            }
             var root=PrefabUtility.LoadPrefabContents("Assets/Prefabs/Hold_Base.prefab");
             try
             {
@@ -43,7 +49,7 @@ public static class NewHoldAssetSetup
                 if(bounds.size.z>=Mathf.Min(bounds.size.x,bounds.size.y))throw new Exception("Front axis is not aligned: "+name);
                 VerifyBackPlane(model, bounds);
                 bool basic=Array.IndexOf(Names,name)>=1 && Array.IndexOf(Names,name)<=5;
-                if(basic)model.transform.localScale*=.12f/Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
+                if(basic)model.transform.localScale*=ExperimentalClimbRun.NewBasicHoldSize/Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
                 bounds=BoundsOf(model);
                 model.transform.position-=new Vector3(bounds.center.x,bounds.center.y,bounds.max.z);
                 foreach(var renderer in model.GetComponentsInChildren<Renderer>())renderer.sharedMaterials=Enumerable.Repeat(material,renderer.sharedMaterials.Length).ToArray();

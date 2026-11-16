@@ -64,8 +64,9 @@ public static class HoldModelRefreshChecks
                 // Live feedback deforms the rendered surface slightly around the fitted size.
                 float visualSize = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
                 float approachScale = hold.GetComponent<HoldFeedbackController>().ApproachScale;
-                Check(Mathf.Abs(visualSize - ExperimentalClimbRun.HoldVisualSize * approachScale) < .003f,
-                    "Nominal 12cm visual with approach animation");
+                float targetSize = hold.UsesAuthoredVariant ? ExperimentalClimbRun.NewBasicHoldSize : ExperimentalClimbRun.HoldVisualSize;
+                Check(Mathf.Abs(visualSize - targetSize * approachScale) < .003f,
+                    "Nominal basic size with approach animation");
                 var center = run.transform.InverseTransformPoint(contact.transform.TransformPoint(contact.LocalBounds.center));
                 Check(run.Distance(run.Holds.IndexOf(hold), center) < .00001f, "Model center is reachable");
                 var outside = contact.LocalBounds.max + Vector3.one;

@@ -19,7 +19,9 @@ namespace SuperVision.ExperimentalClimb
         public void Initialize(ExperimentalClimbRun owner, ClimbPrototypeSettings gripSettings)
         {
             run = owner;
-            settings = gripSettings;
+            settings = JsonUtility.FromJson<ClimbPrototypeSettings>(JsonUtility.ToJson(gripSettings));
+            settings.contactPadding = ExperimentalClimbRun.CrossContactPadding;
+            settings.maximumGripSlack = ExperimentalClimbRun.CrossGripSlack;
             for (int i = 0; i < run.Count; i++)
             {
                 if (!run.Holds[i].IsCrossHold) continue;

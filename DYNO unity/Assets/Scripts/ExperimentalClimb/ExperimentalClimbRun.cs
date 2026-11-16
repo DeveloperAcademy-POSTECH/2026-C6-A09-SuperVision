@@ -9,6 +9,11 @@ namespace SuperVision.ExperimentalClimb
     public sealed class ExperimentalClimbRun : MonoBehaviour,IClimbContacts
     {
         public const float HoldVisualSize=.12f;
+        public const float NewBasicHoldSize=.16f, CrossHoldSize=.36f;
+        public const float CrossContactPadding=.008f, CrossGripSlack=.035f;
+        public float ContactPaddingFor(int hold) => Holds[hold].IsCrossHold ? CrossContactPadding : gripSettings.contactPadding;
+        public float GripSlackFor(int hold) => Holds[hold].IsCrossHold ? CrossGripSlack : gripSettings.maximumGripSlack;
+        public float MountOverlapFor(int hold) => Holds[hold].UsesAuthoredVariant ? Mathf.Min(mountOverlap,.002f) : mountOverlap;
         [Tooltip("HMD-to-estimated-shoulder offset in metres. Used only by jump input, never by hold placement; not an anatomical measurement.")]
         [Range(0f, .5f)] public float estimatedShoulderDrop = SummitTopOut.DefaultEstimatedShoulderDrop;
         public const float AdditionalHoldPullDistance=.30f;
@@ -257,17 +262,30 @@ namespace SuperVision.ExperimentalClimb
                 if(found && bounds.size.magnitude>.001f)
                 {
                     float size=Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
-                    hold.transform.localScale*=(hold.IsCrossHold ? .6f : HoldVisualSize)/size;
+                    hold.transform.localScale*=(hold.IsCrossHold ? CrossHoldSize : hold.UsesAuthoredVariant ? NewBasicHoldSize : HoldVisualSize)/size;
                 }
             }
-            for(int i=0;i<Holds.Count;i++) {
-                var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
-                contact.Fit();
-                if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,mountOverlap);
-                else contact.Mount(Layout.FacetFor(i),movingRoot,mountOverlap);
-                contacts.Add(contact);
-                var back=contact.LocalBounds.center; back.z=contact.LocalBounds.max.z;
-                feedback[i].ConfigureApproachAnchor(contact.transform.TransformPoint(back));
+            using (var mounting = Layout is FloatingDemoCourse floating && Holds.Exists(h => h.UsesAuthoredVariant) &&
+                (summitBackdrop == null || summitBackdrop.Demo == DemoTerrain.Islands)
+                ? new AuthoredHoldMountSurface(floating,movingRoot) : null)
+            {
+                for(int i=0;i<Holds.Count;i++) {
+                    var contact=Holds[i].gameObject.AddComponent<OrientedHoldContact>();
+                    contact.Fit();
+                    if (Holds[i].UsesAuthoredVariant)
+                    {
+                        float depth = contact.LocalBounds.size.z * Mathf.Abs(Holds[i].transform.lossyScale.z);
+                        Holds[i].EnsureMinimumDepth(depth,.035f);
+                        contact.Fit();
+                    }
+                    if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,MountOverlapFor(i));
+                    else contact.Mount(Layout.FacetFor(i),movingRoot,MountOverlapFor(i));
+                    if (Holds[i].UsesAuthoredVariant) mounting?.Seat(contact,MountOverlapFor(i));
+                    if (Holds[i].IsCrossHold) contact.UseMeshSurface();
+                    contacts.Add(contact);
+                    var back=contact.LocalBounds.center; back.z=contact.LocalBounds.max.z;
+                    feedback[i].ConfigureApproachAnchor(contact.transform.TransformPoint(back));
+                }
             }
             MinimumSummitHeight=Layout.Bounds.max.y;
             foreach(var contact in contacts) {

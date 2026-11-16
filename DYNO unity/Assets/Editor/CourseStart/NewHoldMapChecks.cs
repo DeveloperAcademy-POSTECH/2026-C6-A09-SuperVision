@@ -11,6 +11,7 @@ public static class NewHoldMapChecks
 {
     const string Key = "NewHoldMapChecks";
     static ExperimentalClimbRun run;
+    static ExperimentalClimbRun[] extraRuns;
     static int phase, cross, previousFrame = -1;
     static double deadline;
     static NewHoldMapChecks() { if (SessionState.GetBool(Key,false)) Attach(); }
@@ -30,6 +31,50 @@ public static class NewHoldMapChecks
         contact=point-Vector3.up*drop, sourceTime=now
     };
     static void Check(bool ok,string why) { if (!ok) throw new Exception(why); }
+    static ExperimentalClimbRun BuildStage(FloatingDemoCourse layout)
+    {
+        var root = new GameObject("Additional stage sizing check");
+        var moving = new GameObject("Moving rock").transform;
+        moving.SetParent(root.transform,false);
+        var stage = root.AddComponent<ExperimentalClimbRun>();
+        stage.Initialize(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab"),moving,layout);
+        return stage;
+    }
+
+    static void CheckRockExposure(ExperimentalClimbRun run)
+    {
+        var route=(FloatingDemoCourse)run.Layout;
+        var mesh=route.BuildIslands(route[route.Count-1].position.y+.33f);
+        var rock=new GameObject("Rock visibility probe").AddComponent<MeshCollider>();
+        rock.transform.SetParent(run.MovingRoot,false);
+        rock.sharedMesh=mesh;
+        float smallest=float.PositiveInfinity;
+        try
+        {
+            foreach (var hold in run.Holds)
+            {
+                if (!hold.UsesAuthoredVariant || hold.IsCrossHold) continue;
+                var contact=hold.GetComponent<OrientedHoldContact>();
+                float depth=contact.LocalBounds.size.z*Mathf.Abs(hold.transform.lossyScale.z);
+                Check(depth>=.034f,"Minimum new hold depth");
+                var p=contact.LocalBounds.center;
+                p.z=contact.LocalBounds.min.z;
+                var world=contact.transform.TransformPoint(p);
+                if (!rock.Raycast(new Ray(world-run.transform.forward,run.transform.forward),out var hit,2))
+                    throw new Exception("No supporting rock for "+hold.HoldId);
+                float exposed=Vector3.Dot(hit.point-world,run.transform.forward);
+                Check(exposed>.012f,"Buried new hold "+hold.HoldId+" clearance="+exposed);
+                smallest=Mathf.Min(smallest,exposed);
+            }
+            Debug.Log("NEW_BASIC_EXPOSURE_PASS minimumVisibleDepth="+smallest);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(rock.gameObject);
+            UnityEngine.Object.DestroyImmediate(mesh);
+        }
+    }
+
     static void Tick()
     {
         try
@@ -45,9 +90,13 @@ public static class NewHoldMapChecks
                 moving.SetParent(root.transform,false);
                 run=root.AddComponent<ExperimentalClimbRun>();
                 run.Initialize(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab"),moving,new FloatingDemoCourse(mainCourse:true));
+                extraRuns = new[] {
+                    BuildStage(new FloatingDemoCourse()),
+                    BuildStage(new FloatingDemoCourse(mainCourse:true,finalIsland:true))
+                };
                 return;
             }
-            if (!run.VisualsFitted) return;
+            if (!run.VisualsFitted || extraRuns.Any(stage => !stage.VisualsFitted)) return;
             if (phase==0)
             {
                 var names=run.Holds.SelectMany(h=>h.GetComponentsInChildren<HoldModelVariant>()).Select(v=>v.name).Distinct().ToArray();
@@ -62,12 +111,35 @@ public static class NewHoldMapChecks
             run.SetPaused(true);
             var hold=run.Holds[cross];
             var contact=hold.GetComponent<OrientedHoldContact>();
-            var point=run.transform.InverseTransformPoint(contact.transform.TransformPoint(contact.LocalBounds.center));
+            var point=run.transform.InverseTransformPoint(contact.Surface.FrontPoint(.5f));
+            var corner = contact.LocalBounds.max;
+            corner.z = contact.LocalBounds.min.z;
+            float emptyCorner = contact.Distance(contact.transform.TransformPoint(corner));
+            Check(emptyCorner > ExperimentalClimbRun.CrossContactPadding,"Cross empty corner must not be grabbable");
+            float crossWidth = contact.LocalBounds.size.x * Mathf.Abs(hold.transform.lossyScale.x);
+            Check(crossWidth < .39f,"Cross width reduced");
+            Debug.Log("CROSS_MESH_BOUNDS_PASS width="+crossWidth+" emptyCorner="+emptyCorner);
+            var toleranceSettings = new ClimbPrototypeSettings();
+            var grip = new PrototypeGripProvider(toleranceSettings);
+            var stable = new ClimbMotion { valid=true };
+            grip.Step(0,Frame(point,5),stable,run);
+            Check(grip.Held(0)==cross,"Visible cross surface must acquire");
+            grip.Step(0,Frame(point-run.transform.InverseTransformDirection(hold.transform.forward)*.02f,5.02),stable,run);
+            Check(grip.Held(0)==cross,"Small contact jitter retains cross");
+            grip.Step(0,Frame(point-run.transform.InverseTransformDirection(hold.transform.forward)*.045f,5.04),stable,run);
+            Check(grip.Held(0)!=cross,"Cross must release after 4.5cm separation");
+            grip = new PrototypeGripProvider(toleranceSettings);
+            grip.Step(0,Frame(point-run.transform.InverseTransformDirection(hold.transform.forward)*.015f,6),stable,run);
+            Check(grip.Held(0)!=cross,"Cross must not acquire from 1.5cm outside");
+            Debug.Log("CROSS_CONTACT_TOLERANCE_PASS surface acquire / 2cm retain / 4.5cm release / 1.5cm outside rejection");
+            CheckRockExposure(run);
+            foreach (var stage in extraRuns) CheckRockExposure(stage);
             for (int n=0;n<60;n++)
             {
                 double time=10+n*.02;
                 var hand=Frame(point,time,Mathf.Max(0,n-10)*.002f);
                 run.Motor.Step(hand,default,time);
+                run.MovingRoot.localPosition=Vector3.down*run.Motor.Height;
             }
             Check(run.Motor.Height>.03f,"Single hand cross climbing height="+run.Motor.Height);
             Debug.Log("CROSS_SINGLE_HAND_PASS height="+run.Motor.Height);

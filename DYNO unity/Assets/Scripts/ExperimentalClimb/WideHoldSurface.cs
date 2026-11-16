@@ -10,6 +10,7 @@ namespace SuperVision.ExperimentalClimb
         Bounds bounds;
         public void Initialize(OrientedHoldContact contact)
         {
+            triangles.Clear();
             bounds=contact.LocalBounds;
             foreach(var f in GetComponentsInChildren<MeshFilter>()) {
                 var renderer=f.GetComponent<Renderer>();

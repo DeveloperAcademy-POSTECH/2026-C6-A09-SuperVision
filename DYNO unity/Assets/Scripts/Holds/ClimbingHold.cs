@@ -50,6 +50,7 @@ namespace SuperVision.Climbing
 
         public bool AllowCrossVariant { get; set; }
         public bool IsCrossHold { get; private set; }
+        public bool UsesAuthoredVariant { get; private set; }
         private Transform generatedModelRoot;
         private bool customGrabColliderWarningIssued;
 
@@ -105,6 +106,7 @@ namespace SuperVision.Climbing
                 modelPrefab = Resources.Load<GameObject>("NewHoldModels/Cross/Hold06_Cross");
             if (modelPrefab == null) return;
             var authored = modelPrefab.GetComponent<HoldModelVariant>();
+            UsesAuthoredVariant = authored != null;
             IsCrossHold = authored != null && authored.cross;
 
             Transform visual = transform.Find("Visual");
@@ -153,6 +155,15 @@ namespace SuperVision.Climbing
             variantBounds = GetVisualBounds(generatedModelRoot, out hasVariantBounds);
             generatedModelRoot.position += previousBounds.center - variantBounds.center;
             RefitRootSphereColliderToVisual(visual);
+        }
+
+        public void EnsureMinimumDepth(float currentDepth, float minimumDepth)
+        {
+            if (!UsesAuthoredVariant || currentDepth >= minimumDepth || currentDepth <= 0) return;
+            var orientation = generatedModelRoot.GetChild(0);
+            var scale = orientation.localScale;
+            scale.z *= minimumDepth / currentDepth;
+            orientation.localScale = scale;
         }
 
         private void RefitRootSphereColliderToVisual(Transform visual)

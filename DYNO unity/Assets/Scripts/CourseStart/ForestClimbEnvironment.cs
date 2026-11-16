@@ -47,6 +47,7 @@ namespace SuperVision.CourseStart
         RenderState original;
         bool isApplied;
         GameObject visualRoot;
+        GameObject lightingRoot;
         Terrain floorTerrain;
         Coroutine cliffAlignment;
         Transform courseAnchor;
@@ -189,6 +190,7 @@ namespace SuperVision.CourseStart
 
         public void Apply()
         {
+            if (lightingRoot != null) lightingRoot.SetActive(true);
             if (!isApplied)
             {
                 original = RenderState.Capture();
@@ -343,6 +345,7 @@ namespace SuperVision.CourseStart
 
         public void Restore()
         {
+            if (lightingRoot != null) lightingRoot.SetActive(false);
             UpdateGrading(false);
             if (!isApplied) return;
             original.Apply();
@@ -447,6 +450,20 @@ namespace SuperVision.CourseStart
                 sceneryRenderers.Add(renderer);
             foreach (var volume in visualRoot.GetComponentsInChildren<Volume>(true))
                 sceneryVolumes.Add(volume);
+            SeparateLightingFromScenery();
+        }
+
+        void SeparateLightingFromScenery()
+        {
+            // Hiding the forest halfway up the rope must not remove the light or
+            // global grade from the still-visible course, characters and sky.
+            lightingRoot = new GameObject("Forest lighting and grading");
+            lightingRoot.transform.SetParent(transform, false);
+            foreach (var light in visualRoot.GetComponentsInChildren<Light>(true))
+                light.transform.SetParent(lightingRoot.transform, true);
+            foreach (var volume in sceneryVolumes)
+                if (volume != null && volume.isGlobal)
+                    volume.transform.SetParent(lightingRoot.transform, true);
         }
 
         float FloorHeightAt(Vector3 worldPosition) => floorTerrain.SampleHeight(worldPosition) + floorTerrain.transform.position.y;
@@ -475,9 +492,8 @@ namespace SuperVision.CourseStart
                 panoramaMaterial.SetFloat("_SkyExposure", ascentSkybox.GetFloat("_Exposure"));
             }
             panoramaMaterial.SetFloat("_RotationDegrees", skybox.HasProperty("_Rotation") ? skybox.GetFloat("_Rotation") : 0);
-            // Preserve the authored Skybox/Panoramic values verbatim. This panorama is an
-            // EXR already imported in the project's display colour space; doubling the
-            // 0.5 tint here overexposes it on visionOS and shifts the forest yellow/white.
+            // Keep the authored tint and exposure. The ascent shader handles its
+            // Skybox/Panoramic HDR decoding and colour-space compensation separately.
             var tint = skybox.HasProperty("_Tint") ? skybox.GetColor("_Tint") : Color.white;
             panoramaMaterial.SetColor("_Tint", tint);
             panoramaMaterial.SetFloat("_Exposure", skybox.HasProperty("_Exposure") ? skybox.GetFloat("_Exposure") : 1);
@@ -596,6 +612,7 @@ namespace SuperVision.CourseStart
         {
             if (visualRoot == null) return;
             bool active = floorReveal > .001f || environmentReveal > .001f;
+            if (lightingRoot != null && lightingRoot.activeSelf != active) lightingRoot.SetActive(active);
             UpdateGrading(environmentReveal >= .999f);
             if (!stagingFinalPresentation)
             {

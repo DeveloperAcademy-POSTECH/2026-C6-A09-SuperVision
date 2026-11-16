@@ -155,7 +155,7 @@ ShaderVariantCollection:
         passType: 0
       - keywords: STEREO_INSTANCING_ON
         passType: 0
-      - keywords:
+      - keywords: 
         passType: 13
       - keywords: INSTANCING_ON
         passType: 13

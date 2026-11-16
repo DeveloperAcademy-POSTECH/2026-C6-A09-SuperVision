@@ -7,6 +7,7 @@ Shader "DYNO/CliffSurface"
   _TextureTiling("Texture tiling (metres)",Range(.05,8))=.75
   _TextureBlendSharpness("Projection blend sharpness",Range(1,16))=6
   _NormalStrength("Normal strength",Range(0,1))=.32
+  _RockUVTiling("Authored UV repeat",Float)=1
   _UseRockUV("Use authored rock UVs",Float)=0
   _TerrainColors("Terrain colors",Range(0,1))=0
   _Opacity("Opacity",Range(0,1))=1 _Reveal("Reveal",Range(0,1))=1
@@ -31,6 +32,7 @@ Shader "DYNO/CliffSurface"
    TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
    CBUFFER_START(UnityPerMaterial)
    float4 _BaseColor; float _Opacity, _Reveal, _RevealBottomY, _RevealTopY, _RevealFeather, _Unlit, _ZWrite;
+   float _RockUVTiling;
    float _TextureTiling, _TextureBlendSharpness, _NormalStrength, _TerrainColors, _UseRockUV;
    CBUFFER_END
    Varyings vert(Attributes input) {
@@ -72,7 +74,7 @@ Shader "DYNO/CliffSurface"
     float3 normalOS=geometricNormal;
     float3 albedo;
     if (_UseRockUV > .5) {
-     albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
+     albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv*_RockUVTiling).rgb;
     } else {
      float3 weights=TriplanarWeights(geometricNormal);
      normalOS=normalize(lerp(geometricNormal,SampleTriplanarNormal(i.positionOS,geometricNormal,weights),_NormalStrength));

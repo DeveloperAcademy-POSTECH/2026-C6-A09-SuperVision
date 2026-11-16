@@ -1,6 +1,6 @@
 Shader "DYNO/DioramaEntryOutline"
 {
-    Properties { _Color("Light",Color)=(1,1,1,1) _Width("Width in metres",Float)=.002 }
+    Properties { [HDR] _Color("Light",Color)=(3,3,3,.8) _Width("Width in metres",Float)=.002 }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-10" "RenderType"="Transparent" }

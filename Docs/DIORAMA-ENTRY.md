@@ -66,6 +66,18 @@ The selected-colour swatch in IMG_0087.PNG was sampled as RGB (227,104,85), #E36
 
 Changed the runtime silhouette/halo and shader default from coral #E36855 to white #FFFFFF. Pulse timing, opacity, outline widths, hand/touch dimming, floating and rotation behavior are unchanged. No colour picker was added.
 
-## Solid white core and soft halo (2026-11-15)
+## Colour-only pulse restored (2026-11-15)
 
-The idle inner silhouette now settles at opaque white alpha 1 and fixed 2.5mm width, independently of the breathing cycle. Only the soft outer halo retains the 1.5s pulse and existing opacity/width animation. The one-second idle gate, smooth hand-approach/departure dimming, floating and rotation are retained. No scene exposure, tone mapping or global bloom settings were changed; device appearance still needs verification.
+Removed the later solid-core experiment. Both white layers again follow the original pulse: inner alpha 0.90 × PulseStrength and width 1.2–2.5 mm; outer alpha 0.18 × PulseStrength and width 3–5 mm. The 1.5-second pulse, one-second idle gate, smoothing, hand/departure dimming, floating and rotation are unchanged from the coral version. The exported `1115(디오라마 흰색2)` contains the superseded solid-core implementation and must be re-exported to include this restoration.
+
+## Brighter white colour output (2026-11-15)
+
+The runtime colour and shader default now use neutral HDR RGB (3,3,3), alpha unchanged. This raises only the outline/halo colour output to reduce the dull white appearance against the forest. It does not reinstate the solid core: both layers retain the original pulse, alpha, widths and hand/departure fades. No scene, exposure, tone mapping, bloom, rotation or floating settings were changed. The previous isolated preview is a visual reference, not a device colour guarantee; re-export and on-device confirmation are required.
+
+## Inner white silhouette only (2026-11-15)
+
+Removed the outer halo renderer and material completely, including their per-frame colour/width updates and disposal. Only the bright HDR-white inner silhouette remains. Its original 1.5-second pulse, 0.90 × PulseStrength opacity, 1.2–2.5 mm width, idle delay and hand/departure fade are unchanged. The regression check requires exactly one outline renderer and no outer halo. On-device appearance still requires re-export and confirmation.
+
+## Nearby hands retain the glow (2026-11-15)
+
+Hand proximity no longer resets the idle timer or dims the silhouette. The existing proximity argument remains compatible with entry/checkpoint callers, but pulse state depends only on waiting for touch. Constant or repeated approach/withdrawal must produce the same pulse samples as no nearby hand. The single HDR-white inner outline, 1.5-second cycle, original alpha/width animation and one-second initial delay remain unchanged. An accepted touch still ends waiting and fades the glow for departure. This does not change contact distance, rotation or departure timing.

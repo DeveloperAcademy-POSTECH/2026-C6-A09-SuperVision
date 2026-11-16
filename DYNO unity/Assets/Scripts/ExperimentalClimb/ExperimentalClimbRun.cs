@@ -326,6 +326,7 @@ namespace SuperVision.ExperimentalClimb
             RefreshFeedback();
         }
         public void ResetTrackedHands() {
+            crossJumps?.Suspend();
             input?.ClearFrames(); latestLeft=latestRight=default; Motor?.Suspend(); AvailableSummit?.Suspend(); Tutorial?.Suspend();
             summitBackdrop?.ShowCharge(null,null);
         }

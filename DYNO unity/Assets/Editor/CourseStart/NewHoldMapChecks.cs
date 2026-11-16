@@ -194,6 +194,20 @@ public static class NewHoldMapChecks
             Check(run.Summit==null,"Cross cannot start summit top-out");
             Debug.Log("CROSS_TWO_HAND_JUMP_PASS height="+run.Motor.Height);
             Check(run.MovingRoot.localPosition.z==0,"No forward ledge landing");
+            // Reset the real run's hand history while a cross is fully charged.
+            var resetPoint=run.transform.InverseTransformPoint(contact.Surface.FrontPoint(.5f));
+            for(int n=0;n<110;n++) {
+                double time=30+n*.02;
+                var hand=Frame(resetPoint,time);
+                jumps.Step(hand,hand,time,resetPoint.y+.15f,.02f);
+            }
+            Check(jumps.ActiveAction!=null && jumps.ActiveAction.GaugeVisible,
+                "Cross must charge before testing input reset");
+            float beforeReset=run.Motor.Height;
+            run.ResetTrackedHands();
+            Check(jumps.ActiveAction==null,"Input reset must discard cross charge and stroke history");
+            Check(Mathf.Abs(run.Motor.Height-beforeReset)<.001f,"Input reset must preserve earned height");
+            Debug.Log("CROSS_INPUT_RESET_PASS");
             CheckLimitedJump(point,.22f,true);
             CheckLimitedJump(point,.22f,false);
             SessionState.EraseBool(Key);

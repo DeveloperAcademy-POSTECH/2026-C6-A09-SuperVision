@@ -206,13 +206,14 @@ public func rcReachAmpSetHolding(_ holding: Int32) {
     }
 }
 
-/// Two-hand holds. enabled = 1: `y` is the unaffected palm's height (measurement frame, m); the
-/// paretic glove is never amplified above it (or above the real paretic palm when that is higher).
+/// Two-hand holds. `y` is the unaffected palm's height (measurement frame, m).
+/// enabled = 1: the paretic glove is never amplified above it (or above the real paretic palm when
+/// that is higher). enabled = 2: also lifted to it when lower, so both gloves reach the hold level.
 /// enabled = 0: no limit. Changing it never moves the glove by itself.
 @_cdecl("RC_ReachAmpSetVerticalLimit")
 public func rcReachAmpSetVerticalLimit(_ y: Float, _ enabled: Int32) {
     ReachAmplificationRuntime.lock.withLock {
-        ReachAmplificationRuntime.amplifier.virtualCeilingY = enabled != 0 && y.isFinite ? y : nil
+        ReachAmplificationRuntime.amplifier.setTwoHandHeight(enabled != 0 && y.isFinite ? y : nil, matches: enabled == 2)
     }
 }
 

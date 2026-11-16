@@ -23,6 +23,14 @@ namespace SuperVision.ExperimentalClimb
             probe.sharedMesh = mesh;
         }
 
+        public bool Supports(OrientedHoldContact contact)
+        {
+            var p=contact.LocalBounds.center;
+            p.z=contact.LocalBounds.max.z;
+            var world=contact.transform.TransformPoint(p);
+            return probe.Raycast(new Ray(world-frame.forward,frame.forward),out _,2);
+        }
+
         public void Seat(OrientedHoldContact contact, float overlap)
         {
             var bounds = contact.LocalBounds;

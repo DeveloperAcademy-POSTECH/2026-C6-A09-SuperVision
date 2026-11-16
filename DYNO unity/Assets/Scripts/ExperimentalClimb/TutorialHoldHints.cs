@@ -32,7 +32,7 @@ namespace SuperVision.ExperimentalClimb
         {
             float climb=run.Motor.Height;
             if(run.Rope!=null || next>=run.Count-1 || climb>run.Layout.GoalHeight-.30f) return 5;
-            if(run.Tutorial.Completed || climb>FloatingDemoCourse.JumpDeck+.25f) return 5;
+            if(run.Tutorial.Completed || climb>run.Wall.JumpHoldHeight+.35f) return 5;
             if(run.Tutorial.Grips.Held(0)>=0 && run.Tutorial.Grips.Held(1)>=0) return 4;
             if(next>=7 || climb>=1.55f) return 3;
             if(next>=3) return 2;
@@ -52,7 +52,7 @@ namespace SuperVision.ExperimentalClimb
         Vector2 LabelPosition(int lesson,bool missed)
         {
             if(!missed && lesson>=3)
-                return new Vector2(0,(lesson==5 ? run.Wall.SummitHeight : FloatingDemoCourse.JumpDeck)-.19f);
+                return new Vector2(0,(lesson==5 ? run.Wall.SummitHeight : run.Wall.JumpHoldHeight)-.19f);
             int index=missed ? Mathf.Clamp(next-1,0,run.Count-1) : lesson==2 ? 3 : lesson;
             var hold=run.Layout[index].position;
             return new Vector2(hold.x+(hold.x<0 ? .20f : -.20f),hold.y);

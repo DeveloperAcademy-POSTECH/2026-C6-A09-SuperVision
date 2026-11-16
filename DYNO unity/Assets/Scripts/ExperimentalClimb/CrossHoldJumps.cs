@@ -49,6 +49,7 @@ namespace SuperVision.ExperimentalClimb
                     if (!Fresh(left,now) || !Fresh(right,now) ||
                         run.Distance(i,left.contact) > settings.contactPadding ||
                         run.Distance(i,right.contact) > settings.contactPadding) continue;
+                    if (AvailableJump(i,headHeight)<=.05f) continue;
                     selected = i;
                     var center = run.transform.InverseTransformPoint(run.Holds[i].transform.position);
                     action = new SummitTopOut(center,center+Vector3.right*.001f,Vector3.zero,
@@ -64,6 +65,7 @@ namespace SuperVision.ExperimentalClimb
             action.HeadHeight = headHeight;
             action.EstimatedShoulderDrop = run.estimatedShoulderDrop;
             action.MinimumPull = -run.Motor.Height;
+            action.MaximumJumpHeight = AvailableJump(selected,headHeight);
             action.Step(left,right,now,dt);
             bool both = action.Grips.Held(0) >= 0 && action.Grips.Held(1) >= 0;
             bool owns = both || action.GaugeVisible || action.Phase == SummitTopOut.Stage.Jumping;
@@ -87,6 +89,9 @@ namespace SuperVision.ExperimentalClimb
             }
             return owns;
         }
+
+        float AvailableJump(int hold,float headHeight) => Mathf.Max(0,
+            CrossHoldPlacement.Ceiling((FloatingDemoCourse)run.Layout,hold)-run.Motor.Height-headHeight-SummitTopOut.JumpOvershoot);
 
         static bool Fresh(ClimbHandFrame frame, double now) =>
             frame.tracked && now >= frame.sourceTime && now-frame.sourceTime <= .12;

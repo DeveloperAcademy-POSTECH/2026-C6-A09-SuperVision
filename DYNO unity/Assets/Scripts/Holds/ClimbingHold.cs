@@ -48,7 +48,7 @@ namespace SuperVision.Climbing
         [Tooltip("Small spin around the visible front face. It never turns a hold sideways.")]
         [SerializeField, Range(0f, 35f)] private float frontFaceRotationVariation = 18f;
 
-        public bool AllowCrossVariant { get; set; }
+        public bool UseCrossVariant { get; set; }
         public bool IsCrossHold { get; private set; }
         public bool UsesAuthoredVariant { get; private set; }
         private Transform generatedModelRoot;
@@ -100,9 +100,7 @@ namespace SuperVision.Climbing
             GameObject modelPrefab = modelLibrary != null
                 ? modelLibrary.GetVariant(holdId)
                 : HoldModelLibrary.GetResourceVariant(holdId);
-            int variantHash = 17;
-            foreach (char c in holdId) variantHash = unchecked(variantHash * 31 + c);
-            if (AllowCrossVariant && (variantHash & 0x7fffffff) % 7 == 0)
+            if (UseCrossVariant)
                 modelPrefab = Resources.Load<GameObject>("NewHoldModels/Cross/Hold06_Cross");
             if (modelPrefab == null) return;
             var authored = modelPrefab.GetComponent<HoldModelVariant>();

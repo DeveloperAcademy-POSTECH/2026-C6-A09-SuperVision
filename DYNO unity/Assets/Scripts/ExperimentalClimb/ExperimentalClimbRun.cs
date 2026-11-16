@@ -25,7 +25,7 @@ namespace SuperVision.ExperimentalClimb
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
         float mountOverlap;
         public SummitTopOut Tutorial {get;private set;}
-        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height < FloatingDemoCourse.JumpDeck + .25f;
+        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f;
         bool launcherEngaged;
 
         ClimbPrototypeSettings gripSettings;
@@ -130,6 +130,7 @@ namespace SuperVision.ExperimentalClimb
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
             holdPrefab=prefab; movingRoot=scenery;mountOverlap=overlap;
+            int crossSlot = layout is FloatingDemoCourse floatingLayout ? CrossHoldPlacement.Select(floatingLayout) : -1;
             for(int i=0;i<Layout.Count;i++)
             {
                 var placement=Layout[i];
@@ -137,7 +138,7 @@ namespace SuperVision.ExperimentalClimb
                 var restriction = hand==0 ? HoldHand.Left : hand==1 ? HoldHand.Right : HoldHand.Either;
                 var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",restriction);
                 if(hold==null)throw new InvalidOperationException("Team hold spawn failed");
-                hold.AllowCrossVariant = layout is FloatingDemoCourse crossRoute && crossRoute.MainCourse && hand < 0 && !crossRoute.Purple(i) && i > 1 && i < Layout.Count - 2;
+                hold.UseCrossVariant = i == crossSlot;
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
@@ -307,6 +308,7 @@ namespace SuperVision.ExperimentalClimb
             crossJumps.Initialize(this, gripSettings);
             Physics.SyncTransforms();
             VisualsFitted = true;
+            if (summitBackdrop != null && summitBackdrop.IsBuilt) summitBackdrop.ResolveHoldClearance(this);
             RefreshFeedback();
         }
         CrossHoldJumps crossJumps;
@@ -320,7 +322,7 @@ namespace SuperVision.ExperimentalClimb
             var head=Camera.main;
             float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;
             if(crossJumps != null && crossJumps.Step(left,right,now,headHeight,Time.unscaledDeltaTime)) return;
-            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < FloatingDemoCourse.JumpDeck + .25f))
+            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f))
             {
                 Tutorial.HeadHeight=headHeight; Tutorial.EstimatedShoulderDrop=estimatedShoulderDrop;
                 if(!launcherEngaged)
@@ -331,7 +333,7 @@ namespace SuperVision.ExperimentalClimb
                     Tutorial.MinimumPull=-Motor.Height;
                 }
                 Tutorial.Step(left,right,now,Time.unscaledDeltaTime);
-                bool owns=Tutorial.Grips.Held(0)>=0 || Tutorial.Grips.Held(1)>=0 ||
+                bool owns=(Tutorial.Grips.Held(0)>=0 && Tutorial.Grips.Held(1)>=0) ||
                     Tutorial.Phase==SummitTopOut.Stage.Jumping || Tutorial.GaugeVisible;
                 if(owns || launcherEngaged || Tutorial.Completed)
                 {

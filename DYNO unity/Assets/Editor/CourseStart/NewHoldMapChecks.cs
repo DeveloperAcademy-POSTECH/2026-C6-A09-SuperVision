@@ -80,6 +80,34 @@ public static class NewHoldMapChecks
         }
     }
 
+    static void CheckLimitedJump(Vector3 point,float limit,bool full)
+    {
+        var settings=new ClimbPrototypeSettings();
+        var action=new SummitTopOut(point,point+Vector3.right*.001f,Vector3.zero,settings,new PrototypeGripProvider(settings));
+        action.SurfaceDistance=p=>Vector3.Distance(p,point);
+        action.JumpEnabled=true;action.JumpOnly=true;action.LaunchPastHolds=true;
+        action.MaximumJumpHeight=limit;action.HeadHeight=point.y+.15f;
+        float peak=0;bool jumped=false;
+        int charge=full?120:35;
+        for(int n=0;n<charge+120;n++) {
+            double time=100+n*.02;
+            float drop=n<charge?0:Mathf.Min((n-charge)*.016f,.24f);
+            var hand=Frame(point,time,drop);
+            action.Step(hand,hand,time,.02f);
+            peak=Mathf.Max(peak,-action.Offset.y);
+            jumped|=action.Phase==SummitTopOut.Stage.Jumping;
+        }
+        Check(jumped,"Limited/weak jump was not triggered");
+        if(full) {
+            Check(Mathf.Abs(action.Offset.y+limit)<.001f,"Capped full jump must keep progress");
+            Check(peak<=limit+SummitTopOut.JumpOvershoot+.001f,"Capped apex crossed ceiling");
+        } else {
+            Check(Mathf.Abs(action.Offset.y)<.001f,"Weak jump must return to origin");
+            Check(peak<=limit+.001f,"Weak apex crossed ceiling");
+        }
+        Debug.Log("CROSS_LIMITED_JUMP_PASS full="+full+" peak="+peak+" final="+action.Offset.y);
+    }
+
     static void Tick()
     {
         try
@@ -137,6 +165,10 @@ public static class NewHoldMapChecks
             grip.Step(0,Frame(point-run.transform.InverseTransformDirection(hold.transform.forward)*.015f,6),stable,run);
             Check(grip.Held(0)!=cross,"Cross must not acquire from 1.5cm outside");
             Debug.Log("CROSS_CONTACT_TOLERANCE_PASS surface acquire / 2cm retain / 4.5cm release / 1.5cm outside rejection");
+            var tip=contact.Surface.FrontPoint(1);
+            Check(contact.Distance(tip+hold.transform.right*.017f)<=ExperimentalClimbRun.CrossContactPadding,"Cross horizontal tip assistance");
+            Check(contact.Distance(tip+hold.transform.right*.030f)>ExperimentalClimbRun.CrossContactPadding,"Horizontal extension must remain bounded");
+            Debug.Log("CROSS_HORIZONTAL_ASSIST_PASS 1.7cm accepted / 3cm rejected");
             CheckRockExposure(run);
             foreach (var stage in extraRuns) CheckRockExposure(stage);
             for (int n=0;n<60;n++)
@@ -162,6 +194,8 @@ public static class NewHoldMapChecks
             Check(run.Summit==null,"Cross cannot start summit top-out");
             Debug.Log("CROSS_TWO_HAND_JUMP_PASS height="+run.Motor.Height);
             Check(run.MovingRoot.localPosition.z==0,"No forward ledge landing");
+            CheckLimitedJump(point,.22f,true);
+            CheckLimitedJump(point,.22f,false);
             SessionState.EraseBool(Key);
             Debug.Log("NEW_HOLD_MAP_ALL_PASS");
             EditorApplication.Exit(0);

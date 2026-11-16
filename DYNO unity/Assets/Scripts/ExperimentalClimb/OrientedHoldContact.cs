@@ -11,6 +11,7 @@ namespace SuperVision.ExperimentalClimb
         {
             Surface = gameObject.AddComponent<WideHoldSurface>();
             Surface.Initialize(this);
+            Surface.HorizontalContactPadding = .012f;
         }
         public void Fit()
         {

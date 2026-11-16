@@ -51,6 +51,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SuperVision.CourseStart.SkyIslandBackdrop
   revealStart: 0.5
   revealEnd: 0.95
+  bobAmplitude: 0.6
+  bobPeriod: 10
 --- !u!1001 &1673256882623563760
 PrefabInstance:
   m_ObjectHideFlags: 0

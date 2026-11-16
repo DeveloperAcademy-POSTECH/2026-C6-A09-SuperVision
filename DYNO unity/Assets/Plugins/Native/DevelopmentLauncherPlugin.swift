@@ -104,6 +104,15 @@ public func developmentInterruptionGeneration() -> Int32 {
         ? Int32(clamping: d.integer(forKey: "DYNO.Development.interruptionGeneration")) : 0
 }
 
+// Unlike the generation, this remains useful before Unity's interruption
+// observer has received its next frame. The hand bridge uses it only to avoid
+// reviving a provider that native recovery has just stopped; an explicit
+// `ReachUnityTransport.configure(..., running: true)` for resume still wins.
+@_cdecl("RC_DevelopmentSystemSuspended")
+public func developmentSystemSuspended() -> Int32 {
+    UserDefaults.standard.bool(forKey: "DYNO.Development.systemSuspended") ? 1 : 0
+}
+
 private var developmentRetainedPublication: DevelopmentRetainedSession?
 @_cdecl("RC_DevelopmentPublishRetention")
 public func developmentPublishRetention(_ session: Int32, _ generation: Int32, _ ready: Int32, _ suspended: Int32) {

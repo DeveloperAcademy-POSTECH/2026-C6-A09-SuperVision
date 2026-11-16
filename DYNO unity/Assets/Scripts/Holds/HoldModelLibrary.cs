@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Linq;
 
 namespace SuperVision.Climbing
 {
@@ -31,7 +32,9 @@ namespace SuperVision.Climbing
         {
             if (!resourceVariantsLoaded)
             {
-                resourceVariants = Resources.LoadAll<GameObject>("HoldModels");
+                resourceVariants = Resources.LoadAll<GameObject>("HoldModels")
+                    .Concat(Resources.LoadAll<GameObject>("NewHoldModels/Basic"))
+                    .OrderBy(model => model.name, System.StringComparer.Ordinal).ToArray();
                 resourceVariantsLoaded = true;
             }
             return resourceVariants;

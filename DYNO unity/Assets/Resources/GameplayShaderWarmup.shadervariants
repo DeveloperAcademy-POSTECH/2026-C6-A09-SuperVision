@@ -11,22 +11,22 @@ ShaderVariantCollection:
   - first: {fileID: 4800000, guid: 0e9d5a909a1f7e84882a534d0d11e49f, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: STEREO_INSTANCING_ON
         passType: 0
-      - keywords: 
+      - keywords:
         passType: 13
       - keywords: INSTANCING_ON
         passType: 13
   - first: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: STEREO_INSTANCING_ON
         passType: 0
-      - keywords: 
+      - keywords:
         passType: 13
       - keywords: INSTANCING_ON
         passType: 13
@@ -49,13 +49,13 @@ ShaderVariantCollection:
   - first: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: INSTANCING_ON
         passType: 0
       - keywords: STEREO_INSTANCING_ON
         passType: 0
-      - keywords: 
+      - keywords:
         passType: 13
       - keywords: INSTANCING_ON
         passType: 13
@@ -66,90 +66,92 @@ ShaderVariantCollection:
         passType: 13
       - keywords: _ALPHATEST_ON _NORMALMAP _SPECULAR_COLOR
         passType: 13
-  - first: {fileID: 4800000, guid: ad292f99199ec4b19b0e94319502bdde, type: 3}
+  - first: {fileID: 4800000, guid: 4ea0489fa6d24c7fb9da2c8b25326db6, type: 3}
     second:
       variants:
-      - keywords: 
-        passType: 13
+      - keywords:
+        passType: 0
       - keywords: INSTANCING_ON
-        passType: 13
+        passType: 0
   - first: {fileID: 4800000, guid: b7e0f8c0ce825489583bbf76714156fc, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: INSTANCING_ON
+        passType: 0
+  - first: {fileID: 4800000, guid: ad292f99199ec4b19b0e94319502bdde, type: 3}
+    second:
+      variants:
+      - keywords:
+        passType: 13
+      - keywords: INSTANCING_ON
+        passType: 13
+      - keywords:
         passType: 0
   - first: {fileID: 4800000, guid: 3399debde3c042378facddb6dddc2dc8, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
   - first: {fileID: 4800000, guid: 694f2479b54c4749b0c7f0ed7587c1aa, type: 3}
     second:
       variants:
-      - keywords: 
-        passType: 0
-  - first: {fileID: 4800000, guid: 4ea0489fa6d24c7fb9da2c8b25326db6, type: 3}
-    second:
-      variants:
-      - keywords: 
-        passType: 0
-      - keywords: INSTANCING_ON
+      - keywords:
         passType: 0
   - first: {fileID: -6465566751694194690, guid: 1cb2241322e1a2949ac32ffe097c5c55, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: STEREO_INSTANCING_ON
         passType: 0
-      - keywords: 
+      - keywords:
         passType: 13
       - keywords: INSTANCING_ON
         passType: 13
   - first: {fileID: 4800000, guid: 4c5db689684f4dc59dced996dd14d5df, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
   - first: {fileID: 4800000, guid: 98d5fa9ac8924070be0d4a77f12bc3a2, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: INSTANCING_ON
         passType: 0
   - first: {fileID: 4800000, guid: bdf0b3f7c63404f6ea63a68e5807d186, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
   - first: {fileID: 4800000, guid: 3920c07939e54af3b5253208ed2cd7a4, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: INSTANCING_ON
         passType: 0
   - first: {fileID: 4800000, guid: be158c0c58c9b4e72952db176a4c40ab, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: INSTANCING_ON
         passType: 0
   - first: {fileID: 4800000, guid: 6c34459d4af9b4978ac4d78974eedbea, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: INSTANCING_ON
         passType: 0
   - first: {fileID: 4800000, guid: 1c187846214f64bea8eba2f06b217710, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0
       - keywords: STEREO_INSTANCING_ON
         passType: 0
@@ -160,5 +162,5 @@ ShaderVariantCollection:
   - first: {fileID: 4800000, guid: 2742bcaf5560445594a66f42fda7eb21, type: 3}
     second:
       variants:
-      - keywords: 
+      - keywords:
         passType: 0

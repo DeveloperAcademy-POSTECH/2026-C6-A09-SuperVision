@@ -32,7 +32,7 @@ namespace SuperVision.ExperimentalClimb
         {
             float climb=run.Motor.Height;
             if(run.Rope!=null || next>=run.Count-1 || climb>run.Layout.GoalHeight-.30f) return 5;
-            if(run.Tutorial.Completed || climb>FloatingDemoCourse.JumpDeck+.25f) return 5;
+            if(run.Tutorial.Completed || climb>run.Wall.JumpHoldHeight+.35f) return 5;
             if(run.Tutorial.Grips.Held(0)>=0 && run.Tutorial.Grips.Held(1)>=0) return 4;
             if(next>=7 || climb>=1.55f) return 3;
             if(next>=3) return 2;
@@ -46,16 +46,27 @@ namespace SuperVision.ExperimentalClimb
             var beside=LabelPosition(displayed,missed);
             age=closing=0;
             material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+shown);
-            panel.localPosition=new Vector3(beside.x,beside.y,FloatingDemoCourse.Depth-.012f);
+            panel.localPosition=beside;
         }
 
-        Vector2 LabelPosition(int lesson,bool missed)
+        Vector3 LabelPosition(int lesson,bool missed)
         {
-            if(!missed && lesson>=3)
-                return new Vector2(0,(lesson==5 ? run.Wall.SummitHeight : FloatingDemoCourse.JumpDeck)-.19f);
+            if(lesson>=3)
+            {
+                var bar=lesson==5 ? run.Wall.SummitHold : run.Wall.TutorialHold;
+                var contact=bar.GetComponent<OrientedHoldContact>();
+                var b=contact.LocalBounds;
+                var center=run.MovingRoot.InverseTransformPoint(bar.FrontPoint(.5f));
+                float bottom=float.PositiveInfinity;
+                for(int i=0;i<8;i++) {
+                    var corner=new Vector3((i&1)==0?b.min.x:b.max.x,(i&2)==0?b.min.y:b.max.y,(i&4)==0?b.min.z:b.max.z);
+                    bottom=Mathf.Min(bottom,run.MovingRoot.InverseTransformPoint(bar.transform.TransformPoint(corner)).y);
+                }
+                return new Vector3(center.x,bottom-.0425f,center.z-.025f);
+            }
             int index=missed ? Mathf.Clamp(next-1,0,run.Count-1) : lesson==2 ? 3 : lesson;
             var hold=run.Layout[index].position;
-            return new Vector2(hold.x+(hold.x<0 ? .20f : -.20f),hold.y);
+            return new Vector3(hold.x+(hold.x<0 ? .20f : -.20f),hold.y,FloatingDemoCourse.Depth-.012f);
         }
 
         void LateUpdate()

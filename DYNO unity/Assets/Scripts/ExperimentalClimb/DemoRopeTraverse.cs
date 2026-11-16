@@ -19,7 +19,7 @@ namespace SuperVision.ExperimentalClimb
         public int LastHand { get; private set; } = -1;
         // Place the revealed rope at its final reachable depth. No scenery retreat or forced yaw.
         const float RopeDepth = .40f;
-        float RopeRise => StoneRun!=null ? FloatingDemoCourse.ApproachStoneRise : 0;
+        float RopeRise => StoneRun!=null ? StoneRun.Layout.GoalHeight : 0;
         public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f + Pitch*Climbed,RopeDepth)));
         public CheckpointDioramaTouch CheckpointDiorama { get; private set; }
         public ExperimentalClimbRun MainRun { get; private set; }
@@ -41,8 +41,7 @@ namespace SuperVision.ExperimentalClimb
         double checkpointUntil;
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
         public int GrippedHand => gripping;
-        Mesh signMesh;
-        Material signMaterial;
+        GameObject checkpointMarker;
         float travel, pulled;
         double sampleTime;
         int gripping = -1;
@@ -77,6 +76,10 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
+            // This island's companion exists throughout the climb, not just after
+            // landing. Parenting to its scenery preserves map visibility and movement.
+            if(checkpointMarker==null)
+                checkpointMarker=CheckpointCharacterMarker.Place(scenery,wall.SummitLanding,tutorial.MainCourse);
             var route = tutorial.ReachPlan != null
                 ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, final: tutorial.MainCourse)
                 : new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
@@ -180,42 +183,8 @@ namespace SuperVision.ExperimentalClimb
             // EnterRest runs once, when top-out commits this island as the return point.
             Sound(landing,transform.position-transform.up*.9f,.70f);
             checkpointUntil=Time.unscaledTimeAsDouble+1.8;
-            if(StoneRun!=null)
-            {
-                WaitForDiorama();
-                return;
-            }
-            // Install the sign in the terrain frame. Its post reaches the actual summit deck.
-            var signRoot=new GameObject("Summit trail sign").transform;
-            signRoot.SetParent(scenery,false);
-            signRoot.position=transform.TransformPoint(new Vector3(.04f,-.33f,.68f));
-            signMaterial=new Material(rockMaterial);
-            signMaterial.SetFloat("_TerrainColors",0);
-            signMaterial.SetFloat("_Opacity",1);
-            signMaterial.SetFloat("_ZWrite",1);
-            signMaterial.renderQueue=2000;
-            signMaterial.SetColor("_BaseColor",new Color(.65f,.40f,.20f));
-            var post=GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(post.GetComponent<Collider>());
-            post.transform.SetParent(signRoot,false);
-            post.transform.localPosition=new Vector3(0,-.4f,.022f);
-            post.transform.localScale=new Vector3(.035f,.84f,.026f);
-            post.GetComponent<Renderer>().sharedMaterial=signMaterial;
-            var outline=new Vector2[]{ new(-.15f,0),new(-.07f,.055f),new(.13f,.046f),new(.13f,-.046f),new(-.07f,-.055f) };
-            var points=new List<Vector3>();
-            var triangles=new List<int>();
-            for(int k=0;k<outline.Length;k++)
-            {
-                int j=(k+1)%outline.Length;
-                Vector3 a=outline[k], b=outline[j], thick=Vector3.forward*.025f;
-                int n=points.Count;
-                points.AddRange(new[]{Vector3.zero,a,b,thick,b+thick,a+thick,a,a+thick,b,b,a+thick,b+thick});
-                for(int i=0;i<12;i++) triangles.Add(n+i);
-            }
-            signMesh=new Mesh {name="Carved trail arrow"};
-            signMesh.SetVertices(points);signMesh.SetTriangles(triangles,0);signMesh.RecalculateNormals();
-            signRoot.gameObject.AddComponent<MeshFilter>().sharedMesh=signMesh;
-            signRoot.gameObject.AddComponent<MeshRenderer>().sharedMaterial=signMaterial;
+            // Both checkpoints wait for a fresh diorama touch; companions were
+            // already placed in Prepare, so do not recreate the old trail sign.
             WaitForDiorama();
         }
         void SetDestinationOpacity(float alpha)
@@ -465,8 +434,7 @@ namespace SuperVision.ExperimentalClimb
             if(rockMaterial!=null) Release(rockMaterial);
             if(mainMesh!=null) Release(mainMesh);
             if(stoneMesh!=null) Release(stoneMesh);
-            if(signMesh!=null) Release(signMesh);
-            if(signMaterial!=null) Release(signMaterial);
+            if(checkpointMarker!=null) Release(checkpointMarker);
         }
     }
 }

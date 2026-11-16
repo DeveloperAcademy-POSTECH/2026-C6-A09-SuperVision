@@ -47,9 +47,13 @@ namespace SuperVision.CourseStart
         RenderState original;
         bool isApplied;
         GameObject visualRoot;
+        GameObject lightingRoot;
         Terrain floorTerrain;
         Coroutine cliffAlignment;
         Transform courseAnchor;
+        Transform authoredDeck;
+        Vector3 authoredDeckPosition;
+        Quaternion authoredDeckRotation;
         GameObject panoramaDome;
         Mesh panoramaMesh;
         Material panoramaMaterial;
@@ -60,6 +64,7 @@ namespace SuperVision.CourseStart
         readonly List<Renderer> sceneryRenderers = new List<Renderer>();
         readonly List<Volume> sceneryVolumes = new List<Volume>();
         float floorReveal, environmentReveal;
+        bool stagingFinalPresentation;
         DYNOCameraGrassInstances[] grassInstances;
         public DYNOCameraGrassInstances.RenderStats GrassRenderStats
         {
@@ -185,6 +190,7 @@ namespace SuperVision.CourseStart
 
         public void Apply()
         {
+            if (lightingRoot != null) lightingRoot.SetActive(true);
             if (!isApplied)
             {
                 original = RenderState.Capture();
@@ -255,8 +261,91 @@ namespace SuperVision.CourseStart
             UpdateVisualVisibility();
         }
 
+        /// <summary>
+        /// Primes the first real forest render while the entry veil is fully opaque.
+        /// Renderer, instanced-grass and grading activation are intentionally spread
+        /// across frames; all are ready before the veil starts to open.
+        /// </summary>
+        public IEnumerator PrewarmFinalPresentation(System.Action<float> setEnvironmentReveal,
+            int rendererBatchSize = 24, int grassClusterBatchSize = 8)
+        {
+            BindVisuals();
+            if (visualRoot == null || setEnvironmentReveal == null) yield break;
+
+            rendererBatchSize = Mathf.Max(1, rendererBatchSize);
+            grassClusterBatchSize = Mathf.Max(1, grassClusterBatchSize);
+            stagingFinalPresentation = true;
+            try
+            {
+                SetSceneryVisible(false);
+                SetGrassVisible(false);
+                SetVolumesVisible(false);
+
+                // Terrain and its tree/detail system get their own frames before
+                // static meshes, rather than sharing the first scenery submission.
+                SetFloorReveal(1f);
+                setEnvironmentReveal(.80f);
+                yield return null;
+                setEnvironmentReveal(.86f);
+                yield return null;
+
+                // At .95 the normal path would enable every renderer at once.
+                // Enable exactly the same renderers in bounded batches instead.
+                setEnvironmentReveal(.95f);
+                int submitted = 0;
+                foreach (var renderer in sceneryRenderers)
+                {
+                    if (renderer == null) continue;
+                    renderer.enabled = CanShow(renderer);
+                    if (++submitted % rendererBatchSize == 0) yield return null;
+                }
+                if (submitted % rendererBatchSize != 0) yield return null;
+
+                // Allocate and submit the grass progressively. This keeps the first
+                // DrawMeshInstanced calls behind the veil and caps each frame's work.
+                int maximumClusters = 0;
+                if (grassInstances != null)
+                    foreach (var grass in grassInstances)
+                        if (grass != null)
+                        {
+                            grass.Visible = CanShowGrass();
+                            grass.VisibleClusterLimit = 0;
+                            if (grass.Visible) maximumClusters = Mathf.Max(maximumClusters, grass.ClusterCount);
+                            // Each component allocates its batch cache on the next
+                            // camera render; do not make every grass field allocate
+                            // during the same frame.
+                            yield return null;
+                        }
+                for (int limit = grassClusterBatchSize; limit < maximumClusters; limit += grassClusterBatchSize)
+                {
+                    foreach (var grass in grassInstances) if (grass != null) grass.VisibleClusterLimit = limit;
+                    yield return null;
+                }
+                if (grassInstances != null)
+                    foreach (var grass in grassInstances) if (grass != null) grass.VisibleClusterLimit = -1;
+                yield return null;
+
+                // Grade last because enabling it changes every visible pixel.
+                setEnvironmentReveal(.98f);
+                foreach (var volume in sceneryVolumes)
+                {
+                    if (volume == null) continue;
+                    volume.enabled = true;
+                    yield return null;
+                }
+                setEnvironmentReveal(1f);
+                yield return null;
+            }
+            finally
+            {
+                stagingFinalPresentation = false;
+                UpdateVisualVisibility();
+            }
+        }
+
         public void Restore()
         {
+            if (lightingRoot != null) lightingRoot.SetActive(false);
             UpdateGrading(false);
             if (!isApplied) return;
             original.Apply();
@@ -289,7 +378,20 @@ namespace SuperVision.CourseStart
         {
             courseAnchor = anchor;
             if (courseAnchor != null)
+            {
                 PlaceAt(courseAnchor.position);
+                AlignDeckToCourse(courseAnchor);
+            }
+        }
+
+        void AlignDeckToCourse(Transform anchor)
+        {
+            if (authoredDeck == null) return;
+            var forward = Vector3.ProjectOnPlane(anchor.forward, Vector3.up);
+            if (forward.sqrMagnitude < .0001f) return;
+            var yaw = Quaternion.LookRotation(forward.normalized, Vector3.up);
+            authoredDeck.localPosition = yaw * authoredDeckPosition;
+            authoredDeck.localRotation = yaw * authoredDeckRotation;
         }
 
         IEnumerator AlignToCliffWhenBuilt(ClimbBackdropView cliff)
@@ -320,6 +422,12 @@ namespace SuperVision.CourseStart
                 return;
             }
             visualRoot = authoredRoot.gameObject;
+            authoredDeck = authoredRoot.Find("DYNO_WoodDeck_Center");
+            if (authoredDeck != null)
+            {
+                authoredDeckPosition = authoredDeck.localPosition;
+                authoredDeckRotation = authoredDeck.localRotation;
+            }
             grassInstances = visualRoot.GetComponentsInChildren<DYNOCameraGrassInstances>(true);
             floorTerrain = visualRoot.GetComponentInChildren<Terrain>(true);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
@@ -342,6 +450,20 @@ namespace SuperVision.CourseStart
                 sceneryRenderers.Add(renderer);
             foreach (var volume in visualRoot.GetComponentsInChildren<Volume>(true))
                 sceneryVolumes.Add(volume);
+            SeparateLightingFromScenery();
+        }
+
+        void SeparateLightingFromScenery()
+        {
+            // Hiding the forest halfway up the rope must not remove the light or
+            // global grade from the still-visible course, characters and sky.
+            lightingRoot = new GameObject("Forest lighting and grading");
+            lightingRoot.transform.SetParent(transform, false);
+            foreach (var light in visualRoot.GetComponentsInChildren<Light>(true))
+                light.transform.SetParent(lightingRoot.transform, true);
+            foreach (var volume in sceneryVolumes)
+                if (volume != null && volume.isGlobal)
+                    volume.transform.SetParent(lightingRoot.transform, true);
         }
 
         float FloorHeightAt(Vector3 worldPosition) => floorTerrain.SampleHeight(worldPosition) + floorTerrain.transform.position.y;
@@ -370,9 +492,8 @@ namespace SuperVision.CourseStart
                 panoramaMaterial.SetFloat("_SkyExposure", ascentSkybox.GetFloat("_Exposure"));
             }
             panoramaMaterial.SetFloat("_RotationDegrees", skybox.HasProperty("_Rotation") ? skybox.GetFloat("_Rotation") : 0);
-            // Preserve the authored Skybox/Panoramic values verbatim. This panorama is an
-            // EXR already imported in the project's display colour space; doubling the
-            // 0.5 tint here overexposes it on visionOS and shifts the forest yellow/white.
+            // Keep the authored tint and exposure. The ascent shader handles its
+            // Skybox/Panoramic HDR decoding and colour-space compensation separately.
             var tint = skybox.HasProperty("_Tint") ? skybox.GetColor("_Tint") : Color.white;
             panoramaMaterial.SetColor("_Tint", tint);
             panoramaMaterial.SetFloat("_Exposure", skybox.HasProperty("_Exposure") ? skybox.GetFloat("_Exposure") : 1);
@@ -491,13 +612,14 @@ namespace SuperVision.CourseStart
         {
             if (visualRoot == null) return;
             bool active = floorReveal > .001f || environmentReveal > .001f;
+            if (lightingRoot != null && lightingRoot.activeSelf != active) lightingRoot.SetActive(active);
             UpdateGrading(environmentReveal >= .999f);
-            if (grassInstances != null)
-                foreach (var grass in grassInstances) if (grass != null) grass.Visible = environmentReveal > .88f
-#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
-                    && !debugHideGrass
-#endif
-                    ;
+            if (!stagingFinalPresentation)
+            {
+                SetGrassVisible(environmentReveal > .88f);
+                SetSceneryVisible(environmentReveal > .88f);
+                SetVolumesVisible(environmentReveal >= .999f);
+            }
             if (visualRoot.activeSelf != active) visualRoot.SetActive(active);
             if (!active) return;
 
@@ -528,18 +650,49 @@ namespace SuperVision.CourseStart
 #endif
             }
 
-            bool showScenery = environmentReveal > .88f;
-            foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = showScenery
-#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
-                && (!debugHideTrees || !treeRenderers.Contains(renderer))
-#endif
-                ;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
             if (treeInstances != null) foreach (var trees in treeInstances) if (trees != null) trees.enabled = !debugHideTrees;
 #endif
+        }
+
+        bool CanShow(Renderer renderer)
+        {
+            if (renderer == null) return false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+            if (debugHideTrees && treeRenderers.Contains(renderer)) return false;
+#endif
+            return true;
+        }
+
+        void SetSceneryVisible(bool visible)
+        {
+            foreach (var renderer in sceneryRenderers) if (renderer != null) renderer.enabled = visible && CanShow(renderer);
+        }
+
+        void SetGrassVisible(bool visible)
+        {
+            if (grassInstances == null) return;
+            foreach (var grass in grassInstances) if (grass != null)
+            {
+                grass.Visible = visible && CanShowGrass();
+                grass.VisibleClusterLimit = -1;
+            }
+        }
+
+        bool CanShowGrass()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+            return !debugHideGrass;
+#else
+            return true;
+#endif
+        }
+
+        void SetVolumesVisible(bool visible)
+        {
             // Use the designer's grade only once fully immersed; mixed-space entry/exit
             // retains its existing colour path and camera settings are restored on teardown.
-            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = environmentReveal >= .999f;
+            foreach (var volume in sceneryVolumes) if (volume != null) volume.enabled = visible;
         }
 
         struct RenderState

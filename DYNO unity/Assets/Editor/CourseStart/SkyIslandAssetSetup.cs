@@ -53,30 +53,29 @@ public static class SkyIslandAssetSetup
         try
         {
             root.AddComponent<SuperVision.CourseStart.SkyIslandBackdrop>();
-            // Preserve the six authored placements; add one island in the open course-right sector.
-            // Vary apparent size as well as physical scale; avoid an evenly spaced ring.
-            // 0 degrees is course-forward, with the central hold corridor left clear.
-            // Balance the headset view: right medium island at +27 degrees; both
-            // large left-side islands farther away, preserving the front-left island scale; all other islands enlarged by 1.5x.
-            var angles = new[] { 30f, 27f, 142f, 213f, 236f, 314f, 90f };
-            var distances = new[] { 61f, 43f, 64f, 62f, 66f, 52f, 50f };
-            var heights = new[] { 12f, 2f, 6f, 15f, -12f, -4f, 6f };
-            var widths = new[] { 4.5f, 10.5f, 8.25f, 18f, 3.75f, 16f, 12f };
-            var yaws = new[] { 27f, 143f, -58f, 216f, 76f, -21f, -35f };
-            var models = new[] { 1, 3, 2, 1, 2, 3, 2 };
+            // Five irregularly spaced background islands. Keep stable placement IDs
+            // when removing the small rear-left (05) and overlapping front-right (01).
+            // 0 degrees is course-forward; 90 degrees is course-right.
+            var placementIds = new[] { 2, 3, 4, 6, 7 };
+            var angles = new[] { 27f, 142f, 213f, 314f, 90f };
+            var distances = new[] { 43f, 64f, 62f, 52f, 50f };
+            var heights = new[] { 2f, 6f, 15f, -4f, 4f }; // Right pointed island: 6m -> 4m.
+            var widths = new[] { 10.5f, 8.25f, 18f, 16f, 12f };
+            var yaws = new[] { 143f, -58f, 216f, -21f, -35f };
+            var models = new[] { 3, 2, 1, 3, 2 };
             for (int i = 0; i < angles.Length; i++)
             {
                 var prefab = Resources.Load<GameObject>("SkyIslands/Island_" + models[i].ToString("00"));
                 if (prefab == null) throw new InvalidOperationException("Bake all three island models first.");
                 var island = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform);
-                island.name = "Island_" + models[i].ToString("00") + "_" + (i + 1).ToString("00");
+                island.name = "Island_" + models[i].ToString("00") + "_" + placementIds[i].ToString("00");
                 float angle = angles[i] * Mathf.Deg2Rad;
                 island.transform.localPosition = new Vector3(Mathf.Sin(angle) * distances[i], heights[i], Mathf.Cos(angle) * distances[i]);
                 island.transform.localRotation = Quaternion.Euler(0, yaws[i], 0);
                 island.transform.localScale = Vector3.one * widths[i];
             }
             PrefabUtility.SaveAsPrefabAsset(root, path);
-            Debug.Log("SKY_ISLAND_LAYOUT_CREATED: 7 decorative islands with irregular spacing and varied sizes, no course/hold changes");
+            Debug.Log("SKY_ISLAND_LAYOUT_CREATED: 5 decorative islands with irregular spacing and varied sizes, no course/hold changes");
         }
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }

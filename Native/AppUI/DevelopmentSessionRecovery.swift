@@ -31,7 +31,22 @@ import UnityFramework
     private var open: ((String) -> Void)?
     private var close: ((String) -> Void)?
     private var dismissSpace: (() async -> Void)?
-    private struct SensorReadiness: Decodable { let immersiveReady: Bool; let headValid: Bool }
+    private struct SensorReadiness: Decodable {
+        struct Hand: Decodable {
+            let tracked: Bool
+            let skeletonAvailable: Bool
+            let wristValid: Bool
+            let knuckleValid: Bool
+            var usable: Bool { tracked && skeletonAvailable && wristValid && knuckleValid }
+        }
+        let immersiveReady: Bool
+        let providerRunning: Bool
+        let gameplayHandsReady: Bool?
+        let headValid: Bool
+        let left: Hand
+        let right: Hand
+        var hasUsableHand: Bool { providerRunning && gameplayHandsReady == true && (left.usable || right.usable) }
+    }
 
     func start(open: @escaping (String) -> Void, close: @escaping (String) -> Void,
                dismissSpace: @escaping () async -> Void) {
@@ -111,7 +126,10 @@ import UnityFramework
         var resumeRequested = false
         var completed = false
         defer {
-            if !completed, resumeRequested, generation == attempt { _ = suspendRetainedSession() }
+            if !completed && generation == attempt {
+                if resumeRequested { _ = suspendRetainedSession() }
+                else { ReachUnityTransport.configure(right: resumeRight, running: false) }
+            }
         }
         defer { resuming = false; endTransition() }
         await dismissSpace?()
@@ -125,19 +143,38 @@ import UnityFramework
         guard generation == attempt else { return }
         let openedAt = CACurrentMediaTime()
         let d = UserDefaults.standard
+        // The bridge stops XR Hands while a retained course is suspended. Start it
+        // before asking Unity to prepare the saved scene; otherwise command 3 can
+        // resume play one frame before the provider has produced a usable hand.
+        ReachUnityTransport.configure(right: resumeRight, running: true)
         d.set(11, forKey: "DYNO.Development.command")
+        var handReadySince: CFTimeInterval?
+        var lastReadiness = ""
         while CACurrentMediaTime() - openedAt < 10 {
             guard !Task.isCancelled, generation == attempt,
                   UIApplication.shared.applicationState != .background else { return }
             let (data, received) = ReachUnityTransport.readSensors()
             let sensor = try? JSONDecoder().decode(SensorReadiness.self, from: data)
             let fresh = Date().timeIntervalSince1970 - d.double(forKey: "DYNO.Development.updatedAt")
-            if received > openedAt, CACurrentMediaTime() - received < 0.25,
-               sensor?.immersiveReady == true, sensor?.headValid == true, fresh >= 0, fresh < 1,
+            let now = CACurrentMediaTime()
+            let sensorIsFresh = received > openedAt && now - received >= 0 && now - received < 0.25
+            let handReady = sensorIsFresh && sensor?.immersiveReady == true && sensor?.headValid == true &&
+                sensor?.hasUsableHand == true && fresh >= 0 && fresh < 1
+            let retained = DevelopmentRetainedSession.read()
+            let readiness = "fresh=\(sensorIsFresh) immersive=\(sensor?.immersiveReady == true) head=\(sensor?.headValid == true) provider=\(sensor?.providerRunning == true) gameHands=\(sensor?.gameplayHandsReady == true) hand=\(sensor?.hasUsableHand == true) poseReady=\(retained?.ready == true) generationMatches=\(retained?.matches(session: retainedID, generation: attempt) == true) heartbeat=\(fresh >= 0 && fresh < 1)"
+            if readiness != lastReadiness {
+                lastReadiness = readiness
+                print("[DevelopmentRecovery] resume waiting generation=\(attempt) \(readiness)")
+            }
+            if handReady {
+                if handReadySince == nil { handReadySince = now }
+            } else {
+                handReadySince = nil
+            }
+            if handReady, now - (handReadySince ?? now) >= 0.5,
                let state = DevelopmentRetainedSession.read(), state.matches(session: retainedID, generation: attempt) {
                 if state.acknowledges(session: retainedID, generation: attempt), !resumeRequested {
                     resumeRequested = true
-                    ReachUnityTransport.configure(right: resumeRight, running: true)
                     d.set(3, forKey: "DYNO.Development.command")
                 } else if resumeRequested, !state.suspended {
                     completed = true
@@ -151,7 +188,9 @@ import UnityFramework
             try? await Task.sleep(for: .milliseconds(50))
         }
         if d.integer(forKey: "DYNO.Development.command") == 11 { d.removeObject(forKey: "DYNO.Development.command") }
-        resumeError = "공간 추적 준비가 늦어지고 있어요. 게임은 일시정지 상태로 보관 중입니다."
+        ReachUnityTransport.configure(right: resumeRight, running: false)
+        print("[DevelopmentRecovery] resume timed out generation=\(attempt) last=\(lastReadiness)")
+        resumeError = "손과 공간 추적 준비가 늦어지고 있어요. 손을 시야에 둔 뒤 다시 이어해 주세요."
     }
     func beginTransition() -> Bool {
         guard !transition, !restoring else { return false }

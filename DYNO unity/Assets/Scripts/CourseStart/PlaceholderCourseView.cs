@@ -305,7 +305,9 @@ namespace SuperVision.CourseStart
                 float local = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(order * .64f, order * .64f + .36f, holdReveal));
                 if (Demo != DemoTerrain.None)
                 {
-                    hold.GetComponent<HoldFeedbackController>().SetPresentationAlpha(local);
+                    var feedback = hold.GetComponent<HoldFeedbackController>();
+                    feedback.SetPresentationAlpha(local);
+                    feedback.SetPresentationGrowth(Mathf.Lerp(.28f, 1, local));
                 }
                 hold.transform.localScale = Demo == DemoTerrain.None ? baseScale * Mathf.Lerp(.28f, 1, local) : baseScale;
                 // This is the first place a hold is ever returned to the camera-visible
@@ -360,6 +362,16 @@ namespace SuperVision.CourseStart
                 camera.clearFlags = environmentReveal > .001f ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
 #endif
             forestEnvironment?.SetEnvironmentReveal(environmentReveal);
+        }
+
+        /// <summary>Stages the first forest render behind the opaque entry veil.</summary>
+        public System.Collections.IEnumerator PrewarmEnvironmentPresentation()
+        {
+            if (forestEnvironment != null)
+                // This wrapper owns visionOS' native Skybox camera cutover. Passing
+                // it into the forest staging path keeps the prepared background
+                // visible once the opaque veil starts opening.
+                yield return forestEnvironment.PrewarmFinalPresentation(SetEnvironmentReveal);
         }
 
         /// <summary>

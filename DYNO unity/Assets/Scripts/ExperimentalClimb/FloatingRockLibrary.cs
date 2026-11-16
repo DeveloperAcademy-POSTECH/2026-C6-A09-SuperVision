@@ -38,6 +38,11 @@ namespace SuperVision.ExperimentalClimb
                 for (int vertex = 0; vertex < vertices.Length; vertex++)
                 {
                     Vector3 point = anchor + vertices[vertex];
+                    if(stage=="Approach")
+                    {
+                        float upper=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,FloatingDemoCourse.ApproachStoneRise,vertices[vertex].y));
+                        point+=FloatingDemoCourse.DepartureGripOffset*upper;
+                    }
                     if (vertex < bodyVertices) point.y = Mathf.Clamp(point.y, bottom, top);
                     positions.Add(point);
                 }
@@ -66,6 +71,13 @@ namespace SuperVision.ExperimentalClimb
             return (route[next-1].position.y + route[next].position.y) * .5f;
         }
 
+        public static void ApplyTutorialTiling(Renderer renderer)
+        {
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            block.SetFloat("_RockUVTiling", 4f);
+            renderer.SetPropertyBlock(block);
+        }
         public static void ApplyStone(Renderer renderer)
         {
             var stone = Resources.Load<Texture2D>("FloatingRocks/Stone");
@@ -73,6 +85,7 @@ namespace SuperVision.ExperimentalClimb
             var block = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(block);
             block.SetTexture("_BaseMap", stone);
+            // Restore the authored floating-stone scale; tutorial comparison is separate.
             block.SetFloat("_TextureTiling", 1f);
             block.SetFloat("_NormalStrength", 0f);
             renderer.SetPropertyBlock(block);

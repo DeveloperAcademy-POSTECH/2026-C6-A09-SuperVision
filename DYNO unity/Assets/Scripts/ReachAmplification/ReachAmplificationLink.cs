@@ -286,7 +286,7 @@ namespace SuperVision.ReachAmplification
         void UpdateTwoHandLimit(bool nowPaused)
         {
             SummitTopOut bar = nowPaused ? null : OfferedBar();
-            bool level = false; float limit = 0;
+            int level = 0; float limit = 0;
             if (bar != null)
             {
                 int healthy = 1 - PareticHand;
@@ -302,12 +302,16 @@ namespace SuperVision.ReachAmplification
                 // cap the paretic glove far below the bar and the glove could not come up.
                 else if ((unaffectedHolds || unaffectedDistance <= TwoHandLevelRange) && unaffected.tracked && unaffected.measurementPalmKnown)
                 {
-                    level = true;
+                    // The paretic hand has come up to the bar too: show it at the unaffected hand's
+                    // height so both reach the hold level. Otherwise only keep it from passing it.
+                    bool pareticAtBar = bar.Grips.Held(PareticHand) >= 0 ||
+                        (paretic.tracked && SegmentDistance(RealPareticContact(), a, b, out _) <= TwoHandRange);
+                    level = pareticAtBar ? 2 : 1;
                     // Same palm definition as the paretic input: wrist–middle knuckle midpoint.
                     limit = ToMeasurement(run.transform.TransformPoint(unaffected.measurementPalm)).y;
                 }
             }
-            RC_ReachAmpSetVerticalLimit(limit, level ? 1 : 0);
+            RC_ReachAmpSetVerticalLimit(limit, level);
             if (bar != TwoHandBar) { TwoHandBar = bar; nextHoldSync = 0; }
         }
 #endif
@@ -339,7 +343,12 @@ namespace SuperVision.ReachAmplification
             foreach(int n in eligible) {
                 // Use the final fitted CONTACT in the same moving course frame as acquisition.
                 var local=run.Layout[n].position-Vector3.up*run.Motor.Height+(run.Summit?.Offset??Vector3.zero);
-                var p=ToMeasurement(run.transform.TransformPoint(local));
+                var world=run.transform.TransformPoint(local);
+                var contact=run.Holds[n].GetComponent<OrientedHoldContact>();
+                if (run.Holds[n].UsesAuthoredVariant && contact!=null)
+                    world=contact.Surface!=null ? contact.Surface.FrontPoint(.5f)
+                        : contact.transform.TransformPoint(contact.LocalBounds.center);
+                var p=ToMeasurement(world);
                 centers[i*3]=p.x;centers[i*3+1]=p.y;centers[i*3+2]=p.z;radii[i]=HoldRadius;i++;
             }
             foreach(var world in pickupCentres) {

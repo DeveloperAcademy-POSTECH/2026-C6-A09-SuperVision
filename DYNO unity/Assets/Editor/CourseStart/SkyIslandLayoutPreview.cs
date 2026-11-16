@@ -11,6 +11,9 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
     PreviewRenderUtility preview;
     SkyIslandBackdrop backdrop;
     float ascent = 1f, yaw, pitch;
+    bool animate = true;
+    float motionTime;
+    double lastMotionUpdate;
     const string LayoutPath = "Assets/Resources/SkyIslands/Backdrop.prefab";
 
     [MenuItem("Tools/SuperVision/Sky Islands/Open layout preview")]
@@ -24,6 +27,7 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
         var root = Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(LayoutPath));
         preview.AddSingleGO(root);
         backdrop = root.GetComponent<SkyIslandBackdrop>();
+        lastMotionUpdate = EditorApplication.timeSinceStartup;
         var sky = preview.camera.gameObject.AddComponent<Skybox>();
         sky.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Environment360/M_PureSky_4k.mat");
         preview.camera.clearFlags = CameraClearFlags.Skybox;
@@ -44,6 +48,8 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
         ascent = EditorGUILayout.Slider("밧줄 상승 비율", ascent, 0, 1);
         yaw = EditorGUILayout.Slider("둘러보기 (좌우)", yaw, -180, 180);
         pitch = EditorGUILayout.Slider("둘러보기 (위아래)", pitch, -60, 60);
+        animate = EditorGUILayout.Toggle("상하 부유 재생", animate);
+        if (!animate) motionTime = EditorGUILayout.Slider("부유 시간 (초)", motionTime, 0, 60);
         using (new EditorGUILayout.HorizontalScope())
         {
             if (GUILayout.Button("배치 Prefab 열기")) AssetDatabase.OpenAsset(AssetDatabase.LoadAssetAtPath<GameObject>(LayoutPath));
@@ -65,6 +71,7 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
     void ConfigureCamera(float aspect)
     {
         backdrop.SetAscent(ascent);
+        backdrop.SetMotionTime(ascent > backdrop.revealStart ? motionTime : 0);
         preview.camera.aspect = aspect;
         preview.camera.transform.rotation = Quaternion.Euler(-pitch, yaw, 0);
     }
@@ -81,7 +88,23 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
     }
 
     void Cleanup() { if (preview != null) preview.Cleanup(); preview = null; backdrop = null; }
-    void OnDisable() => Cleanup();
+    void OnEnable() => EditorApplication.update += UpdateMotion;
+    void OnDisable()
+    {
+        EditorApplication.update -= UpdateMotion;
+        Cleanup();
+    }
+
+    void UpdateMotion()
+    {
+        double now = EditorApplication.timeSinceStartup;
+        if (animate && preview != null && ascent > backdrop.revealStart)
+        {
+            motionTime += (float)(now - lastMotionUpdate);
+            Repaint();
+        }
+        lastMotionUpdate = now;
+    }
 
     [MenuItem("Tools/SuperVision/Sky Islands/Verify and capture layout")]
     public static void VerifyAndCapture()
@@ -93,18 +116,20 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
         {
             var background = root.GetComponent<SkyIslandBackdrop>();
             var renderers = root.GetComponentsInChildren<Renderer>();
-            Require(root.transform.childCount == 7 && renderers.Length == 7, "Seven islands");
+            Require(root.transform.childCount == 5 && renderers.Length == 5, "Five islands");
             var rightIsland = root.transform.Find("Island_02_07");
-            Require(rightIsland != null && Vector3.Distance(rightIsland.localPosition, new Vector3(50, 6, 0)) < .001f,
-                "Additional island fills course-right at 90 degrees without following the head");
+            Require(rightIsland != null && Vector3.Distance(rightIsland.localPosition, new Vector3(50, 4, 0)) < .001f,
+                "Pointed right island lowered from 6m to 4m; course-right bearing unchanged");
             Require(Vector3.Distance(rightIsland.localScale, Vector3.one * 12) < .001f, "Right island width 12m");
-            string[] sizeNames = { "Island_01_01", "Island_03_02", "Island_02_03", "Island_01_04", "Island_02_05", "Island_03_06", "Island_02_07" };
-            float[] sizeWidths = { 4.5f, 10.5f, 8.25f, 18f, 3.75f, 16f, 12f };
+            Require(root.transform.Find("Island_01_01") == null && root.transform.Find("Island_02_05") == null,
+                "Overlapping front-right small island and rear-left small island removed");
+            string[] sizeNames = { "Island_03_02", "Island_02_03", "Island_01_04", "Island_03_06", "Island_02_07" };
+            float[] sizeWidths = { 10.5f, 8.25f, 18f, 16f, 12f };
             for (int i = 0; i < sizeNames.Length; i++)
             {
                 var island = root.transform.Find(sizeNames[i]);
                 Require(island != null && Vector3.Distance(island.localScale, Vector3.one * sizeWidths[i]) < .001f,
-                    "Requested scale, preserving front-left island: " + sizeNames[i]);
+                    "Original size of remaining island: " + sizeNames[i]);
             }
             var angles = new System.Collections.Generic.List<float>();
             var modelCounts = new int[3];
@@ -144,11 +169,10 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
                 minGap = Mathf.Min(minGap, gap); maxGap = Mathf.Max(maxGap, gap);
                 Require(gap <= 120, "Islands distributed around viewer");
             }
-            Require(minGap <= 30 && maxGap >= 70, "Clustered and open sectors instead of equal spacing");
-            // Keeping the largest front-left island unchanged while enlarging all others
-            // reduces the intended apparent-size ratio from 8.12 to approximately 5.42.
-            Require(maxWidth / minWidth >= 4 && maxApparent / minApparent >= 5.4f, "Strong physical and visible size variation");
-            Require(maxHeight - minHeight >= 20, "Varied elevations");
+            Require(maxGap - minGap >= 30, "Irregular spacing after removing the overlapping pair");
+            // Removing both smallest islands narrows the size range without resizing survivors.
+            Require(maxWidth / minWidth >= 2 && maxApparent / minApparent >= 2, "Physical and visible size variation");
+            Require(maxHeight - minHeight >= 15, "Varied elevations");
             foreach (int count in modelCounts) Require(count > 0, "All supplied models represented");
             Require(root.GetComponentsInChildren<Collider>(true).Length == 0, "No colliders");
             var depthShader = Resources.Load<Shader>("SkyIslandDepth");
@@ -191,8 +215,9 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
             background.SetAscent(0);
             foreach (var r in root.GetComponentsInChildren<Renderer>()) Require(!r.enabled, "Reset hides colour and depth");
             Require(root.GetComponentsInChildren<Renderer>().Length == renderers.Length * 2, "Repeated fades do not add renderers");
+            VerifyBobbing(background);
             foreach (var scene in EditorBuildSettings.scenes) Require(!scene.path.Contains("SkyIsland"), "No preview scene in builds");
-            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 7 islands, additional course-right island, irregular 360 spacing, scale/apparent-size/height variation, safe distance/dome bounds, all 3 models, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
+            Debug.Log("SKY_ISLAND_LAYOUT_PASS: 5 islands, two small islands removed, pointed course-right island lowered 2m, irregular 360 spacing, scale/apparent-size/height variation, safe distance/dome bounds, all 3 models, no colliders, forest/mid/full/reset fade, shared materials, stable instances, no build-scene changes, depth shader/queues/mesh/hidden/reset/fade/full checks");
         }
         finally { DestroyImmediate(root); }
         var window = CreateInstance<SkyIslandLayoutPreview>();
@@ -211,6 +236,55 @@ public sealed class SkyIslandLayoutPreview : EditorWindow
     static void Require(bool success, string description)
     {
         if (!success) throw new InvalidOperationException("SKY_ISLAND_FAIL: " + description);
+    }
+
+    static void VerifyBobbing(SkyIslandBackdrop background)
+    {
+        var root = background.transform;
+        var origins = new Vector3[root.childCount];
+        var rotations = new Quaternion[root.childCount];
+        var scales = new Vector3[root.childCount];
+        for (int i = 0; i < root.childCount; i++)
+        {
+            origins[i] = root.GetChild(i).localPosition;
+            rotations[i] = root.GetChild(i).localRotation;
+            scales[i] = root.GetChild(i).localScale;
+        }
+        background.SetAscent(1);
+        bool differentPhases = false;
+        var minimum = new float[root.childCount];
+        var maximum = new float[root.childCount];
+        // Sample two minutes: bounded motion in both directions, no positional drift.
+        for (int tick = 0; tick <= 1200; tick++)
+        {
+            background.SetMotionTime(tick * .1f);
+            float firstOffset = root.GetChild(0).localPosition.y - origins[0].y;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var island = root.GetChild(i);
+                var delta = island.localPosition - origins[i];
+                Require(Mathf.Abs(delta.x) < .0001f && Mathf.Abs(delta.z) < .0001f,
+                    "Bobbing preserves horizontal layout");
+                Require(Mathf.Abs(delta.y) <= background.bobAmplitude + .0001f, "Bounded bob height");
+                Require(island.localRotation == rotations[i] && island.localScale == scales[i],
+                    "Bobbing preserves rotation and scale");
+                minimum[i] = Mathf.Min(minimum[i], delta.y);
+                maximum[i] = Mathf.Max(maximum[i], delta.y);
+                differentPhases |= Mathf.Abs(delta.y - firstOffset) > .1f;
+            }
+        }
+        Require(differentPhases, "Independent island rhythms");
+        for (int i = 0; i < root.childCount; i++)
+            Require(minimum[i] < -.5f && maximum[i] > .5f, "Every island rises and falls");
+        background.SetAscent(0);
+        for (int i = 0; i < root.childCount; i++)
+            Require(root.GetChild(i).localPosition == origins[i], "Hiding restores authored positions");
+        background.SetMotionTime(23);
+        var sample = root.GetChild(0).localPosition;
+        background.SetMotionTime(23);
+        Require(root.GetChild(0).localPosition == sample, "Sampling does not accumulate displacement");
+        background.SetAscent(0);
+        Debug.Log("SKY_ISLAND_BOB_PASS: 5 independent vertical rhythms, two-minute bounds, unchanged XZ/scale/rotation, hide reset, no drift");
     }
 }
 #endif

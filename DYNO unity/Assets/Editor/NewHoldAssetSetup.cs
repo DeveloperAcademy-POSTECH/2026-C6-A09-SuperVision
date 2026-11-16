@@ -56,6 +56,24 @@ public static class NewHoldAssetSetup
             }
             finally{PrefabUtility.UnloadPrefabContents(root);}
         }
+        Directory.CreateDirectory("Assets/Resources/NewHoldModels/Basic");
+        Directory.CreateDirectory("Assets/Resources/NewHoldModels/Cross");
+        AssetDatabase.Refresh();
+        foreach (string name in Names.Take(6))
+        {
+            var root = PrefabUtility.LoadPrefabContents(Prefabs+name+".prefab");
+            try
+            {
+                var visual = root.transform.Find("Visual");
+                var model = UnityEngine.Object.Instantiate(visual.gameObject);
+                model.name = name;
+                model.AddComponent<HoldModelVariant>().cross = name == "Hold06_Cross";
+                string group = name == "Hold06_Cross" ? "Cross" : "Basic";
+                PrefabUtility.SaveAsPrefabAsset(model,"Assets/Resources/NewHoldModels/"+group+"/"+name+".prefab");
+                UnityEngine.Object.DestroyImmediate(model);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
         AssetDatabase.SaveAssets();
     }
     static Bounds BoundsOf(GameObject model)

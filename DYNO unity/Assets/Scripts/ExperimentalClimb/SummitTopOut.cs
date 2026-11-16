@@ -73,6 +73,7 @@ namespace SuperVision.ExperimentalClimb
         bool Pulling(ClimbMotion m)=>m.valid&&m.delta.magnitude>0&&m.downSpeed>=settings.minimumPullSpeed&&-m.delta.y/m.delta.magnitude>=settings.minimumDownFraction;
         // The local demo has an assistive floor. Both long holds border a landable deck.
         public bool JumpEnabled { get; set; }
+        public bool JumpOnly { get; set; }
         public bool LaunchPastHolds { get; set; }
         public float HeadHeight { get; set; }
         // HMD/center-eye proxy, not a measured shoulder joint. All distances are metres.
@@ -243,7 +244,7 @@ namespace SuperVision.ExperimentalClimb
             // Common movement, never the sum. A stationary hand cannot earn bilateral rise.
             Pull+=Mathf.Min(-moves[0].delta.y,-moves[1].delta.y);
             Offset=Vector3.down*Pull;
-            if(Point(.5f).y<=ChestHeight){Phase=LaunchPastHolds?Stage.Landed:Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
+            if(!JumpOnly && Point(.5f).y<=ChestHeight){Phase=LaunchPastHolds?Stage.Landed:Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
         }
     }
 }

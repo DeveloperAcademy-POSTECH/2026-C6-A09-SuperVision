@@ -48,6 +48,8 @@ namespace SuperVision.Climbing
         [Tooltip("Small spin around the visible front face. It never turns a hold sideways.")]
         [SerializeField, Range(0f, 35f)] private float frontFaceRotationVariation = 18f;
 
+        public bool AllowCrossVariant { get; set; }
+        public bool IsCrossHold { get; private set; }
         private Transform generatedModelRoot;
         private bool customGrabColliderWarningIssued;
 
@@ -97,8 +99,13 @@ namespace SuperVision.Climbing
             GameObject modelPrefab = modelLibrary != null
                 ? modelLibrary.GetVariant(holdId)
                 : HoldModelLibrary.GetResourceVariant(holdId);
-            if (modelPrefab == null)
-                return;
+            int variantHash = 17;
+            foreach (char c in holdId) variantHash = unchecked(variantHash * 31 + c);
+            if (AllowCrossVariant && (variantHash & 0x7fffffff) % 7 == 0)
+                modelPrefab = Resources.Load<GameObject>("NewHoldModels/Cross/Hold06_Cross");
+            if (modelPrefab == null) return;
+            var authored = modelPrefab.GetComponent<HoldModelVariant>();
+            IsCrossHold = authored != null && authored.cross;
 
             Transform visual = transform.Find("Visual");
             if (visual == null)
@@ -122,7 +129,7 @@ namespace SuperVision.Climbing
             GameObject orientationRoot = new GameObject("ModelOrientation_Runtime");
             Transform modelOrientation = orientationRoot.transform;
             modelOrientation.SetParent(generatedModelRoot, false);
-            modelOrientation.localRotation = Quaternion.Euler(modelFrontAxisCorrection +
+            modelOrientation.localRotation = Quaternion.Euler((authored != null ? Vector3.zero : modelFrontAxisCorrection) +
                 new Vector3(0f, 0f, GetFrontFaceRotation()));
             Instantiate(modelPrefab, modelOrientation, false);
 

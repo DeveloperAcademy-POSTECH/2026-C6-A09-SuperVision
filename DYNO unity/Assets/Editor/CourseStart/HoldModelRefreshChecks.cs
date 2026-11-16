@@ -14,6 +14,7 @@ public static class HoldModelRefreshChecks
 {
     const string Key = "DYNO.HoldModelRefreshChecks";
     static double started;
+    static int fittedFrame = -1;
     static HoldModelRefreshChecks() { if (SessionState.GetBool(Key, false)) Attach(); }
     static void Attach() { started = EditorApplication.timeSinceStartup; EditorApplication.update += Tick; }
 
@@ -46,10 +47,12 @@ public static class HoldModelRefreshChecks
                 return;
             }
             if (!run.VisualsFitted) return;
+            if (fittedFrame < 0) { fittedFrame = Time.frameCount; return; }
+            if (Time.frameCount <= fittedFrame + 1) return;
             var variants = new HashSet<string>();
             foreach (var hold in run.Holds)
             {
-                var model = hold.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name.StartsWith("Hold0") && t.name.EndsWith("(Clone)"));
+                var model = hold.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name.StartsWith("Hold") && t.name.EndsWith("(Clone)"));
                 Check(model != null, "Team prefab instantiates an ordinary model");
                 variants.Add(model.name.Replace("(Clone)", ""));
                 var contact = hold.GetComponent<OrientedHoldContact>();
@@ -58,7 +61,11 @@ public static class HoldModelRefreshChecks
                     .Where(r => r.enabled && !(r is ParticleSystemRenderer)).ToArray();
                 var bounds = renderers[0].bounds;
                 foreach (var renderer in renderers.Skip(1)) bounds.Encapsulate(renderer.bounds);
-                Check(Mathf.Abs(Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z)) - ExperimentalClimbRun.HoldVisualSize) < .001f, "12cm fitted visual");
+                // Live feedback deforms the rendered surface slightly around the fitted size.
+                float visualSize = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
+                float approachScale = hold.GetComponent<HoldFeedbackController>().ApproachScale;
+                Check(Mathf.Abs(visualSize - ExperimentalClimbRun.HoldVisualSize * approachScale) < .003f,
+                    "Nominal 12cm visual with approach animation");
                 var center = run.transform.InverseTransformPoint(contact.transform.TransformPoint(contact.LocalBounds.center));
                 Check(run.Distance(run.Holds.IndexOf(hold), center) < .00001f, "Model center is reachable");
                 var outside = contact.LocalBounds.max + Vector3.one;
@@ -79,9 +86,9 @@ public static class HoldModelRefreshChecks
                 hold.GetComponent<HoldFeedbackController>().SetState(HoldFeedbackState.Holding);
                 hold.GetComponent<HoldFeedbackController>().ResetFeedback();
             }
-            Check(variants.SetEquals(new[] { "Hold01", "Hold02", "Hold03", "Hold04" }), "All four variants exercised; no long hold in pool");
+            Check(variants.IsSubsetOf(new[] { "Hold01", "Hold02", "Hold03", "Hold04", "Hold07", "Hold08", "Hold09", "Hold10", "Hold11" }) && variants.Count > 4, "Old and new basic variants exercised; no cross/large in basic pool");
             ChalkFeedbackChecks.Verify(run);
-            Debug.Log("HOLD_MODEL_REFRESH_PASS holds=" + run.Count + " variants=4 size/contact/outside/touch/fist/pull/feedback/chalk");
+            Debug.Log("HOLD_MODEL_REFRESH_PASS holds=" + run.Count + " variants=" + variants.Count + " size/contact/outside/touch/fist/pull/feedback/chalk");
             Finish(0);
         }
         catch (Exception error) { Debug.LogException(error); Finish(1); }

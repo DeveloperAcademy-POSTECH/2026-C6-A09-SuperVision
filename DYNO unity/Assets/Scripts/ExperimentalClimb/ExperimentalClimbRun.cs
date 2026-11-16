@@ -132,6 +132,7 @@ namespace SuperVision.ExperimentalClimb
                 var restriction = hand==0 ? HoldHand.Left : hand==1 ? HoldHand.Right : HoldHand.Either;
                 var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",restriction);
                 if(hold==null)throw new InvalidOperationException("Team hold spawn failed");
+                hold.AllowCrossVariant = layout is FloatingDemoCourse crossRoute && crossRoute.MainCourse && hand < 0 && !crossRoute.Purple(i) && i > 1 && i < Layout.Count - 2;
                 Holds.Add(hold);
                 var reaction = hold.GetComponent<HoldFeedbackController>();
                 reaction.ConfigureDustFrame(movingRoot);
@@ -204,6 +205,7 @@ namespace SuperVision.ExperimentalClimb
         }
         public void ResetStageStart()
         {
+            crossJumps?.Suspend();
             Motor.ResetToCheckpoint();
             Tutorial?.ResetToCheckpoint(); approachingSummit?.ResetToCheckpoint();
             Summit=null; launcherEngaged=false;
@@ -223,6 +225,7 @@ namespace SuperVision.ExperimentalClimb
             // Reset history on both edges: no paused motion or stale velocity earns rise.
             Rope?.StoneRun?.SetPaused(paused || Rope.Phase!=DemoRopeTraverse.Stage.ApproachStone);
             Rope?.MainRun?.SetPaused(paused || Rope.Phase != DemoRopeTraverse.Stage.Main);
+            crossJumps?.Suspend();
             Motor?.Suspend();AvailableSummit?.Suspend(); Tutorial?.Suspend(); Rope?.ResetGrip();
             summitBackdrop?.ShowCharge(null,null);
             RefreshFeedback();
@@ -254,7 +257,7 @@ namespace SuperVision.ExperimentalClimb
                 if(found && bounds.size.magnitude>.001f)
                 {
                     float size=Mathf.Max(bounds.size.x,Mathf.Max(bounds.size.y,bounds.size.z));
-                    hold.transform.localScale*=HoldVisualSize/size;
+                    hold.transform.localScale*=(hold.IsCrossHold ? .6f : HoldVisualSize)/size;
                 }
             }
             for(int i=0;i<Holds.Count;i++) {
@@ -275,10 +278,13 @@ namespace SuperVision.ExperimentalClimb
                     MinimumSummitHeight=Mathf.Max(MinimumSummitHeight,top+gripSettings.contactPadding+SummitHoldClearance);
                 }
             }
+            crossJumps = gameObject.AddComponent<CrossHoldJumps>();
+            crossJumps.Initialize(this, gripSettings);
             Physics.SyncTransforms();
             VisualsFitted = true;
             RefreshFeedback();
         }
+        CrossHoldJumps crossJumps;
         void LateUpdate()
         {
             if(Motor==null || IsPaused || completionSent)return;
@@ -288,6 +294,7 @@ namespace SuperVision.ExperimentalClimb
             double now=Time.realtimeSinceStartupAsDouble;
             var head=Camera.main;
             float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;
+            if(crossJumps != null && crossJumps.Step(left,right,now,headHeight,Time.unscaledDeltaTime)) return;
             if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < FloatingDemoCourse.JumpDeck + .25f))
             {
                 Tutorial.HeadHeight=headHeight; Tutorial.EstimatedShoulderDrop=estimatedShoulderDrop;

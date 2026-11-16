@@ -10,12 +10,12 @@ The compact capsule measures 7.672 × 2.8 cm (137 × 50 layout units).
 Width reserves 18-unit end margins, a 16-unit icon slot, two 10-unit gaps,
 a 1-unit divider and 64 units for the maximum timer `00:00`; shorter times
 remain centered in that slot without resizing the capsule.
-Its center is 4 cm toward the forearm, 6.5 cm toward the thumb side, and
-1.5 cm off the palm side of the wrist. Position uses anatomical axes rather than
+Its center is 4 cm toward the forearm, 6.5 cm toward the little-finger side, and
+1.5 cm off the back side of the wrist. Position uses anatomical axes rather than
 the display's tilt-clamped orientation or fixed screen-side offsets.
 On device the display frame is read from the final visible glove bones, after
 amplification and authored-rig retargeting. The HUD updates in LateUpdate after the
-glove presenter. Raw hand joints still decide whether the palm-facing gesture is
+glove presenter. Raw hand joints still decide whether the back-facing gesture is
 valid; rendered coordinates never feed measurement/grip data. A hidden glove
 does not fall back to a capsule at the unamplified wrist. Explicit HUD preview
 continues to use its independent synthetic wrist fixture.
@@ -27,10 +27,24 @@ endpoints. Confirm apparent thickness against the system hand menu on device;
 the 2.8 cm thickness is a tuning value, not a measured system UI dimension.
 
 The palm normal is `Cross(index - little, middle - wrist)` multiplied by
-+1 for left, −1 for right in Unity coordinates. Palm-facing activation is now
-intentional; replay and checks use palm anatomy (index above little when fingers
-point inward). Both acquisition and retention reject the back-facing pose.
-The 0.35-second pose/tracking-loss grace period still applies before hiding.
++1 for left, −1 for right in Unity coordinates. Activation uses its opposite:
+back of hand toward viewer, fingers inward (left toward 3 o'clock, right toward
+9 o'clock). Replay/check fixtures put the index below the little finger in this
+pose. Both acquisition and retention reject the palm-facing pose. Acquisition
+requires both the back normal and inward finger direction within 35 degrees of
+their targets (dot > cos 35°); retention allows 45 degrees (dot > cos 45°).
+The previous 63/66-degree thresholds still overlapped climbing poses on device,
+so both were narrowed. The head-to-wrist cone and distance limits are unchanged.
+A 0.35-second pose-loss grace keeps the frozen capsule interactive for both pinch
+and opposite-glove touch while tracked joints and the visible glove remain valid.
+Actual missing tracking/hidden gloves hide it, rather than leave a visible dead
+button. Samples older than 150 ms also hide it.
+Every entry into Paused blocks both hands from reopening the HUD until each hand
+independently supplies a tracked sample outside the retained call pose. A patient
+can rearm either hand alone; there is no requirement to move both hands. Leaving
+the pose while the pause menu is open counts. Tracking loss does not count as a
+release. After release the original 0.15-second acquisition still applies. New
+game visits clear this gate. The regular pose-loss grace remains 0.35 seconds.
 
 Numbers and pause bars use opaque white ink in their interiors, with alpha only
 for antialiased edges. Both use HDR brightness 4 to compensate for the forest's
@@ -46,6 +60,23 @@ high-resolution legacy-font fallback. Atlas pixels consume 512 KiB, about 683 Ki
 including mipmaps; PNG/driver overhead is additional. This is not a measured
 frame-time guarantee and must be profiled on device. Native font rendering does
 not provide VoiceOver semantics for the Unity surface.
+
+## Input refinement — 2026-11-16
+
+Both hands now use the back-facing pose, little-finger-side anchor and 8 mm pinch
+padding. Direct touch uses a swept contact volume instead of a single front plane.
+Pose grace preserves both input paths; actual tracking loss hides the capsule.
+Acquisition/retention are narrowed to 35/45 degrees for both anatomical axes, and
+each hand must leave the call pose once after a pause before it can call the HUD again.
+Regression checks cover both angle thresholds, retained pause poses, tracking-loss
+rejection, independent left/right rearming, and repeated pause cycles.
+
+Validation: Unity Editor posture, rendered-glove, contact, pinch, proximity and
+shader checks passed (354 assertions); player C# compilation passed with two
+pre-existing unused-field warnings in ReachSpatialProgress. Full Unity export,
+Xcode/device build and physical gesture conflict testing are not included.
+System Home/Control Center gesture interception still needs device verification;
+a wider app hit area cannot override system input handling.
 
 ## Build
 
@@ -95,16 +126,16 @@ Enter the forest using the normal development launcher. The fixture is visible
 even before the diorama touch, so physical hands are unnecessary.
 
 The replay runs after the forest is ready, even during diorama touch waiting:
-0–5 seconds left palm toward viewer, 5–7 seconds left back toward viewer, 7–8 seconds lost
+0–5 seconds left back toward viewer, 5–7 seconds left palm toward viewer, 7–8 seconds lost
 tracking, 8–13 seconds right watch pose, 13–16 seconds lost tracking, then repeats.
 A cyan dot marks the moving synthetic wrist. The same four-joint geometry and
 WatchPose gate used by real hand samples decide visibility and position; there is
 no forced-visible shortcut. Console LEFT/RIGHT stage messages identify the hand;
 the capsule uses the production numeric layout without a TEST label.
 The synthetic joints also roll ±25 degrees and tilt ±20 degrees. The capsule
-follows the hand's reading axis and palm normal with smoothed rotation; its
+follows the hand's reading axis and back normal with smoothed rotation; its
 obliqueness to the viewer is limited to 50 degrees for readability. During the
-tracking-loss grace period both position and rotation freeze.
+pose-loss grace period both position and rotation freeze; physical tracking loss hides it.
 
 Click a visible capsule with the simulator spatial interaction tool. This calls
 the real controller pause command (4), opens the actual SwiftUI pause menu, and
@@ -127,34 +158,44 @@ click the capsule in the Game view.
 ## Physical-device acceptance checks
 
 1. Start climbing. Both hands lowered: no wrist capsule, empty central panel, or old timer.
-2. Right hand palm faces the viewer, fingers roughly left: capsule appears beside
-   the wrist after about 0.15 s. Repeat with left hand, fingers roughly right.
-3. Back facing the viewer, or hands reaching up: capsule should stay hidden.
+2. Right hand back faces the viewer, fingers roughly left: capsule appears beside
+   the little-finger side of the wrist after about 0.15 s. Repeat with left hand, fingers roughly right.
+3. Palm facing the viewer, or hands reaching up: capsule should stay hidden.
 4. Look at the capsule and pinch once with either hand, including the displaying
    hand: the existing pause menu opens through controller command 4. There is no
-   hold-to-confirm requirement. Looking elsewhere while pinching must not pause.
+   hold-to-confirm requirement. The invisible pinch hit area extends 8 mm beyond
+   the capsule outline; looking outside that area while pinching must not pause.
    Alternatively, approach the front of the capsule with any fingertip of the
    opposite rendered glove and touch it: the same pause command/menu opens without
    pinch or dwell. This uses final glove bones, including affected-hand amplification.
-   The fingertip must approach from at least 18 mm in front and cross a 6 mm contact
-   plane; a 4 mm lateral allowance follows the rounded capsule outline. It tests
-   the swept segment so fast contacts between frames count. Initial overlap,
-   back-side approaches, hidden gloves, stale samples (>100 ms), tracking jumps
-   (>15 cm/sample), and the capsule moving over a stationary finger do not activate.
-   The displaying hand cannot directly press its own capsule. All touch state
-   resets on hide, hand switch and pose-loss grace. Existing one-hand gaze/pinch
-   remains available; direct touch does not become a requirement.
+   Contact uses a rounded volume with 8 mm lateral allowance and 20 mm depth,
+   centered 2 mm in front of the face (front 12 mm, rear 8 mm at the middle).
+   Front and side entries count without an 18 mm run-up. Swept segments catch fast
+   contacts, including lateral movement across the whole capsule between frames.
+   Initial overlap, rear approaches, hidden gloves, stale samples (>100 ms),
+   tracking jumps (>15 cm/sample), and a stationary fingertip swept over by the
+   capsule do not activate. Release at least 3 mm outside the contact volume
+   before pressing again; contact jitter must not repeat.
+   The displaying hand cannot directly press its own capsule. State resets on
+   hide and hand switch; small pose changes keep the frozen capsule interactive
+   during the 0.35 s grace. One-hand gaze/pinch remains available.
    Opposite-glove fingertips within 6 cm of the front softly brighten the capsule
-   surface and rim (strongest near the 6 mm contact plane). A 12 mm lateral fade
-   follows the rounded contact outline. The nearest finger controls intensity;
-   rear-side fingers do not highlight. Intensity eases in/out at 14/s and resets
-   on hide, hand switch or pose loss. This is proximity guidance, not gaze hover,
-   and changes neither the timer fill nor the press acceptance rules.
-5. Resume: the timer reflects the same game remaining time. At 100%, tint covers
+   surface and rim, strongest near the front of the contact volume. A 12 mm lateral
+   fade follows the rounded contact outline. Guidance continues through the volume,
+   but fingers beyond its rear boundary do not highlight. Intensity eases at 14/s.
+   This is proximity guidance, not gaze hover; it does not change the timer fill.
+5. Pause and resume while keeping the call pose: the capsule must not reopen.
+   Move one tracked hand outside the call pose and bring it back: only that hand
+   needs to move, and the capsule appears after the normal 0.15 s acquisition.
+   Repeat for each hand; also verify that lowering the hand while the pause menu
+   is open counts, whereas briefly losing tracking alone does not.
+   The timer reflects the same game remaining time. At 100%, tint covers
    the whole capsule including its rounded ends; at half, only the leading half
    is colored; at zero, only the neutral surface remains.
-6. Lower the hand or obscure tracking: capsule disappears after a 0.35 s grace
-   period. System interruption, title, results, and pause hide it immediately.
+6. Turn the wrist slightly while selecting: the capsule freezes and remains
+   interactive for up to 0.35 s if tracking is valid. Lowering the hand beyond
+   that grace hides it. Obscured tracking, hidden gloves, system interruption,
+   title, results, and pause hide it without a pose grace.
 7. Check glove overlap, text contrast in bright forest scenes, and pose comfort
    on both hands. Pose dot thresholds and placement are engineering starting
    values and require device testing, especially the anatomical palm normal.

@@ -28,6 +28,7 @@ namespace SuperVision.CourseStart
         Vector3 pedestalScale, pedestalPosition, pivot, miniatureBase, flightPosition, flightScale;
         public float floatAmplitude = .012f, floatPeriodSeconds = 2.8f;
         public float gazeConeDegrees = 12f, gazeDwellSeconds = .35f, gazeRepeatPauseSeconds = 1.5f;
+        float emergenceDepth;
         float age, turnAge, floatingAge, lookingAge, gazeRepeatRemaining;
         bool turning, handNearPreviously, departurePending, disposed;
         float departureAt;
@@ -56,7 +57,13 @@ namespace SuperVision.CourseStart
             rockMaterial=new Material(course.Backdrop.GetComponent<MeshRenderer>().sharedMaterial);
             rockMaterial.SetFloat("_Reveal",1.1f);rockMaterial.SetFloat("_Opacity",0);rockMaterial.SetFloat("_ZWrite",0);
             rockMaterial.renderQueue=3000;
-            rock.gameObject.AddComponent<MeshRenderer>().sharedMaterial=rockMaterial;
+            var rockRenderer=rock.gameObject.AddComponent<MeshRenderer>();
+            rockRenderer.sharedMaterial=rockMaterial;
+            FloatingRockLibrary.ApplyTutorialTiling(rockRenderer);
+            // The visual uses the new clipped mesh, starts half-size below ground,
+            // and hands over to the unchanged live geometry only at full size.
+            emergenceDepth=Mathf.Max(.1f,(bounds.max.y-pivot.y)*finalRockScale.y*.5f)+.03f;
+            rockMaterial.SetFloat("_IntroGroundY",(finalRockPosition+finalRockRotation*Vector3.Scale(pivot,finalRockScale)).y);
             rock.SetPositionAndRotation(pedestalPosition,finalRockRotation);
             rock.localScale=Vector3.Scale(finalRockScale,pedestalScale);
             rock.gameObject.SetActive(false);
@@ -65,7 +72,7 @@ namespace SuperVision.CourseStart
             presentation=gameObject.AddComponent<DioramaEntryPresentation>();
             presentation.Initialize(map);
             var sound=new GameObject("Diorama floating hum");sound.transform.SetParent(transform,false);
-            hum=sound.AddComponent<DioramaFloatingHum>();hum.Initialize(map.transform);
+            hum=sound.AddComponent<DioramaFloatingHum>();hum.Initialize(map.transform);presentation.BindPulseClock(hum);
             SetMiniature(0,0.001f);
             course.SetCliffReveal(0);course.SetHoldReveal(0);
             CurrentStage=Stage.Arriving;
@@ -95,14 +102,17 @@ namespace SuperVision.CourseStart
         static bool Fresh(ClimbHandFrame hand,double now) => hand.tracked && now>=hand.sourceTime && now-hand.sourceTime<=.12;
         float Distance(ClimbHandFrame hand,double now)
         {
-            if(!Fresh(hand,now))return float.PositiveInfinity;
-            Vector3 local=map.transform.InverseTransformPoint(course.ClimbRun.transform.TransformPoint(hand.contact));
-            var bounds=map.ModelBounds;
-            // The model's stable bounds, not its pulsing colours or an oversized invisible button.
-            return Vector3.Distance(map.transform.TransformPoint(bounds.ClosestPoint(local)),course.ClimbRun.transform.TransformPoint(hand.contact));
+            return DistanceToModel(hand,now,course.ClimbRun.transform,map);
+        }
+        public static float DistanceToModel(ClimbHandFrame hand,double now,Transform handSpace,MountainMapSceneView sceneMap)
+        {
+            if(!Fresh(hand,now) || sceneMap==null)return float.PositiveInfinity;
+            Vector3 world=handSpace.TransformPoint(hand.contact);
+            Vector3 local=sceneMap.transform.InverseTransformPoint(world);
+            return Vector3.Distance(sceneMap.transform.TransformPoint(sceneMap.ModelBounds.ClosestPoint(local)),world);
         }
         void Next(Stage next) {CurrentStage=next;age=0;hum?.SetFloating(next==Stage.Arriving || next==Stage.WaitingForTouch);presentation?.SetWaiting(next==Stage.WaitingForTouch);}
-        static float Ease(float t) {t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
+        public static float Ease(float t) {t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
         {
             if(disposed || Complete)return;
@@ -179,13 +189,12 @@ namespace SuperVision.CourseStart
             {
                 float t=Ease(age/ShrinkSeconds);
                 SetRockScale(Vector3.Lerp(pedestalScale,Vector3.one*.004f,t));
-                if(age>=ShrinkSeconds){rock.gameObject.SetActive(true);Next(Stage.Growing);}
+                if(age>=ShrinkSeconds){SetRockEmergence(0);rock.gameObject.SetActive(true);Next(Stage.Growing);}
                 return;
             }
             if(CurrentStage==Stage.Growing)
             {
-                float t=Ease(Mathf.Max(0,age-.08f)/GrowthSeconds);
-                SetRockScale(Vector3.Lerp(Vector3.one*.004f,Vector3.one,t));
+                SetRockEmergence(Mathf.Max(0,age-.08f)/GrowthSeconds);
                 if(age>=GrowthSeconds+.08f)
                 {
                     // Exact same mesh, transform and shader: the replacement occurs in one frame.
@@ -206,6 +215,14 @@ namespace SuperVision.CourseStart
                     RestoreMap();Next(Stage.Finished);
                 }
             }
+        }
+        void SetRockEmergence(float progress)
+        {
+            float t=Mathf.Clamp01(progress);
+            // Rise first, then increasingly expand; both ease to an exact final pose.
+            float size=Mathf.Lerp(.5f,1, Ease(t*t));
+            SetRockScale(Vector3.one*size);
+            rock.position-=Vector3.up*(emergenceDepth*(1-Ease(t)));
         }
         void SetRockScale(Vector3 scale)
         {

@@ -156,9 +156,79 @@ namespace SuperVision.ExperimentalClimb
             if(SuperVision.ReachAmplification.ReachAmplificationLink.DebugBuild())gameObject.AddComponent<HoldContactDiagnostic>().Run=this;
             RefreshFeedback();
         }
+        // Walks from the gap's opening straight back, keeping the item a clearance away from
+        // every rock triangle, and returns the deepest spot reached. It may slide up or down
+        // within the gap to follow it. False when the opening itself is blocked.
+        static bool DeepestFreeSpot(Vector3[] vertices,int[] triangles,Vector3 entry,float maxDepth,float minY,float maxY,out Vector3 spot)
+        {
+            spot=entry;
+            float radius=FloatingDemoCourse.PickupDiameter*.5f+FloatingDemoCourse.PickupClearance;
+            float endZ=entry.z+FloatingDemoCourse.PickupEntryForward+maxDepth;
+            var low=new Vector3(entry.x-radius,minY-radius,entry.z-radius);
+            var high=new Vector3(entry.x+radius,maxY+radius,endZ+radius);
+            var near=new List<int>();
+            for(int i=0;i+2<triangles.Length;i+=3)
+            {
+                Vector3 a=vertices[triangles[i]],b=vertices[triangles[i+1]],c=vertices[triangles[i+2]];
+                if(Mathf.Max(a.x,Mathf.Max(b.x,c.x))<low.x || Mathf.Min(a.x,Mathf.Min(b.x,c.x))>high.x ||
+                   Mathf.Max(a.y,Mathf.Max(b.y,c.y))<low.y || Mathf.Min(a.y,Mathf.Min(b.y,c.y))>high.y ||
+                   Mathf.Max(a.z,Mathf.Max(b.z,c.z))<low.z || Mathf.Min(a.z,Mathf.Min(b.z,c.z))>high.z)continue;
+                near.Add(i);
+            }
+            bool Free(Vector3 p)
+            {
+                foreach(int i in near)
+                    if((p-ClosestOnTriangle(p,vertices[triangles[i]],vertices[triangles[i+1]],vertices[triangles[i+2]])).sqrMagnitude<radius*radius)return false;
+                return true;
+            }
+            // Nearest free height to `around` at this depth, or NaN.
+            float FreeHeight(float z,float around)
+            {
+                for(float offset=0;offset<=maxY-minY;offset+=.01f)
+                    foreach(float y in new[]{around+offset,around-offset})
+                        if(y>=minY && y<=maxY && Free(new Vector3(entry.x,y,z)))return y;
+                return float.NaN;
+            }
+            float height=FreeHeight(entry.z,entry.y);
+            if(float.IsNaN(height))return false;
+            spot=new Vector3(entry.x,height,entry.z);
+            for(float z=entry.z+.01f;z<=endZ;z+=.01f)
+            {
+                // Only a small slide per step, so the item cannot hop over a ledge.
+                float next=float.NaN;
+                foreach(float y in new[]{spot.y,spot.y+.01f,spot.y-.01f,spot.y+.02f,spot.y-.02f})
+                    if(y>=minY && y<=maxY && Free(new Vector3(entry.x,y,z))){next=y;break;}
+                if(float.IsNaN(next))break;
+                spot=new Vector3(entry.x,next,z);
+            }
+            return true;
+        }
+        // Real-Time Collision Detection (Ericson), closest point on triangle abc to p.
+        static Vector3 ClosestOnTriangle(Vector3 p,Vector3 a,Vector3 b,Vector3 c)
+        {
+            Vector3 ab=b-a,ac=c-a,ap=p-a;
+            float d1=Vector3.Dot(ab,ap),d2=Vector3.Dot(ac,ap);
+            if(d1<=0 && d2<=0)return a;
+            Vector3 bp=p-b; float d3=Vector3.Dot(ab,bp),d4=Vector3.Dot(ac,bp);
+            if(d3>=0 && d4<=d3)return b;
+            float vc=d1*d4-d3*d2;
+            if(vc<=0 && d1>=0 && d3<=0)return a+ab*(d1/(d1-d3));
+            Vector3 cp=p-c; float d5=Vector3.Dot(ab,cp),d6=Vector3.Dot(ac,cp);
+            if(d6>=0 && d5<=d6)return c;
+            float vb=d5*d2-d1*d6;
+            if(vb<=0 && d2>=0 && d6<=0)return a+ac*(d2/(d2-d6));
+            float va=d3*d6-d5*d4;
+            if(va<=0 && d4-d3>=0 && d5-d6>=0)return b+(c-b)*((d4-d3)/((d4-d3)+(d5-d6)));
+            float denominator=va+vb+vc;
+            if(Mathf.Abs(denominator)<1e-12f)return a;
+            return a+ab*(vb/denominator)+ac*(vc/denominator);
+        }
         void SpawnPickups()
         {
             if(!(Layout is FloatingDemoCourse route) || pickupPrefabs==null)return;
+            // The assembled rock mesh shares the holds' local frame (DemoRopeTraverse).
+            var rock=movingRoot.TryGetComponent<MeshFilter>(out var rockFilter) ? rockFilter.sharedMesh : null;
+            Vector3[] rockVertices=rock!=null ? rock.vertices : null; int[] rockTriangles=rock!=null ? rock.triangles : null;
             foreach(var placement in route.PickupPlacements)
             {
                 var prefab=placement.Kind<pickupPrefabs.Length ? pickupPrefabs[placement.Kind] : null;
@@ -167,7 +237,20 @@ namespace SuperVision.ExperimentalClimb
                 // Awake, so position and size live on this holder instead.
                 var holder=new GameObject($"Pickup_{pickups.Count+1:00}").transform;
                 holder.SetParent(movingRoot,false);
-                holder.localPosition=placement.Position;
+                var spot=placement.Position;
+                if(rockVertices!=null)
+                {
+                    // Try every sideways spot the measured reach supports, farthest first, and
+                    // keep the one that goes deepest into the gap.
+                    float span=placement.HoldX-placement.Entry.x; int steps=Mathf.CeilToInt(Mathf.Abs(span)/.02f); bool found=false;
+                    for(int step=0;step<=steps;step++)
+                    {
+                        var entry=placement.Entry; entry.x+=steps==0 ? 0 : span*step/steps;
+                        if(!DeepestFreeSpot(rockVertices,rockTriangles,entry,placement.MaxDepth,placement.MinY,placement.MaxY,out var candidate))continue;
+                        if(!found || candidate.z>spot.z+.005f){spot=candidate;found=true;}
+                    }
+                }
+                holder.localPosition=spot;
                 var item=Instantiate(prefab,holder);
                 var preview=item.GetComponent<SuperVision.Pickups.PickupPreview>();
                 if(preview==null){Destroy(holder.gameObject);continue;}

@@ -98,7 +98,7 @@ public static class ForestPlacementChecks
                         bool visible = GeometryUtility.TestPlanesAABB(planes, bounds[i]);
                         for (int j = 0; visible && j < cluster.matrices.Length; j++)
                         {
-                            var expected = visuals.localToWorldMatrix * cluster.matrices[j];
+                            var expected = visuals.localToWorldMatrix * cluster.matrices[j] * Matrix4x4.Scale(Vector3.one * grass.grassScale);
                             for (int element = 0; element < 16; element++)
                                 Check(Mathf.Abs(matrices[i][j][element] - expected[element]) < .001f,
                                     "Instanced grass follows floor translation and heading");
@@ -108,6 +108,7 @@ public static class ForestPlacementChecks
                     }
                 }
             }
+            VerifyDeckHeading(environment, visuals, camera);
             VerifyClimbFrame(environment, visuals, camera);
             Debug.Log($"FOREST_PLACEMENT_CHECKS_PASSED children={children.Length} " +
                 $"batchingFlagsRemoved={flags.Count(f => (f & StaticEditorFlags.BatchingStatic) != 0)} " +
@@ -119,6 +120,36 @@ public static class ForestPlacementChecks
             UnityEngine.Object.DestroyImmediate(cliff.gameObject);
             UnityEngine.Object.DestroyImmediate(unrelated);
         }
+    }
+
+    static void VerifyDeckHeading(ForestClimbEnvironment environment, Transform visuals, Camera camera)
+    {
+        var deck = visuals.Find("DYNO_WoodDeck_Center");
+        Check(deck != null, "Authored deck exists");
+        var originalPosition = deck.localPosition;
+        var originalRotation = deck.localRotation;
+        var anchor = new GameObject("Deck heading check").transform;
+        try
+        {
+            var yaw = Quaternion.Euler(0, 70, 0);
+            anchor.SetPositionAndRotation(environment.transform.position, yaw);
+            environment.FollowCourse(anchor);
+            Check(Vector3.Distance(deck.localPosition, yaw * originalPosition) < .001f,
+                "Deck offset follows the entry heading");
+            Check(Quaternion.Angle(deck.localRotation, yaw * originalRotation) < .001f,
+                "Deck faces the entry heading");
+            Check(Quaternion.Angle(environment.transform.rotation, Quaternion.identity) < .001f,
+                "Terrain remains world aligned");
+            camera.transform.rotation = Quaternion.Euler(0, -90, 0);
+            environment.SendMessage("LateUpdate");
+            Check(Quaternion.Angle(deck.localRotation, yaw * originalRotation) < .001f,
+                "Looking around does not spin the deck");
+            anchor.rotation = Quaternion.identity;
+            environment.FollowCourse(anchor);
+            Check(Quaternion.Angle(deck.localRotation, originalRotation) < .001f,
+                "Repeated alignment does not accumulate yaw");
+        }
+        finally { environment.FollowCourse(null); UnityEngine.Object.DestroyImmediate(anchor.gameObject); }
     }
 
     static void VerifyClimbFrame(ForestClimbEnvironment environment, Transform visuals, Camera camera)

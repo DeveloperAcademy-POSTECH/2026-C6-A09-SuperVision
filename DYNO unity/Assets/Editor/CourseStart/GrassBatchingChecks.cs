@@ -109,7 +109,7 @@ public static class GrassBatchingChecks
             if (!GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
             var mesh = c.lod1Mesh != null && (camera.transform.position - bounds.center).sqrMagnitude > grass.lod1Distance * grass.lod1Distance ? c.lod1Mesh : c.mesh;
             if (!expected.TryGetValue(mesh, out var matrices)) expected.Add(mesh, matrices = new List<Matrix4x4>());
-            foreach (var matrix in c.matrices) matrices.Add(world * matrix);
+            foreach (var matrix in c.matrices) matrices.Add(world * matrix * Matrix4x4.Scale(Vector3.one * grass.grassScale));
         }
         int actualTotal = 0;
         var batches = (IDictionary)typeof(DYNOCameraGrassInstances).GetField("batches", Private).GetValue(grass);
@@ -124,7 +124,7 @@ public static class GrassBatchingChecks
             Check(count == matrices.Count, "Per-mesh instance count and LOD preserved");
             for (int i = 0; i < count; i++)
             for (int j = 0; j < 16; j++)
-                Check(Mathf.Abs(pages[i / 1023][i % 1023][j] - matrices[i][j]) < .00001f, "Exact authored matrix preserved");
+                Check(Mathf.Abs(pages[i / 1023][i % 1023][j] - matrices[i][j]) < .00001f, "Grass position and scale preserved");
         }
         Check(actualTotal == expected.Values.Sum(m => m.Count), "No lost/duplicated instances");
         Debug.Log($"GRASS_BATCH_VIEW clusters={before.clusters} instances={before.instances} draws={before.draws}->{after.draws}");

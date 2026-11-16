@@ -16,9 +16,12 @@ namespace SuperVision.CourseStart
         readonly List<Color> colors=new List<Color>();
         Renderer[] renderers;
         public void Bind(ExperimentalClimbRun value){run=value;}
-        public void Initialize(Transform courseRoot,Vector3 headAtEntry,float floorY,Quaternion forward,float width,float surfaceOffset){
+        public void Initialize(Transform courseRoot,Vector3 headAtEntry,float floorY,Quaternion forward,float width,float surfaceOffset,float backOffset=0){
             transform.SetParent(courseRoot,false);
-            transform.SetPositionAndRotation(new Vector3(headAtEntry.x,floorY+surfaceOffset,headAtEntry.z),forward);
+            var horizontalForward=Vector3.ProjectOnPlane(forward*Vector3.forward,Vector3.up).normalized;
+            var position=new Vector3(headAtEntry.x,floorY+surfaceOffset,headAtEntry.z)
+                - horizontalForward*Mathf.Max(0,backOffset);
+            transform.SetPositionAndRotation(position,forward);
             transform.localScale=Vector3.one*Mathf.Clamp(width,.5f,3f);
             renderers=GetComponentsInChildren<Renderer>(true);
             foreach(var r in renderers){

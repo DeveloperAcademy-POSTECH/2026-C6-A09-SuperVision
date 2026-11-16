@@ -41,6 +41,10 @@ namespace SuperVision.CourseStart
         bool countdownCuePlayed, timeWarningPlayed;
         public TextAsset syntheticInput;
         public PlaceholderCourseView courseView;
+        [Tooltip("Initial horizontal view offset for the forest, in degrees to the right.")]
+        public float forestInitialViewYaw = 70f;
+        XROrigin yawAdjustedOrigin;
+        float appliedForestYaw;
         [Tooltip("Disable to restore the pre-intro floating demo start without changing its course.")]
         public bool dioramaEntryEnabled = true;
         public DioramaEntrySequence EntrySequence { get; private set; }
@@ -320,6 +324,7 @@ namespace SuperVision.CourseStart
             // while the entry veil is already covering the display. Publish Preparing
             // before waiting so the native title keeps its preparation surface visible.
             CurrentPhase = Phase.Preparing;
+            ApplyForestInitialYaw();
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             PersonalizedExperiment.Status("");
             RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; Score = 0; EndReason = 0; SimulatedEnd = false;
@@ -328,9 +333,37 @@ namespace SuperVision.CourseStart
             EnvironmentPresented = false;
             preparation = StartCoroutine(RunPreparation(Prepare()));
         }
+        void ApplyForestInitialYaw()
+        {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            if (yawAdjustedOrigin != null || courseView == null) return;
+            var camera = Camera.main;
+            var origin = camera != null ? camera.GetComponentInParent<XROrigin>() : null;
+            if (origin == null || origin.Camera != camera) {
+                Debug.LogWarning("[DevelopmentCourse] Cannot apply initial forest view yaw: XR Origin unavailable.");
+                return;
+            }
+            appliedForestYaw = forestInitialViewYaw;
+            origin.transform.RotateAround(camera.transform.position, Vector3.up, appliedForestYaw);
+            yawAdjustedOrigin = origin;
+#endif
+        }
+        void RestoreForestInitialYaw()
+        {
+            if (yawAdjustedOrigin == null) return;
+            var camera = yawAdjustedOrigin.Camera;
+            if (camera != null)
+                yawAdjustedOrigin.transform.RotateAround(camera.transform.position, Vector3.up, -appliedForestYaw);
+            yawAdjustedOrigin = null;
+            appliedForestYaw = 0;
+        }
         IEnumerator Prepare()
         {
-            const double placementTimeoutSeconds = 10;
+            // Headset re-entry can report a tracked head before the package pose
+            // driver has received the first pose from its new origin. Keep the
+            // title's preparation surface up through that settling period rather
+            // than turning a normal re-entry delay into an Error/title fallback.
+            const double placementTimeoutSeconds = 40;
             CurrentPhase = Phase.Preparing;
             PersonalizedExperiment.Status("게임 그래픽을 준비하고 있어요.");
             entryTiming.Mark("shader-warmup-wait-start");
@@ -435,6 +468,8 @@ namespace SuperVision.CourseStart
                 bool ready=false;
                 while(PreparationNow<deadline) {
                     if(gate.Observe(ReadPlacementSample(),out placement)){ready=true;break;}
+                    if (PreparationNow >= deadline - placementTimeoutSeconds + 8)
+                        PersonalizedExperiment.Status("머리 위치와 정면 방향을 확인하고 있어요. 편안히 앉아 주변을 천천히 둘러봐 주세요.");
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
                     var driver=Camera.main!=null?Camera.main.GetComponent<CoursePoseReadiness>():null;
                     string reason=driver!=null?driver.CaptureEvidence().reason:"no-pose-driver";
@@ -551,13 +586,11 @@ namespace SuperVision.CourseStart
                 // holds deliberately remain hidden so their familiar build-up starts in
                 // the already-settled forest, not behind the white transition veil.
                 entryTiming.Mark("environment-visibility-start");
-                courseView.SetFloorReveal(1); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0);
-                // Submit terrain, then scenery, then the final grade on separate frames behind the opaque veil.
-                courseView.SetEnvironmentReveal(.80f);
-                yield return null;
-                courseView.SetEnvironmentReveal(.95f);
-                yield return null;
-                courseView.SetEnvironmentReveal(1);
+                courseView.SetCliffReveal(0); courseView.SetHoldReveal(0);
+                // Terrain, scenery, grass and the grade warm in bounded batches while
+                // the cover is opaque. Do not turn the reveal animation into a cold
+                // device's first full forest render.
+                yield return courseView.PrewarmEnvironmentPresentation();
                 entryTiming.Mark("environment-visibility-complete");
                 yield return null;
                 // This measures the next Unity frame, not GPU/display completion.
@@ -827,6 +860,8 @@ namespace SuperVision.CourseStart
                 }
                 yield return null;
             }
+            var evidence = observer != null ? JsonUtility.ToJson(observer.CaptureEvidence()) : "no-pose-observer";
+            Debug.LogWarning("[DevelopmentCourse] retained-resume-pose-timeout evidence=" + evidence);
             resumePreparation = null;
         }
         // immediate: native recovery after the player left the game (for example a
@@ -930,6 +965,7 @@ namespace SuperVision.CourseStart
             courseAudio?.StopClimb();
             preparation = null; if (controls != null) { controls.Dispose(); Destroy(controls); controls = null; }
             if (environmentAlreadyCleared) courseView?.DisposeEntryVeil(); else courseView?.Clear();
+            RestoreForestInitialYaw();
             Countdown = 0; CurrentPhase = Phase.Title;
         }
         void CancelPlanning()
@@ -941,6 +977,7 @@ namespace SuperVision.CourseStart
 
         void OnDestroy()
         {
+            RestoreForestInitialYaw();
             CancelPlanning();
             ClearEntrySequence();
         }

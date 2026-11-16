@@ -10,7 +10,8 @@ using UnityEngine.XR;
 
 namespace SuperVision.CourseStart
 {
-    // Observes the unchanged package pose driver. Never writes camera transforms or input actions.
+    // Observes the package pose driver without writing camera transforms.
+    // Re-entry may re-enable its actions and request a real device sync.
     public sealed class CoursePoseReadiness : MonoBehaviour
     {
         [Serializable] public sealed class Evidence
@@ -69,6 +70,30 @@ namespace SuperVision.CourseStart
         public void BeginPlacementVisit()
         {
             visit++;Invalidate();RefreshSpace();
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            RecoverHeadInput();
+#endif
+        }
+        // Reconnect only the HMD and this camera's actions. Never synthesize a
+        // pose or approve a cached camera transform as a new input event.
+        public void RecoverHeadInput()
+        {
+            if (!isActiveAndEnabled || PoseDriver == null || !PoseDriver.isActiveAndEnabled || !SpaceReady()) return;
+            foreach (var device in InputSystem.devices) {
+                if (!(device is XRHMD)) continue;
+                if (!device.enabled) InputSystem.EnableDevice(device);
+                InputSystem.TrySyncDevice(device);
+            }
+            var position = PoseDriver.positionInput.action;
+            var rotation = PoseDriver.rotationInput.action;
+            var tracking = PoseDriver.trackingStateInput.action;
+            if (position != null && !position.enabled) position.Enable();
+            if (rotation != null && !rotation.enabled) rotation.Enable();
+            if (tracking != null && tracking.bindings.Count > 0 && !tracking.enabled) tracking.Enable();
+            positions.Clear(); rotations.Clear(); Invalidate();
+            Debug.Log("[DevelopmentPose] input-recovery focus=" + Application.isFocused +
+                " positionEnabled=" + (position != null && position.enabled) +
+                " rotationEnabled=" + (rotation != null && rotation.enabled));
         }
         bool SpaceReady()
         {
@@ -159,6 +184,7 @@ namespace SuperVision.CourseStart
             evidence.positionDevice=p!=null?p.device.deviceId:0;evidence.rotationDevice=r!=null?r.device.deviceId:0;
             evidence.trackingDevice=t!=null?t.device.deviceId:0;
             evidence.reason="missing-or-mixed-input-source";
+            double now=Time.realtimeSinceStartupAsDouble;
             if(p==null||r==null||t==null||p.device!=r.device||p.device!=t.device)return;
             if(previousPoseDevice!=0 && previousPoseDevice!=p.device.deviceId)Invalidate();
             previousPoseDevice=p.device.deviceId;
@@ -183,7 +209,6 @@ namespace SuperVision.CourseStart
             evidence.positionReceived=pos.time;evidence.rotationReceived=rot.time;evidence.rawPosition=pos.value;
             evidence.positionEventTime=pos.sourceTime;evidence.rotationEventTime=rot.sourceTime;
             if(pos.sequence<=barrier||rot.sequence<=barrier)return;
-            double now=Time.realtimeSinceStartupAsDouble;
             evidence.reason="pose-event-too-old";
             if(now-pos.time>MaximumAge||now-rot.time>MaximumAge||now-pos.sourceTime>MaximumAge||now-rot.sourceTime>MaximumAge ||
                 pos.sourceTime<evidence.barrierAt||rot.sourceTime<evidence.barrierAt)return;

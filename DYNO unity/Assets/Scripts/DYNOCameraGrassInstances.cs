@@ -10,11 +10,18 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
     [Serializable] public class Cluster { public Mesh mesh; public Mesh lod1Mesh; public Matrix4x4[] matrices; public Bounds bounds; }
     public Material material;
     public Cluster[] clusters;
+    [Range(0f, 1f), Tooltip("Scale each grass instance without changing its position.")]
+    public float grassScale = 0.6f;
     public bool renderInSceneView = true;
     public float lod1Distance = 5f;
     [Tooltip("Combine visible clusters sharing a mesh after the original culling and LOD selection. Disable for A/B profiling.")]
     public bool combineVisibleClusters = true;
     public bool Visible { get; set; } = true;
+    // -1 submits every cluster. Entry staging raises this in small increments while
+    // the course veil is opaque, so the first instanced submissions are not one
+    // long frame on a cold device.
+    public int VisibleClusterLimit { get; set; } = -1;
+    public int ClusterCount => clusters == null ? 0 : clusters.Length;
     public struct RenderStats { public int clusters, instances, draws; }
     RenderStats gameStats;
     int gameStatsFrame = -2;
@@ -99,6 +106,9 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
         for (int j = 0; j < source.Length; j++)
         {
             var matrix = source[j];
+            for (int row = 0; row < 3; row++)
+                for (int column = 0; column < 3; column++)
+                    matrix[row, column] *= grassScale;
             if (translationOnly && matrix.m30 == 0 && matrix.m31 == 0 && matrix.m32 == 0 && matrix.m33 == 1)
             {
                 // Rebuild from authored coordinates, not last frame's delta: no drift
@@ -165,7 +175,9 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
         foreach (var batch in batches.Values) batch.count = 0;
         var stats = new RenderStats();
         var cameraPosition = camera.transform.position;
-        for (int i = 0; i < clusters.Length; i++)
+        int visibleClusterCount = VisibleClusterLimit < 0
+            ? clusters.Length : Mathf.Min(clusters.Length, VisibleClusterLimit);
+        for (int i = 0; i < visibleClusterCount; i++)
         {
             var c = clusters[i];
             if (c == null || c.mesh == null || c.matrices == null || c.matrices.Length == 0 || !GeometryUtility.TestPlanesAABB(planes,worldBounds[i])) continue;

@@ -362,6 +362,16 @@ namespace SuperVision.CourseStart
             forestEnvironment?.SetEnvironmentReveal(environmentReveal);
         }
 
+        /// <summary>Stages the first forest render behind the opaque entry veil.</summary>
+        public System.Collections.IEnumerator PrewarmEnvironmentPresentation()
+        {
+            if (forestEnvironment != null)
+                // This wrapper owns visionOS' native Skybox camera cutover. Passing
+                // it into the forest staging path keeps the prepared background
+                // visible once the opaque veil starts opening.
+                yield return forestEnvironment.PrewarmFinalPresentation(SetEnvironmentReveal);
+        }
+
         /// <summary>
         /// Expands an off-white cover from the centre of each eye. The world remains
         /// hidden while this grows, so its render state can be committed atomically.

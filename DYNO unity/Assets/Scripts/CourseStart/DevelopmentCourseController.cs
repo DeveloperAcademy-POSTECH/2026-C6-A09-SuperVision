@@ -551,13 +551,11 @@ namespace SuperVision.CourseStart
                 // holds deliberately remain hidden so their familiar build-up starts in
                 // the already-settled forest, not behind the white transition veil.
                 entryTiming.Mark("environment-visibility-start");
-                courseView.SetFloorReveal(1); courseView.SetCliffReveal(0); courseView.SetHoldReveal(0);
-                // Submit terrain, then scenery, then the final grade on separate frames behind the opaque veil.
-                courseView.SetEnvironmentReveal(.80f);
-                yield return null;
-                courseView.SetEnvironmentReveal(.95f);
-                yield return null;
-                courseView.SetEnvironmentReveal(1);
+                courseView.SetCliffReveal(0); courseView.SetHoldReveal(0);
+                // Terrain, scenery, grass and the grade warm in bounded batches while
+                // the cover is opaque. Do not turn the reveal animation into a cold
+                // device's first full forest render.
+                yield return courseView.PrewarmEnvironmentPresentation();
                 entryTiming.Mark("environment-visibility-complete");
                 yield return null;
                 // This measures the next Unity frame, not GPU/display completion.

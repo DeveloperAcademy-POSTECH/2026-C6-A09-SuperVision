@@ -33,7 +33,9 @@ namespace SuperVision.CourseStart
         public CliffStyle cliffStyle = new CliffStyle();
         public ClimbGroundStyle groundStyle = new ClimbGroundStyle();
         [Tooltip("Visual footing width in metres, independent of the descending scenery.")]
-        public float userFootplateWidth=1.2f, userFootplateSurfaceOffset=.02f;
+        public float userFootplateWidth=.72f, userFootplateSurfaceOffset=.02f;
+        [Tooltip("Move the visual footplate backward along the captured course heading (metres).")]
+        public float userFootplateBackOffset=.15f;
         UserFootplate userFootplate;
         public ClimbBackdropView Backdrop { get; private set; }
         [Tooltip("Designer-authored forest scene loaded additively for each climbing course.")]
@@ -165,7 +167,7 @@ namespace SuperVision.CourseStart
             if(footplatePrefab!=null){
                 userFootplate=Instantiate(footplatePrefab).AddComponent<UserFootplate>();
                 userFootplate.Initialize(content.transform,placement.pose.position,GroundWorldY,placement.pose.rotation,
-                    userFootplateWidth,userFootplateSurfaceOffset);
+                    userFootplateWidth,userFootplateSurfaceOffset,userFootplateBackOffset);
             }else Debug.LogWarning("PlayerMiniDeck prefab missing; run Tools/SuperVision/Bake user MiniDeck.");
             var scenery = new GameObject("Climb moving scenery").transform;
             scenery.SetParent(content.transform, false);

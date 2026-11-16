@@ -22,7 +22,7 @@ internal static class TutorialRockTrim {
  foreach(var v in verts){p2.Add(v.p);n2.Add(v.n);u2.Add(v.uv);c2.Add(v.c);}mesh.SetVertices(p2);mesh.SetNormals(n2);mesh.SetUVs(0,u2);mesh.SetColors(c2);mesh.SetTriangles(indices,0);mesh.RecalculateBounds();
  // Shape only the outer shoulders, retaining the central mount/landing surface.
  // Unequal profiles remove the straight clipped silhouette without squeezing grips.
- var shaped=mesh.vertices;float center=mesh.bounds.center.x;
+ var shaped=mesh.vertices;var unshaped=mesh.vertices;
  float[] l={.10f,.23f,.06f,.27f,.13f,.31f,.18f};
  float[] r={.25f,.08f,.29f,.12f,.32f,.09f,.26f};
  float Profile(float[] values,float h){float u=Mathf.Clamp01(h)*(values.Length-1);int k=Mathf.Min(values.Length-2,(int)u);return Mathf.Lerp(values[k],values[k+1],u-k);}
@@ -40,7 +40,20 @@ internal static class TutorialRockTrim {
  foreach(var v in shaped){min=Mathf.Min(min,v.x);max=Mathf.Max(max,v.x);}
  float offset=-(min+max)*.5f;
  // Move the outer silhouette while keeping the grip-supporting centre untouched.
- for(int i=0;i<shaped.Length;i++){var v=shaped[i];float edge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,.95f,Mathf.Abs(v.x)));v.x+=offset*edge;shaped[i]=v;}
+ for(int i=0;i<shaped.Length;i++){
+ var v=shaped[i];var original=unshaped[i];
+ float edge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,.95f,Mathf.Abs(v.x)));v.x+=offset*edge;
+ // A balanced summit footprint blends into the asymmetric lower body.
+ // Preserve X±.62m exactly, including the flat landing and long-hold supports.
+ float top=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.78f,.96f,Mathf.InverseLerp(mesh.bounds.min.y,mesh.bounds.max.y,original.y)));
+ float outer=Mathf.InverseLerp(.62f,original.x<0?-lo:hi,Mathf.Abs(original.x));
+ float balancedX=Mathf.Sign(original.x)*(.62f+outer*.30f);
+ if(Mathf.Abs(original.x)>.62f) {
+ v.x=Mathf.Lerp(v.x,balancedX,top);
+ v.y=Mathf.Lerp(v.y,original.y-.24f*Mathf.SmoothStep(0,1,outer),top);
+ }
+ shaped[i]=v;
+ }
  mesh.vertices=shaped;mesh.RecalculateBounds();if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
  }
  static List<V> Clip(List<V> input,float x,bool above,List<Vector3> edge){

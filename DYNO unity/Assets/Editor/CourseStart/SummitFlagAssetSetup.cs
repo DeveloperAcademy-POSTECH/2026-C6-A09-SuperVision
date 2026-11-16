@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using SuperVision.ExperimentalClimb;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 public static class SummitFlagAssetSetup
 {
@@ -12,7 +13,23 @@ public static class SummitFlagAssetSetup
     {
         var shader=Shader.Find("Universal Render Pipeline/Lit");
         if(shader==null)throw new Exception("URP Lit shader missing");
-        var source=AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"SummitFlag_Combined.fbx");
+        string sourcePath=Folder+"SummitFlag_Combined.fbx";
+        var importer=(ModelImporter)AssetImporter.GetAtPath(sourcePath);
+        var takes=importer.defaultClipAnimations;
+        if(takes.Length!=1)throw new Exception("Expected one supplied summit flag take");
+        // Replay the original 30fps/3s rig animation without changing its curves.
+        takes[0].loopTime=true;importer.clipAnimations=takes;importer.importAnimation=true;importer.SaveAndReimport();
+        AnimationClip idle=null;
+        foreach(var asset in AssetDatabase.LoadAllAssetsAtPath(sourcePath))
+            if(asset is AnimationClip clip && !clip.name.StartsWith("__preview__")){idle=clip;break;}
+        if(idle==null)throw new Exception("Supplied summit flag animation missing");
+        const string controllerPath="Assets/Art/SummitFlag/SummitFlag.controller";
+        var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+        if(controller==null)controller=AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+        var machine=controller.layers[0].stateMachine;
+        var state=machine.states.Length==0?machine.AddState("Flag loop"):machine.states[0].state;
+        state.motion=idle;state.speed=1;machine.defaultState=state;EditorUtility.SetDirty(controller);
+        var source=AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
         if(source==null)throw new Exception("Supplied summit flag model missing");
         var root=new GameObject("SummitFlag");
         try
@@ -50,6 +67,8 @@ public static class SummitFlagAssetSetup
             // Keep the pole/base over the old post position; preserve the model's proportions.
             model.transform.localPosition-=new Vector3(rocks.center.x,bounds.min.y,rocks.center.z);
             model.transform.localPosition/=bounds.size.y;model.transform.localScale/=bounds.size.y;
+            var animator=model.GetComponent<Animator>();if(animator==null)animator=model.AddComponent<Animator>();
+            animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;animator.cullingMode=AnimatorCullingMode.AlwaysAnimate;
             foreach(var c in model.GetComponentsInChildren<Collider>(true))UnityEngine.Object.DestroyImmediate(c);
             foreach(var body in model.GetComponentsInChildren<Rigidbody>(true))UnityEngine.Object.DestroyImmediate(body);
             PrefabUtility.SaveAsPrefabAsset(root,Prefab);AssetDatabase.SaveAssets();
@@ -70,14 +89,20 @@ public static class SummitFlagAssetSetup
         {
             root.transform.SetPositionAndRotation(new Vector3(1,2,3),Quaternion.Euler(0,35,0));
             var marker=SummitFlagMarker.Place(root.transform,root.transform);
-            var bounds=BoundsOf(marker);var expected=root.transform.TransformPoint(SummitFlagMarker.BaseInCourse);
+            var flag=marker.transform.GetChild(0).gameObject;
+            var bounds=BoundsOf(flag);var expected=root.transform.TransformPoint(SummitFlagMarker.BaseInCourse);
             if(Vector3.Distance(marker.transform.position,expected)>.0001f || Mathf.Abs(bounds.min.y-expected.y)>.0001f || Mathf.Abs(bounds.size.y-.875f)>.001f)
                 throw new Exception("Flag must retain the old post's base and 87.5cm height");
             if(marker.GetComponentsInChildren<Collider>(true).Length!=0 || marker.GetComponentsInChildren<Rigidbody>(true).Length!=0)
                 throw new Exception("Flag must remain decorative");
-            foreach(var r in marker.GetComponentsInChildren<Renderer>())foreach(var mat in r.sharedMaterials)
+            foreach(var r in flag.GetComponentsInChildren<Renderer>())foreach(var mat in r.sharedMaterials)
                 if(mat.mainTexture==null || ShaderUtil.ShaderHasError(mat.shader))throw new Exception("Flag material/texture not ready");
-            Debug.Log("SUMMIT_FLAG_PASS base alignment/87.5cm height/proportional scale/three materials/no physics");
+            var animator=flag.GetComponentInChildren<Animator>();
+            if(animator==null || animator.runtimeAnimatorController==null || animator.applyRootMotion)throw new Exception("Flag animator not connected");
+            var clips=animator.runtimeAnimatorController.animationClips;
+            if(clips.Length!=1 || !clips[0].isLooping || Mathf.Abs(clips[0].length-3)>.001f || Mathf.Abs(clips[0].frameRate-30)>.001f)
+                throw new Exception("Expected original looping flag animation (3s/30fps)");
+            Debug.Log("SUMMIT_FLAG_PASS base alignment/87.5cm height/proportional scale/three materials/no physics/3s 30fps animation loop");
         }
         finally{UnityEngine.Object.DestroyImmediate(root);}
         var preview=new PreviewRenderUtility();

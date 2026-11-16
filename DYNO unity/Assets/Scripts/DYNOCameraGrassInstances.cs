@@ -17,6 +17,11 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
     [Tooltip("Combine visible clusters sharing a mesh after the original culling and LOD selection. Disable for A/B profiling.")]
     public bool combineVisibleClusters = true;
     public bool Visible { get; set; } = true;
+    // -1 submits every cluster. Entry staging raises this in small increments while
+    // the course veil is opaque, so the first instanced submissions are not one
+    // long frame on a cold device.
+    public int VisibleClusterLimit { get; set; } = -1;
+    public int ClusterCount => clusters == null ? 0 : clusters.Length;
     public struct RenderStats { public int clusters, instances, draws; }
     RenderStats gameStats;
     int gameStatsFrame = -2;
@@ -170,7 +175,9 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
         foreach (var batch in batches.Values) batch.count = 0;
         var stats = new RenderStats();
         var cameraPosition = camera.transform.position;
-        for (int i = 0; i < clusters.Length; i++)
+        int visibleClusterCount = VisibleClusterLimit < 0
+            ? clusters.Length : Mathf.Min(clusters.Length, VisibleClusterLimit);
+        for (int i = 0; i < visibleClusterCount; i++)
         {
             var c = clusters[i];
             if (c == null || c.mesh == null || c.matrices == null || c.matrices.Length == 0 || !GeometryUtility.TestPlanesAABB(planes,worldBounds[i])) continue;

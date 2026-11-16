@@ -54,6 +54,30 @@ Shader "DYNO/CliffSurface"
            SAMPLE_TEXTURE2D(textureName,samplerName,uvY)*weights.y+
            SAMPLE_TEXTURE2D(textureName,samplerName,uvZ)*weights.z;
    }
+   // Use only the clean stone area of the authored atlas: its stretched horizontal
+   // padding must never be repeated across the climbing face. Mirrored projection
+   // keeps tile edges continuous without depending on the authored UV seams.
+   float2 TutorialDetailUV(float2 uv) {
+    float2 mirrored=abs(frac(uv*.5)*2-1);
+    return float2(.04,.04)+mirrored*float2(.92,.63);
+   }
+   float2 TutorialOffset(float2 cell) {
+    return frac(sin(float2(dot(cell,float2(127.1,311.7)),dot(cell,float2(269.5,183.3))))*43758.5453)*7;
+   }
+   float3 TutorialPatch(float2 uv,float2 cell) {
+    return SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,TutorialDetailUV(uv+TutorialOffset(cell))).rgb;
+   }
+   float3 TutorialPlane(float2 uv) {
+    float2 cell=floor(uv),f=frac(uv);
+    f=f*f*(3-2*f);
+    float3 a=TutorialPatch(uv,cell),b=TutorialPatch(uv,cell+float2(1,0));
+    float3 c=TutorialPatch(uv,cell+float2(0,1)),d=TutorialPatch(uv,cell+1);
+    return lerp(lerp(a,b,f.x),lerp(c,d,f.x),f.y);
+   }
+   float3 SampleTutorialDetail(float3 pos,float3 weights) {
+    float3 p=pos*_RockUVTiling;
+    return TutorialPlane(p.zy)*weights.x+TutorialPlane(p.xz)*weights.y+TutorialPlane(p.xy)*weights.z;
+   }
    float3 SampleTriplanarNormal(float3 positionOS,float3 geometricNormal,float3 weights) {
     float2 uvX=positionOS.zy*_TextureTiling;
     float2 uvY=positionOS.xz*_TextureTiling;
@@ -73,7 +97,9 @@ Shader "DYNO/CliffSurface"
     float3 geometricNormal=normalize(i.normalOS);
     float3 normalOS=geometricNormal;
     float3 albedo;
-    if (_UseRockUV > .5) {
+    if (_UseRockUV > 1.5) {
+     albedo=SampleTutorialDetail(i.positionOS,TriplanarWeights(geometricNormal));
+    } else if (_UseRockUV > .5) {
      albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv*_RockUVTiling).rgb;
     } else {
      float3 weights=TriplanarWeights(geometricNormal);

@@ -110,7 +110,7 @@ namespace SuperVision.ExperimentalClimb
                     var albedo = Resources.Load<Texture2D>("FloatingRocks/TutorialStone");
                     if (!albedo) throw new System.InvalidOperationException("Missing tutorial rock albedo");
                     surfaceMaterial.SetTexture("_BaseMap", albedo);
-                    surfaceMaterial.SetFloat("_UseRockUV", 1f);
+                    surfaceMaterial.SetFloat("_UseRockUV", 2f);
                     FloatingRockLibrary.ApplyTutorialTiling(face);
                 }
                 FrontDepth = SurfaceMesh.bounds.max.z;

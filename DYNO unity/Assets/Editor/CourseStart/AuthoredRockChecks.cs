@@ -42,9 +42,9 @@ public static class AuthoredRockChecks
         if (mesh.uv.Length != mesh.vertexCount || mesh.normals.Length != mesh.vertexCount)
         throw new Exception("Tutorial UVs or authored normals missing");
         var tutorialMaterial = wall.GetComponent<MeshRenderer>().sharedMaterial;
-        if (tutorialMaterial.GetFloat("_UseRockUV") != 1 ||
+        if (tutorialMaterial.GetFloat("_UseRockUV") != 2 ||
         tutorialMaterial.GetTexture("_BaseMap") != Resources.Load<Texture2D>("FloatingRocks/TutorialStone"))
-        throw new Exception("Tutorial atlas missing");
+        throw new Exception("Tutorial clean-region projection missing");
         var lower = run.GetComponent<DemoRopeTraverse>().MainRun;
         var upper = lower.GetComponent<DemoRopeTraverse>();
         foreach (var course in new[] { lower, upper.MainRun, upper.StoneRun })

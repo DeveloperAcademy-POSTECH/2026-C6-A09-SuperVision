@@ -10,6 +10,8 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
     [Serializable] public class Cluster { public Mesh mesh; public Mesh lod1Mesh; public Matrix4x4[] matrices; public Bounds bounds; }
     public Material material;
     public Cluster[] clusters;
+    [Range(0f, 1f), Tooltip("Scale each grass instance without changing its position.")]
+    public float grassScale = 0.6f;
     public bool renderInSceneView = true;
     public float lod1Distance = 5f;
     [Tooltip("Combine visible clusters sharing a mesh after the original culling and LOD selection. Disable for A/B profiling.")]
@@ -99,6 +101,9 @@ public sealed class DYNOCameraGrassInstances : MonoBehaviour
         for (int j = 0; j < source.Length; j++)
         {
             var matrix = source[j];
+            for (int row = 0; row < 3; row++)
+                for (int column = 0; column < 3; column++)
+                    matrix[row, column] *= grassScale;
             if (translationOnly && matrix.m30 == 0 && matrix.m31 == 0 && matrix.m32 == 0 && matrix.m33 == 1)
             {
                 // Rebuild from authored coordinates, not last frame's delta: no drift

@@ -40,7 +40,7 @@ using SuperVision.ExperimentalClimb;
  Debug.Log("HOLD_GROWTH_PASS visual growth, feedback update, fixed contact root, final size");
  AuthoredRockChecks.Verify(controller.courseView);
  var original=Resources.Load<Mesh>("FloatingRocks/Tutorial");var actual=controller.courseView.Backdrop.SurfaceMesh;
- if(Mathf.Abs(original.bounds.size.x-actual.bounds.size.x-2)>.001f)throw new System.Exception("Width must reduce by exactly 2m");
+ if(actual.bounds.size.x>original.bounds.size.x-2+.001f || Mathf.Abs(actual.bounds.center.x)>.03f)throw new System.Exception("Shaped rock must fit trimmed width and center on route");
  Debug.Log("TUTORIAL_SURFACE_CHECK_PASS long="+System.Environment.GetEnvironmentVariable("TEXTURE_LONG")+" width="+actual.bounds.size.x+" raycast support and summit landing unchanged");SessionState.EraseBool(Key);EditorApplication.Exit(0);
  }catch(System.Exception e){Debug.LogException(e);SessionState.EraseBool(Key);EditorApplication.Exit(1);}}
 }

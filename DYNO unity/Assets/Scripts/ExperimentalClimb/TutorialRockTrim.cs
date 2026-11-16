@@ -19,7 +19,29 @@ internal static class TutorialRockTrim {
  }
  Cap(left,Vector3.left,verts,indices);Cap(right,Vector3.right,verts,indices);
  var mesh=new Mesh{name=source.name+" trimmed "+(margin*2)+"m",indexFormat=IndexFormat.UInt32};var p2=new List<Vector3>();var n2=new List<Vector3>();var u2=new List<Vector2>();var c2=new List<Color>();
- foreach(var v in verts){p2.Add(v.p);n2.Add(v.n);u2.Add(v.uv);c2.Add(v.c);}mesh.SetVertices(p2);mesh.SetNormals(n2);mesh.SetUVs(0,u2);mesh.SetColors(c2);mesh.SetTriangles(indices,0);mesh.RecalculateBounds();if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
+ foreach(var v in verts){p2.Add(v.p);n2.Add(v.n);u2.Add(v.uv);c2.Add(v.c);}mesh.SetVertices(p2);mesh.SetNormals(n2);mesh.SetUVs(0,u2);mesh.SetColors(c2);mesh.SetTriangles(indices,0);mesh.RecalculateBounds();
+ // Shape only the outer shoulders, retaining the central mount/landing surface.
+ // Unequal profiles remove the straight clipped silhouette without squeezing grips.
+ var shaped=mesh.vertices;float center=mesh.bounds.center.x;
+ float[] l={.10f,.23f,.06f,.27f,.13f,.31f,.18f};
+ float[] r={.25f,.08f,.29f,.12f,.32f,.09f,.26f};
+ float Profile(float[] values,float h){float u=Mathf.Clamp01(h)*(values.Length-1);int k=Mathf.Min(values.Length-2,(int)u);return Mathf.Lerp(values[k],values[k+1],u-k);}
+ for(int i=0;i<shaped.Length;i++) {
+ var v=shaped[i];float h=Mathf.InverseLerp(mesh.bounds.min.y,mesh.bounds.max.y,v.y);
+ float side=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,1.05f,Mathf.Abs(v.x)));
+ v.x-=Mathf.Sign(v.x)*Profile(v.x<0?l:r,h)*side;
+ // Cut the outer top shoulders; leave the flat central summit usable.
+ float top=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.80f,1,h));
+ v.y-=side*top*(v.x<0?.30f:.48f);
+ shaped[i]=v;
+ }
+ // Align the rock silhouette to the route's X=0 axis (the source mesh was offset).
+ float min=float.PositiveInfinity,max=float.NegativeInfinity;
+ foreach(var v in shaped){min=Mathf.Min(min,v.x);max=Mathf.Max(max,v.x);}
+ float offset=-(min+max)*.5f;
+ // Move the outer silhouette while keeping the grip-supporting centre untouched.
+ for(int i=0;i<shaped.Length;i++){var v=shaped[i];float edge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,.95f,Mathf.Abs(v.x)));v.x+=offset*edge;shaped[i]=v;}
+ mesh.vertices=shaped;mesh.RecalculateBounds();if(Application.isPlaying)Object.Destroy(source);else Object.DestroyImmediate(source);return mesh;
  }
  static List<V> Clip(List<V> input,float x,bool above,List<Vector3> edge){
  var output=new List<V>();if(input.Count==0)return output;

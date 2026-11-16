@@ -13,4 +13,5 @@ MonoBehaviour:
   m_Name: CheckpointCharacterPlacement
   m_EditorClassIdentifier: Assembly-CSharp::SuperVision.ExperimentalClimb.CheckpointCharacterPlacementSettings
   firstOffset: {x: -0.54, y: 0, z: 1.88}
-  secondOffset: {x: -2.2, y: 0, z: 0.3}
+  secondOffset: {x: -1.873, y: 0, z: 0.358}
+  secondYawOffsetDegrees: 30

@@ -69,6 +69,7 @@ public sealed class CheckpointCharacterPlacementWindow : EditorWindow
             settings=CreateInstance<CheckpointCharacterPlacementSettings>();
             settings.firstOffset=CheckpointCharacterMarker.GetSavedOffset(false);
             settings.secondOffset=CheckpointCharacterMarker.GetSavedOffset(true);
+            settings.secondYawOffsetDegrees=CheckpointCharacterMarker.GetSavedYawOffset(true);
             if(secondCheckpoint)settings.secondOffset=offset;else settings.firstOffset=offset;
             AssetDatabase.CreateAsset(settings,SettingsPath);
         }
@@ -88,7 +89,7 @@ public sealed class CheckpointCharacterPlacementWindow : EditorWindow
         EditorGUI.BeginChangeCheck();
         int target=EditorGUILayout.Popup("편집할 캐릭터",checkpoint,new[]{"첫 번째 체크포인트 · Cha07","두 번째 체크포인트 · Cha12"});
         if(EditorGUI.EndChangeCheck()){CaptureDraft();checkpoint=target;OpenPreview();GUIUtility.ExitGUI();}
-        EditorGUILayout.HelpBox("Play 없이 조절합니다.\n① 캐릭터 선택 → ② 화살표 드래그 → ③ 위치 저장\n크기와 사용자를 바라보는 회전은 유지합니다.",MessageType.Info);
+        EditorGUILayout.HelpBox("Play 없이 조절합니다.\n① 캐릭터 선택 → ② 화살표 드래그 → ③ 위치 저장\n크기와 저장된 회전 보정값은 유지합니다.",MessageType.Info);
         var stage=StageUtility.GetCurrentStage() as CheckpointCharacterPreviewStage;
         if(stage==null || stage.Character==null){if(GUILayout.Button("바위와 "+Label+" 미리보기 열기",GUILayout.Height(35)))OpenPreview();return;}
         using(new EditorGUILayout.HorizontalScope())

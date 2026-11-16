@@ -83,7 +83,7 @@ public sealed class CheckpointCharacterPreviewStage : PreviewSceneStage
         if(character==null)return;
         double now=EditorApplication.timeSinceStartup;if(now-lastTick<1d/30)return;lastTick=now;
         var p=character.localPosition;
-        character.localRotation=Quaternion.LookRotation(new Vector3(-p.x,0,-p.z).sqrMagnitude>.00001f?new Vector3(-p.x,0,-p.z):Vector3.back,Vector3.up);
+        character.localRotation=CheckpointCharacterMarker.RotationFor(secondCheckpoint,p);
         if(!animate)return;
         foreach(var animator in character.GetComponentsInChildren<Animator>())
             foreach(var clip in animator.runtimeAnimatorController.animationClips)

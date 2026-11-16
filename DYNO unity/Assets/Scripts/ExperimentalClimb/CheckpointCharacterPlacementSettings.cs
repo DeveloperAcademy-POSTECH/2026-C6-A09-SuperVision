@@ -7,6 +7,7 @@ namespace SuperVision.ExperimentalClimb
     {
         public Vector3 firstOffset;
         public Vector3 secondOffset;
+        public float secondYawOffsetDegrees;
     }
 }
 #endif

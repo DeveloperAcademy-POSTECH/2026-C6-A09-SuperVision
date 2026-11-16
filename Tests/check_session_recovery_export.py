@@ -37,7 +37,7 @@ static void Main() {
     bool rejected = false;
     try { AddTitleGameWindows(entry + "\nWindowGroup(id: \"development-cue\") {}"); } catch (InvalidOperationException) { rejected = true; }
     Require(rejected, "Incomplete scene declarations rejected");
-    string lifecycle = "import SwiftUI\n\nclass UnitySwiftUISceneDelegate {\n    // Original initialization preserved\n    void a() { unity.didBecomeActive() }\n    void b() { unity.willResignActive() }\n    void c() { unity.didEnterBackground() }\n    void d() { unity.willEnterForeground() }\n}";
+    string lifecycle = "import SwiftUI\n\nclass UnitySwiftUISceneDelegate {\n    // Original initialization preserved\n    func sceneDidBecomeActive(_ scene: UIScene) { unity.didBecomeActive() }\n    func sceneWillResignActive(_ scene: UIScene) { unity.willResignActive() }\n    func sceneDidEnterBackground(_ scene: UIScene) { unity.didEnterBackground() }\n    func sceneWillEnterForeground(_ scene: UIScene) { unity.willEnterForeground() }\n}";
     string aggregate = ConfigureSceneActivityCode(lifecycle);
     Require(aggregate == ConfigureSceneActivityCode(aggregate), "Delegate integration idempotent");
     Require(aggregate.Contains("Original initialization preserved") && aggregate.Contains("Self.activity.update(states)"), "Keep delegate, aggregate scenes");
@@ -51,6 +51,31 @@ static void Main() {
     Require(aggregate.Contains("UnityFramework.getInstance()?.pause(false)"), "Foreground and active lifecycle resumes Unity");
     Require(aggregate.Contains("setCompositorRenderingPaused(true)") && aggregate.Contains("setCompositorRenderingPaused(false)"),
         "Scene lifecycle explicitly gates compositor rendering");
+    // Reproduce an older export: managed aggregate helpers exist, but the
+    // lifecycle callbacks only forward aggregate activity (no immersive hooks).
+    string legacyDelegate = lifecycle.Replace("unity.didBecomeActive()", "updateActivity(scene, .active)")
+        .Replace("unity.willResignActive()", "updateActivity(scene, .inactive)")
+        .Replace("unity.didEnterBackground()", "updateActivity(scene, .background)")
+        .Replace("unity.willEnterForeground()", "updateActivity(scene, .inactive)");
+    int legacyEnd = legacyDelegate.LastIndexOf('}');
+    legacyDelegate = legacyDelegate.Insert(legacyEnd,
+        "\n    // SUPERVISION AGGREGATE SCENE ACTIVITY\n    private func updateActivity(_ scene: UIScene, _ state: Int) {}\n");
+    string upgradedDelegate = ConfigureSceneActivityCode(legacyDelegate);
+    Require(upgradedDelegate == aggregate, "Legacy export gains the same wired callbacks as a fresh export");
+    Require(upgradedDelegate == ConfigureSceneActivityCode(upgradedDelegate), "Legacy upgrade remains idempotent");
+    foreach (string callback in new[] { "DidBecomeActive", "WillResignActive", "DidEnterBackground" }) {
+        var body = Regex.Match(upgradedDelegate, @"func scene" + callback + @"\([^)]*\)\s*\{([^{}]*)\}").Groups[1].Value;
+        Require(body.Split(new[] { "immersiveScene" + callback + "(scene)" }, StringSplitOptions.None).Length == 2,
+            "Exactly one immersive recovery call inside scene" + callback);
+        Require(body.IndexOf("immersiveScene", StringComparison.Ordinal) < body.IndexOf("updateActivity", StringComparison.Ordinal),
+            "Immersive recovery precedes aggregate activity");
+    }
+    string foregroundBody = Regex.Match(upgradedDelegate, @"func sceneWillEnterForeground\([^)]*\)\s*\{([^{}]*)\}").Groups[1].Value;
+    Require(foregroundBody.Trim() == "updateActivity(scene, .inactive)", "Foreground must not acquire a resign-active pause hook");
+    rejected = false;
+    try { ConfigureSceneActivityCode(legacyDelegate.Replace("updateActivity(scene, .active)", "customActivation()")); }
+    catch (InvalidOperationException) { rejected = true; }
+    Require(rejected, "Unexpected legacy callback body rejected instead of silently overwritten");
     rejected = false;
     try { ConfigureSceneActivityCode("class ChangedVendorDelegate {}"); } catch (InvalidOperationException) { rejected = true; }
     Require(rejected, "Unknown vendor delegate rejected");

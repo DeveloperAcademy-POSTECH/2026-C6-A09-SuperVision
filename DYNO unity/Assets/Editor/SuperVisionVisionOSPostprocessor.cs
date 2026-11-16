@@ -732,15 +732,30 @@ public static class SuperVisionVisionOSPostprocessor
             if (start < 0 || closing < start) throw new InvalidOperationException("Aggregate scene delegate changed.");
             code = code.Remove(start, closing - start);
         }
-        else foreach (var pair in new[] {
-            new[] { "didBecomeActive", "immersiveSceneDidBecomeActive(scene); updateActivity(scene, .active)" },
-            new[] { "willResignActive", "immersiveSceneWillResignActive(scene); updateActivity(scene, .inactive)" },
-            new[] { "didEnterBackground", "immersiveSceneDidEnterBackground(scene); updateActivity(scene, .background)" },
-            new[] { "willEnterForeground", "updateActivity(scene, .inactive)" } })
+        // Normalize the callbacks on fresh AND previously patched exports. Merely
+        // replacing the managed helpers leaves old aggregate-only callbacks unwired.
+        // Scope by callback name: foreground and resign-active both use .inactive,
+        // but only resign-active should invoke the immersive pause helper.
+        foreach (var pair in new[] {
+            new[] { "sceneDidBecomeActive", "didBecomeActive", ".active", "immersiveSceneDidBecomeActive(scene); " },
+            new[] { "sceneWillResignActive", "willResignActive", ".inactive", "immersiveSceneWillResignActive(scene); " },
+            new[] { "sceneDidEnterBackground", "didEnterBackground", ".background", "immersiveSceneDidEnterBackground(scene); " },
+            new[] { "sceneWillEnterForeground", "willEnterForeground", ".inactive", "" } })
         {
-            string call = "unity." + pair[0] + "()";
-            if (!code.Contains(call)) throw new InvalidOperationException("Unity scene lifecycle changed: " + call);
-            code = code.Replace(call, pair[1]);
+            string pattern = @"(\bfunc\s+" + pair[0] + @"\s*\(\s*_\s+scene\s*:\s*UIScene\s*\)\s*\{)([^{}]*)(\})";
+            MatchCollection callbacks = Regex.Matches(code, pattern);
+            if (callbacks.Count != 1)
+                throw new InvalidOperationException("Unity scene lifecycle callback changed: " + pair[0]);
+            Match callback = callbacks[0];
+            string aggregate = "updateActivity(scene, " + pair[2] + ")";
+            string replacement = pair[3] + aggregate;
+            string body = Regex.Replace(callback.Groups[2].Value, @"\s+", "");
+            if (body != "unity." + pair[1] + "()" &&
+                body != Regex.Replace(aggregate, @"\s+", "") &&
+                body != Regex.Replace(replacement, @"\s+", ""))
+                throw new InvalidOperationException("Unity scene lifecycle callback body changed: " + pair[0]);
+            code = code.Remove(callback.Index, callback.Length).Insert(callback.Index,
+                callback.Groups[1].Value + "\n        " + replacement + "\n    }");
         }
         int end = code.LastIndexOf('}');
         if (end < 0) throw new InvalidOperationException("Unity scene delegate class missing");

@@ -25,7 +25,7 @@ namespace SuperVision.ExperimentalClimb
                 if (!run.Holds[i].IsCrossHold) continue;
                 candidates.Add(i);
                 run.Holds[i].GetComponent<HoldFeedbackController>()
-                    .SetCourseAccent(new Color32(65,68,72,255));
+                    .SetCourseAccent(FloatingDemoCourse.HoldLime);
             }
             if (candidates.Count == 0) return;
             gauge = GameObject.CreatePrimitive(PrimitiveType.Quad).transform;

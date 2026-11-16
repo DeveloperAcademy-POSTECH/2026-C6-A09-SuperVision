@@ -139,9 +139,9 @@ namespace SuperVision.ExperimentalClimb
         public static int RequiredHand(int hold) => hold >= 3 && hold <= 6 ? (hold - 3) % 2 : -1;
         public bool Purple(int hold) => MainCourse && challenge[hold];
         public static Color HoldColor(int hand) => hand == 0 ? new Color(.10f,.65f,.85f) :
-            hand == 1 ? new Color(1f,.52f,.16f) : HoldLime;
+            hand == 1 ? new Color(1f,.52f,.16f) : HoldBeige;
         public static readonly Color HoldLime = new Color32(184,255,0,255);
-        public static readonly Color HoldIvory = new Color32(232,223,200,255);
+        public static readonly Color HoldBeige = new Color32(181,157,123,255);
         public int Seed => 871;
         public int Count => holds.Length;
         public Pose this[int i] => holds[i];

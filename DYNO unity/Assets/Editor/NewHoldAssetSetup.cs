@@ -38,6 +38,7 @@ public static class NewHoldAssetSetup
                 // Align the thin imported axis with the existing holder's front/back axis.
                 if(bounds.size.y<bounds.size.z)model.transform.localRotation=Quaternion.Euler(-90,180,0);
                 else model.transform.localRotation=Quaternion.Euler(0,180,0);
+                model.transform.localRotation = Quaternion.AngleAxis(180, Vector3.forward) * model.transform.localRotation;
                 bounds=BoundsOf(model);
                 if(bounds.size.z>=Mathf.Min(bounds.size.x,bounds.size.y))throw new Exception("Front axis is not aligned: "+name);
                 bool basic=Array.IndexOf(Names,name)>=1 && Array.IndexOf(Names,name)<=5;

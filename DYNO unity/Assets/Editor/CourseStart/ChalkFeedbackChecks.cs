@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using SuperVision.Climbing;
 using SuperVision.ExperimentalClimb;
 using UnityEngine;
@@ -39,10 +40,10 @@ public static class ChalkFeedbackChecks
         surface.GetPropertyBlock(block);
         Check(Vector3.Distance(surface.transform.TransformPoint(localPoint), block.GetVector("_ChalkCenterWS")) < .0001f, "Residue follows translated/rotated/compressed mesh");
         Check(Vector3.Distance(frame.TransformPoint(dustPoint) - worldDust, frame.position - framePosition) < .0001f, "Airborne dust follows course translation");
-        float initialY = particles[0].position.y;
+        float initialY = particles.Take(count).Average(p => p.position.y);
         dust.Simulate(.4f, false, false, true);
         count = dust.GetParticles(particles);
-        Check(count > 0 && particles[0].position.y < initialY, "Dust falls relative to wall");
+        Check(count > 0 && particles.Take(count).Average(p => p.position.y) < initialY, "Dust falls relative to wall");
         feedback.ResetFeedback();
         surface.GetPropertyBlock(block);
         Check(block.GetFloat("_ChalkStrength") == 0 && dust.particleCount == 0, "Restart clears residue and particles");

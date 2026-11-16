@@ -77,7 +77,6 @@ namespace SuperVision.ExperimentalClimb
             // hold footprints used by personalized terrain generation.
             float safeSummitHeight = layout.Bounds.max.y + Mathf.Max(style.summitRise, .45f);
             Build(layout,Mathf.Max(safeSummitHeight, run.MinimumSummitHeight),footprints);
-            ResolveHoldClearance(run);
         }
         void Build(IClimbLayout layout,float minimumSummitHeight,RockMountFootprint[] footprints)
         {
@@ -163,11 +162,6 @@ namespace SuperVision.ExperimentalClimb
 
         public float JumpHoldHeight => TutorialHold==null ? FloatingDemoCourse.JumpDeck
             : transform.InverseTransformPoint(TutorialHold.FrontPoint(.5f)).y;
-        public void ResolveHoldClearance(ExperimentalClimbRun run)
-        {
-            if (Demo==DemoTerrain.Islands) LongHoldPlacement.Resolve(run,this);
-        }
-
         public WideHoldSurface TutorialHold {get;private set;}
         Material gaugeMaterial;
         Transform gauge;
@@ -204,14 +198,6 @@ namespace SuperVision.ExperimentalClimb
             SummitHold.transform.localPosition += Vector3.right * shiftX;
             SummitEdgeStart=transform.InverseTransformPoint(SummitHold.FrontPoint(0));
             SummitEdgeEnd=transform.InverseTransformPoint(SummitHold.FrontPoint(1));
-            var mount=route.Facets[0];
-            foreach(var facet in route.Facets)
-            {
-                mount=facet;
-                if(FloatingDemoCourse.JumpDeck<=facet.Top) break;
-            }
-            BuildJumpHold(mount.Center.z);
-            TutorialHold.transform.localPosition += Vector3.right * route.TranslationFor(mount.First).x;
             IsBuilt=true;
         }
         void FitSummitHold()

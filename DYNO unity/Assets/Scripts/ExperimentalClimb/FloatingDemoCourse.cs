@@ -115,7 +115,9 @@ namespace SuperVision.ExperimentalClimb
         readonly Vector3[] translations;
         public bool MainCourse { get; }
         readonly bool approachStone;
+        public bool HasRopeArrival => MainCourse && !approachStone;
         public const float ApproachStoneRise=.6f;
+        public static readonly Vector3 DepartureGripOffset=new Vector3(-.13f,.08f,0);
         public bool FinalIsland { get; }
         public int StartMetres => FinalIsland ? 10 : 0;
         public bool LongReach { get; }
@@ -208,6 +210,13 @@ namespace SuperVision.ExperimentalClimb
                         if(reachPlan == null && longReach && challenge[f.First] && f.First>0 && f.First+f.Count<Count && groups[f.First]%3==2) pos.y+=.075f;
                         holds[i]=new Pose(pos,Quaternion.identity);
                     }
+            }
+            if (approachStone)
+            {
+                // The departure grip sits above and beside the rope, clear of its collars.
+                var top=holds[Count-1];
+                top.position+=DepartureGripOffset;
+                holds[Count-1]=top;
             }
             if (MainCourse && ReachPlan != null)
                 PlacePersonalizedTransitions(cancellation);

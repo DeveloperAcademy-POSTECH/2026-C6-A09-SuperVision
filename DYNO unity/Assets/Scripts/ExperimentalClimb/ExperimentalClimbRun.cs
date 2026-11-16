@@ -123,9 +123,10 @@ namespace SuperVision.ExperimentalClimb
         public int CourseUsed => UsedHoldCount+(Rope?.StoneRun?.UsedHoldCount ?? 0)+(Rope?.MainRun?.CourseUsed ?? 0);
         public int CourseCount => Count+(preparedRope?.StoneRun?.Count ?? 0)+(preparedRope?.MainRun?.CourseCount ?? 0);
         public float Height(int hold)=>Layout[hold].position.y;
-        public float Distance(int hold,Vector3 contact)=>hold>=0&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
-        public bool AcceptsHand(int hold,int hand) => !(Layout is FloatingDemoCourse route) ||
-            route.HandFor(hold)<0 || route.HandFor(hold)==hand;
+        public bool IsHoldAvailable(int hold) => hold>=0 && hold<Holds.Count && Holds[hold].gameObject.activeSelf;
+        public float Distance(int hold,Vector3 contact)=>IsHoldAvailable(hold)&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
+        public bool AcceptsHand(int hold,int hand) => IsHoldAvailable(hold) && (!(Layout is FloatingDemoCourse route) ||
+            route.HandFor(hold)<0 || route.HandFor(hold)==hand);
         public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));
@@ -391,7 +392,9 @@ namespace SuperVision.ExperimentalClimb
             crossJumps.Initialize(this, gripSettings);
             Physics.SyncTransforms();
             VisualsFitted = true;
-            if (summitBackdrop != null && summitBackdrop.IsBuilt) summitBackdrop.ResolveHoldClearance(this);
+            // Keep route indices stable for measured transitions, while removing the
+            // rope arrival grip from rendering, acquisition and amplification targets.
+            if (Layout is FloatingDemoCourse arrival && arrival.HasRopeArrival) Holds[0].gameObject.SetActive(false);
             RefreshFeedback();
         }
         CrossHoldJumps crossJumps;

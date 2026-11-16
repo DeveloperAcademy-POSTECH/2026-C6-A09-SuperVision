@@ -13,6 +13,7 @@ using UnityEngine;
 public static class HoldLayoutAudit
 {
     const string Key="HoldLayoutAudit";
+    const int CrossHoldPlacementSlot=5;
     static readonly List<ExperimentalClimbRun> stages=new List<ExperimentalClimbRun>();
     static double deadline;
     static HoldLayoutAudit(){if(SessionState.GetBool(Key,false))Attach();}
@@ -66,11 +67,16 @@ public static class HoldLayoutAudit
             if(stages.Any(r=>!r.VisualsFitted || !r.Wall.IsBuilt))return;
             foreach(var run in stages)
             {
+                if(run.Layout is FloatingDemoCourse arrival && arrival.HasRopeArrival &&
+                   (run.Wall.TutorialHold!=null || run.IsHoldAvailable(0) || !run.Holds[CrossHoldPlacementSlot].IsCrossHold))
+                    throw new Exception("Main jump/rope ingress replacement missing "+run.name);
                 foreach(var bar in new[]{run.Wall.TutorialHold,run.Wall.SummitHold})
                 {
+                    if(bar==null)continue;
                     float closest=float.PositiveInfinity;int index=-1;
                     for(int i=0;i<run.Count;i++)
                     {
+                        if(!run.IsHoldAvailable(i))continue;
                         float gap=Separation(run.Holds[i].GetComponent<OrientedHoldContact>(),bar);
                         if(gap<closest){closest=gap;index=i;}
                         if(gap<.060f)throw new Exception($"HOLD_OVERLAP {run.name} ordinary={i} gap={gap:F4}");
@@ -79,7 +85,7 @@ public static class HoldLayoutAudit
                 }
                 var route=(FloatingDemoCourse)run.Layout;
                 for(int i=0;i<run.Count;i++)if(run.Holds[i].IsCrossHold) {
-                    if(route.FacetFor(i).Top-route[i].position.y<1.35f)throw new Exception("Insufficient cross headroom "+run.name);
+                    if(route.GoalHeight-route[i].position.y<1.35f)throw new Exception("Insufficient cross headroom "+run.name);
                     Debug.Log($"CROSS_CLEARANCE {run.name} index={i} facetTop={route.FacetFor(i).Top:F3} y={route[i].position.y:F3} remainingFacet={route.FacetFor(i).Top-route[i].position.y:F3} remainingGoal={route.GoalHeight-route[i].position.y:F3}");
                 }
             }

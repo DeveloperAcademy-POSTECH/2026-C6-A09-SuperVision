@@ -38,6 +38,11 @@ namespace SuperVision.ExperimentalClimb
                 for (int vertex = 0; vertex < vertices.Length; vertex++)
                 {
                     Vector3 point = anchor + vertices[vertex];
+                    if(stage=="Approach")
+                    {
+                        float upper=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,FloatingDemoCourse.ApproachStoneRise,vertices[vertex].y));
+                        point+=FloatingDemoCourse.DepartureGripOffset*upper;
+                    }
                     if (vertex < bodyVertices) point.y = Mathf.Clamp(point.y, bottom, top);
                     positions.Add(point);
                 }

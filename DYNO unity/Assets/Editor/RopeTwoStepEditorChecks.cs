@@ -18,7 +18,7 @@ public static class RopeTwoStepEditorChecks {
             var hand=new ClimbHandFrame{tracked=true,sourceTime=1,wrist=Vector3.zero,contact=rope.ActiveKnot+Vector3.up*DemoRopeTraverse.Pitch};
             rope.Step(hand,default,1,.02f);
             if(rope.GrippedHand!=0||rope.Ascent!=0||scenery.localPosition!=Vector3.zero)throw new Exception("Two-step acquisition moved scenery");
-            for(int i=0;i<30;i++){
+            for(int i=0;i<40;i++){
                 hand.sourceTime+=.02;hand.wrist+=Vector3.down*.02f;hand.contact=rope.ActiveKnot+Vector3.down*.02f;
                 rope.Step(hand,default,hand.sourceTime,.02f);
                 if(Mathf.Abs(scenery.localPosition.y+rope.Ascent)>.00001f)throw new Exception("Scenery failed to follow earned stroke");
@@ -33,8 +33,8 @@ public static class RopeTwoStepEditorChecks {
                     }
                 }
             }
-            if(rope.Climbed!=3||Mathf.Abs(rope.Ascent-.6f)>.00001f)throw new Exception("Long stroke progress not applied");
-            Debug.Log("ROPE_TWO_STEP_EDITOR_PASS acquisition, continuous 60cm scenery movement, partial relaxation and no duplicate credit");
+            if(rope.GrippedHand!=0||rope.Climbed!=4||Mathf.Abs(rope.Ascent-.8f)>.00001f)throw new Exception("Long stroke progress not applied");
+            Debug.Log("ROPE_TWO_STEP_EDITOR_PASS acquisition, continuous 80cm scenery movement, partial relaxation and no duplicate credit");
         } finally {UnityEngine.Object.DestroyImmediate(root);}
     }
 }

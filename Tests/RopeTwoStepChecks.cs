@@ -23,9 +23,9 @@ class RopeTwoStepChecks {
         foreach(int target in new[]{0,1}){
             var r=new Run();r.Stroke(0,target,30);
             Check(Math.Abs(r.Motor.Ascent-.6f)<.00001f&&r.Motor.Climbed==3,"long stroke from either knot");
-            Check(r.Motor.LastHand==0&&r.Motor.Hand<0,"full stroke releases and alternates");
-            r.Frame(0,3);Check(r.Motor.Hand<0,"same hand bypassed alternating rule");
-            r.Stroke(1,3,30);Check(r.Motor.Complete,"long stroke finishes rope");
+            Check(r.Motor.Hand==0&&r.Motor.Target==target,"60cm must not break grip");
+            for(int i=0;i<30;i++)r.Frame(0,target,.02f);
+            Check(r.Motor.Complete&&r.Motor.Hand<0,"uninterrupted stroke finishes rope");
         }
         var release=new Run();release.Stroke(0,0,30);
         for(int i=0;i<15;i++)release.Frame(0,0,tracked:false);
@@ -45,9 +45,19 @@ class RopeTwoStepChecks {
         skip.Frame(1,1);Check(skip.Motor.Ascent==partial,"regrab teleported partial stroke");
         for(int i=0;i<30;i++)skip.Frame(1,1,.02f);
         Check(Math.Abs(skip.Motor.Ascent-.86f)<.00001f,"partial regrab long stroke");
+        skip.Frame(1,1,tracked:false);
         skip.Stroke(0,4,17);
         Check(skip.Motor.Complete&&Math.Abs(skip.Motor.Ascent-1.2f)<.00001f,"final stroke clamps to summit");
         skip.Motor.Reset();Check(skip.Motor.Ascent==0&&skip.Motor.Hand<0&&skip.Motor.LastHand<0,"checkpoint reset");
+        var fast=new Run();fast.Frame(0,0);
+        // Valid fast sample plus an initial contact offset exceeded the OLD pre-move radius.
+        fast.Time+=.04;fast.Wrist+=Vector3.down*.08f;
+        var moving=new ClimbHandFrame{tracked=true,sourceTime=fast.Time,wrist=fast.Wrist,contact=fast.Point(0)+Vector3.down*.16f};
+        fast.Motor.Step(moving,default(ClimbHandFrame),fast.Time,fast.Point);
+        Check(fast.Motor.Hand==0&&Math.Abs(fast.Motor.Ascent-.08f)<.00001f,"valid pull rejected against old knot position");
+        fast.Time+=.02;moving.sourceTime=fast.Time;moving.contact=fast.Point(0)+Vector3.right*.2f;
+        fast.Motor.Step(moving,default(ClimbHandFrame),fast.Time,fast.Point);
+        Check(fast.Motor.Hand<0&&Math.Abs(fast.Motor.Ascent-.08f)<.00001f,"moving away must release without travel");
         var invalid=new Run();invalid.Frame(0,1);invalid.Frame(0,1,.2f);
         Check(invalid.Motor.Ascent==0&&invalid.Motor.Hand<0,"discontinuity earned travel");
         invalid.Frame(0,1);var stale=new ClimbHandFrame{tracked=true,sourceTime=invalid.Time,wrist=invalid.Wrist,contact=invalid.Point(1)};
@@ -55,6 +65,6 @@ class RopeTwoStepChecks {
         Check(invalid.Motor.Hand<0&&invalid.Motor.Ascent==0,"stale tracking earned travel");
         invalid.Frame(0,1);invalid.Motor.Release();float paused=invalid.Motor.Ascent;invalid.Frame(1,1,.02f);
         Check(invalid.Motor.Ascent==paused,"resume acquisition earned travel");
-        Console.WriteLine("ROPE_TWO_STEP_PASS: 60cm pull from first/second knot, no rollback/oscillation credit, range, acquisition, partial release/regrab, alternating hands, last knot, checkpoint, repeated/stale/discontinuous tracking, resume");
+        Console.WriteLine("ROPE_TWO_STEP_PASS: uninterrupted full-rope pull from first/second knot, no rollback/oscillation credit, range, acquisition, partial release/regrab, alternating hands, last knot, checkpoint, repeated/stale/discontinuous tracking, resume");
     }
 }

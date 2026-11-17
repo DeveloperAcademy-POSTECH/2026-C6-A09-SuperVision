@@ -12,7 +12,6 @@ namespace SuperVision.ExperimentalClimb
         Vector3 wrist;
         double sampleTime, releasedSince = -1;
         float strokeStart, strokeWristY;
-        public const float MaxPullDistance = .60f;
         public float Ascent { get; private set; }
         public int Climbed => Math.Min(count, (int)Math.Floor((Ascent + .000001f) / pitch));
         public int Hand { get; private set; } = -1;
@@ -64,14 +63,18 @@ namespace SuperVision.ExperimentalClimb
                 return; // Acquisition never earns travel.
             }
             var hand=Hand==0?left:right;
-            if(!Fresh(hand,now)||Vector3.Distance(hand.contact,point(Target))>.14f){Release();return;}
+            if(!Fresh(hand,now)){Release();return;}
             if(hand.sourceTime==sampleTime)return;
             double gap=hand.sourceTime-sampleTime;
             var delta=wrist-hand.wrist;wrist=hand.wrist;sampleTime=hand.sourceTime;
             if(gap<=0||gap>.12||delta.magnitude>.15f||delta.magnitude/gap>2.5){Release();return;}
             // Only a new lowest wrist position earns travel; relaxing never rolls progress back.
-            float end=Math.Min(count*pitch,strokeStart+MaxPullDistance);
-            Ascent=Mathf.Clamp(Math.Max(Ascent,strokeStart+strokeWristY-hand.wrist.y),strokeStart,end);
+            float end=count*pitch;
+            float nextAscent=Mathf.Clamp(Math.Max(Ascent,strokeStart+strokeWristY-hand.wrist.y),strokeStart,end);
+            // Compare against the knot after this sample moves the rope, not last frame geometry.
+            var nextKnot=point(Target)+Vector3.down*(nextAscent-Ascent);
+            if(Vector3.Distance(hand.contact,nextKnot)>.14f){Release();return;}
+            Ascent=nextAscent;
             if(Ascent<end-.0001f)return;
             Ascent=end;LastHand=Hand;Release();
         }

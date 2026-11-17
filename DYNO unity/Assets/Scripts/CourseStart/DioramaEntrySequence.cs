@@ -201,6 +201,7 @@ namespace SuperVision.CourseStart
                     rock.SetPositionAndRotation(finalRockPosition,finalRockRotation);rock.localScale=finalRockScale;
                     course.Backdrop.SetIntroHoldReveal(0);course.SetCliffReveal(1);
                     rock.gameObject.SetActive(false);
+                    course.ClimbRun.GetComponent<DemoRopeTraverse>()?.ShowCheckpointCharacter();
                     Next(Stage.Revealing);
                 }
                 return;

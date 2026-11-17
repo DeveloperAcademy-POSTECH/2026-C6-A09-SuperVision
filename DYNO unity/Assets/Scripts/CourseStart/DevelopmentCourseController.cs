@@ -686,6 +686,7 @@ namespace SuperVision.CourseStart
                     }
                     if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                     courseView.SetReveal(1);
+                    courseView.ClimbRun.GetComponent<DemoRopeTraverse>()?.ShowCheckpointCharacter();
                 }
                 else
                 {

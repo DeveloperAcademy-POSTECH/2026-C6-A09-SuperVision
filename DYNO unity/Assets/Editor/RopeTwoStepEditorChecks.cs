@@ -37,6 +37,22 @@ public static class RopeTwoStepEditorChecks {
                 }
             }
             if(rope.GrippedHand!=0||rope.Climbed!=4||Mathf.Abs(rope.Ascent-.8f)>.00001f)throw new Exception("Long stroke progress not applied");
+            // Hand off to the newly grabbable top piece, then enter the next course.
+            rope.ResetGrip();
+            var main=new GameObject("main").transform;main.SetParent(destination,false);
+            Set("mainFrame",main);
+            Set("<MainRun>k__BackingField",main.gameObject.AddComponent<ExperimentalClimbRun>());
+            var top=(Vector3)typeof(DemoRopeTraverse).GetMethod("KnotPoint",flags).Invoke(rope,new object[]{DemoRopeTraverse.Knots+1});
+            hand.sourceTime+=.02;hand.contact=top;
+            rope.Step(default,hand,hand.sourceTime,.02f);
+            if(rope.GrippedHand!=1||Mathf.Abs(rope.Ascent-.8f)>.00001f)throw new Exception("Top acquisition failed or moved scenery");
+            for(int i=0;i<20;i++) {
+                hand.sourceTime+=.02;hand.wrist+=Vector3.down*.02f;hand.contact=rope.ActiveKnot+Vector3.down*.02f;
+                rope.Step(default,hand,hand.sourceTime,.02f);
+            }
+            if(rope.Phase!=DemoRopeTraverse.Stage.Main||rope.GrippedHand>=0||Mathf.Abs(rope.Ascent-1.2f)>.00001f||Mathf.Abs(scenery.localPosition.y+1.2f)>.00001f||main.parent!=root.transform)
+                throw new Exception("Top pull did not finish at the existing next-course position");
+            Debug.Log("ROPE_TOP_EDITOR_PASS next course transition and exact 1.2m ascent");
             Debug.Log("ROPE_TWO_STEP_EDITOR_PASS bottom="+bottom+" acquisition, continuous 80cm scenery movement, partial relaxation and no duplicate credit");
         } finally {UnityEngine.Object.DestroyImmediate(root);}
     }

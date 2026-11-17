@@ -39,7 +39,30 @@ class RopeTwoStepChecks {
         }
         Console.WriteLine("ROPE_BOTTOM_PASS both hands, full 16cm segment, acquisition without travel, partial regrab, continuous completion, sideways rejection/release");
     }
+    static void TopSample(Run r,int hand,float offset,float pull,bool tracked=true,float sideways=0) {
+        r.Time+=.02;r.Wrist+=Vector3.down*pull;
+        var f=new ClimbHandFrame{tracked=tracked,sourceTime=r.Time,wrist=r.Wrist,
+            contact=r.Point(5)+new Vector3(sideways,RopeClimbMotor.TopCenterOffset(.2f)+offset-pull,0)};
+        r.Motor.Step(hand==0?f:default(ClimbHandFrame),hand==1?f:default(ClimbHandFrame),r.Time,r.Point);
+    }
+    static void TopChecks(){
+        foreach(int hand in new[]{0,1}) foreach(float offset in new[]{-.06f,0,.06f}) {
+            var r=new Run();TopSample(r,hand,offset,0);Check(r.Motor.Hand<0&&r.Motor.Ascent==0,"top cannot skip entire rope");
+            r.Stroke(0,0,40);r.Motor.Release();float before=r.Motor.Ascent;
+            TopSample(r,hand,offset,0,true,.10f);Check(r.Motor.Hand<0,"top sideways empty space acquired");
+            TopSample(r,hand,offset,0);Check(r.Motor.Hand==hand&&r.Motor.Target==7&&r.Motor.Ascent==before,"top acquisition failed or teleported");
+            TopSample(r,hand,offset,0,true,.20f);Check(r.Motor.Hand<0&&r.Motor.Ascent==before,"top side exit changed progress");
+            TopSample(r,hand,offset,0);
+            TopSample(r,hand,offset,.02f);TopSample(r,hand,offset,.02f);
+            TopSample(r,hand,offset,0,false);before=r.Motor.Ascent;
+            TopSample(r,hand,offset,0);Check(r.Motor.Hand==hand&&r.Motor.Ascent==before,"top partial regrab failed");
+            for(int i=0;i<20;i++)TopSample(r,hand,offset,.02f);
+            Check(r.Motor.Complete&&r.Motor.Hand<0&&Math.Abs(r.Motor.Ascent-1.2f)<.00001f,"top completion must clamp to same height");
+        }
+        Console.WriteLine("ROPE_TOP_PASS both hands/full segment, no early skip or acquisition travel, partial regrab, side rejection, completion clamp");
+    }
     public static void Main(){
+        TopChecks();
         BottomChecks();
         foreach(int target in new[]{0,1}){
             var r=new Run();r.Stroke(0,target,30);

@@ -170,6 +170,13 @@ final class PreviewDiskFault: @unchecked Sendable {
 }
 
 // The isolated measurement QA target intentionally has no Unity gameplay space.
+@MainActor final class DevelopmentSessionRecovery {
+    static let shared = DevelopmentSessionRecovery()
+    var suspended = false
+    func recoverToTitle() async {}
+    func waitForUnityCleanup() async -> Bool { true }
+}
+
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
     dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil, progress: (String) -> Void = { _ in }) async -> String? {
     "Unity 게임은 이 측정 전용 QA 앱에서 실행하지 않습니다."

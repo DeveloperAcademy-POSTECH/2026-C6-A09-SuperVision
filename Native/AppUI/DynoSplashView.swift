@@ -14,6 +14,7 @@ enum DynoSplashPresentation {
 }
 
 struct DynoSplashView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isFloating = false
 
     var body: some View {
@@ -27,15 +28,17 @@ struct DynoSplashView: View {
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(.white)
         }
-        .offset(y: isFloating ? -12 : 12)
+        .offset(y: reduceMotion ? 0 : (isFloating ? -12 : 12))
         .padding(34)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("DYNO. 2026 SuperVision")
-        .task {
+        .task(id: reduceMotion) {
+            guard !reduceMotion else { isFloating = false; return }
             guard !isFloating else { return }
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 isFloating = true
             }
         }
+        .transaction { if reduceMotion { $0.disablesAnimations = true } }
     }
 }

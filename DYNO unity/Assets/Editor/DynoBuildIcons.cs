@@ -13,33 +13,50 @@ internal static class DynoBuildIcons
 
     internal static void Configure(PBXProject project, string appTarget)
     {
-        if (!project.BuildConfigNames().Contains("Experiment"))
+        foreach (string configuration in new[] { "Experiment", "AppStore" })
         {
-            // AddBuildConfig creates EMPTY settings, including GameAssembly and the
-            // project itself. Clone Release in every configuration list before use.
-            project.AddBuildConfig("Experiment");
-            string text = project.WriteToString();
-            var lists = Regex.Matches(text, @"(?m)^\t\t[0-9A-F]+ /\* .*? \*/ = \{\n\t\t\tisa = XCConfigurationList;[\s\S]*?^\t\t\};");
-            foreach (Match list in lists)
-            {
-                string release = Regex.Match(list.Value, @"([0-9A-F]{24}) /\* Release \*/").Groups[1].Value;
-                string experiment = Regex.Match(list.Value, @"([0-9A-F]{24}) /\* Experiment \*/").Groups[1].Value;
-                if (release.Length == 0 || experiment.Length == 0)
-                    throw new InvalidOperationException("Release/Experiment configuration missing");
-                string source = ConfigBlock(text, release);
-                string destination = ConfigBlock(text, experiment);
-                text = text.Replace(destination, source.Replace(release, experiment)
-                    .Replace("/* Release */", "/* Experiment */").Replace("name = Release;", "name = Experiment;"));
-            }
-            if (lists.Count == 0) throw new InvalidOperationException("No Xcode configuration lists");
-            project.ReadFromString(text);
+            CloneReleaseConfiguration(project, configuration);
         }
+        foreach (string target in new[] { project.TargetGuidByName("Unity-VisionOS"), project.TargetGuidByName("UnityFramework") })
+        {
+            project.SetBuildPropertyForConfig(project.BuildConfigByName(target, "AppStore"),
+                "SWIFT_ACTIVE_COMPILATION_CONDITIONS", "$(inherited) DYNO_APP_STORE");
+        }
+        // Exclude fixture folders from the AppStore bundle, including exports that
+        // were previously used for demos. Release retains the height-profile demo.
+        project.SetBuildPropertyForConfig(project.BuildConfigByName(appTarget, "AppStore"),
+            "EXCLUDED_SOURCE_FILE_NAMES", "$(inherited) DebugGameFixtures ReleaseGameProfiles");
         // ReleaseForRunning / ReleaseForProfiling are also production icons.
         project.SetBuildProperty(appTarget, "ASSETCATALOG_COMPILER_APPICON_NAME", "DYNOAppIcon");
         project.SetBuildPropertyForConfig(project.BuildConfigByName(appTarget, "Debug"),
             "ASSETCATALOG_COMPILER_APPICON_NAME", "DYNODevelopmentIcon");
         project.SetBuildPropertyForConfig(project.BuildConfigByName(appTarget, "Experiment"),
             "ASSETCATALOG_COMPILER_APPICON_NAME", "DYNOExperimentIcon");
+    }
+
+    private static void CloneReleaseConfiguration(PBXProject project, string configuration)
+    {
+        if (!project.BuildConfigNames().Contains(configuration))
+        {
+            // AddBuildConfig creates EMPTY settings, including GameAssembly and the
+            // project itself. Clone Release in every configuration list before use.
+            project.AddBuildConfig(configuration);
+            string text = project.WriteToString();
+            var lists = Regex.Matches(text, @"(?m)^\t\t[0-9A-F]+ /\* .*? \*/ = \{\n\t\t\tisa = XCConfigurationList;[\s\S]*?^\t\t\};");
+            foreach (Match list in lists)
+            {
+                string release = Regex.Match(list.Value, @"([0-9A-F]{24}) /\* Release \*/").Groups[1].Value;
+                string destinationID = Regex.Match(list.Value, @"([0-9A-F]{24}) /\* " + Regex.Escape(configuration) + @" \*/").Groups[1].Value;
+                if (release.Length == 0 || destinationID.Length == 0)
+                    throw new InvalidOperationException("Release/" + configuration + " configuration missing");
+                string source = ConfigBlock(text, release);
+                string destination = ConfigBlock(text, destinationID);
+                text = text.Replace(destination, source.Replace(release, destinationID)
+                    .Replace("/* Release */", "/* " + configuration + " */").Replace("name = Release;", "name = " + configuration + ";"));
+            }
+            if (lists.Count == 0) throw new InvalidOperationException("No Xcode configuration lists");
+            project.ReadFromString(text);
+        }
     }
 
     private static string ConfigBlock(string text, string guid)
@@ -53,12 +70,12 @@ internal static class DynoBuildIcons
     {
         string folder = Path.Combine(exportRoot, "Unity-VisionOS.xcodeproj/xcshareddata/xcschemes");
         string source = Path.Combine(folder, "Unity-VisionOS.xcscheme");
-        foreach (string config in new[] { "Debug", "Experiment" })
+        foreach (string config in new[] { "Debug", "Experiment", "AppStore" })
         {
             var scheme = XDocument.Load(source);
             foreach (var element in scheme.Descendants().Where(e => e.Attribute("buildConfiguration") != null))
                 element.SetAttributeValue("buildConfiguration", config);
-            string name = config == "Debug" ? "DYNO Development" : "DYNO Experiment";
+            string name = config == "Debug" ? "DYNO Development" : config == "AppStore" ? "DYNO App Store" : "DYNO Experiment";
             scheme.Save(Path.Combine(folder, name + ".xcscheme"));
         }
     }

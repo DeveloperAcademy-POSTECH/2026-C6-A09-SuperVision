@@ -10,6 +10,20 @@ import Foundation
     static func main() {
         var assertions = 0
         func check(_ value: Bool, _ reason: String) { precondition(value, reason); assertions += 1 }
+        var titleHidden = DevelopmentSessionPolicy.titleGameIsPresent(previous: false, phase: 5,
+            heartbeatFresh: true, nativeRecovery: false)
+        check(titleHidden, "Measurement-to-game handoff hides a newly created title on its first frame")
+        titleHidden = DevelopmentSessionPolicy.titleGameIsPresent(previous: titleHidden, phase: 5,
+            heartbeatFresh: false, nativeRecovery: false)
+        check(titleHidden, "Forest activation heartbeat gap does not flash the title")
+        check(!DevelopmentSessionPolicy.titleGameIsPresent(previous: titleHidden, phase: 0,
+            heartbeatFresh: false, nativeRecovery: false), "Explicit title return is visible without waiting for another heartbeat")
+        check(!DevelopmentSessionPolicy.titleGameIsPresent(previous: titleHidden, phase: 5,
+            heartbeatFresh: false, nativeRecovery: true), "Native recovery reveals the title even with an old game phase")
+        check(!DevelopmentSessionPolicy.titleGameIsPresent(previous: false, phase: 5,
+            heartbeatFresh: false, nativeRecovery: false), "A stale phase from an earlier launch cannot hide the initial menu")
+        check(!DevelopmentSessionPolicy.titleGameIsPresent(previous: titleHidden, phase: 4,
+            heartbeatFresh: true, nativeRecovery: false), "A reported launch failure reveals the title")
         for phase in [1, 2, 3, 5, 6, 7, 8, 9] {
             var policy = DevelopmentSessionPolicy()
             policy.begin(now: 0)

@@ -22,6 +22,7 @@ enum ReachResultActionState: Equatable {
 }
 
 struct ReachMeasuredResultView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let record: ReachRawRecord
     let result: ReachWorkspaceResult
     let buttonTitle: String
@@ -48,18 +49,20 @@ struct ReachMeasuredResultView: View {
                         review.selection = index
                     } label: {
                         HStack(spacing: 12) {
-                            Circle().fill(colors[index]).frame(width: 13, height: 13)
+                            Circle().fill(colors[index]).frame(width: 13, height: 13).accessibilityHidden(true)
                             Text(labels[index])
                             Spacer(minLength: 8)
                             Text(cm.map { "\($0) cm" } ?? "기록 없음").monospacedDigit().bold()
                         }
                         .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: 60)
                         .background(.white.opacity(review.selection == index ? 0.21 : 0), in: .capsule)
                         .contentShape(.interaction, Capsule())
                         .contentShape(.hoverEffect, Capsule())
                     }
                     .buttonStyle(.plain).hoverEffect(.highlight).disabled(cm == nil)
+                    .accessibilityLabel(labels[index])
+                    .accessibilityValue(cm.map { "\($0)센티미터" } ?? "기록 없음")
                     .accessibilityAddTraits(review.selection == index ? .isSelected : [])
                 }
             }
@@ -111,7 +114,7 @@ struct ReachMeasuredResultView: View {
             }
         }
         .padding(24)
-        .frame(width: 360)
+        .frame(width: typeSize.isAccessibilitySize ? 600 : 360)
         .fixedSize(horizontal: false, vertical: true)
         .glassBackgroundEffect()
         .onAppear {

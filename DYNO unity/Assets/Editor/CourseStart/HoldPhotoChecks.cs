@@ -15,7 +15,7 @@ public static class HoldPhotoChecks
     static int phase;
     static double deadline;
     static readonly BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
-    static string Output => Path.GetFullPath("../../output/new-holds-20261116/photo-feedback");
+    static string Output => Path.GetFullPath(Environment.GetEnvironmentVariable("DYNO_HOLD_PHOTO_OUTPUT") ?? "../../output/new-holds-20261116/photo-feedback");
     static HoldPhotoChecks(){if(SessionState.GetBool(Key,false))Attach();}
     static void Attach(){deadline=EditorApplication.timeSinceStartup+120;EditorApplication.update+=Tick;}
     public static void Run(){EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);var camera=new GameObject("Camera").AddComponent<Camera>();camera.tag="MainCamera";camera.gameObject.AddComponent<AudioListener>();camera.backgroundColor=new Color(.17f,.22f,.28f);camera.clearFlags=CameraClearFlags.SolidColor;var light=new GameObject("Light").AddComponent<Light>();light.type=LightType.Directional;light.intensity=1.5f;light.transform.rotation=Quaternion.Euler(25,-20,0);RenderSettings.ambientLight=Color.gray;SessionState.SetBool(Key,true);Attach();EditorApplication.isPlaying=true;}
@@ -36,6 +36,36 @@ public static class HoldPhotoChecks
         var rt=new RenderTexture(1200,1000,24);camera.targetTexture=rt;camera.Render();RenderTexture.active=rt;var tex=new Texture2D(1200,1000,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,1200,1000),0,0);tex.Apply();Directory.CreateDirectory(Output);File.WriteAllBytes(Path.Combine(Output,name+".png"),tex.EncodeToPNG());camera.targetTexture=null;RenderTexture.active=null;UnityEngine.Object.Destroy(tex);rt.Release();UnityEngine.Object.Destroy(rt);
     }
     static void Check(bool valid,string message){if(!valid)throw new Exception(message);}
+    static void CheckSummitCharge(ExperimentalClimbRun run,string name)
+    {
+        var wall=run.Wall;var hold=wall.SummitHold;
+        var left=run.transform.InverseTransformPoint(hold.FrontPoint(.2f));
+        var right=run.transform.InverseTransformPoint(hold.FrontPoint(.8f));
+        var settings=new ClimbPrototypeSettings();
+        var action=new SummitTopOut(left,right,Vector3.zero,settings,new PrototypeGripProvider(settings));
+        action.JumpEnabled=true;
+        action.HeadHeight=Mathf.Min(left.y,right.y)+.1f;
+        action.SurfaceDistance=p=>hold.Distance(run.transform.TransformPoint(p));
+        for(int n=0;n<100;n++) {
+            double now=100+n*.02;
+            action.Step(new ClimbHandFrame{tracked=true,wristKnown=true,wrist=left,contact=left,sourceTime=now},
+                new ClimbHandFrame{tracked=true,wristKnown=true,wrist=right,contact=right,sourceTime=now},now,.02f);
+        }
+        Check(action.GaugeVisible && action.ChargeSeconds>=SummitTopOut.FullCharge,"Summit must fully charge "+name);
+        wall.ShowCharge(action,hold);
+        var gauge=(Transform)typeof(ClimbBackdropView).GetField("gauge",Private).GetValue(wall);
+        Check(gauge!=null && gauge.gameObject.activeInHierarchy,"Charged summit has no visible gauge "+name);
+        Check(Mathf.Abs(gauge.GetComponent<Renderer>().sharedMaterial.GetFloat("_Charge")-action.ChargeSeconds)<.001f,
+            "Summit gauge charge mismatch "+name);
+        Capture(name,hold.transform.position+wall.transform.up*.08f,.25f);
+        wall.ShowCharge(null,null);
+        Check(!gauge.gameObject.activeSelf,"Summit gauge remains after charge is cleared "+name);
+        wall.ShowCharge(action,hold);
+        Check(gauge==(Transform)typeof(ClimbBackdropView).GetField("gauge",Private).GetValue(wall),"Repeated charge duplicates gauge");
+        action.Suspend();wall.ShowCharge(action,hold);
+        Check(!gauge.gameObject.activeSelf,"Suspended summit gauge remains visible");
+        Debug.Log("SUMMIT_CHARGE_GAUGE_PASS "+name);
+    }
     static void Tick()
     {
         try{
@@ -46,7 +76,14 @@ public static class HoldPhotoChecks
             if(phase==1){lower.PrepareRopeTraverse();rope=lower.GetComponent<DemoRopeTraverse>();var destination=(Transform)typeof(DemoRopeTraverse).GetField("destination",Private).GetValue(rope);destination.gameObject.SetActive(true);rope.MainRun.gameObject.SetActive(true);rope.StoneRun.gameObject.SetActive(true);typeof(DemoRopeTraverse).GetMethod("SetDestinationOpacity",Private).Invoke(rope,new object[]{1f});tutorial.PrepareRopeTraverse();lower.MovingRoot.GetComponent<Renderer>().forceRenderingOff=true;foreach(var h in lower.Holds)foreach(var r in h.GetComponentsInChildren<Renderer>())r.forceRenderingOff=true;lower.Wall.SetLongHoldReveal(0);phase++;return;}
             if(!rope.MainRun.VisualsFitted || !rope.StoneRun.VisualsFitted)return;
             Check(lower.Wall.TutorialHold==null,"Redundant main jump bar remains");
-            Check(!lower.IsHoldAvailable(0) && float.IsPositiveInfinity(lower.Distance(0,Vector3.zero)),"Rope arrival must have no contact");
+            foreach(var stage in new[]{lower,rope.MainRun}) {
+                Check(stage.IsHoldAvailable(0),"Rope arrival grip must be available");
+                var grip=stage.Holds[0].GetComponent<OrientedHoldContact>();
+                var point=stage.transform.InverseTransformPoint(grip.transform.TransformPoint(grip.LocalBounds.center));
+                Check(point.x<-.10f && point.y>.10f,"Arrival grip must clear the rope ring above/left");
+                Check(stage.AcceptsHand(0,0) && stage.AcceptsHand(0,1),"Arrival grip must accept either hand");
+                Check(stage.Distance(0,point)<.025f,"Arrival grip contact must follow the visible model");
+            }
             Check(lower.Holds[5].IsCrossHold,"Right hand route grip must be a cross");
             var top=rope.StoneRun.Holds[2].GetComponent<OrientedHoldContact>();
             var edge=top.LocalBounds.center;edge.x=top.LocalBounds.max.x;
@@ -67,6 +104,11 @@ public static class HoldPhotoChecks
             var captureDestination=(Transform)typeof(DemoRopeTraverse).GetField("destination",Private).GetValue(rope);captureDestination.gameObject.SetActive(false);rope.StoneRun.gameObject.SetActive(false);
             lower.MovingRoot.GetComponent<Renderer>().forceRenderingOff=false;foreach(var h in lower.Holds)foreach(var r in h.GetComponentsInChildren<Renderer>())r.forceRenderingOff=false;lower.Wall.SetLongHoldReveal(1);
             Capture("main-jump",new Vector3(-4,1.7f,.45f),.65f);
+            Capture("lower-arrival",lower.transform.TransformPoint(new Vector3(-.08f,.18f,.45f)),.4f);
+            CheckSummitCharge(lower,"lower-summit-charge");
+            captureDestination.gameObject.SetActive(true);
+            CheckSummitCharge(rope.MainRun,"upper-summit-charge");
+            CheckSummitCharge(tutorial,"tutorial-summit-charge");
             tutorial.GetComponent<DemoRopeTraverse>().EnterRest();
             Check(GameObject.Find("Summit trail sign")==null,"Unused trail arrow remains");
             SessionState.EraseBool(Key);Debug.Log("HOLD_PHOTO_CHECKS_PASS");EditorApplication.Exit(0);

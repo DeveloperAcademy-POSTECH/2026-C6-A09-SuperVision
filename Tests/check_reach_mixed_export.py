@@ -38,7 +38,7 @@ def main():
     require('mixed default', 'VisionOSImmersionStyle: ImmersionStyle = .mixed' in settings)
     require('physical hands visible', 'VisionOSUpperLimbVisibility: Visibility = .visible' in settings)
     scene = swift('UnityCompositorSpace.swift')
-    if info.get('DevelopmentLauncher'):
+    if info.get('MeasuredGameFlow') or info.get('DevelopmentLauncher'):
         require('physical hands shown in pause and results', '.upperLimbVisibility([6, 8].contains(gamePhase) ? .visible : hands)' in scene)
         require('fixed mixed measurement with visible hands', 'spaceID: "ReachMeasurementSpace", style: .mixed, hands: .visible' in scene)
         require('mixed game scene keeps its original ID', 'spaceID: "CompositorSpace", style: .mixed, hands: .hidden' in scene)

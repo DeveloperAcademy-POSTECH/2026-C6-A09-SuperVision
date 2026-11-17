@@ -32,7 +32,7 @@ namespace SuperVision.ExperimentalClimb
                 if((!f.tracked && !f.wristKnown) || !(now>=f.sourceTime && now-f.sourceTime<=.12))
                 {
                     continuous=false;
-                    return now-lastSeen<=.4 || done;
+                    return now-lastSeen<=.4;
                 }
                 if (float.IsNaN(f.wrist.sqrMagnitude) || float.IsInfinity(f.wrist.sqrMagnitude))
                     return false;

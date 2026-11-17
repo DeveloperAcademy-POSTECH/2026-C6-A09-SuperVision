@@ -70,6 +70,7 @@ public static class FloatingDemoChecks
     static float mainStroke, mainLaunchHeight;
     static int mainRetries;
     static int command = 12;
+    static bool PersonalizedCommand => command == 1 || command == 9 || command == 10;
     static int jumps;
     static bool flying;
     static float stroke, peak, launchPull;
@@ -134,9 +135,19 @@ public static class FloatingDemoChecks
                 if (SessionState.GetBool("DYNO.Floating.PersonalizedReplay", false))
                 {
                     command = 1;
+                    if (int.TryParse(Environment.GetEnvironmentVariable("DYNO_FLOATING_CHECK_COMMAND"), out int requested) && (requested == 9 || requested == 10)) command = requested;
                     SessionState.EraseBool("DYNO.Floating.PersonalizedReplay");
                 }
                 controller.HandleCommand(command);
+                var workspace = Environment.GetEnvironmentVariable("DYNO_FLOATING_CHECK_WORKSPACE");
+                if (PersonalizedCommand && !string.IsNullOrEmpty(workspace))
+                {
+                    // Replay a stored Release profile through the normal planning coroutine.
+                    typeof(DevelopmentCourseController).GetField("workspaceSnapshot",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                        .SetValue(controller, System.IO.File.ReadAllText(workspace));
+                    Debug.Log("FLOATING_REPLAY_WORKSPACE " + workspace);
+                }
                 deadline = now+580;
             }
             if (now > deadline || controller.CurrentPhase == DevelopmentCourseController.Phase.Error)
@@ -153,6 +164,7 @@ public static class FloatingDemoChecks
             {
                 environmentChecks ??= new FloatingEnvironmentChecks(view, command);
                 environmentChecks.Verify();
+                VerticalFloatingChecks.VerifyRun(view.ClimbRun);
                 if (replay == null)
                 {
                     if (view.ClimbRun.Count != 13 || view.Backdrop.SummitHold == null ||
@@ -174,13 +186,25 @@ public static class FloatingDemoChecks
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
                     if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
-                        prepared.MainRun.Count != 30 || (command != 1 && Mathf.Abs(prepared.MainRun.Layout.GoalHeight-8.2f)>.001f))
+                        prepared.MainRun.Count != 30 || (!PersonalizedCommand && Mathf.Abs(prepared.MainRun.Layout.GoalHeight-(8.2f+2*FloatingDemoCourse.DefaultChallengeExtraRise))>.001f))
                         throw new Exception("Tutorial sequence or main course length mismatch");
-                    if (command == 1 &&
+                    if (PersonalizedCommand &&
                         (!(prepared.MainRun.Layout is FloatingDemoCourse personalized) ||
                          personalized.PersonalizedTransitions.Count == 0 || view.Amplification == null))
                         throw new Exception("Personalized route or shared amplification link missing");
 
+                    var replayWorkspace = Environment.GetEnvironmentVariable("DYNO_FLOATING_CHECK_WORKSPACE");
+                    if (PersonalizedCommand && !string.IsNullOrEmpty(replayWorkspace))
+                    {
+                        var expected = SuperVision.ReachData.ReachWorkspaceReader.Read(System.IO.File.ReadAllText(replayWorkspace));
+                        var actual = ((FloatingDemoCourse)prepared.MainRun.Layout).ReachPlan;
+                        float wantedRise = command == 1 ? PersonalizedExperiment.DemoChallengeExtraRise : .20f;
+                        if (Mathf.Abs(actual.ChallengeExtraRise-wantedRise) > .00001f)
+                            throw new Exception("Title/direct measurement rise selection mismatch");
+                        Debug.Log($"CHALLENGE_INPUT_RISE_PASS command={command} extraRise={actual.ChallengeExtraRise:F2}");
+                        if (actual.UsesExampleLayout || actual.Input.attemptID != expected.attemptID)
+                            throw new Exception("Profile replay was replaced or not loaded");
+                    }
                     if(ClipSource("Forest")==null || ClipSource("CottageCore")!=null)
                         throw new Exception("Course must start with forest only");
                     VerifyHandPresentation(view);
@@ -288,10 +312,11 @@ public static class FloatingDemoChecks
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 33 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             environmentChecks.Complete();
+            Debug.Log($"VERTICAL_MOTION_REPLAY_PASS samples={VerticalFloatingChecks.MotionSamples} purpleGripSamples={VerticalFloatingChecks.PurpleGripSamples}");
             if (command == 12)
             {
                 command = 15; approachPhase=0;approachAt=0;brushPassed=false;brushPhase=0;brushAt=0; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;

@@ -62,6 +62,22 @@ public static class ShoulderJumpChecks
             reset.action.HeadHeight=head+.1f;reset.left=reset.right=line+.12f;reset.Hold(.5f);
             Check(Math.Abs(reset.action.ChargeReferenceHeight-(line+.1f))<.00001f,"New charge recaptures reference");
         }
+        foreach(int rate in new[]{30,60,90})
+        foreach(bool jumpOnly in new[]{false,true})
+        foreach(bool full in new[]{false,true})
+        {
+            var shortPull=new Trial(rate,0,.2f,-.18f);
+            shortPull.action.JumpOnly=jumpOnly;
+            shortPull.Hold(full?1.8f:.75f);
+            bool fired=false;
+            for(int n=0;n<rate/2;n++) {
+                shortPull.left=shortPull.right=Mathf.Max(-.23f,shortPull.left-.5f*shortPull.dt);
+                shortPull.Tick();
+                if(shortPull.action.Phase==SummitTopOut.Stage.Jumping) { fired=true; break; }
+            }
+            Check(fired && Math.Abs(shortPull.action.JumpHeight-(full?1f:.3f))<.001f,
+                "Short bilateral 5cm stroke must not discard its first movement rate="+rate+" cross="+jumpOnly);
+        }
         foreach(float invalid in new[]{float.NaN,float.PositiveInfinity,-.1f}) {
             var t=new Trial(60,0,invalid,.02f);t.Hold(2);Check(t.action.ChargeSeconds==0,"Invalid offset blocks charge");
         }

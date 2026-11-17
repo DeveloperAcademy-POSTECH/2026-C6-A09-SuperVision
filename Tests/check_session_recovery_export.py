@@ -11,13 +11,13 @@ source = (repo / "DYNO unity/Assets/Editor/SuperVisionVisionOSPostprocessor.cs")
 methods = source[source.index("    internal static string AddTitleGameWindows("):source.index("    private static string AddWindowGroups(")]
 driver = r'''
 static void Require(bool value, string reason) { if (!value) throw new Exception(reason); }
-static void Main() {
+static void Main(string[] args) {
     string entry = "WindowGroup(id: \"rehab-settings\") {\n    RehabSettingsBridgePOCView()\n}\n.defaultSize(width: 600, height: 360)\nWindowGroup(id: \"rehab-results\") {\n    Results()\n}\n.defaultSize(width: 520, height: 300)";
     string integrated = AddTitleGameWindows(entry);
     Require(integrated == AddTitleGameWindows(integrated), "Repeated integration must be identical");
     Require(integrated.Contains("WindowGroup(id: \"rehab-settings\", for: String.self)"), "Stable title identity");
     Require(integrated.Contains("defaultValue: { \"rehab-settings\" }"), "Launch and return reuse the same Title");
-    foreach (string id in new[] { "development-cue", "development-pause", "development-game-menu" }) {
+    foreach (string id in new[] { "development-cue", "development-pause", "development-game-menu", "development-checkpoint-tutorial" }) {
         Require(integrated.Split(new[] { "DevelopmentGameControlScene(id: \"" + id + "\")" }, StringSplitOptions.None).Length == 2, "One control scene per ID");
         Require(!integrated.Contains("WindowGroup(id: \"" + id + "\")"), "Old groups migrated");
     }
@@ -33,6 +33,11 @@ static void Main() {
     string legacy = entry + "\nWindowGroup(id: \"development-cue\") { DevelopmentGameCueWindow() }\nWindowGroup(id: \"development-pause\") { DevelopmentPausePanel() }\nWindowGroup(id: \"development-game-menu\") { DevelopmentGameMenuWindow() }";
     Require(AddTitleGameWindows(legacy) == AddTitleGameWindows(AddTitleGameWindows(legacy)), "Existing exports migrate once");
     Require(AddTitleGameWindows(legacy).Contains("CGSize(width: 428, height: 240)"), "Existing exports gain the same right-side timer default");
+    // A full App catches migration into the type instead of its Scene body.
+    string legacyApp = "import SwiftUI\nstruct MigrationPreview: App {\n    var body: some Scene {\n" + legacy + "\n    }\n}\n";
+    string migratedApp = AddTitleGameWindows(legacyApp);
+    Require(AddTitleGameWindows(migratedApp) == migratedApp, "Full App migration is idempotent");
+    System.IO.File.WriteAllText(args[0], migratedApp);
 
     bool rejected = false;
     try { AddTitleGameWindows(entry + "\nWindowGroup(id: \"development-cue\") {}"); } catch (InvalidOperationException) { rejected = true; }
@@ -98,4 +103,6 @@ with tempfile.TemporaryDirectory(prefix="dyno-recovery-export-") as folder:
     harness.write_text("using System;\nusing System.Linq;\nusing System.Text.RegularExpressions;\nstatic class Checks {\n" + methods + driver + "\n}\n")
     binary = root / "checks.exe"
     subprocess.run([str(mono / "mcs"), "-langversion:latest", "-out:" + str(binary), str(harness)], check=True)
-    subprocess.run([str(mono / "mono"), str(binary)], check=True)
+    migrated = root / "MigratedApp.swift"
+    subprocess.run([str(mono / "mono"), str(binary), str(migrated)], check=True)
+    subprocess.run(['xcrun', 'swiftc', '-frontend', '-parse', str(migrated)], check=True)

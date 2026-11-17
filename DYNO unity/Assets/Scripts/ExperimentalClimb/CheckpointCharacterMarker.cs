@@ -7,7 +7,8 @@ namespace SuperVision.ExperimentalClimb
     public static class CheckpointCharacterMarker
     {
         public const float Height=.25f;
-        public static readonly Vector3 OffsetFromLanding=new Vector3(-.54f,0,1.88f);
+        // Leave room for the feet inside the tutorial's shortened rear edge.
+        public static readonly Vector3 OffsetFromLanding=new Vector3(0,0,.50f);
         // The lower island ends about 1.05m beyond its landing here. Leave room
         // for the animated feet while moving Cha12 toward that far edge.
         public static readonly Vector3 SecondOffsetFromLanding=new Vector3(-1.873f,0,.358f);

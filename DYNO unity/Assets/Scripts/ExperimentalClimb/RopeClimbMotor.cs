@@ -11,7 +11,8 @@ namespace SuperVision.ExperimentalClimb
         readonly float pitch;
         Vector3 wrist;
         double sampleTime, releasedSince = -1;
-        float strokeFloor;
+        float strokeStart, strokeWristY;
+        public const float MaxPullDistance = .60f;
         public float Ascent { get; private set; }
         public int Climbed => Math.Min(count, (int)Math.Floor((Ascent + .000001f) / pitch));
         public int Hand { get; private set; } = -1;
@@ -57,7 +58,7 @@ namespace SuperVision.ExperimentalClimb
                         if(d<=distance){distance=d;nearest=i;}
                     }
                     if(nearest<0)continue;
-                    Hand=h;Target=nearest;wrist=f.wrist;sampleTime=f.sourceTime;strokeFloor=Climbed*pitch;
+                    Hand=h;Target=nearest;wrist=f.wrist;sampleTime=f.sourceTime;strokeStart=Ascent;strokeWristY=f.wrist.y;
                     break;
                 }
                 return; // Acquisition never earns travel.
@@ -68,8 +69,9 @@ namespace SuperVision.ExperimentalClimb
             double gap=hand.sourceTime-sampleTime;
             var delta=wrist-hand.wrist;wrist=hand.wrist;sampleTime=hand.sourceTime;
             if(gap<=0||gap>.12||delta.magnitude>.15f||delta.magnitude/gap>2.5){Release();return;}
-            float end=(Target+1)*pitch;
-            Ascent=Mathf.Clamp(Ascent+delta.y,strokeFloor,end);
+            // Only a new lowest wrist position earns travel; relaxing never rolls progress back.
+            float end=Math.Min(count*pitch,strokeStart+MaxPullDistance);
+            Ascent=Mathf.Clamp(Math.Max(Ascent,strokeStart+strokeWristY-hand.wrist.y),strokeStart,end);
             if(Ascent<end-.0001f)return;
             Ascent=end;LastHand=Hand;Release();
         }

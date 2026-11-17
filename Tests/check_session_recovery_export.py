@@ -56,10 +56,10 @@ static void Main(string[] args) {
     Require(aggregate.Contains("UnityFramework.getInstance()?.pause(false)"), "Foreground and active lifecycle resumes Unity");
     Require(aggregate.Contains("setCompositorRenderingPaused(true)") && aggregate.Contains("setCompositorRenderingPaused(false)"),
         "Scene lifecycle explicitly gates compositor rendering");
-    var inactiveBody = Regex.Match(aggregate, @"private func immersiveSceneWillResignActive[^}]+}").Value;
+    var inactiveBody = aggregate.Substring(aggregate.IndexOf("private func immersiveSceneWillResignActive"), aggregate.IndexOf("private func immersiveSceneDidEnterBackground") - aggregate.IndexOf("private func immersiveSceneWillResignActive"));
     Require(inactiveBody.Contains("setCompositorRenderingPaused(true)") && inactiveBody.Contains("pause(true)"),
         "System UI pauses gameplay together with compositor rendering");
-    var activeBody = Regex.Match(aggregate, @"private func immersiveSceneDidBecomeActive[^}]+}").Value;
+    var activeBody = aggregate.Substring(aggregate.IndexOf("private func immersiveSceneDidBecomeActive"), aggregate.IndexOf("private func immersiveSceneWillResignActive") - aggregate.IndexOf("private func immersiveSceneDidBecomeActive"));
     Require(activeBody.Contains("pause(false)") && activeBody.Contains("setCompositorRenderingPaused(false)"),
         "Returning from system UI resumes gameplay and compositor");
     // Reproduce an older export: managed aggregate helpers exist, but the

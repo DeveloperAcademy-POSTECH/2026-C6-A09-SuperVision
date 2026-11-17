@@ -75,11 +75,12 @@ public static class HoldLayoutAudit
                 }
                 float gap=Vector3.Dot(hit.point-backWorld,run.transform.forward);
                 float exposure=Vector3.Dot(hit.point-c.transform.TransformPoint(front),run.transform.forward);
-                if(gap>.02f)floating++;
+                if(gap>.005f)floating++;
                 if(exposure<.005f)buried++;
                 Debug.Log($"BACKING_SAMPLE {run.name} {id} gap={gap:F4} exposed={exposure:F4}");
             }
-            Debug.Log($"BACKING_SUMMARY {run.name} count={count} missing={missing} floatingOver2cm={floating} exposedUnder5mm={buried}");
+            Debug.Log($"BACKING_SUMMARY {run.name} count={count} missing={missing} floatingOver5mm={floating} exposedUnder5mm={buried}");
+            if(missing>0 || floating>0 || buried>0)throw new Exception("Hold backing clearance failed "+run.name);
         } finally {UnityEngine.Object.DestroyImmediate(probe.gameObject);if(generated)UnityEngine.Object.DestroyImmediate(mesh);}
     }
     static void Tick()

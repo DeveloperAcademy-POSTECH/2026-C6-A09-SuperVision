@@ -366,7 +366,7 @@ namespace SuperVision.ExperimentalClimb
                     hold.transform.localScale*=(hold.IsCrossHold ? CrossHoldSize : hold.UsesAuthoredVariant ? NewBasicHoldSize : HoldVisualSize)/size;
                 }
             }
-            using (var mounting = Layout is FloatingDemoCourse floating && Holds.Exists(h => h.UsesAuthoredVariant) &&
+            using (var mounting = Layout is FloatingDemoCourse floating &&
                 (summitBackdrop == null || summitBackdrop.Demo == DemoTerrain.Islands)
                 ? new AuthoredHoldMountSurface(floating,movingRoot) : null)
             {
@@ -381,7 +381,9 @@ namespace SuperVision.ExperimentalClimb
                     }
                     if(Layout is PersonalizedCourse personal)personal.FitContact(i,contact,movingRoot,MountOverlapFor(i));
                     else contact.Mount(Layout.FacetFor(i),movingRoot,MountOverlapFor(i));
-                    if (Holds[i].UsesAuthoredVariant) mounting?.Seat(contact,MountOverlapFor(i));
+                    if(Holds[i].UsesAuthoredVariant ||
+                       (i==0 && Layout is FloatingDemoCourse arrival && arrival.HasRopeArrival))
+                        mounting?.Seat(contact,MountOverlapFor(i));
                     if (Holds[i].IsCrossHold) contact.UseMeshSurface();
                     contacts.Add(contact);
                     var back=contact.LocalBounds.center; back.z=contact.LocalBounds.max.z;

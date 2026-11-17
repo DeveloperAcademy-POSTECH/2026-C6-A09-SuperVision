@@ -19,6 +19,9 @@ public static class TutorialCharacterPlacementChecks {
    if(collider.Raycast(new Ray(old+Vector3.up,Vector3.down),out _,2))throw new Exception("Old unsupported placement reproduction changed");
    var character=CheckpointCharacterMarker.Place(root.transform,landing,false);
    if(Vector3.Distance(CheckpointCharacterMarker.OffsetFromLanding,CheckpointCharacterMarker.GetSavedOffset(false))>.00001f)throw new Exception("Saved/default placement mismatch");
+   var toward=Vector3.ProjectOnPlane(landing-character.transform.position,Vector3.up).normalized;
+   if(Vector3.Dot(character.transform.forward,toward)<.999f)throw new Exception("Character must face the player landing diagonally");
+   if(character.transform.position.x>=landing.x || character.transform.position.z<=landing.z+.8f)throw new Exception("Character must remain behind and left of the player");
    var animators=character.GetComponentsInChildren<Animator>();foreach(var a in animators)a.enabled=false;
    float maximumGap=0;int samples=0;
    for(int frame=0;frame<24;frame++) {

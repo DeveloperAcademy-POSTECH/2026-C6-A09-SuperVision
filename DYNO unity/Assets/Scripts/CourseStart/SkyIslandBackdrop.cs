@@ -13,6 +13,15 @@ namespace SuperVision.CourseStart
         [Range(0, 1)] public float revealStart = .5f;
         [Range(0, 1)] public float revealEnd = .95f;
 
+        [Tooltip("Vertical distance from each island's authored centre, in backdrop metres.")]
+        [Min(0)] public float bobAmplitude = .6f;
+        [Tooltip("Base bobbing period in seconds. Each island has a slightly different rhythm.")]
+        [Min(.1f)] public float bobPeriod = 10f;
+
+        Transform[] islands;
+        Vector3[] islandOrigins;
+        float motionAge;
+
         readonly List<Material> materials = new List<Material>();
         readonly List<Color> baseColors = new List<Color>();
         Renderer[] renderers;
@@ -22,6 +31,42 @@ namespace SuperVision.CourseStart
 
         public static float Reveal(float ascent, float start, float end) =>
             Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, Mathf.Max(start + .001f, end), ascent));
+
+        /// <summary>Absolute sampling also lets the layout preview scrub without moving prefab assets.</summary>
+        public void SetMotionTime(float elapsedSeconds)
+        {
+            if (islands == null)
+            {
+                islands = new Transform[transform.childCount];
+                islandOrigins = new Vector3[islands.Length];
+                for (int i = 0; i < islands.Length; i++)
+                {
+                    islands[i] = transform.GetChild(i);
+                    islandOrigins[i] = islands[i].localPosition;
+                }
+            }
+            motionAge = Mathf.Max(0, elapsedSeconds);
+            // Start at the authored position and ease into motion without a reveal/reset snap.
+            float envelope = Mathf.SmoothStep(0, 1, motionAge / 2f);
+            for (int i = 0; i < islands.Length; i++)
+            {
+                if (islands[i] == null) continue;
+                float period = Mathf.Max(.1f, bobPeriod) * (1f + i * .07f);
+                float offset = Mathf.Sin(motionAge * Mathf.PI * 2f / period + i * 2.399963f)
+                    * Mathf.Max(0, bobAmplitude) * envelope;
+                islands[i].localPosition = islandOrigins[i] + Vector3.up * offset;
+            }
+        }
+
+        void Update()
+        {
+            if (Opacity > .001f) SetMotionTime(motionAge + Time.deltaTime);
+        }
+
+        void OnDisable()
+        {
+            if (islands != null) SetMotionTime(0);
+        }
 
         // Also applied to the authored materials at import, so the transparent normal-map
         // variant is referenced by build assets rather than only enabled dynamically.
@@ -102,6 +147,7 @@ namespace SuperVision.CourseStart
                 materials[i].SetColor("_BaseColor", color);
             }
             bool visible = Opacity > .001f;
+            if (!visible && islands != null) SetMotionTime(0);
             foreach (var renderer in renderers) renderer.enabled = visible;
             // At full opacity the colour pass alone writes correct depth; no extra draw.
             bool fading = visible && Opacity < 1f;

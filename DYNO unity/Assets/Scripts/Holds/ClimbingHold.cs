@@ -48,6 +48,9 @@ namespace SuperVision.Climbing
         [Tooltip("Small spin around the visible front face. It never turns a hold sideways.")]
         [SerializeField, Range(0f, 35f)] private float frontFaceRotationVariation = 18f;
 
+        public bool UseCrossVariant { get; set; }
+        public bool IsCrossHold { get; private set; }
+        public bool UsesAuthoredVariant { get; private set; }
         private Transform generatedModelRoot;
         private bool customGrabColliderWarningIssued;
 
@@ -97,8 +100,12 @@ namespace SuperVision.Climbing
             GameObject modelPrefab = modelLibrary != null
                 ? modelLibrary.GetVariant(holdId)
                 : HoldModelLibrary.GetResourceVariant(holdId);
-            if (modelPrefab == null)
-                return;
+            if (UseCrossVariant)
+                modelPrefab = Resources.Load<GameObject>("NewHoldModels/Cross/Hold06_Cross");
+            if (modelPrefab == null) return;
+            var authored = modelPrefab.GetComponent<HoldModelVariant>();
+            UsesAuthoredVariant = authored != null;
+            IsCrossHold = authored != null && authored.cross;
 
             Transform visual = transform.Find("Visual");
             if (visual == null)
@@ -122,7 +129,7 @@ namespace SuperVision.Climbing
             GameObject orientationRoot = new GameObject("ModelOrientation_Runtime");
             Transform modelOrientation = orientationRoot.transform;
             modelOrientation.SetParent(generatedModelRoot, false);
-            modelOrientation.localRotation = Quaternion.Euler(modelFrontAxisCorrection +
+            modelOrientation.localRotation = Quaternion.Euler((authored != null ? Vector3.zero : modelFrontAxisCorrection) +
                 new Vector3(0f, 0f, GetFrontFaceRotation()));
             Instantiate(modelPrefab, modelOrientation, false);
 
@@ -146,6 +153,15 @@ namespace SuperVision.Climbing
             variantBounds = GetVisualBounds(generatedModelRoot, out hasVariantBounds);
             generatedModelRoot.position += previousBounds.center - variantBounds.center;
             RefitRootSphereColliderToVisual(visual);
+        }
+
+        public void EnsureMinimumDepth(float currentDepth, float minimumDepth)
+        {
+            if (!UsesAuthoredVariant || currentDepth >= minimumDepth || currentDepth <= 0) return;
+            var orientation = generatedModelRoot.GetChild(0);
+            var scale = orientation.localScale;
+            scale.z *= minimumDepth / currentDepth;
+            orientation.localScale = scale;
         }
 
         private void RefitRootSphereColliderToVisual(Transform visual)

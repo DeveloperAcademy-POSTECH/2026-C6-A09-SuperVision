@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="dyno-climb-motion-") as folder:
     binary = Path(folder) / "checks.exe"
     stub = Path(folder) / "HostTypes.cs"
     stub.write_text("""namespace SuperVision.ExperimentalClimb {
-        public abstract class ExperimentalClimbRun : IClimbContacts {
+        public abstract class ExperimentalClimbRun : IClimbContacts { public float ContactPaddingFor(int hold) => new ClimbPrototypeSettings().contactPadding; public float GripSlackFor(int hold) => new ClimbPrototypeSettings().maximumGripSlack;
             public abstract int Count { get; }
             public abstract float Height(int hold);
             public abstract float Distance(int hold, UnityEngine.Vector3 point);

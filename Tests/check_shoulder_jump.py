@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix="shoulder-jump-") as folder:
     p=Path(folder)
     # Only the unused ordinary-course type check is stubbed. Grip/motion/jump rules are production.
     stub=p/"CourseStub.cs"
-    stub.write_text("namespace SuperVision.ExperimentalClimb { public abstract class ExperimentalClimbRun : IClimbContacts { public abstract int Count { get; } public abstract float Height(int i); public abstract float Distance(int i,UnityEngine.Vector3 p); public abstract bool AcceptsHand(int i,int h); } }")
+    stub.write_text("namespace SuperVision.ExperimentalClimb { public abstract class ExperimentalClimbRun : IClimbContacts { public float ContactPaddingFor(int hold) => new ClimbPrototypeSettings().contactPadding; public float GripSlackFor(int hold) => new ClimbPrototypeSettings().maximumGripSlack; public abstract int Count { get; } public abstract float Height(int i); public abstract float Distance(int i,UnityEngine.Vector3 p); public abstract bool AcceptsHand(int i,int h); } }")
     legacy=p/"JumpInputChecks.cs"
     legacy.write_text((repo/"DYNO unity/Assets/Editor/CourseStart/JumpInputChecks.cs").read_text().replace("using UnityEditor;", "").replace("Debug.Log(","Console.WriteLine("))
     shared=[str(src/n) for n in ["ClimbContracts.cs","SummitTopOut.cs","ChargedJumpPull.cs","PrototypeGripProvider.cs"]]

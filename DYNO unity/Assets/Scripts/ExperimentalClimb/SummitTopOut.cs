@@ -73,6 +73,7 @@ namespace SuperVision.ExperimentalClimb
         bool Pulling(ClimbMotion m)=>m.valid&&m.delta.magnitude>0&&m.downSpeed>=settings.minimumPullSpeed&&-m.delta.y/m.delta.magnitude>=settings.minimumDownFraction;
         // The local demo has an assistive floor. Both long holds border a landable deck.
         public bool JumpEnabled { get; set; }
+        public bool JumpOnly { get; set; }
         public bool LaunchPastHolds { get; set; }
         public float HeadHeight { get; set; }
         // HMD/center-eye proxy, not a measured shoulder joint. All distances are metres.
@@ -86,6 +87,9 @@ namespace SuperVision.ExperimentalClimb
         public float MinimumPull { get; set; }
         public float ChargeSeconds { get; private set; }
         public float JumpHeight { get; private set; }
+        public float MaximumJumpHeight { get; set; } = 1;
+        public const float JumpOvershoot=.08f;
+        bool fullJump;
         public bool GaugeVisible => JumpEnabled && chargeStart>=0 && Phase==Stage.Pulling;
         readonly ChargedJumpPull chargedPull=new ChargedJumpPull();
         bool pullArmed;
@@ -101,12 +105,13 @@ namespace SuperVision.ExperimentalClimb
         }
         void BeginJump(float height)
         {
-            launchOffset=Offset; JumpHeight=height; jumpTime=0;
+            launchOffset=Offset; fullJump=height>.5f;
+            JumpHeight=Mathf.Min(height,Mathf.Max(0,MaximumJumpHeight)); jumpTime=0;
             Phase=Stage.Jumping; Suspend();
         }
         void Fly(float dt)
         {
-            bool full=JumpHeight>.5f;
+            bool full=fullJump;
             jumpTime+=Mathf.Clamp(dt,0,.05f);
             if(!full)
             {
@@ -118,7 +123,7 @@ namespace SuperVision.ExperimentalClimb
 
             // Integrate a brief push from rest, then a constant downward acceleration.
             // The assistive floor receives the player just below the apex.
-            const float push=.14f, coast=.50f, settle=.28f, drop=.08f;
+            const float push=.14f, coast=.50f, settle=.28f, drop=JumpOvershoot;
             var end=LaunchPastHolds ? launchOffset+Vector3.down*JumpHeight : landing;
             float peak=Mathf.Max(0,launchOffset.y-end.y)+drop;
             float liftSpeed=2*peak/(push+coast);
@@ -229,7 +234,7 @@ namespace SuperVision.ExperimentalClimb
                     }
                 }
                 else if(!Finite(reference) || Mathf.Min(left.wrist.y,right.wrist.y)<reference-.035f) ClearCharge();
-                if(moves[0].valid && moves[1].valid && moves[0].delta.y>0 && moves[1].delta.y>0)
+                if(!JumpOnly && moves[0].valid && moves[1].valid && moves[0].delta.y>0 && moves[1].delta.y>0)
                 {
                     Pull=Mathf.Max(MinimumPull,Pull-Mathf.Min(moves[0].delta.y,moves[1].delta.y));
                     Offset=Vector3.down*Pull;
@@ -240,10 +245,11 @@ namespace SuperVision.ExperimentalClimb
         }
         void ApplyOrdinaryPull(ClimbMotion[] moves)
         {
+            if (JumpOnly) return;
             // Common movement, never the sum. A stationary hand cannot earn bilateral rise.
             Pull+=Mathf.Min(-moves[0].delta.y,-moves[1].delta.y);
             Offset=Vector3.down*Pull;
-            if(Point(.5f).y<=ChestHeight){Phase=LaunchPastHolds?Stage.Landed:Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
+            if(!JumpOnly && Point(.5f).y<=ChestHeight){Phase=LaunchPastHolds?Stage.Landed:Stage.Automatic;automaticStart=Offset;Grips.Suspend();}
         }
     }
 }

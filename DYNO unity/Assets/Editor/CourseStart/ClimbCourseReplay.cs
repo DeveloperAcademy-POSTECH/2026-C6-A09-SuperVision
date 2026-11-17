@@ -27,6 +27,7 @@ public sealed class ClimbCourseReplay
 
     public void Tick(float deltaTime, double now)
     {
+        while(Target<run.Count && !run.IsHoldAvailable(Target)) Target++;
         float dt = Mathf.Min(deltaTime, .04f);
         bool main=run.Layout is FloatingDemoCourse route && route.MainCourse;
         float approachSpeed=main ? 1.35f : .65f;

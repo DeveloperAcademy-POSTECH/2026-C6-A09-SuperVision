@@ -1,4 +1,5 @@
 using System;
+using SuperVision.Climbing;
 using UnityEngine;
 using SuperVision.CourseStart;
 using SuperVision.ExperimentalClimb;
@@ -18,13 +19,17 @@ public static class AuthoredRockChecks
         float maxError=0;
         void CheckMount(OrientedHoldContact hold)
         {
+            int index=run.Holds.IndexOf(hold.GetComponent<ClimbingHold>());
+            float overlap=index>=0 ? run.MountOverlapFor(index) : v.cliffStyle.mountOverlap;
             var b=hold.LocalBounds;
             for(int i=0;i<4;i++){
                 var back=new Vector3((i&1)==0?b.min.x:b.max.x,(i&2)==0?b.min.y:b.max.y,b.max.z);
                 var p=wall.transform.InverseTransformPoint(hold.transform.TransformPoint(back));
                 var r=new Ray(p-Vector3.forward,Vector3.forward);
                 if(!probe.Raycast(r,out var hit,2))throw new Exception("Unsupported hold at "+p);
-                float err=Mathf.Abs(p.z-hit.point.z-v.cliffStyle.mountOverlap);
+                float err=index>=0 && run.Holds[index].UsesAuthoredVariant
+                    ? Mathf.Max(0,p.z-hit.point.z-overlap)
+                    : Mathf.Abs(p.z-hit.point.z-overlap);
                 if(err>.001f)throw new Exception("Seat error "+err+" at "+p);
                 maxError=Mathf.Max(err,maxError);
             }

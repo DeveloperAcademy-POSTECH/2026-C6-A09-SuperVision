@@ -37,6 +37,7 @@ Shader "DYNO/ForestPanoramaFade"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/EntityLighting.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
@@ -49,6 +50,7 @@ Shader "DYNO/ForestPanoramaFade"
                 float _Exposure;
                 float _HasSkyPanorama, _SkyRotationDegrees, _SkyExposure;
                 float4 _SkyTint;
+                float4 _SkyTex_HDR;
                 float4 _LowerSkyFogColor;
                 float _LowerSkyFogTopDegrees, _LowerSkyCloudSoftness, _LowerSkyFogDensity;
                 float _LowerSkyImageColorBlend, _LowerSkyFogFeatherDegrees, _LowerSkyFogOpacity;
@@ -79,13 +81,22 @@ Shader "DYNO/ForestPanoramaFade"
                     half3 sky=lerp(half3(.93,.95,.96),half3(.24,.58,.88),smoothstep(-.12,.38,uv.y-.5+bank));
                     if (_HasSkyPanorama > 0.5)
                     {
-                        // Use the same latitude/longitude convention as the forest,
-                        // with an independently adjustable sky rotation and exposure.
-                        float2 skyUV = input.uv;
+                        // Skybox/Panoramic's longitude runs in the opposite direction
+                        // to the reveal sphere's authored U coordinates.
+                        float2 skyUV = float2(1.0 - input.uv.x, input.uv.y);
                         skyUV.x += _SkyRotationDegrees / 360.0;
-                        sky = SAMPLE_TEXTURE2D(_SkyTex, sampler_SkyTex, skyUV).rgb * _SkyTint.rgb * _SkyExposure;
+                        // Match Skybox/Panoramic's colour-space compensation as
+                        // well as its HDR decoding. Plain RGB sampling drops RGBM
+                        // alpha and treats the neutral 0.5 tint as a darkening filter.
+                        #if defined(UNITY_COLORSPACE_GAMMA)
+                            half3 skyTint = _SkyTint.rgb * 2.0;
+                        #else
+                            half3 skyTint = _SkyTint.rgb * 4.59479380;
+                        #endif
+                        sky = DecodeHDREnvironment(SAMPLE_TEXTURE2D(_SkyTex, sampler_SkyTex, skyUV), _SkyTex_HDR)
+                            * skyTint * _SkyExposure;
                         // This optional lower mist does not replace the source sky.
-                        // Zero opacity bypasses it entirely, preserving the 33fce1f result.
+                        // Zero opacity bypasses it entirely.
                         if (_LowerSkyFogOpacity > 0)
                         {
                             float longitude = skyUV.x * TWO_PI;
@@ -93,9 +104,9 @@ Shader "DYNO/ForestPanoramaFade"
                             float3 direction = float3(cos(latitude)*cos(longitude),
                                 sin(latitude), cos(latitude)*sin(longitude));
                             half3 horizonColor = .5 * (
-                                SAMPLE_TEXTURE2D_LOD(_SkyTex,sampler_SkyTex,float2(.25,.56),4).rgb +
-                                SAMPLE_TEXTURE2D_LOD(_SkyTex,sampler_SkyTex,float2(.75,.56),4).rgb)
-                                * _SkyTint.rgb * _SkyExposure;
+                                DecodeHDREnvironment(SAMPLE_TEXTURE2D_LOD(_SkyTex,sampler_SkyTex,float2(.25,.56),4), _SkyTex_HDR) +
+                                DecodeHDREnvironment(SAMPLE_TEXTURE2D_LOD(_SkyTex,sampler_SkyTex,float2(.75,.56),4), _SkyTex_HDR))
+                                * skyTint * _SkyExposure;
                             float softCloud = .5 + .25 * sin(dot(direction,float3(5,3,7)))
                                 + .25 * sin(dot(direction,float3(-9,5,4)));
                             // Cloud variation may lower the edge, never exceed its configured angle.

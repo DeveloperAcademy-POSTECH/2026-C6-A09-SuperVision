@@ -67,7 +67,8 @@ public static class FloatingDemoChecks
         if(brushPhase==5) {brushPassed=true;Debug.Log("SUMMIT_BRUSH_REGRAB_PASS single brush, both release, goal-height regrab");}
         return true;
     }
-    static float mainStroke;
+    static float mainStroke, mainLaunchHeight;
+    static int mainRetries;
     static int command = 12;
     static int jumps;
     static bool flying;
@@ -221,20 +222,27 @@ public static class FloatingDemoChecks
                         mainReplay ??= IslandReplay(lower,0);
                         if(!mainJump && mainReplay.Target>=5)
                         {
-                            if(lower.Tutorial.Completed)
+                            var cross=lower.GetComponent<CrossHoldJumps>().ActiveAction;
+                            if(mainStroke>0 && lower.Motor.Height-mainLaunchHeight>.90f)
                             {
                                 mainJump=true; mainReplay=IslandReplay(lower,8);
                                 Debug.Log("MAIN_ISLAND_FULL_JUMP_PASS");
                             }
                             else
                             {
-                                if(lower.Tutorial.ChargeSeconds>=SummitTopOut.FullCharge || mainStroke>0)
+                                if(cross==null && mainStroke>0) {
+                                    if(++mainRetries>3)throw new Exception("Cross jump repeatedly cancelled");
+                                    mainStroke=0;
+                                }
+                                if(mainStroke==0)mainLaunchHeight=lower.Motor.Height;
+                                if((cross?.ChargeSeconds ?? 0)>=SummitTopOut.FullCharge || mainStroke>0)
                                     mainStroke=Mathf.Min(.23f,mainStroke+(float)(now-previous)*.80f);
-                                var bar=lower.Wall.TutorialHold;
+                                var bar=lower.Holds[5].GetComponent<OrientedHoldContact>().Surface;
                                 var l=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.2f)),now);
                                 var r=Frame(lower.transform.InverseTransformPoint(bar.FrontPoint(.8f)),now);
                                 l.contact.y-=mainStroke;r.contact.y-=mainStroke;
-                                l.wrist.y=r.wrist.y=lower.Tutorial.ChargeReferenceHeight+.04f-mainStroke;
+                                float reference=cross?.ChargeReferenceHeight ?? lower.transform.InverseTransformPoint(Camera.main.transform.position).y-lower.estimatedShoulderDrop;
+                                l.wrist.y=r.wrist.y=reference+.04f-mainStroke;
                                 lower.SetSimulatedHands(l,r);
                             }
                         }
@@ -266,6 +274,9 @@ public static class FloatingDemoChecks
                                     lower.Rope.StoneRun.MovingRoot.localPosition!=Vector3.zero)
                                     throw new Exception("Flagged island checkpoint failed to restore");
                                 restoredIsland=true;stoneReplay=null;
+                                // Returning now enters a new diorama rest after active climbing.
+                                // Freeze the current timer, not the previous rest's value.
+                                restAt=now;frozenTime=controller.RemainingSeconds;
                             }
                             stoneReplay ??= new ClimbCourseReplay(lower.Rope.StoneRun,firstHold:0);
                             stoneReplay.Tick((float)(now-previous),now);
@@ -277,7 +288,7 @@ public static class FloatingDemoChecks
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 33 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             environmentChecks.Complete();
@@ -286,7 +297,7 @@ public static class FloatingDemoChecks
                 command = 15; approachPhase=0;approachAt=0;brushPassed=false;brushPhase=0;brushAt=0; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
                 environmentChecks = null;
                 Camera.main.transform.SetPositionAndRotation(new Vector3(1, 1.4f, -2), Quaternion.Euler(0, 67, 0));
-                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; secondRest=false; restoredIsland=false; sawCheckpointTouch=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
+                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; mainRetries=0; secondRest=false; restoredIsland=false; sawCheckpointTouch=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;
             }
@@ -347,6 +358,7 @@ public static class FloatingDemoChecks
     {
         foreach(var bar in new[]{run.Wall.TutorialHold,run.Wall.SummitHold})
         {
+            if(bar==null)continue;
             var renderers=bar.GetComponentsInChildren<MeshRenderer>();
             if(renderers.Length==0) throw new Exception("Missing long hold mesh on the active course");
             foreach(var r in renderers)

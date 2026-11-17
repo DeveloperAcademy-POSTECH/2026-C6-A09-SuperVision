@@ -115,7 +115,9 @@ namespace SuperVision.ExperimentalClimb
         readonly Vector3[] translations;
         public bool MainCourse { get; }
         readonly bool approachStone;
+        public bool HasRopeArrival => MainCourse && !approachStone;
         public const float ApproachStoneRise=.6f;
+        public static readonly Vector3 DepartureGripOffset=new Vector3(-.13f,.08f,0);
         public bool FinalIsland { get; }
         public int StartMetres => FinalIsland ? 10 : 0;
         public bool LongReach { get; }
@@ -147,8 +149,9 @@ namespace SuperVision.ExperimentalClimb
         public static int RequiredHand(int hold) => hold >= 3 && hold <= 6 ? (hold - 3) % 2 : -1;
         public bool Purple(int hold) => MainCourse && challenge[hold];
         public static Color HoldColor(int hand) => hand == 0 ? new Color(.10f,.65f,.85f) :
-            hand == 1 ? new Color(1f,.52f,.16f) : HoldIvory;
-        public static readonly Color HoldIvory = new Color32(232,223,200,255);
+            hand == 1 ? new Color(1f,.52f,.16f) : HoldBeige;
+        public static readonly Color HoldLime = new Color32(184,255,0,255);
+        public static readonly Color HoldBeige = new Color32(145,133,116,255);
         public int Seed => 871;
         public int Count => holds.Length;
         public Pose this[int i] => holds[i];
@@ -207,6 +210,13 @@ namespace SuperVision.ExperimentalClimb
                         if(reachPlan == null && longReach && challenge[f.First] && f.First>0 && f.First+f.Count<Count && groups[f.First]%3==2) pos.y+=.075f;
                         holds[i]=new Pose(pos,Quaternion.identity);
                     }
+            }
+            if (approachStone)
+            {
+                // The departure grip sits above and beside the rope, clear of its collars.
+                var top=holds[Count-1];
+                top.position+=DepartureGripOffset;
+                holds[Count-1]=top;
             }
             if (MainCourse && ReachPlan != null)
                 PlacePersonalizedTransitions(cancellation);

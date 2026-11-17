@@ -160,6 +160,8 @@ namespace SuperVision.ExperimentalClimb
             IsBuilt=true;Apply();
         }
 
+        public float JumpHoldHeight => TutorialHold==null ? FloatingDemoCourse.JumpDeck
+            : transform.InverseTransformPoint(TutorialHold.FrontPoint(.5f)).y;
         public WideHoldSurface TutorialHold {get;private set;}
         Material gaugeMaterial;
         Transform gauge;
@@ -196,14 +198,6 @@ namespace SuperVision.ExperimentalClimb
             SummitHold.transform.localPosition += Vector3.right * shiftX;
             SummitEdgeStart=transform.InverseTransformPoint(SummitHold.FrontPoint(0));
             SummitEdgeEnd=transform.InverseTransformPoint(SummitHold.FrontPoint(1));
-            var mount=route.Facets[0];
-            foreach(var facet in route.Facets)
-            {
-                mount=facet;
-                if(FloatingDemoCourse.JumpDeck<=facet.Top) break;
-            }
-            BuildJumpHold(mount.Center.z);
-            TutorialHold.transform.localPosition += Vector3.right * route.TranslationFor(mount.First).x;
             IsBuilt=true;
         }
         void FitSummitHold()
@@ -219,9 +213,9 @@ namespace SuperVision.ExperimentalClimb
             var model = Instantiate(prefab,holder,false);
             // Holds05 has a flat -Z back and a sculpted +Z face in imported mesh space.
             model.transform.localRotation = Quaternion.Euler(0,180,0);
-            var charcoal = new MaterialPropertyBlock();
-            charcoal.SetColor("_BaseColor", new Color32(65,68,72,255));
-            charcoal.SetColor("_Color", new Color32(65,68,72,255));
+            var holdColor = new MaterialPropertyBlock();
+            holdColor.SetColor("_BaseColor", FloatingDemoCourse.HoldLime);
+            holdColor.SetColor("_Color", FloatingDemoCourse.HoldLime);
             foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>())
             {
                 var slots = renderer.sharedMaterials;
@@ -236,7 +230,7 @@ namespace SuperVision.ExperimentalClimb
                     summitRevealMaterials.Add(fade);
                     var name = original.name.ToLowerInvariant();
                     if (!name.Contains("bolt") && !name.Contains("metal"))
-                        renderer.SetPropertyBlock(charcoal, i);
+                        renderer.SetPropertyBlock(holdColor, i);
                 }
                 renderer.sharedMaterials = slots;
             }

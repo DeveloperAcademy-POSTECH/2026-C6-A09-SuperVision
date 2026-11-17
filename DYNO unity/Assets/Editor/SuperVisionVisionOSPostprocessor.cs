@@ -800,9 +800,9 @@ public static class SuperVisionVisionOSPostprocessor
     }
     private func immersiveSceneWillResignActive(_ scene: UIScene) {
         guard isImmersiveScene(scene) else { return }
-        print(""[SuperVisionCompositor] immersive-inactive; rendering and gameplay paused"")
-        setCompositorRenderingPaused(true)
-        UnityFramework.getInstance()?.pause(true)
+        // System UI can take focus while the compositor is still running.
+        // Keep servicing its frames; only background revokes the drawable.
+        print(""[SuperVisionCompositor] immersive-inactive; preserving renderer"")
     }
     private func immersiveSceneDidEnterBackground(_ scene: UIScene) {
         guard isImmersiveScene(scene) else { return }

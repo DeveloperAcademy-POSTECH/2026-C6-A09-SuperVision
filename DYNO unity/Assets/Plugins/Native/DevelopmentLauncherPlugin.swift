@@ -83,6 +83,13 @@ public func developmentPopCommand() -> Int32 {
     if [1, 6, 9, 10, 12, 13, 15].contains(command) {
         UserDefaults.standard.set(0.0, forKey: "DYNO.Development.cliffOpacity")
         UserDefaults.standard.set(false, forKey: DevelopmentPausePolicy.environmentReadyKey)
+        UserDefaults.standard.removeObject(forKey: "DYNO.Development.checkpointTutorialCompleted")
+        developmentCheckpointTutorialShown = false
+        DispatchQueue.main.async {
+            if developmentOpenWindows.remove("development-checkpoint-tutorial") != nil {
+                EnvironmentValues().dismissWindow(id: "development-checkpoint-tutorial")
+            }
+        }
     }
     return command
 }
@@ -92,7 +99,12 @@ public func developmentPopCommand() -> Int32 {
 public func developmentAcknowledgeTitleReturn() {
     guard measuredGameFlowEnabled, developmentTitleMailbox.acknowledge() else { return }
     // The app closes these windows only after accepting this acknowledgment.
-    DispatchQueue.main.async { developmentOpenWindows.removeAll() }
+    DispatchQueue.main.async {
+        if developmentOpenWindows.remove("development-checkpoint-tutorial") != nil {
+            EnvironmentValues().dismissWindow(id: "development-checkpoint-tutorial")
+        }
+        developmentOpenWindows.removeAll()
+    }
 }
 
 // System pause is independent of the ordinary command slot and survives until
@@ -128,6 +140,7 @@ public func developmentPublishRetention(_ session: Int32, _ generation: Int32, _
 private var developmentPreviousPhase: Int32 = -1
 private var developmentPreviousEnvironmentReady = false
 private var developmentOpenWindows = Set<String>()
+private var developmentCheckpointTutorialShown = false
 
 // Unity publishes this before its phase snapshot. Loading a scene isn't enough:
 // the forest reveal must finish inside a ready immersive space first.
@@ -223,6 +236,19 @@ public func developmentPublishSessionV2(_ remaining: Float, _ reason: Int32, _ c
     d.set(Int(completed), forKey: "DYNO.Development.completed")
     d.set(Int(total), forKey: "DYNO.Development.total")
     d.set(simulated == 1, forKey: "DYNO.Development.simulatedEnd")
+    // The in-world checkpoint marker intentionally lasts only 1.8 seconds.
+    // Its rising edge opens one durable SwiftUI tutorial surface for this game.
+    guard checkpointFlag != 0,
+          !developmentCheckpointTutorialShown,
+          !d.bool(forKey: "DYNO.Development.checkpointTutorialCompleted"),
+          d.integer(forKey: "DYNO.Development.phase") == 3,
+          !d.bool(forKey: "DYNO.Development.systemSuspended") else { return }
+    developmentCheckpointTutorialShown = true
+    DispatchQueue.main.async {
+        let id = "development-checkpoint-tutorial"
+        guard developmentOpenWindows.insert(id).inserted else { return }
+        EnvironmentValues().openWindow(id: id, value: id)
+    }
 }
 
 @_cdecl("RC_DevelopmentVolume")

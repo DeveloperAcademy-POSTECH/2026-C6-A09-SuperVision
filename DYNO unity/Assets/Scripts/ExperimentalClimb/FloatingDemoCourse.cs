@@ -144,9 +144,15 @@ namespace SuperVision.ExperimentalClimb
             if (approachStone || hold < 0 || hold >= Count) return -1;
             if (!MainCourse) return RequiredHand(hold);
             if (challenge[hold]) return -1;
-            return hold % 8 == 1 ? 0 : hold % 8 == 2 ? 1 : -1;
+            // Video review: change hand/color without moving the authored route.
+            if (!FinalIsland && hold == 12) return 1; // Lower #13
+            if (FinalIsland && hold == 15) return 0;  // Upper #16
+            if (FinalIsland && hold == 27) return 1;  // Upper #28
+            return PlacementHand(hold);
         }
-        public static int RequiredHand(int hold) => hold >= 3 && hold <= 6 ? (hold - 3) % 2 : -1;
+        int PlacementHand(int hold) => approachStone || challenge[hold] ? -1 : hold % 8 == 1 ? 0 : hold % 8 == 2 ? 1 : -1;
+        public static int RequiredHand(int hold) => hold == 8 || hold == 10 ? 1 :
+            hold == 9 ? 0 : hold >= 3 && hold <= 6 ? (hold - 3) % 2 : -1;
         public bool Purple(int hold) => MainCourse && challenge[hold];
         public static Color HoldColor(int hand) => hand == 0 ? new Color(.10f,.65f,.85f) :
             hand == 1 ? new Color(1f,.52f,.16f) : HoldBeige;
@@ -188,8 +194,8 @@ namespace SuperVision.ExperimentalClimb
                     {
                         if(i>0) height+=.20f+.16f*(float)rng.NextDouble()+(j==0 ? .055f : 0);
                         float x=bias+.085f*Mathf.Sin(i*1.81f);
-                        if(HandFor(i)==0) x=-.08f-Mathf.Abs(x)*.65f;
-                        if(HandFor(i)==1) x=.08f+Mathf.Abs(x)*.65f;
+                        if(PlacementHand(i)==0) x=-.08f-Mathf.Abs(x)*.65f;
+                        if(PlacementHand(i)==1) x=.08f+Mathf.Abs(x)*.65f;
                         point=new Vector2(x,height);
                     }
                     else point=TutorialLine[i];

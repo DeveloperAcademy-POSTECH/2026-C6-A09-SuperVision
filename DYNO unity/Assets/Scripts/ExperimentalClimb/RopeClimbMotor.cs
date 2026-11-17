@@ -7,9 +7,13 @@ namespace SuperVision.ExperimentalClimb
     // Metres in the fixed course frame. Geometry remains owned by the rope view.
     public sealed class RopeClimbMotor
     {
+        public const float BottomLength = .16f;
+        public static float BottomCenterOffset(float pitch) => -(pitch + BottomLength) * .5f;
+        public static float TopLength(float pitch) => pitch*.5f+.02f;
+        public static float TopCenterOffset(float pitch) => (pitch+TopLength(pitch))*.5f;
         readonly int count;
         readonly float pitch;
-        Vector3 wrist;
+        Vector3 wrist, contactOffset;
         double sampleTime, releasedSince = -1;
         float strokeStart, strokeWristY;
         public float Ascent { get; private set; }
@@ -28,12 +32,22 @@ namespace SuperVision.ExperimentalClimb
         static bool Fresh(ClimbHandFrame f,double now)=>f.tracked&&Finite(f.wrist)&&Finite(f.contact)&&now>=f.sourceTime&&now-f.sourceTime<=.12;
         public void Release(){Hand=Target=-1;sampleTime=0;releasedSince=-1;}
         public void Reset(){Release();Ascent=0;LastHand=-1;}
+        // The two end segments are targets, not extra ascent steps.
+        Vector3 Anchor(int target,Func<int,Vector3> point) => target==count
+            ? point(0)+Vector3.up*BottomCenterOffset(pitch) : target==count+1
+            ? point(count-1)+Vector3.up*TopCenterOffset(pitch) : point(target);
+        Vector3 EndContact(int target,Vector3 contact,Func<int,Vector3> point) {
+            var center=Anchor(target,point);
+            float length=target==count ? BottomLength : TopLength(pitch);
+            return center+Vector3.up*Mathf.Clamp(contact.y-center.y,-length*.5f,length*.5f);
+        }
         bool Near(ClimbHandFrame f,double now,Func<int,Vector3> point)
         {
             if(!Fresh(f,now))return false;
             for(int i=Math.Max(0,Climbed-1);i<Math.Min(count,Climbed+2);i++)
                 if(Vector3.Distance(f.contact,point(i))<=.14f)return true;
-            return false;
+            return (Climbed==0 && Vector3.Distance(f.contact,EndContact(count,f.contact,point))<=.14f) ||
+                (Climbed>=count-2 && Vector3.Distance(f.contact,EndContact(count+1,f.contact,point))<=.14f);
         }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,Func<int,Vector3> point)
         {
@@ -56,6 +70,16 @@ namespace SuperVision.ExperimentalClimb
                         float d=Vector3.Distance(f.contact,point(i));
                         if(d<=distance){distance=d;nearest=i;}
                     }
+                    contactOffset=Vector3.zero;
+                    for(int endTarget=count;endTarget<=count+1;endTarget++) {
+                        if(endTarget==count ? Climbed!=0 : Climbed<count-2)continue;
+                        var endContact=EndContact(endTarget,f.contact,point);
+                        float d=Vector3.Distance(f.contact,endContact);
+                        if(d<=distance) {
+                            nearest=endTarget;distance=d;
+                            contactOffset=endContact-Anchor(endTarget,point);
+                        }
+                    }
                     if(nearest<0)continue;
                     Hand=h;Target=nearest;wrist=f.wrist;sampleTime=f.sourceTime;strokeStart=Ascent;strokeWristY=f.wrist.y;
                     break;
@@ -72,7 +96,7 @@ namespace SuperVision.ExperimentalClimb
             float end=count*pitch;
             float nextAscent=Mathf.Clamp(Math.Max(Ascent,strokeStart+strokeWristY-hand.wrist.y),strokeStart,end);
             // Compare against the knot after this sample moves the rope, not last frame geometry.
-            var nextKnot=point(Target)+Vector3.down*(nextAscent-Ascent);
+            var nextKnot=Anchor(Target,point)+contactOffset+Vector3.down*(nextAscent-Ascent);
             if(Vector3.Distance(hand.contact,nextKnot)>.14f){Release();return;}
             Ascent=nextAscent;
             if(Ascent<end-.0001f)return;

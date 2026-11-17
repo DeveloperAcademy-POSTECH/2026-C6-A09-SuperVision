@@ -49,13 +49,47 @@ public static class HoldLayoutAudit
         for(int i=0;i<=40;i++)distance=Mathf.Min(distance,ordinary.Distance(bar.FrontPoint(i/40f)));
         return distance;
     }
+    static void AuditBacking(ExperimentalClimbRun run)
+    {
+        var route=(FloatingDemoCourse)run.Layout;
+        bool generated=route.MainCourse;
+        var mesh=generated?route.BuildIslands(route.Bounds.max.y+.45f):run.Wall.SurfaceMesh;
+        var probe=new GameObject("Backing audit").AddComponent<MeshCollider>();
+        probe.transform.SetParent(generated?run.MovingRoot:run.Wall.transform,false);
+        probe.sharedMesh=mesh;
+        int count=0,missing=0,floating=0,buried=0;
+        try {
+            var holders=run.Holds.Where(h=>h.gameObject.activeSelf).Select(h=>h.GetComponent<OrientedHoldContact>()).ToList();
+            if(!route.MainCourse || route.HasRopeArrival)
+                foreach(var bar in new[]{run.Wall.TutorialHold,run.Wall.SummitHold})
+                    if(bar!=null)holders.Add(bar.GetComponent<OrientedHoldContact>());
+            foreach(var c in holders) {
+                count++;
+                string id=c.GetComponent<ClimbingHold>()?.HoldId ?? "LongHold";
+                var b=c.LocalBounds;
+                var back=b.center;back.z=b.max.z;
+                var front=b.center;front.z=b.min.z;
+                var backWorld=c.transform.TransformPoint(back);
+                if(!probe.Raycast(new Ray(backWorld-run.transform.forward,run.transform.forward),out var hit,2)) {
+                    missing++;Debug.Log($"BACKING_MISSING {run.name} {id}");continue;
+                }
+                float gap=Vector3.Dot(hit.point-backWorld,run.transform.forward);
+                float exposure=Vector3.Dot(hit.point-c.transform.TransformPoint(front),run.transform.forward);
+                if(gap>.005f)floating++;
+                if(exposure<.005f)buried++;
+                Debug.Log($"BACKING_SAMPLE {run.name} {id} gap={gap:F4} exposed={exposure:F4}");
+            }
+            Debug.Log($"BACKING_SUMMARY {run.name} count={count} missing={missing} floatingOver5mm={floating} exposedUnder5mm={buried}");
+            if(missing>0 || floating>0 || buried>0)throw new Exception("Hold backing clearance failed "+run.name);
+        } finally {UnityEngine.Object.DestroyImmediate(probe.gameObject);if(generated)UnityEngine.Object.DestroyImmediate(mesh);}
+    }
     static void Tick()
     {
         try
         {
             if(EditorApplication.timeSinceStartup>deadline)throw new Exception("Audit timeout");
             if(!EditorApplication.isPlaying)return;
-            if(stages.Count==0){stages.Add(Build(new FloatingDemoCourse(),"Tutorial"));stages.Add(Build(new FloatingDemoCourse(mainCourse:true),"Lower"));stages.Add(Build(new FloatingDemoCourse(mainCourse:true,finalIsland:true),"Upper"));
+            if(stages.Count==0){stages.Add(Build(new FloatingDemoCourse(mainCourse:true,approachStone:true),"DepartureStone"));stages.Add(Build(new FloatingDemoCourse(),"Tutorial"));stages.Add(Build(new FloatingDemoCourse(mainCourse:true),"Lower"));stages.Add(Build(new FloatingDemoCourse(mainCourse:true,finalIsland:true),"Upper"));
                 foreach(int height in new[]{145,155,165,175,185}) {
                     var json=File.ReadAllText($"../Native/Assets/ReleaseGameProfiles/height-{height}-left.json");
                     var data=ReachWorkspaceReader.Read(json);
@@ -67,8 +101,9 @@ public static class HoldLayoutAudit
             if(stages.Any(r=>!r.VisualsFitted || !r.Wall.IsBuilt))return;
             foreach(var run in stages)
             {
+                AuditBacking(run);
                 if(run.Layout is FloatingDemoCourse arrival && arrival.HasRopeArrival &&
-                   (run.Wall.TutorialHold!=null || run.IsHoldAvailable(0) || !run.Holds[CrossHoldPlacementSlot].IsCrossHold))
+                   (run.Wall.TutorialHold!=null || !run.IsHoldAvailable(0) || !run.Holds[CrossHoldPlacementSlot].IsCrossHold))
                     throw new Exception("Main jump/rope ingress replacement missing "+run.name);
                 foreach(var bar in new[]{run.Wall.TutorialHold,run.Wall.SummitHold})
                 {

@@ -42,6 +42,30 @@ public static class NewHoldMapChecks
         return stage;
     }
 
+    static void CheckVideoHandAssignments()
+    {
+        foreach (var entry in new[] {
+            (Stage:extraRuns[0], Index:8, Hand:1), (Stage:extraRuns[0], Index:9, Hand:0),
+            (Stage:extraRuns[0], Index:10, Hand:1), (Stage:run, Index:12, Hand:1),
+            (Stage:extraRuns[1], Index:15, Hand:0), (Stage:extraRuns[1], Index:27, Hand:1)
+        }) {
+            var hold=entry.Stage.Holds[entry.Index];
+            Check(hold.RequiredHand==(entry.Hand==0 ? HoldHand.Left : HoldHand.Right),"Video hold hand assignment");
+            Check(entry.Stage.AcceptsHand(entry.Index,entry.Hand) && !entry.Stage.AcceptsHand(entry.Index,1-entry.Hand),"Opposite hand must not grab video hold");
+            var accent=(Color?)typeof(HoldFeedbackController).GetField("courseAccent",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(hold.GetComponent<HoldFeedbackController>());
+            Check(accent.HasValue && accent.Value==FloatingDemoCourse.HoldColor(entry.Hand),"Video hold color must match accepted hand");
+        }
+        foreach(var stage in new[]{run,extraRuns[0],extraRuns[1]})
+            Check(stage.Holds[0].RequiredHand==HoldHand.Either,"First hold stays unrestricted");
+        var departure=new FloatingDemoCourse(mainCourse:true,approachStone:true);
+        for(int i=0;i<departure.Count;i++) {
+            float expected=.085f*Mathf.Sin(i*1.81f)+(i==2 ? FloatingDemoCourse.DepartureGripOffset.x : 0);
+            Check(Mathf.Abs(departure[i].position.x-expected)<.00001f,"Departure stone coordinates stay unchanged");
+        }
+        RopeTwoStepEditorChecks.Run();
+        Debug.Log("VIDEO_HOLD_HANDS_PASS six colors/restrictions, opposite-hand rejection, first holds unchanged");
+    }
+
     static void CheckRockExposure(ExperimentalClimbRun run)
     {
         var route=(FloatingDemoCourse)run.Layout;
@@ -132,6 +156,7 @@ public static class NewHoldMapChecks
             if (!run.VisualsFitted || extraRuns.Any(stage => !stage.VisualsFitted)) return;
             if (phase==0)
             {
+                CheckVideoHandAssignments();
                 var names=run.Holds.SelectMany(h=>h.GetComponentsInChildren<HoldModelVariant>()).Select(v=>v.name).Distinct().ToArray();
                 Debug.Log("MAP_NEW_MODELS "+string.Join(",",names));
                 Check(names.Any(n=>n!="Hold06_Cross"),"New basic models must appear in real map");
@@ -194,6 +219,20 @@ public static class NewHoldMapChecks
             Check(run.Summit==null,"Cross cannot start summit top-out");
             Debug.Log("CROSS_TWO_HAND_JUMP_PASS height="+run.Motor.Height);
             Check(run.MovingRoot.localPosition.z==0,"No forward ledge landing");
+            // Reset the real run's hand history while a cross is fully charged.
+            var resetPoint=run.transform.InverseTransformPoint(contact.Surface.FrontPoint(.5f));
+            for(int n=0;n<110;n++) {
+                double time=30+n*.02;
+                var hand=Frame(resetPoint,time);
+                jumps.Step(hand,hand,time,resetPoint.y+.15f,.02f);
+            }
+            Check(jumps.ActiveAction!=null && jumps.ActiveAction.GaugeVisible,
+                "Cross must charge before testing input reset");
+            float beforeReset=run.Motor.Height;
+            run.ResetTrackedHands();
+            Check(jumps.ActiveAction==null,"Input reset must discard cross charge and stroke history");
+            Check(Mathf.Abs(run.Motor.Height-beforeReset)<.001f,"Input reset must preserve earned height");
+            Debug.Log("CROSS_INPUT_RESET_PASS");
             CheckLimitedJump(point,.22f,true);
             CheckLimitedJump(point,.22f,false);
             SessionState.EraseBool(Key);

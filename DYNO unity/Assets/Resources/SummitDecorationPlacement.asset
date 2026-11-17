@@ -18,20 +18,20 @@ MonoBehaviour:
     rotation: {x: -0, y: -0, z: -0, w: 1}
     scale: {x: 1, y: 1, z: 1}
   - path: Summit flag
-    position: {x: 0.056, y: 0, z: -0.091}
+    position: {x: 0.097, y: 0, z: -0.164}
     rotation: {x: 0, y: 0.6466623, z: 0, w: 0.7627765}
     scale: {x: 0.875, y: 0.875, z: 0.875}
   - path: SummitCharacters/Orange_Wedge
-    position: {x: 0.344, y: -0.015, z: 0.281}
-    rotation: {x: -0, y: -0.7986707, z: -0, w: 0.6017683}
+    position: {x: 0.34399998, y: 0.0013044477, z: 0.24965873}
+    rotation: {x: -0, y: -0.7939181, z: -0, w: 0.6080248}
     scale: {x: 0.25875, y: 0.25875, z: 0.25875}
   - path: SummitCharacters/Green_Pockets
-    position: {x: -0.247, y: 0.011459, z: 0.008}
-    rotation: {x: -0, y: -0.7747902, z: -0, w: 0.6322185}
+    position: {x: -0.194, y: 0.011459, z: 0.308}
+    rotation: {x: -0, y: -0.83400416, z: -0, w: 0.5517582}
     scale: {x: 0.17702, y: 0.17702, z: 0.17702}
   - path: SummitCharacters/Peach_Knob
-    position: {x: 0.029988, y: 0.030809, z: -0.069275}
-    rotation: {x: -0, y: -0.7472548, z: -0, w: 0.66453767}
+    position: {x: -0.312, y: 0.030809, z: 0.061}
+    rotation: {x: -0, y: -0.79115784, z: -0, w: 0.611612}
     scale: {x: 0.1442211, y: 0.1442211, z: 0.1442211}
   - path: SummitCharacters/Teal_Crescent
     position: {x: 0.36193, y: -0.009, z: -0.456}

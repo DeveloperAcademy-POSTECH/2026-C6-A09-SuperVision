@@ -13,14 +13,15 @@ namespace SuperVision.ExperimentalClimb
         public Stage Phase { get; private set; }
         public bool Resting => Phase == Stage.Rest || Phase == Stage.Approach || (Phase==Stage.ApproachStone && !StoneRun.HasGrabbed);
         public const int Knots = 6;
-        public float Ascent => Climbed*Pitch + pulled;
+        public float Ascent => ropeMotor.Ascent;
         public const float Pitch = .20f;
-        public int Climbed { get; private set; }
-        public int LastHand { get; private set; } = -1;
+        public int Climbed => ropeMotor.Climbed;
+        public int LastHand => ropeMotor.LastHand;
         // Place the revealed rope at its final reachable depth. No scenery retreat or forced yaw.
         const float RopeDepth = .40f;
         float RopeRise => StoneRun!=null ? StoneRun.Layout.GoalHeight : 0;
-        public Vector3 ActiveKnot => transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f + Pitch*Climbed,RopeDepth)));
+        public Vector3 ActiveKnot => KnotPoint(ropeMotor.Target>=0?ropeMotor.Target:Climbed);
+        Vector3 KnotPoint(int index)=>transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f+Pitch*index,RopeDepth)));
         public CheckpointDioramaTouch CheckpointDiorama { get; private set; }
         public ExperimentalClimbRun MainRun { get; private set; }
         public ExperimentalClimbRun StoneRun {get;private set;}
@@ -30,7 +31,7 @@ namespace SuperVision.ExperimentalClimb
         readonly Dictionary<Material,Material> ropeMaterials = new Dictionary<Material,Material>();
         public float DestinationOpacity { get; private set; }
         public float revealSeconds = 2f;
-        Vector3 checkpoint, ropeBase, approachEnd, summitEnd, handAtGrab;
+        Vector3 checkpoint, ropeBase, approachEnd, summitEnd;
         Material rockMaterial;
 
         readonly Transform[] knots=new Transform[Knots];
@@ -40,20 +41,10 @@ namespace SuperVision.ExperimentalClimb
         AudioClip landing;
         double checkpointUntil;
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
-        public int GrippedHand => gripping;
+        public int GrippedHand => ropeMotor.Hand;
         GameObject checkpointMarker;
-        float travel, pulled;
-        double sampleTime;
-        int gripping = -1;
-        double releasedSince=-1;
-        bool NearRope(ClimbHandFrame hand,double now)
-        {
-            if(!Fresh(hand,now)) return false;
-            var offset=hand.contact-ActiveKnot;
-            // A completed stroke leaves the hand at the preceding knot.
-            offset.y-=Mathf.Clamp(offset.y,-Pitch,0);
-            return offset.sqrMagnitude<=.14f*.14f;
-        }
+        float travel;
+        readonly RopeClimbMotor ropeMotor=new RopeClimbMotor(Knots,Pitch);
         public void Prepare(Transform moving, ClimbBackdropView wall, GameObject prefab)
         {
             knotBlock=new MaterialPropertyBlock();
@@ -246,12 +237,10 @@ namespace SuperVision.ExperimentalClimb
             holder.localPosition=new Vector3(0,bottom,RopeDepth)-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale;
             return holder;
         }
-        static bool Fresh(ClimbHandFrame hand,double now) =>
-            hand.tracked && now >= hand.sourceTime && now-hand.sourceTime <= .12;
         void WaitForDiorama()
         {
             if(CheckpointDiorama!=null) { CheckpointDiorama.Dispose(); Release(CheckpointDiorama.gameObject); CheckpointDiorama=null; }
-            Phase=Stage.Rest; travel=0; ResetGrip(); Climbed=0; pulled=0; LastHand=-1;
+            Phase=Stage.Rest; travel=0; ResetGrip(); ropeMotor.Reset();
             destination.localRotation=Quaternion.identity;
             SetDestinationOpacity(0); destination.gameObject.SetActive(false);
             if(StoneRun!=null) { StoneRun.SetPaused(true); StoneRun.gameObject.SetActive(false); }
@@ -285,7 +274,7 @@ namespace SuperVision.ExperimentalClimb
             }
             if(Phase==Stage.Climb)
             {
-                ResetGrip(); Climbed=0; pulled=0; LastHand=-1;
+                ResetGrip(); ropeMotor.Reset();
                 Phase=Stage.Climb; travel=0;
                 scenery.localPosition=approachEnd;
                 return;
@@ -299,13 +288,13 @@ namespace SuperVision.ExperimentalClimb
             interactionAudio.transform.position=position;
             interactionAudio.PlayOneShot(clip,gain);
         }
-        void ShadeRope(Vector3 worldPoint,bool touching)
+        void ShadeRope(int knot,Vector3 worldPoint,bool touching)
         {
-            if(Climbed>=Knots)return;
+            if(knot<0||knot>=Knots)return;
             var local=transform.InverseTransformPoint(worldPoint);
-            var axis=ActiveKnot; axis.y=local.y;
+            var axis=KnotPoint(knot); axis.y=local.y;
             worldPoint=transform.TransformPoint(axis);
-            foreach(var renderer in knotRenderers[Climbed])
+            foreach(var renderer in knotRenderers[knot])
             {
                 renderer.GetPropertyBlock(knotBlock);
                 // Relative position follows the moving scenery without shading neighbouring segments.
@@ -316,8 +305,8 @@ namespace SuperVision.ExperimentalClimb
         }
         public void ResetGrip()
         {
-            if(gripping>=0) ShadeRope(Vector3.zero,false);
-            gripping=-1; sampleTime=0; releasedSince=-1;
+            ShadeRope(ropeMotor.Target,Vector3.zero,false);
+            ropeMotor.Release();
             CheckpointDiorama?.SuspendInput();
         }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,float dt)
@@ -379,37 +368,11 @@ namespace SuperVision.ExperimentalClimb
                 return;
             }
             if(Phase!=Stage.Climb) return;
-            if(gripping<0)
-            {
-                if(LastHand>=0 && !NearRope(left,now) && !NearRope(right,now))
-                {
-                    if(releasedSince<0) releasedSince=now;
-                    if(now-releasedSince>=.25) LastHand=-1;
-                }
-                else releasedSince=-1;
-                for(int h=0;h<2;h++)
-                {
-                    var f=h==0?left:right;
-                    if(h==LastHand || !Fresh(f,now) || Vector3.Distance(f.contact,ActiveKnot)>.085f) continue;
-                    gripping=h; handAtGrab=f.wrist; sampleTime=f.sourceTime;
-                    ShadeRope(transform.TransformPoint(f.contact),true);
-                    break;
-                }
-                return;
-            }
-            var hand=gripping==0?left:right;
-            if(!Fresh(hand,now) || Vector3.Distance(hand.contact,ActiveKnot)>.14f)
-            { ResetGrip(); return; }
-            ShadeRope(transform.TransformPoint(hand.contact),true);
-            if(hand.sourceTime<=sampleTime) return;
-            double gap=hand.sourceTime-sampleTime;
-            var delta=handAtGrab-hand.wrist;
-            handAtGrab=hand.wrist; sampleTime=hand.sourceTime;
-            if(gap>.12 || delta.magnitude>.15f || delta.magnitude/gap>2.5) { ResetGrip(); return; }
-            pulled=Mathf.Clamp(pulled+delta.y,0,Pitch);
-            scenery.localPosition=approachEnd+Vector3.down*(Climbed*Pitch+pulled);
-            if(pulled<Pitch-.0001f) return;
-            LastHand=gripping; ResetGrip(); Climbed++; pulled=0;
+            int oldTarget=ropeMotor.Target;
+            ropeMotor.Step(left,right,now,KnotPoint);
+            if(oldTarget!=ropeMotor.Target)ShadeRope(oldTarget,Vector3.zero,false);
+            if(ropeMotor.Hand>=0)ShadeRope(ropeMotor.Target,transform.TransformPoint((ropeMotor.Hand==0?left:right).contact),true);
+            scenery.localPosition=approachEnd+Vector3.down*Ascent;
             if(Climbed==Knots)
             {
                 // The last rope pull has already aligned the next run's frame with the player.

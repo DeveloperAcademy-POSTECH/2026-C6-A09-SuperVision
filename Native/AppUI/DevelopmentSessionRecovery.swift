@@ -323,7 +323,7 @@ import UnityFramework
             return
         }
         // An attached, inactive immersive scene may be covered by Control Center.
-        // Its renderer is intentionally paused; a missing heartbeat is not failure.
+        // A delayed heartbeat during that focus loss is not evidence of failure.
         if hasInactiveForegroundSpace {
             policy.renderingTemporarilyPaused(now: now)
             return

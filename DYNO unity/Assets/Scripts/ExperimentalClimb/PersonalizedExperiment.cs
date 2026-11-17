@@ -51,6 +51,18 @@ namespace SuperVision.ExperimentalClimb {
 #endif
             }
         }
+        // Title profile spacing is captured on the main thread for a new game.
+        public static float DemoChallengeExtraRise {
+            get {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+                return RC_PersonalizedSetting(7);
+#else
+                if (float.TryParse(Environment.GetEnvironmentVariable("DYNO_FLOATING_CHECK_EXTRA_RISE"),
+                    System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float rise)) return rise;
+                return .18f;
+#endif
+            }
+        }
         public static float EndHeight => -.4f;
         public static bool UpperDifficulty {
             get {

@@ -7,6 +7,20 @@
 import Foundation
 import CryptoKit
 
+/// Game-only spacing for title height choices. Direct measurements keep Unity's 20cm default.
+public enum DemoChallengeSpacing {
+    public static func extraRise(profileID: String?) -> Float {
+        switch profileID {
+        case "petite": return 0.14
+        case "short": return 0.16
+        case "medium": return 0.18
+        case "tall": return 0.20
+        case "extraTall": return 0.22
+        default: return 0.18 // Same 160–170cm default as ProductionTitleView.
+        }
+    }
+}
+
 /// Read-only Release catalog. Its identifiers are the title's height choices;
 /// each resource is a derived, non-synthetic completed measurement with an
 /// integrity hash. This is deliberately separate from the app's private
@@ -119,6 +133,7 @@ public func personalizedSetting(_ setting: Int32) -> Float {
         return 0
 #endif
     case 6: return 0 // Reserved. Unity chooses and captures the seed once per new game.
+    case 7: return DemoChallengeSpacing.extraRise(profileID: d.string(forKey: "DYNO.Release.demoHeightProfile"))
     default: return 0
     }
 }

@@ -83,6 +83,7 @@ public static class HoldLayoutAudit
                     }
                     Debug.Log($"HOLD_BAR_CLEARANCE {run.name} y={bar.transform.position.y:F3} nearest={index} gap={closest:F4}");
                 }
+                VerticalFloatingChecks.VerifyRun(run);
                 var route=(FloatingDemoCourse)run.Layout;
                 for(int i=0;i<run.Count;i++)if(run.Holds[i].IsCrossHold) {
                     if(route.GoalHeight-route[i].position.y<1.35f)throw new Exception("Insufficient cross headroom "+run.name);

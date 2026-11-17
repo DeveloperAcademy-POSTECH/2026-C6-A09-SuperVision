@@ -45,19 +45,22 @@ public static class PersonalizedFloatingChecks
                 if (!ReferenceEquals(route, plan.PreparedCourse(false, main: true, final: final)))
                     throw new Exception("Runtime must reuse the precomputed route");
                 if (route.PersonalizedTransitions.Count == 0) throw new Exception("No personalized transitions");
-                int pairIndex = final ? 2 : 0;
                 foreach (var pair in route.PersonalizedTransitions)
                 {
                     var a = route[pair.A].position;
                     var delta = route[pair.B].position - a;
                     var start = pair.Start;
-                    var direction = PersonalizedCourse.AuthoredDirections[pairIndex++ % PersonalizedCourse.AuthoredDirections.Length];
-                    var expected = direction * (pair.SupportedLength * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve);
-                    if ((delta - expected).magnitude > .00001f) throw new Exception("B missed its measured target from A");
+                    var direction = Vector3.up;
+                    var expected = direction * (pair.SupportedLength * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve + plan.ChallengeExtraRise);
+                    if ((delta - expected).magnitude > .00001f) throw new Exception("Game B spacing must equal measured reach plus the requested rise");
+                    if (Mathf.Abs(delta.x) > .00001f || Mathf.Abs(delta.z) > .00001f ||
+                        (pair.Target - start + Vector3.up * plan.ChallengeExtraRise - pair.Offset).magnitude > .00001f || !plan.Supports(pair.Target))
+                        throw new Exception("Vertical target or measured/applied record mismatch");
                     if (pair.Hand != plan.Hand) throw new Exception("Unexpected transition hand");
-                    int samples = Mathf.CeilToInt(delta.magnitude / .02f);
+                    var measuredDelta = pair.Target - start;
+                    int samples = Mathf.CeilToInt(measuredDelta.magnitude / .02f);
                     for (int sample = 0; sample <= samples; sample++)
-                        if (!plan.Supports(start + delta * (sample / (float)samples)))
+                        if (!plan.Supports(start + measuredDelta * (sample / (float)samples)))
                             throw new Exception("Unsupported personalized transition sample");
                     if (route.FacetFor(pair.A) == route.FacetFor(pair.B))
                         throw new Exception("Challenge must cross facets");

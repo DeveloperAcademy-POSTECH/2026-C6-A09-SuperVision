@@ -36,6 +36,21 @@ import Foundation
         UserDefaults.standard.set(-1,forKey:"DYNO.Personalized.seed")
         precondition(personalizedSetting(6) == 0,"legacy seed slot stays reserved")
         UserDefaults.standard.removeObject(forKey:"DYNO.Personalized.seed")
+        let profileKey = "DYNO.Release.demoHeightProfile"
+        let priorProfile = UserDefaults.standard.object(forKey: profileKey)
+        defer {
+            if let priorProfile { UserDefaults.standard.set(priorProfile, forKey: profileKey) }
+            else { UserDefaults.standard.removeObject(forKey: profileKey) }
+        }
+        for (id, expected): (String, Float) in [("petite", 0.14), ("short", 0.16), ("medium", 0.18), ("tall", 0.20), ("extraTall", 0.22)] {
+            UserDefaults.standard.set(id, forKey: profileKey)
+            precondition(abs(personalizedSetting(7) - expected) < 0.000001, "title height spacing \(id)")
+        }
+        UserDefaults.standard.removeObject(forKey: profileKey)
+        precondition(abs(personalizedSetting(7) - 0.18) < 0.000001, "title's initial 160s default")
+        UserDefaults.standard.set("obsolete-profile", forKey: profileKey)
+        precondition(abs(personalizedSetting(7) - 0.18) < 0.000001, "unknown title profile default")
+        print("TITLE_HEIGHT_SPACING_PASSED: 140s=14,150s=16,160s=18,170s=20,180s=22cm")
         precondition(personalizedReadWorkspace(nil, 0) == 0)
         let fixture = URL(fileURLWithPath: "DYNO unity/Assets/Scenes/PersonalizedSyntheticWorkspace.json")
         let json = try String(contentsOf: fixture, encoding: .utf8)

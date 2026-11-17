@@ -75,7 +75,7 @@ public sealed class FloatingEnvironmentChecks
         var second=first?.MainRun?.Rope;
         if(first!=null)Check(first.KnotCount==4&&Mathf.Abs(first.Length-.8f)<.0001f,"First rope must have four steps");
         if(second!=null)Check(second.KnotCount==6&&Mathf.Abs(second.Length-1.2f)<.0001f,"Second rope length changed");
-        float expected=Mathf.Clamp01((second?.Ascent ?? 0)/1.2f);
+        float expected=Mathf.Clamp01(((second?.Ascent ?? 0)+(second?.Phase==DemoRopeTraverse.Stage.Main || second?.Phase==DemoRopeTraverse.Stage.Finished ? second.MainRun.Motor.Height : 0))/1.2f);
         // Evaluate the real LateUpdate after the current simulated input, avoiding
         // depending on the Editor callback's ordering relative to player frames.
         updateEnvironment.Invoke(environment,null);
@@ -89,7 +89,8 @@ public sealed class FloatingEnvironmentChecks
         }
         secondRopeBlend|=second?.Phase==DemoRopeTraverse.Stage.Climb && expected>.1f && expected<.9f;
         if(second?.Phase==DemoRopeTraverse.Stage.Main) {
-            Check(expected==1,"Sky disappeared after second rope");upperMapSky=true;
+            if(second.MainRun.Motor.Height>=second.Length-second.Ascent)Check(expected==1,"Sky did not finish during ordinary pulling");
+            upperMapSky|=expected==1;
         }
     }
 

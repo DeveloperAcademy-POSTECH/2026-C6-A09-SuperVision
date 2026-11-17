@@ -165,6 +165,7 @@ public static class FloatingDemoChecks
                 environmentChecks ??= new FloatingEnvironmentChecks(view, command);
                 environmentChecks.Verify();
                 VerticalFloatingChecks.VerifyRun(view.ClimbRun);
+                if(RopeArrivalChecks.Drive(view.ClimbRun,now)){previous=now;return;}
                 if (replay == null)
                 {
                     if (view.ClimbRun.Count != 13 || view.Backdrop.SummitHold == null ||
@@ -236,8 +237,8 @@ public static class FloatingDemoChecks
                 else if (view.ClimbRun.Rope == null) { if(!BrushRegression(view.ClimbRun,now)) replay.Tick((float)(now-previous),now); }
                 else if(view.ClimbRun.Rope.Phase==DemoRopeTraverse.Stage.Main)
                 {
-                    if(mainReplay==null && (view.ClimbRun.Rope.Climbed!=view.ClimbRun.Rope.KnotCount ||
-                        view.ClimbRun.transform.InverseTransformPoint(view.ClimbRun.Rope.MainRun.transform.position).magnitude>.002f))
+                    if(mainReplay==null && (view.ClimbRun.Rope.Progress!=1 ||
+                        Vector3.Distance(view.ClimbRun.transform.InverseTransformPoint(view.ClimbRun.Rope.MainRun.transform.position),Vector3.up*(view.ClimbRun.Rope.Length-view.ClimbRun.Rope.Ascent))>.002f))
                         throw new Exception("Rope end must align the main holds without an automatic landing move");
                     var lower=view.ClimbRun.Rope.MainRun;
                     if(lower.Rope==null)
@@ -316,6 +317,7 @@ public static class FloatingDemoChecks
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             environmentChecks.Complete();
+            RopeArrivalChecks.Complete();
             Debug.Log($"VERTICAL_MOTION_REPLAY_PASS samples={VerticalFloatingChecks.MotionSamples} purpleGripSamples={VerticalFloatingChecks.PurpleGripSamples}");
             if (command == 12)
             {

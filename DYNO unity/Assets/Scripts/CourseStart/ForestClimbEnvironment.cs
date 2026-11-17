@@ -168,7 +168,7 @@ namespace SuperVision.CourseStart
             if(demoRun!=null && panoramaDome!=null && environmentReveal>=.999f && Camera.main!=null)
             {
                 var skyRope=demoRun.SkyTransitionRope;
-                float ascent=Mathf.Clamp01((skyRope?.Ascent ?? 0)/(skyRope?.Length ?? 1));
+                float ascent=Mathf.Clamp01((skyRope?.TransitionAscent ?? 0)/(skyRope?.Length ?? 1));
                 panoramaMaterial.SetFloat("_SkyAscent",ascent);
                 UpdateSkyIslands(ascent);
                 // At rest the authored skybox is the sole forest background. The rope

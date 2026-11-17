@@ -16,6 +16,11 @@ namespace SuperVision.ExperimentalClimb
         public int KnotCount { get; private set; } = Knots;
         public float Length => KnotCount*Pitch;
         public float Ascent => ropeMotor.Ascent;
+        bool InMain => Phase==Stage.Main || Phase==Stage.FinishLanding || Phase==Stage.Finished;
+        public float Progress => InMain ? 1 : Mathf.Clamp01(Ascent/Length);
+        // Early handoff preserves the remaining height. Finish the presentation
+        // with actual subsequent hold pulls, without snapping sky/music to the end.
+        public float TransitionAscent => Mathf.Min(Length,Ascent+(InMain ? MainRun.Motor?.Height ?? 0 : 0));
         public const float Pitch = .20f;
         public int Climbed => ropeMotor.Climbed;
         public int LastHand => ropeMotor.LastHand;
@@ -382,19 +387,27 @@ namespace SuperVision.ExperimentalClimb
                 return;
             }
             if(Phase!=Stage.Climb) return;
+            if(MainRun!=null && MainRun.TryRopeArrival(transform,left,right,now))
+            {
+                EnterMain();
+                return;
+            }
             int oldTarget=ropeMotor.Target;
             ropeMotor.Step(left,right,now,KnotPoint);
             if(oldTarget!=ropeMotor.Target)ShadeRope(oldTarget,Vector3.zero,false);
             if(ropeMotor.Hand>=0)ShadeRope(ropeMotor.Target,transform.TransformPoint((ropeMotor.Hand==0?left:right).contact),true);
             scenery.localPosition=approachEnd+Vector3.down*Ascent;
             if(Climbed==KnotCount)
-            {
-                // The last rope pull has already aligned the next run's frame with the player.
-                summitEnd=scenery.localPosition;
-                mainFrame.SetParent(transform,true);
-                Phase=Stage.Main;
-                MainRun.SetPaused(false);
-            }
+                EnterMain();
+        }
+        void EnterMain()
+        {
+            ResetGrip();
+            summitEnd=scenery.localPosition;
+            // Preserve the visible pose even when some rope travel remains.
+            mainFrame.SetParent(transform,true);
+            Phase=Stage.Main;
+            MainRun.SetPaused(false);
         }
         static void Release(UnityEngine.Object value)
         {

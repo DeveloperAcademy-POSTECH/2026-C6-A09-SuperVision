@@ -12,21 +12,23 @@ namespace SuperVision.ExperimentalClimb
         readonly AssumedReachRegionReader.PreparedQueries queries;
         public Result Input { get; }
         public int Hand { get; }
+        public float ChallengeExtraRise { get; }
         public List<Vector3> PreparationPalms { get; } = new();
 
         public bool UsesExampleLayout { get; }
         readonly bool mirrorLayout;
 
-        public static FloatingReachInput ForMeasuredCourse(Result measured, int hand, System.Func<string> readExample)
+        public static FloatingReachInput ForMeasuredCourse(Result measured, int hand, System.Func<string> readExample, float demoExtraRise = .20f)
         {
             var arm = measured.AffectedArm;
-            if (hand < 0) return new FloatingReachInput(measured);
+            if (hand < 0) return new FloatingReachInput(measured, demoExtraRise);
+            const float directMeasuredRise = FloatingDemoCourse.DefaultChallengeExtraRise;
             if ((measured.affectedSide == "left" ? 0 : 1) != hand)
                 throw new System.InvalidOperationException("측정한 손이 일치하지 않습니다.");
             if (measured.workflowStatus == "completed" && arm?.workflowStatus == "completed" &&
                 arm.assumedRegion?.status == "insufficient")
-                return new FloatingReachInput(ReachWorkspaceReader.Read(readExample()), hand);
-            return new FloatingReachInput(measured);
+                return new FloatingReachInput(ReachWorkspaceReader.Read(readExample()), hand, directMeasuredRise);
+            return new FloatingReachInput(measured, directMeasuredRise);
         }
 
         internal sealed class UnsupportedTransition : System.InvalidOperationException
@@ -35,28 +37,31 @@ namespace SuperVision.ExperimentalClimb
         }
 
         public static FloatingReachInput PrepareMeasuredCourse(Result input, int hand, bool longReach,
-            System.Func<string> readExample, System.Threading.CancellationToken cancellation)
+            System.Func<string> readExample, System.Threading.CancellationToken cancellation, float demoExtraRise = .20f)
         {
-            var reach = ForMeasuredCourse(input, hand, readExample);
+            var reach = ForMeasuredCourse(input, hand, readExample, demoExtraRise);
             try { reach.PrepareCourses(longReach, cancellation); }
             catch (UnsupportedTransition) when (hand >= 0 && !reach.UsesExampleLayout)
             {
                 cancellation.ThrowIfCancellationRequested();
-                reach = new FloatingReachInput(ReachWorkspaceReader.Read(readExample()), hand);
+                reach = new FloatingReachInput(ReachWorkspaceReader.Read(readExample()), hand, reach.ChallengeExtraRise);
                 reach.PrepareCourses(longReach, cancellation);
             }
             return reach;
         }
 
-        public FloatingReachInput(Result input) : this(input, null) { }
+        public FloatingReachInput(Result input, float challengeExtraRise = .20f) : this(input, null, challengeExtraRise) { }
 
-        FloatingReachInput(Result input, int? exampleHand)
+        FloatingReachInput(Result input, int? exampleHand, float challengeExtraRise)
         {
             var arm = input?.GetArm(input.affectedSide);
             if (input?.workflowStatus != "completed" || input.frame == null ||
                 arm?.workflowStatus != "completed" || arm.assumedRegion?.status != "partialCandidate")
                 throw new System.InvalidOperationException("완료된 환측 도달 범위와 증폭 경계가 필요합니다.");
+            if (float.IsNaN(challengeExtraRise) || float.IsInfinity(challengeExtraRise) || challengeExtraRise < 0)
+                throw new System.ArgumentOutOfRangeException(nameof(challengeExtraRise));
             Input = input;
+            ChallengeExtraRise = challengeExtraRise;
             int sourceHand = input.affectedSide == "left" ? 0 : 1;
             Hand = exampleHand ?? sourceHand;
             UsesExampleLayout = exampleHand.HasValue;
@@ -117,12 +122,17 @@ namespace SuperVision.ExperimentalClimb
         readonly bool approachStone;
         public bool HasRopeArrival => MainCourse && !approachStone;
         public const float ApproachStoneRise=.6f;
+        // User-selected game spacing beyond the measured target; not measured reach evidence.
+        public const float DefaultChallengeExtraRise=.20f;
+        public float ChallengeExtraRise => ReachPlan?.ChallengeExtraRise ?? DefaultChallengeExtraRise;
         public static readonly Vector3 DepartureGripOffset=new Vector3(-.13f,.08f,0);
         public bool FinalIsland { get; }
         public int StartMetres => FinalIsland ? 10 : 0;
         public bool LongReach { get; }
         public FloatingReachInput ReachPlan { get; }
-        public List<(int A, int B, int Hand, float SupportedLength, Vector3 Start)> PersonalizedTransitions { get; } = new();
+        // Start/Target retain measured spacing references; Offset is the applied game B-A.
+        // SupportedLength retains the vertical ray before the existing boundary margin.
+        public List<(int A, int B, int Hand, float SupportedLength, Vector3 Start, Vector3 Target, Vector3 Offset)> PersonalizedTransitions { get; } = new();
         // Kind follows PickupPreview.Kind (0 time, 1 score). Measured is true when the affected
         // arm's measured range set the lateral position and the depth limit. Position is the
         // planned spot; ExperimentalClimbRun moves it from Entry as deep into the real rock gap
@@ -226,6 +236,20 @@ namespace SuperVision.ExperimentalClimb
             }
             if (MainCourse && ReachPlan != null)
                 PlacePersonalizedTransitions(cancellation);
+            if (MainCourse) RaiseChallengeArrivals();
+            if (FinalIsland && PersonalizedTransitions.Count > 0)
+            {
+                // Keep the final landing centered on the fixed view. Move both sides
+                // of its incoming purple pair, so their vertical link stays intact.
+                var last = PersonalizedTransitions[PersonalizedTransitions.Count - 1];
+                int centerFrom = Facets[groups[last.A]].First;
+                var offset = Vector3.left * translations[Count - 1].x;
+                for (int i = centerFrom; i < Count; i++)
+                {
+                    holds[i] = new Pose(holds[i].position + offset, holds[i].rotation);
+                    translations[i] += offset;
+                }
+            }
             for(int g=0;g<Facets.Count;g++)
             {
                 var f=Facets[g];
@@ -307,37 +331,64 @@ namespace SuperVision.ExperimentalClimb
                 if (!challenge[b] || group % 3 != 2) continue;
                 int a = b - 1;
                 var anchor = holds[a].position;
-                var direction = PersonalizedCourse.AuthoredDirections[
-                    (PersonalizedTransitions.Count + (FinalIsland ? 2 : 0)) % PersonalizedCourse.AuthoredDirections.Length];
-                direction = ReachPlan.LayoutDirection(direction);
-                // The floating stage has no fixed pull stop. Register its A anchor to
-                // the closest viable measured palm in X/Z at the planning stage.
+                // A is the authored support reference, not an opposite-arm measurement.
+                // Search connected vertical slices of the affected region. Never project a
+                // diagonal maximum onto Y, bridge unknown samples, or change X/Z after testing B.
                 float bestFit = float.PositiveInfinity;
                 float length = 0, supported = 0;
                 Vector3 start = default;
                 foreach (var palm in ReachPlan.PreparationPalms)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    float fit = (palm.x-anchor.x)*(palm.x-anchor.x) + (palm.z-anchor.z)*(palm.z-anchor.z);
-                    if (fit > bestFit) continue;
-                    float ray = PersonalizedCourse.SupportedRayLength(palm, direction, ReachPlan.Supports);
+                    float down = PersonalizedCourse.SupportedRayLength(palm, Vector3.down, ReachPlan.Supports);
+                    var lower = palm + Vector3.down * Mathf.Max(0, down - PersonalizedCourse.BoundaryReserve);
+                    float ray = PersonalizedCourse.SupportedRayLength(lower, Vector3.up, ReachPlan.Supports);
                     float reserved = ray * PersonalizedCourse.ChallengeFraction - PersonalizedCourse.BoundaryReserve;
-                    if (reserved * direction.y < .10f || (fit == bestFit && reserved <= length)) continue;
+                    float fit = (lower.x-anchor.x)*(lower.x-anchor.x) + (lower.z-anchor.z)*(lower.z-anchor.z);
+                    if (reserved < .10f || reserved < length || (reserved == length && fit >= bestFit)) continue;
+                    // Recheck the exact retained target, including the fractional margin.
+                    if (!ReachPlan.Supports(lower + Vector3.up * reserved)) continue;
                     bestFit = fit;
                     supported = ray;
                     length = reserved;
-                    start = palm;
+                    start = lower;
                 }
                 if (length <= 0)
                     throw new FloatingReachInput.UnsupportedTransition(a, b);
-                Vector3 offset = anchor + direction * length - holds[b].position;
+                // Register authored A to the measured start for spacing only, as before.
+                // Camera/HMD registration and the climb motor remain untouched.
+                Vector3 applied = Vector3.up * length;
+                Vector3 target = start + applied;
+                Vector3 offset = anchor + applied - holds[b].position;
                 // Translate whole groups and preserve all later authored gaps.
                 for (int index = b; index < Count; index++)
                 {
                     holds[index] = new Pose(holds[index].position + offset, holds[index].rotation);
                     translations[index] += offset;
                 }
-                PersonalizedTransitions.Add((a, b, ReachPlan.Hand, supported, start));
+                PersonalizedTransitions.Add((a, b, ReachPlan.Hand, supported, start, target, applied));
+            }
+        }
+
+        void RaiseChallengeArrivals()
+        {
+            var rise = Vector3.up * ChallengeExtraRise;
+            for (int group = 1; group < Facets.Count; group++)
+            {
+                int b = Facets[group].First;
+                if (!challenge[b] || group % 3 != 2) continue;
+                for (int i = b; i < Count; i++)
+                {
+                    holds[i] = new Pose(holds[i].position + rise, holds[i].rotation);
+                    translations[i] += rise;
+                }
+                for (int i = 0; i < PersonalizedTransitions.Count; i++)
+                {
+                    var pair = PersonalizedTransitions[i];
+                    if (pair.B != b) continue;
+                    pair.Offset += rise; // Keep measured Start/Target and SupportedLength intact.
+                    PersonalizedTransitions[i] = pair;
+                }
             }
         }
 

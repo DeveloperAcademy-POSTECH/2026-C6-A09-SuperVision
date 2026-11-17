@@ -17,6 +17,13 @@ struct DevelopmentSessionPolicy {
     static let spaceLossSeconds = 1.0
 
     static func isGame(_ phase: Int) -> Bool { [1, 2, 3, 5, 6, 7, 8, 9].contains(phase) }
+    // A slow Unity frame during entry must not uncover the title. Recovery owns
+    // the timeout and explicitly returns phase to zero when a game is abandoned.
+    static func titleGameIsPresent(previous: Bool, phase: Int, heartbeatFresh: Bool,
+                                   nativeRecovery: Bool) -> Bool {
+        guard !nativeRecovery, phase != 0 else { return false }
+        return heartbeatFresh ? isGame(phase) : previous
+    }
     mutating func begin(now: Double) {
         watching = true; healthyAt = now; sawGame = false; interrupted = false
         spaceMissingSince = nil; spaceLossReported = false

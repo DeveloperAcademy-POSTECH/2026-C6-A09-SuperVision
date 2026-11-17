@@ -338,6 +338,9 @@ private struct GameSpaceReadiness {
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, directCommand: Int = 1, usesBundledMeasurement: Bool = false, openSpace: OpenImmersiveSpaceAction,
                                  dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil,
                                  progress: (String) -> Void = { _ in }) async -> String? {
+#if DYNO_APP_STORE
+    guard result != nil, !usesBundledMeasurement else { return "새 게임에서 측정하거나 저장된 측정 데이터를 선택해주세요." }
+#endif
     let defaults = UserDefaults.standard
     let recovery = DevelopmentSessionRecovery.shared
     guard recovery.beginTransition() else { return "게임 공간 전환이 진행 중이에요. 잠시 후 다시 시도해 주세요." }
@@ -414,6 +417,9 @@ private struct GameSpaceReadiness {
             if defaults.double(forKey: "DYNO.Development.updatedAt") >= sentAt.timeIntervalSince1970 {
                 let phase = defaults.integer(forKey: "DYNO.Development.phase")
                 if [2, 3, 5, 6, 9].contains(phase) {
+                    if let result, !result.isSynthetic {
+                        defaults.set(result.attemptID, forKey: "DYNO.Measurements.lastUsedAttemptID")
+                    }
                     markEntry("unity-phase-accepted-\(phase)")
                     return nil
                 }

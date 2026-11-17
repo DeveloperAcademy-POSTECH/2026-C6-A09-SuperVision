@@ -90,7 +90,7 @@ import UnityFramework
         // After the scene callback that may have reported the interruption.
         Task { self.closeShownGameControls() }
     }
-    private static let gameControls = ["development-cue", "development-pause", "development-game-menu"]
+    private static let gameControls = ["development-cue", "development-pause", "development-game-menu", "development-checkpoint-tutorial"]
     // Controls of a game that can no longer be played. Only windows still shown are
     // closed, so this can run on every tick without repeating requests.
     private func closeShownGameControls() {

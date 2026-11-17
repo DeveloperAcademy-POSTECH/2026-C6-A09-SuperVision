@@ -82,6 +82,94 @@ import simd
             let loaded=try await store.load(folder.appendingPathComponent("store").appendingPathComponent(raw.attemptID))
             try check(ReachWorkspaceIO.encoder().encode(loaded.0)==ReachWorkspaceIO.encoder().encode(raw))
             precondition(loaded.1.affectedSide==side)
+            // App Store history accepts real completed data and rejects demo/checkpoint data.
+            let history = ReachWorkspaceStore(root: folder.appendingPathComponent("history-" + side.rawValue))
+            let emptyHistory = try await history.playableMeasurements()
+            precondition(emptyHistory.isEmpty)
+            // The flow fixture above travels along one axis, so its boundary is
+            // intentionally insufficient. Add broad sensor positions for this QA case.
+            var playableRaw = raw
+            let measuredIndex = playableRaw.arms.firstIndex { $0.hand == s.hand }!
+            var historyObservations: [ReachRawObservation] = []
+            let historyTracking = HandTrackingState(providerRunning: true, handTracked: true, skeletonAvailable: true, wristTracked: true, middleFingerKnuckleTracked: true)
+            let historyCenter = SIMD3<Float>(s.hand == .left ? -0.24 : 0.24, -0.25, 0)
+            for (routeIndex, route) in ReachRoute.allCases.enumerated() {
+                func historyPosition(_ index: Int) -> SIMD3<Float> {
+                    let angle = Float(index) / 110 * Float.pi
+                    switch route {
+                    case .horizontalSweep: return historyCenter + [0.55 * cos(angle), 0, -0.72 * sin(angle)]
+                    case .frontalArc: return historyCenter + [0.55 * cos(angle), 0.42 * sin(angle), 0]
+                    default: return historyCenter + [0, 0.42 * cos(angle), -0.72 * sin(angle)]
+                    }
+                }
+                for index in 0...110 {
+                    let sequence = historyObservations.count
+                    historyObservations.append(.init(id: "history-\(sequence)", sequence: sequence,
+                        time: Double(sequence) * 0.033, sourceTimeKnown: false, sourceTime: nil,
+                        hand: s.hand, route: route, phase: "measuring", frameID: raw.frame!.id,
+                        segmentID: routeIndex, position: Position3D(historyPosition(index)), tracking: historyTracking,
+                        trackingFlags: ReachTrackingFlag.flags(historyTracking), inclusion: "observed", reason: "valid",
+                        boundaryContext: .init(startPosition: Position3D(historyPosition(0)), excursionConfirmed: index >= 8,
+                                               returnObserved: index >= 103, returnRadius: 0.05)))
+                }
+            }
+            playableRaw.arms[measuredIndex].observations = historyObservations
+            try await history.save(raw, mode: .final)
+            let insufficientHistory = try await history.playableMeasurements()
+            precondition(insufficientHistory.isEmpty, "Insufficient boundaries cannot enable Load")
+            try await history.save(playableRaw, mode: .final)
+            let entries = try await history.playableMeasurements()
+            precondition(entries.count == 1 && entries[0].id == raw.attemptID)
+            let playable = try await history.loadPlayableMeasurement(entries[0].folder)
+            precondition(playable.attemptID == raw.attemptID)
+            var synthetic = playableRaw
+            synthetic.attemptID = UUID().uuidString
+            synthetic.isSynthetic = true
+            try await history.save(synthetic, mode: .final)
+            var checkpoint = raw
+            checkpoint.attemptID = UUID().uuidString
+            checkpoint.workflowStatus = "interrupted"
+            try await history.save(checkpoint, mode: .checkpoint)
+            let filtered = try await history.playableMeasurements()
+            precondition(filtered.count == 1)
+            do {
+                try await history.deleteMeasurement(folder)
+                preconditionFailure("Deleting outside the history root must fail")
+            } catch {}
+            try await history.deleteMeasurement(entries[0].folder)
+            let afterDelete = try await history.playableMeasurements()
+            precondition(afterDelete.isEmpty)
+            do {
+                _ = try await history.loadPlayableMeasurement(entries[0].folder)
+                preconditionFailure("Deleted records must not launch from cached selection")
+            } catch {}
+
+            // Bulk deletion is limited to the confirmed visible attempts. Hidden
+            // checkpoints/demo records and later arrivals must survive.
+            try await history.save(playableRaw, mode: .final)
+            var another = playableRaw
+            another.attemptID = UUID().uuidString
+            try await history.save(another, mode: .final)
+            let confirmed = try await history.playableMeasurements()
+            precondition(confirmed.count == 2)
+            var later = playableRaw
+            later.attemptID = UUID().uuidString
+            try await history.save(later, mode: .final)
+            let bulk = await history.deleteMeasurements(confirmed.map(\.folder))
+            precondition(bulk.failedCount == 0 && bulk.deletedIDs == Set(confirmed.map(\.id)))
+            let survivors = try await history.playableMeasurements()
+            precondition(survivors.count == 1 && survivors[0].id == later.attemptID)
+            let remainingEntries = try await history.listEntries()
+            precondition(Set(remainingEntries.map { $0.folder.lastPathComponent }) == [synthetic.attemptID, checkpoint.attemptID, later.attemptID])
+            for entry in confirmed {
+                precondition(!FileManager.default.fileExists(atPath: entry.folder.path), "All revisions of deleted attempts must be removed")
+            }
+            let partial = await history.deleteMeasurements([survivors[0].folder, folder])
+            precondition(partial.failedCount == 1 && partial.deletedIDs == [later.attemptID])
+            precondition(FileManager.default.fileExists(atPath: folder.path), "Out-of-root deletion must be rejected")
+            let nowEmpty = try await history.playableMeasurements()
+            precondition(nowEmpty.isEmpty)
+
             let healthy = raw.arms.first { $0.hand != s.hand }!
             precondition(healthy.workflowStatus == "notStarted" && healthy.observations.isEmpty && healthy.events.isEmpty && healthy.report == nil)
             precondition(result.arm(healthy.hand)?.workspace == nil && result.arm(healthy.hand)?.assumedRegion == nil && result.arm(healthy.hand)?.boundaryModel == nil)

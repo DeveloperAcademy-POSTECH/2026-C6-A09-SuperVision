@@ -98,9 +98,9 @@ private final class TitleDioramaScene {
         let scale = min(frame.extents.x / modelSize.x, frame.extents.y / modelSize.y) * 0.90
         root.scale = SIMD3(repeating: scale)
         // RealityView's scene origin is already centered on its own layout slot.
-        // Applying the converted window-relative x center again shifts the model
-        // outside the slot and clips it at the window edge.
-        root.position = SIMD3(0, frame.center.y, planeZ)
+        // Applying the converted window-relative center again shifts the model
+        // outside its slot, especially when a permission notice sits below it.
+        root.position = SIMD3(0, 0, planeZ)
         // Approximately 5 points in the 300-point slot, with room on every side.
         bobAmplitude = frame.extents.y * (5 / 300) / scale
         animate(deltaTime: 0)

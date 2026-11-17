@@ -18,7 +18,8 @@ with tempfile.TemporaryDirectory(prefix='C6-Amplification-') as folder:
                                            'AssumedReachRegion.swift', 'ReachWorkspaceStore.swift']]
     sources += sorted(amplification.glob('*.swift'))
     binary = temp / 'checks'
-    for configuration, flags in [('production', []), ('development', ['-D', 'DEBUG', '-D', 'DYNO_DEVELOPMENT_LAUNCHER'])]:
+    for configuration, flags in [('production', []), ('app-store', ['-D', 'DYNO_APP_STORE']),
+                                 ('development', ['-D', 'DEBUG', '-D', 'DYNO_DEVELOPMENT_LAUNCHER'])]:
         print('Checking', configuration, flush=True)
         run_folder = temp / configuration
         run_folder.mkdir()

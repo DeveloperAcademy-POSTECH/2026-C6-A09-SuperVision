@@ -54,18 +54,23 @@ struct GamePreparationPanel: View {
         VStack(spacing: 16) {
             ProgressView()
                 .controlSize(.large)
+                .accessibilityHidden(true)
             Text(message)
-                .font(.title3.bold())
+                .font(.title.bold())
                 .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
             if let detail, !detail.isEmpty {
                 Text(detail)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(32)
-        .frame(width: 500, height: 270)
+        .frame(width: 500)
+        .frame(minHeight: 270)
     }
 }
 

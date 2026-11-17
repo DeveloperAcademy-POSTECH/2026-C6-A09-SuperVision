@@ -42,6 +42,8 @@ namespace SuperVision.ExperimentalClimb
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
         public int GrippedHand => gripping;
         GameObject checkpointMarker;
+        Vector3 checkpointLanding;
+        bool secondCheckpoint;
         float travel, pulled;
         double sampleTime;
         int gripping = -1;
@@ -76,10 +78,11 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
-            // This island's companion exists throughout the climb, not just after
-            // landing. Parenting to its scenery preserves map visibility and movement.
-            if(checkpointMarker==null)
-                checkpointMarker=CheckpointCharacterMarker.Place(scenery,wall.SummitLanding,tutorial.MainCourse);
+            checkpointLanding=wall.SummitLanding;
+            secondCheckpoint=tutorial.MainCourse;
+            // Tutorial companion is created after its rock finishes rising. The
+            // next checkpoint keeps its existing visibility during the climb.
+            if(secondCheckpoint) ShowCheckpointCharacter();
             var route = tutorial.ReachPlan != null
                 ? tutorial.ReachPlan.PreparedCourse(tutorial.LongReach, main: true, final: tutorial.MainCourse)
                 : new FloatingDemoCourse(tutorial.LongReach,true,tutorial.MainCourse);
@@ -172,6 +175,11 @@ namespace SuperVision.ExperimentalClimb
             material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+label.Replace(" ",""));
             renderer.sharedMaterial=material;
             board.AddComponent<CourseLabelMaterial>().Owned=material;
+        }
+        public void ShowCheckpointCharacter()
+        {
+            if(checkpointMarker==null && scenery!=null)
+                checkpointMarker=CheckpointCharacterMarker.Place(scenery,checkpointLanding,secondCheckpoint);
         }
         public void EnterRest()
         {

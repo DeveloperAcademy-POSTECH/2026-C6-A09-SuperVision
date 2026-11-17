@@ -800,8 +800,9 @@ public static class SuperVisionVisionOSPostprocessor
     }
     private func immersiveSceneWillResignActive(_ scene: UIScene) {
         guard isImmersiveScene(scene) else { return }
-        print(""[SuperVisionCompositor] immersive-inactive; rendering paused"")
+        print(""[SuperVisionCompositor] immersive-inactive; rendering and gameplay paused"")
         setCompositorRenderingPaused(true)
+        UnityFramework.getInstance()?.pause(true)
     }
     private func immersiveSceneDidEnterBackground(_ scene: UIScene) {
         guard isImmersiveScene(scene) else { return }

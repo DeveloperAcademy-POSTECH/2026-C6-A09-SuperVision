@@ -230,6 +230,12 @@ import UnityFramework
         // visionOS backgrounds its last closed window without onDisappear.
         if previous != .background && phase == .background { restoreControls(afterClosing: id) }
     }
+    private var hasInactiveForegroundSpace: Bool {
+        UIApplication.shared.connectedScenes.contains {
+            $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" &&
+            $0.activationState == .foregroundInactive
+        }
+    }
     private var hasForegroundSpace: Bool {
         UIApplication.shared.connectedScenes.contains {
             $0.session.role.rawValue == "CPSceneSessionRoleImmersiveSpaceApplication" &&
@@ -314,6 +320,12 @@ import UnityFramework
         if !restoring, policy.spaceLost(now: now, spaceAttached: hasForegroundSpace, transitioning: transition) {
             print("[DevelopmentRecovery] recovery reason=space-lost phase=\(phase) active=\(active) transition=\(transition)")
             if !suspendRetainedSession() { abandonUnretainedGame() }
+            return
+        }
+        // An attached, inactive immersive scene may be covered by Control Center.
+        // Its renderer is intentionally paused; a missing heartbeat is not failure.
+        if hasInactiveForegroundSpace {
+            policy.renderingTemporarilyPaused(now: now)
             return
         }
         let (sensorData, received) = ReachUnityTransport.readSensors()

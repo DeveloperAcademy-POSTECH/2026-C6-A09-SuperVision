@@ -140,6 +140,9 @@ namespace SuperVision.ExperimentalClimb
             for(int i=0;i<Layout.Count;i++)
             {
                 var placement=Layout[i];
+                // Reuse the arrival slot beside/above the rope ring, keeping route indices stable.
+                if(i==0 && layout is FloatingDemoCourse arrivalRoute && arrivalRoute.HasRopeArrival)
+                    placement.position+=new Vector3(-.16f,.12f,0);
                 int hand = layout is FloatingDemoCourse route ? route.HandFor(i) : -1;
                 var restriction = hand==0 ? HoldHand.Left : hand==1 ? HoldHand.Right : HoldHand.Either;
                 var hold=HoldRuntimeSpawner.Spawn(prefab,movingRoot,placement.position,placement.rotation,Vector3.one,$"Climb_{Layout.Seed}_{i+1:00}",restriction);
@@ -398,9 +401,6 @@ namespace SuperVision.ExperimentalClimb
             crossJumps.Initialize(this, gripSettings);
             Physics.SyncTransforms();
             VisualsFitted = true;
-            // Keep route indices stable for measured transitions, while removing the
-            // rope arrival grip from rendering, acquisition and amplification targets.
-            if (Layout is FloatingDemoCourse arrival && arrival.HasRopeArrival) Holds[0].gameObject.SetActive(false);
             RefreshFeedback();
         }
         CrossHoldJumps crossJumps;

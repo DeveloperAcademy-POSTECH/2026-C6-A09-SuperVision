@@ -288,7 +288,7 @@ public static class FloatingDemoChecks
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 33 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             environmentChecks.Complete();

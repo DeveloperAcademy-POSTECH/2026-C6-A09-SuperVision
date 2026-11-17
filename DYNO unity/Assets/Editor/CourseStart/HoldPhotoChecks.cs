@@ -76,7 +76,14 @@ public static class HoldPhotoChecks
             if(phase==1){lower.PrepareRopeTraverse();rope=lower.GetComponent<DemoRopeTraverse>();var destination=(Transform)typeof(DemoRopeTraverse).GetField("destination",Private).GetValue(rope);destination.gameObject.SetActive(true);rope.MainRun.gameObject.SetActive(true);rope.StoneRun.gameObject.SetActive(true);typeof(DemoRopeTraverse).GetMethod("SetDestinationOpacity",Private).Invoke(rope,new object[]{1f});tutorial.PrepareRopeTraverse();lower.MovingRoot.GetComponent<Renderer>().forceRenderingOff=true;foreach(var h in lower.Holds)foreach(var r in h.GetComponentsInChildren<Renderer>())r.forceRenderingOff=true;lower.Wall.SetLongHoldReveal(0);phase++;return;}
             if(!rope.MainRun.VisualsFitted || !rope.StoneRun.VisualsFitted)return;
             Check(lower.Wall.TutorialHold==null,"Redundant main jump bar remains");
-            Check(!lower.IsHoldAvailable(0) && float.IsPositiveInfinity(lower.Distance(0,Vector3.zero)),"Rope arrival must have no contact");
+            foreach(var stage in new[]{lower,rope.MainRun}) {
+                Check(stage.IsHoldAvailable(0),"Rope arrival grip must be available");
+                var grip=stage.Holds[0].GetComponent<OrientedHoldContact>();
+                var point=stage.transform.InverseTransformPoint(grip.transform.TransformPoint(grip.LocalBounds.center));
+                Check(point.x<-.10f && point.y>.10f,"Arrival grip must clear the rope ring above/left");
+                Check(stage.AcceptsHand(0,0) && stage.AcceptsHand(0,1),"Arrival grip must accept either hand");
+                Check(stage.Distance(0,point)<.025f,"Arrival grip contact must follow the visible model");
+            }
             Check(lower.Holds[5].IsCrossHold,"Right hand route grip must be a cross");
             var top=rope.StoneRun.Holds[2].GetComponent<OrientedHoldContact>();
             var edge=top.LocalBounds.center;edge.x=top.LocalBounds.max.x;
@@ -97,6 +104,7 @@ public static class HoldPhotoChecks
             var captureDestination=(Transform)typeof(DemoRopeTraverse).GetField("destination",Private).GetValue(rope);captureDestination.gameObject.SetActive(false);rope.StoneRun.gameObject.SetActive(false);
             lower.MovingRoot.GetComponent<Renderer>().forceRenderingOff=false;foreach(var h in lower.Holds)foreach(var r in h.GetComponentsInChildren<Renderer>())r.forceRenderingOff=false;lower.Wall.SetLongHoldReveal(1);
             Capture("main-jump",new Vector3(-4,1.7f,.45f),.65f);
+            Capture("lower-arrival",lower.transform.TransformPoint(new Vector3(-.08f,.18f,.45f)),.4f);
             CheckSummitCharge(lower,"lower-summit-charge");
             captureDestination.gameObject.SetActive(true);
             CheckSummitCharge(rope.MainRun,"upper-summit-charge");

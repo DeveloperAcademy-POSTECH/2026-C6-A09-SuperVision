@@ -13,6 +13,8 @@ namespace SuperVision.ExperimentalClimb
         public Stage Phase { get; private set; }
         public bool Resting => Phase == Stage.Rest || Phase == Stage.Approach || (Phase==Stage.ApproachStone && !StoneRun.HasGrabbed);
         public const int Knots = 6;
+        public int KnotCount { get; private set; } = Knots;
+        public float Length => KnotCount*Pitch;
         public float Ascent => ropeMotor.Ascent;
         public const float Pitch = .20f;
         public int Climbed => ropeMotor.Climbed;
@@ -21,7 +23,7 @@ namespace SuperVision.ExperimentalClimb
         const float RopeDepth = .40f;
         float RopeRise => StoneRun!=null ? StoneRun.Layout.GoalHeight : 0;
         public Vector3 ActiveKnot => KnotPoint(ropeMotor.Target>=0?ropeMotor.Target:Climbed);
-        Vector3 KnotPoint(int index)=>transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f+(index==Knots ? RopeClimbMotor.BottomCenterOffset(Pitch) : index==Knots+1 ? Pitch*(Knots-1)+RopeClimbMotor.TopCenterOffset(Pitch) : Pitch*index),RopeDepth)));
+        Vector3 KnotPoint(int index)=>transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f+(index==KnotCount ? RopeClimbMotor.BottomCenterOffset(Pitch) : index==KnotCount+1 ? Pitch*(KnotCount-1)+RopeClimbMotor.TopCenterOffset(Pitch) : Pitch*index),RopeDepth)));
         public CheckpointDioramaTouch CheckpointDiorama { get; private set; }
         public ExperimentalClimbRun MainRun { get; private set; }
         public ExperimentalClimbRun StoneRun {get;private set;}
@@ -48,7 +50,7 @@ namespace SuperVision.ExperimentalClimb
         Vector3 checkpointLanding;
         bool secondCheckpoint;
         float travel;
-        readonly RopeClimbMotor ropeMotor=new RopeClimbMotor(Knots,Pitch);
+        RopeClimbMotor ropeMotor=new RopeClimbMotor(Knots,Pitch);
         public void Prepare(Transform moving, ClimbBackdropView wall, GameObject prefab)
         {
             knotBlock=new MaterialPropertyBlock();
@@ -71,6 +73,8 @@ namespace SuperVision.ExperimentalClimb
 
 
             var tutorial = (FloatingDemoCourse)GetComponent<ExperimentalClimbRun>().Layout;
+            KnotCount=tutorial.MainCourse ? Knots : Knots-2;
+            ropeMotor=new RopeClimbMotor(KnotCount,Pitch);
             checkpointLanding=wall.SummitLanding;
             secondCheckpoint=tutorial.MainCourse;
             // Tutorial companion is created after its rock finishes rising. The
@@ -101,7 +105,7 @@ namespace SuperVision.ExperimentalClimb
             mainFrame = new GameObject(route.FinalIsland ? "Upper islands" : "Lower islands").transform;
             mainFrame.SetParent(destination,false);
             mainFrame.gameObject.SetActive(false);
-            mainFrame.localPosition = new Vector3(0,RopeRise+Knots*Pitch,RopeDepth-.40f);
+            mainFrame.localPosition = new Vector3(0,RopeRise+Length,RopeDepth-.40f);
             var rocks = new GameObject("Climbable floating stones").transform;
             rocks.SetParent(mainFrame,false);
             float deck=route[route.Count-1].position.y+.33f;
@@ -143,7 +147,7 @@ namespace SuperVision.ExperimentalClimb
             // Each middle FBX supplies one visual and one climbable grip.
             float y = RopeRise+.02f - Pitch*.5f;
             bottomRenderers=AddSegment("RopeBottom",y-RopeClimbMotor.BottomLength,RopeClimbMotor.BottomLength).GetComponentsInChildren<Renderer>(true);
-            for (int i=0;i<Knots;i++)
+            for (int i=0;i<KnotCount;i++)
             {
                 var piece=AddSegment("RopeMiddle",y+i*Pitch,Pitch);
                 var knot=new GameObject("Grip "+(i+1)).transform;
@@ -153,7 +157,7 @@ namespace SuperVision.ExperimentalClimb
                 knots[i]=knot;
                 knotRenderers[i]=piece.GetComponentsInChildren<MeshRenderer>(true);
             }
-            topRenderers=AddSegment("RopeTop",y+Knots*Pitch,RopeClimbMotor.TopLength(Pitch)).GetComponentsInChildren<Renderer>(true);
+            topRenderers=AddSegment("RopeTop",y+Length,RopeClimbMotor.TopLength(Pitch)).GetComponentsInChildren<Renderer>(true);
             SetDestinationOpacity(0);
         }
         static void Sign(Transform parent, Vector3 point,string label,float width)
@@ -300,11 +304,11 @@ namespace SuperVision.ExperimentalClimb
         }
         void ShadeRope(int knot,Vector3 worldPoint,bool touching)
         {
-            if(knot<0||knot>Knots+1)return;
+            if(knot<0||knot>KnotCount+1)return;
             var local=transform.InverseTransformPoint(worldPoint);
             var axis=KnotPoint(knot); axis.y=local.y;
             worldPoint=transform.TransformPoint(axis);
-            foreach(var renderer in knot==Knots ? bottomRenderers : knot==Knots+1 ? topRenderers : knotRenderers[knot])
+            foreach(var renderer in knot==KnotCount ? bottomRenderers : knot==KnotCount+1 ? topRenderers : knotRenderers[knot])
             {
                 renderer.GetPropertyBlock(knotBlock);
                 // Relative position follows the moving scenery without shading neighbouring segments.
@@ -383,7 +387,7 @@ namespace SuperVision.ExperimentalClimb
             if(oldTarget!=ropeMotor.Target)ShadeRope(oldTarget,Vector3.zero,false);
             if(ropeMotor.Hand>=0)ShadeRope(ropeMotor.Target,transform.TransformPoint((ropeMotor.Hand==0?left:right).contact),true);
             scenery.localPosition=approachEnd+Vector3.down*Ascent;
-            if(Climbed==Knots)
+            if(Climbed==KnotCount)
             {
                 // The last rope pull has already aligned the next run's frame with the player.
                 summitEnd=scenery.localPosition;

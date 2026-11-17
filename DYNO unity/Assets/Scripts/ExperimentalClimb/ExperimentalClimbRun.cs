@@ -40,9 +40,11 @@ namespace SuperVision.ExperimentalClimb
         public Transform MovingRoot => movingRoot;
         public ClimbBackdropView Wall => summitBackdrop;
         public DemoRopeTraverse CurrentTraverse => Rope?.MainRun?.CurrentTraverse ?? Rope;
+        // Keep the forest through the first rope and lower map.
+        public DemoRopeTraverse SkyTransitionRope => Rope?.MainRun?.Rope;
         public float StageProgress => Rope==null ? Mathf.Clamp01(FirstStageProgress) :
             ((Rope.StoneRun?.Motor.Height ?? 0)+Rope.Climbed*DemoRopeTraverse.Pitch+Rope.MainRun.StageProgress*Rope.MainRun.Layout.GoalHeight) /
-            ((Rope.StoneRun?.Layout.GoalHeight ?? 0)+DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch+Rope.MainRun.Layout.GoalHeight);
+            ((Rope.StoneRun?.Layout.GoalHeight ?? 0)+Rope.Length+Rope.MainRun.Layout.GoalHeight);
         public bool IsCompleted => completionSent;
         public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
@@ -77,7 +79,7 @@ namespace SuperVision.ExperimentalClimb
         }
         public DemoRopeTraverse Rope { get; private set; }
         public float ProgressFraction => Layout is FloatingDemoCourse
-            ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.41f : .41f+.59f*Rope.MainRun.StageProgress))
+            ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / Rope.KnotCount + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.41f : .41f+.59f*Rope.MainRun.StageProgress))
             : FirstStageProgress;
         float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Mathf.Clamp01(Motor.Height/Layout.GoalHeight) : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
         public void EnableSummit(ClimbBackdropView backdrop)

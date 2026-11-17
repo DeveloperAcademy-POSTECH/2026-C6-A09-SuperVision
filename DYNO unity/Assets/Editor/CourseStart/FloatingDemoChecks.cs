@@ -79,7 +79,7 @@ public static class FloatingDemoChecks
     static int checkpointReadyID;
     static double checkpointReadyAt;
     static int testedKnot = -1;
-    static bool returned, sawFade, sawGroundDrop;
+    static bool returned, returnedSky, sawFade, sawGroundDrop;
     static float frozenTime, ropeStartTime;
     static bool heardRamp, heardFull;
     static double deadline, previous, diagnostic;
@@ -236,7 +236,7 @@ public static class FloatingDemoChecks
                 else if (view.ClimbRun.Rope == null) { if(!BrushRegression(view.ClimbRun,now)) replay.Tick((float)(now-previous),now); }
                 else if(view.ClimbRun.Rope.Phase==DemoRopeTraverse.Stage.Main)
                 {
-                    if(mainReplay==null && (view.ClimbRun.Rope.Climbed!=DemoRopeTraverse.Knots ||
+                    if(mainReplay==null && (view.ClimbRun.Rope.Climbed!=view.ClimbRun.Rope.KnotCount ||
                         view.ClimbRun.transform.InverseTransformPoint(view.ClimbRun.Rope.MainRun.transform.position).magnitude>.002f))
                         throw new Exception("Rope end must align the main holds without an automatic landing move");
                     var lower=view.ClimbRun.Rope.MainRun;
@@ -312,7 +312,7 @@ public static class FloatingDemoChecks
                 previous = now;
             }
             if (controller.CurrentPhase != DevelopmentCourseController.Phase.Results) return;
-            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
+            if (!view.ClimbRun.IsCompleted || view.ClimbRun.Summit?.Completed != true || !mainJump || !secondRest || !restoredIsland || !sawCheckpointTouch || stoneReplay?.Acquired!=3 || upperReplay?.Acquired != 34 || jumps!=3 || !sawSettle || !sawTutorialTouch || !sawSummitTouch || !heardRamp || !heardFull || !returned || !returnedSky || !sawFade || !sawGroundDrop || view.ClimbRun.Rope?.Phase != DemoRopeTraverse.Stage.Finished || controller.RemainingSeconds>=ropeStartTime)
                 throw new Exception($"Incomplete replay: main holds {mainReplay?.Acquired}, jumps {jumps}, rope {view.ClimbRun.Rope?.Phase}, remaining {controller.RemainingSeconds}");
             Debug.Log($"FLOATING_DEMO_LANDED mode={command} height={view.ClimbRun.Motor.Height}");
             environmentChecks.Complete();
@@ -322,7 +322,7 @@ public static class FloatingDemoChecks
                 command = 15; approachPhase=0;approachAt=0;brushPassed=false;brushPhase=0;brushAt=0; jumps=0; sawSettle=false; sawTutorialTouch=false; sawSummitTouch=false; stroke=0; flying=false;
                 environmentChecks = null;
                 Camera.main.transform.SetPositionAndRotation(new Vector3(1, 1.4f, -2), Quaternion.Euler(0, 67, 0));
-                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; mainRetries=0; secondRest=false; restoredIsland=false; sawCheckpointTouch=false; restAt=0; testedKnot=-1; returned=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
+                replay = null; mainReplay=null; upperReplay=null; stoneReplay=null; mainJump=false; mainStroke=0; mainRetries=0; secondRest=false; restoredIsland=false; sawCheckpointTouch=false; restAt=0; testedKnot=-1; returned=false; returnedSky=false; heardRamp=false; heardFull=false; sawFade=false; sawGroundDrop=false;
                 controller.HandleCommand(command);
                 deadline = now+580;
             }
@@ -419,16 +419,20 @@ public static class FloatingDemoChecks
         else if(rope.Phase==DemoRopeTraverse.Stage.Climb)
         {
             var music=ClipSource("CottageCore");
-            if(rope.Ascent > .05f && rope.Ascent < .7f && music!=null && music.volume>0 && music.volume<.42f)
+            bool skyRope=rope==controller.courseView.ClimbRun.SkyTransitionRope;
+            if(skyRope && (music==null || !music.isPlaying || Mathf.Abs(music.volume-.42f)>.001f))
+                throw new Exception("First-rope music did not continue through second rope");
+            if(!skyRope && rope.Ascent > .05f && rope.Ascent < .7f && music!=null && music.volume>0 && music.volume<.42f)
                 heardRamp=true;
-            if(rope.Ascent>.9f && music!=null && Mathf.Abs(music.volume-.42f)<.001f) heardFull=true;
+            if(skyRope && rope.Ascent>.05f && music!=null && Mathf.Abs(music.volume-.42f)<.001f) heardFull=true;
             if(!sawFade || rope.DestinationOpacity!=1) throw new Exception("Rope climb before fade completed");
-            if(rope.Climbed==1 && !returned)
+            if(rope.Climbed==1 && (skyRope ? !returnedSky : !returned))
             {
                 controller.Pause();
                 controller.HandleCommand(14);
                 if(rope.Phase!=DemoRopeTraverse.Stage.Climb || rope.Climbed!=0) throw new Exception("Checkpoint restore");
-                returned=true; restAt=0; testedKnot=-1; return;
+                if(skyRope)returnedSky=true;else returned=true;
+                restAt=0; testedKnot=-1; return;
             }
             if(testedKnot!=rope.Climbed) {testedKnot=rope.Climbed; pullAt=now;}
             double age=now-pullAt;

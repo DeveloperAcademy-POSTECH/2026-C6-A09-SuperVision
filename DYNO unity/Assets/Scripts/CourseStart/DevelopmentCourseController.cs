@@ -17,17 +17,42 @@ namespace SuperVision.CourseStart
         // Set only after the forest's entry veil has gone and a frame has elapsed.
         // Scene activation alone still leaves the player looking at the white cover.
         public bool EnvironmentPresented { get; private set; }
-        public float RemainingSeconds { get; private set; } = 180;
+        public const int SessionSeconds = 180;
+        public float RemainingSeconds { get; private set; } = SessionSeconds;
+        public bool CheckpointTutorialBlocking { get; private set; }
+        bool sessionClockStarted;
+#if UNITY_EDITOR
+        public Func<bool> CheckpointTutorialRequestOverride;
+        public Func<bool> CheckpointTutorialCompleteOverride;
+#endif
+        bool RequestCheckpointTutorial() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            return RC_DevelopmentBeginCheckpointTutorial()!=0;
+#elif UNITY_EDITOR
+            return CheckpointTutorialRequestOverride?.Invoke()==true;
+#else
+            return false;
+#endif
+        }
+        bool CheckpointTutorialIsComplete() {
+#if UNITY_VISIONOS && !UNITY_EDITOR
+            return RC_DevelopmentCheckpointTutorialCompleted()!=0;
+#elif UNITY_EDITOR
+            return CheckpointTutorialCompleteOverride?.Invoke()==true;
+#else
+            return true;
+#endif
+        }
         // Star items only; holds and time do not score. Not shown in the HUD.
         public int Score { get; private set; }
         // A clock adds its seconds the moment it is touched, never above the session's
         // starting time; a star adds its points.
         void TakePickup(int kind, int amount)
         {
-            if (CurrentPhase != Phase.Playing || amount <= 0) return;
+            if (CurrentPhase != Phase.Playing || CheckpointTutorialBlocking || SystemSuspended || amount <= 0) return;
             if (kind == 0)
             {
-                float sessionSeconds = courseView != null && courseView.Demo == DemoTerrain.None ? 180 : 300;
+                float sessionSeconds = SessionSeconds;
                 RemainingSeconds = Mathf.Min(sessionSeconds, RemainingSeconds + amount);
                 if (RemainingSeconds > 10f) timeWarningPlayed = false;
             }
@@ -165,6 +190,7 @@ namespace SuperVision.CourseStart
         bool PlacementStillValid()=>placement.StillUsable(ReadPlacementSample());
         void ClearPreparationAttempt() {
             EnvironmentPresented = false;
+            CheckpointTutorialBlocking=false; sessionClockStarted=false;
             ClearEntrySequence();
             courseAudio?.StopClimb();
             if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
@@ -183,6 +209,8 @@ namespace SuperVision.CourseStart
         UnityEngine.Object[] titleReturnObjects;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentPopCommand();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentBeginCheckpointTutorial();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentCheckpointTutorialCompleted();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishEnvironmentReady(int ready);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSessionV2(float remaining, int reason, int completed, int total, int simulated, int ropePhase, int seconds, int checkpointFlag);
@@ -238,7 +266,7 @@ namespace SuperVision.CourseStart
             RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
             RC_DevelopmentPublishSessionV2(RemainingSeconds, EndReason, courseView?.ClimbRun?.CourseUsed ?? 0,
                 courseView?.ClimbRun?.CourseCount ?? 0, SimulatedEnd ? 1 : 0,
-                courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (rope.Resting ? 1 : (int)rope.Phase + 1) : 0, courseView?.Demo == DemoTerrain.None ? 180 : 300, courseView?.ClimbRun?.CurrentTraverse?.ShowCheckpointFlag==true ? 1 : 0);
+                courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (rope.Resting ? 1 : (int)rope.Phase + 1) : 0, SessionSeconds, courseView?.ClimbRun?.CurrentTraverse?.ShowCheckpointFlag==true ? 1 : 0);
             RC_DevelopmentPublishEnvironmentReady(EnvironmentPresented && courseView != null && courseView.IsEnvironmentReady &&
                 UnityEngine.XR.VisionOS.VisionOS.IsImmersiveSpaceReady() ? 1 : 0);
             RC_DevelopmentPublish((int)CurrentPhase, Countdown);
@@ -280,14 +308,45 @@ namespace SuperVision.CourseStart
             }
             else if (command == 11) PrepareSystemResume();
         }
+        bool UpdateCheckpointClock()
+        {
+            bool tutorialCourse = courseView?.ClimbRun?.Layout is FloatingDemoCourse;
+            if (!sessionClockStarted) {
+                if (tutorialCourse && courseView.ClimbRun.Rope?.CheckpointDiorama?.Accepted != true) return false;
+                sessionClockStarted=true;
+                if (tutorialCourse && RequestCheckpointTutorial()) {
+                    CheckpointTutorialBlocking=true;
+                    courseView.SetPaused(true);
+                    courseAudio?.PauseClimb();
+                }
+            }
+            if (CheckpointTutorialBlocking) {
+                if (!CheckpointTutorialIsComplete()) {
+                    // Recover the instruction window after system suspension without
+                    // accepting it or releasing another pause owner.
+                    if(CurrentPhase==Phase.Playing) RequestCheckpointTutorial();
+                    return false;
+                }
+                CheckpointTutorialBlocking=false;
+                // Closing an instruction must not undo a manual/system pause.
+                if(CurrentPhase==Phase.Playing && !SystemSuspended) {
+                    courseView.SetPaused(false); courseAudio?.ResumeClimb();
+                }
+            }
+            return true;
+        }
         public void AdvanceSession(float delta)
         {
             if (SystemSuspended) return;
+            if (CheckpointTutorialBlocking || CurrentPhase == Phase.Playing) {
+                if (!UpdateCheckpointClock()) return;
+            }
             if (CurrentPhase == Phase.Playing) {
                 var rope=courseView?.ClimbRun?.Rope;
                 if (rope != null) courseAudio?.SetRopeAscent(rope.Ascent);
-                if (courseView?.ClimbRun?.CurrentTraverse?.Resting == true) return;
-                if(courseView?.ClimbRun?.Layout is FloatingDemoCourse && rope == null && !courseView.ClimbRun.HasGrabbed) return;
+                // The first checkpoint starts the clock at touch, including its departure.
+                // Later checkpoint rests retain their existing timer pause.
+                if (courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse current && current != rope && current.Resting) return;
                 float previousRemaining = RemainingSeconds;
                 RemainingSeconds = Mathf.Max(0, RemainingSeconds - Mathf.Max(0, delta));
                 if (!timeWarningPlayed && previousRemaining > 10f && RemainingSeconds <= 10f)
@@ -307,6 +366,7 @@ namespace SuperVision.CourseStart
         {
             if (CurrentPhase != Phase.Playing && CurrentPhase != Phase.Paused) return;
             if (reason < 1 || reason > 3) return;
+            CheckpointTutorialBlocking=false;
             EndReason = reason; SimulatedEnd = simulated || (courseView?.ClimbRun?.UsedSimulatedInput ?? false) || (courseView?.ClimbRun?.Layout is PersonalizedCourse plan && plan.Input.isSynthetic); endingSeconds = 0;
             courseAudio?.StopClimb();
             courseAudio?.PlayOutcome(reason == 3);
@@ -329,7 +389,8 @@ namespace SuperVision.CourseStart
             ApplyForestInitialYaw();
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             PersonalizedExperiment.Status("");
-            RemainingSeconds = courseView.Demo == DemoTerrain.None ? 180 : 300; Score = 0; EndReason = 0; SimulatedEnd = false;
+            sessionClockStarted=false; CheckpointTutorialBlocking=false;
+            RemainingSeconds = SessionSeconds; Score = 0; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             pausedFrom=Phase.Playing; preparationPausedSeconds=0;
             EnvironmentPresented = false;
@@ -783,7 +844,8 @@ namespace SuperVision.CourseStart
                     return;
                 }
                 if(UseGeneratedCourse)courseView.Amplification?.SetRequestedEnabled(PersonalizedExperiment.AmplificationEnabled);
-                courseAudio?.ResumeClimb();courseView.SetPaused(false);controls?.SetDimmed(false);
+                if(!CheckpointTutorialBlocking) courseAudio?.ResumeClimb();
+                courseView.SetPaused(CheckpointTutorialBlocking);controls?.SetDimmed(false);
                 CurrentPhase=Phase.Playing;RefreshHandPresentation();
             }
         }
@@ -962,6 +1024,7 @@ namespace SuperVision.CourseStart
         void CompleteReturnToTitle(bool environmentAlreadyCleared = false)
         {
             EnvironmentPresented = false;
+            CheckpointTutorialBlocking=false; sessionClockStarted=false;
             ClearEntrySequence();
             if (resumePreparation != null) StopCoroutine(resumePreparation);
             resumePreparation = null; resumeReady = false; SystemSuspended = false;

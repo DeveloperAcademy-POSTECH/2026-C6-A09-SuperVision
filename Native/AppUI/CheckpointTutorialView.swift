@@ -27,11 +27,11 @@ struct DevelopmentCheckpointTutorialWindow: View {
 
     private func dismiss() {
         AppAudio.shared.playButton()
-        UserDefaults.standard.set(true, forKey: "DYNO.Development.checkpointTutorialCompleted")
         isVisible = false
         let delay = reduceMotion ? 0 : 0.16
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             dismissWindow(id: "development-checkpoint-tutorial")
+            UserDefaults.standard.set(true, forKey: "DYNO.Development.checkpointTutorialCompleted")
         }
     }
 }

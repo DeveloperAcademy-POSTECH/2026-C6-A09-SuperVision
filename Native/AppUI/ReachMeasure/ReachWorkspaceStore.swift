@@ -248,6 +248,70 @@ actor ReachWorkspaceStore {
         }
     }
     func list() throws -> [URL] { try listEntries().map(\.folder) }
+
+    struct PlayableMeasurement: Identifiable {
+        var id: String { folder.lastPathComponent }
+        let folder: URL
+        let createdAt: Date
+        let hand: AffectedHand
+    }
+
+    /// Only committed, real, completed affected-side measurements can start a game.
+    /// Reuse snapshot integrity/recovery checks instead of trusting directory names.
+    func playableMeasurements() throws -> [PlayableMeasurement] {
+        try listEntries().compactMap { entry in
+            guard let result = try? loadPlayableMeasurement(entry.folder),
+                  let date = ISO8601DateFormatter().date(from: result.createdAt),
+                  let hand = result.affectedArm?.hand else { return nil }
+            return PlayableMeasurement(folder: entry.folder, createdAt: date, hand: hand)
+        }.sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt > $1.createdAt }
+    }
+
+    func loadPlayableMeasurement(_ folder: URL) throws -> ReachWorkspaceResult {
+        let snapshot = try loadSnapshot(folder)
+        guard snapshot.commitVerified, snapshot.mode != .checkpoint,
+              !snapshot.raw.isSynthetic, snapshot.raw.requiredArmsCompleted,
+              let result = snapshot.result, !result.isSynthetic,
+              result.workflowStatus == "completed", result.measurementProtocol == .affectedThreePlaneV1,
+              let frame = result.frame, let arm = result.affectedArm,
+              arm.workflowStatus == "completed", arm.workspace?.frameID == frame.id,
+              let boundary = arm.boundaryModel, boundary.isUsable,
+              boundary.frameID == frame.id, boundary.hand == arm.hand.rawValue else {
+            throw ReachDataError.invalid("no playable measured workspace")
+        }
+        return result
+    }
+
+    struct DeletionResult {
+        var deletedIDs: Set<String> = []
+        var failedCount = 0
+    }
+
+    /// Operate only on the confirmed list, never enumerate or clear the storage root.
+    func deleteMeasurements(_ folders: [URL]) -> DeletionResult {
+        var result = DeletionResult()
+        for folder in Set(folders) {
+            do {
+                try deleteMeasurement(folder)
+                result.deletedIDs.insert(folder.lastPathComponent)
+            } catch {
+                result.failedCount += 1
+            }
+        }
+        return result
+    }
+
+    /// Remove only the explicitly selected attempt and all of its revisions.
+    func deleteMeasurement(_ folder: URL) throws {
+        guard UUID(uuidString: folder.lastPathComponent) != nil,
+              folder.deletingLastPathComponent().standardizedFileURL.path == root.standardizedFileURL.path,
+              folder.resolvingSymlinksInPath().deletingLastPathComponent().path == root.resolvingSymlinksInPath().path else {
+            throw ReachDataError.invalid("storage location")
+        }
+        try FileManager.default.removeItem(at: folder)
+        lastReadableRevision.removeValue(forKey: folder.lastPathComponent)
+        derivedCache = nil
+    }
     func load(_ folder: URL) throws -> (ReachRawRecord, ReachWorkspaceResult) {
         let snapshot = try loadSnapshot(folder)
         guard snapshot.commitVerified else { throw ReachDataError.invalid("snapshot commit cannot be verified; history only") }

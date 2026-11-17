@@ -24,6 +24,9 @@ public enum ReleaseGameProfileStore {
     enum Error: Swift.Error { case unavailable, invalid }
 
     public static func selectedData(bundle: Bundle = .main, defaults: UserDefaults = .standard) throws -> Data {
+#if DYNO_APP_STORE
+        throw Error.unavailable
+#else
         guard let catalogURL = bundle.url(forResource: "profiles", withExtension: "json", subdirectory: "ReleaseGameProfiles"),
               let catalog = try? JSONDecoder().decode(Catalog.self, from: Data(contentsOf: catalogURL)),
               catalog.schemaVersion == 1,
@@ -36,6 +39,7 @@ public enum ReleaseGameProfileStore {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard digest == profile.workspaceSHA256, try isUsableMeasuredWorkspace(data) else { throw Error.invalid }
         return data
+#endif
     }
 
     private static func isUsableMeasuredWorkspace(_ data: Data) throws -> Bool {
@@ -74,6 +78,9 @@ public enum PersonalizedWorkspaceStore {
 }
 @_cdecl("RC_PersonalizedReadBundledMeasurement")
 public func personalizedReadBundledMeasurement(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+#if DYNO_APP_STORE
+    return 0
+#else
 #if DYNO_DEVELOPMENT_LAUNCHER
     guard let buffer, capacity > 0,
           let url = Bundle.main.url(forResource: "measured-right", withExtension: "json",
@@ -85,6 +92,7 @@ public func personalizedReadBundledMeasurement(_ buffer: UnsafeMutablePointer<UI
 #endif
     data.copyBytes(to: buffer, count: data.count)
     return Int32(data.count)
+#endif
 }
 
 @_cdecl("RC_PersonalizedReadWorkspace")

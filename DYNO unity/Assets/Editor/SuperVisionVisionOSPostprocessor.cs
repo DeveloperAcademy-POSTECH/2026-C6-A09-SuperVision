@@ -551,9 +551,25 @@ public static class SuperVisionVisionOSPostprocessor
         if (!entry.Contains(titleValue)) throw new InvalidOperationException("Title scene identity changed; review title placement integration.");
         if (!entry.Contains(".restorationBehavior(DevelopmentWindowRestoration.behavior)"))
             entry = entry.Replace(titleValue, titleValue + "\n        .restorationBehavior(DevelopmentWindowRestoration.behavior)");
-        string[] ids = { "development-cue", "development-pause", "development-game-menu" };
+        string[] ids = { "development-cue", "development-pause", "development-game-menu", "development-checkpoint-tutorial" };
         int present = ids.Count(id => entry.Contains("WindowGroup(id: \"" + id + "\")") || entry.Contains("DevelopmentGameControlScene(id: \"" + id + "\")") || entry.Contains("Window(\"" + id + "\", id: \"" + id + "\")"));
         if (present == ids.Length) return ConfigureUniqueGameWindows(entry);
+        // v2 exports had the three existing game control scenes. Keep them usable
+        // with Apply SwiftUI by appending the new independent tutorial scene.
+        if (present == ids.Length - 1 && !entry.Contains("development-checkpoint-tutorial"))
+        {
+            // Insert beside the results scene, inside App.body. The final brace
+            // closes the App type, so inserting there creates invalid Swift.
+            const string resultsAnchor = ".defaultSize(width: 520, height: 300)";
+            int resultsEnd = entry.IndexOf(resultsAnchor, StringComparison.Ordinal);
+            if (resultsEnd < 0 || entry.IndexOf(resultsAnchor, resultsEnd + resultsAnchor.Length, StringComparison.Ordinal) >= 0)
+                throw new InvalidOperationException("Cannot locate results scene for checkpoint tutorial migration");
+            entry = entry.Insert(resultsEnd + resultsAnchor.Length,
+                "\n        DevelopmentGameControlScene(id: \"development-checkpoint-tutorial\") { DevelopmentCheckpointTutorialWindow() }\n" +
+                "        .windowStyle(.plain)\n" +
+                "        .windowResizability(.contentSize)\n");
+            return ConfigureUniqueGameWindows(entry);
+        }
         if (present != 0) throw new InvalidOperationException("Incomplete title game window registration; export to a fresh folder");
         const string anchor = ".defaultSize(width: 520, height: 300)";
         int sceneIndex = entry.IndexOf(anchor, StringComparison.Ordinal);
@@ -580,7 +596,10 @@ public static class SuperVisionVisionOSPostprocessor
             "                return WindowPlacement(.leading(timer), size: CGSize(width: 520, height: 600))\n" +
             "            }\n" +
             "            return WindowPlacement()\n" +
-            "        }\n";
+            "        }\n" +
+            "        WindowGroup(id: \"development-checkpoint-tutorial\") { DevelopmentCheckpointTutorialWindow() }\n" +
+            "        .windowStyle(.plain)\n" +
+            "        .windowResizability(.contentSize)\n";
         entry = entry.Insert(sceneIndex + anchor.Length, pauseScene);
         return ConfigureUniqueGameWindows(entry);
     }
@@ -590,7 +609,8 @@ public static class SuperVisionVisionOSPostprocessor
         foreach (var pair in new[] {
             new[] { "development-cue", "DevelopmentGameCueWindow" },
             new[] { "development-pause", "DevelopmentPausePanel" },
-            new[] { "development-game-menu", "DevelopmentGameMenuWindow" } })
+            new[] { "development-game-menu", "DevelopmentGameMenuWindow" },
+            new[] { "development-checkpoint-tutorial", "DevelopmentCheckpointTutorialWindow" } })
         {
             string id = pair[0];
             entry = entry.Replace("WindowGroup(id: \"" + id + "\")", "DevelopmentGameControlScene(id: \"" + id + "\")");

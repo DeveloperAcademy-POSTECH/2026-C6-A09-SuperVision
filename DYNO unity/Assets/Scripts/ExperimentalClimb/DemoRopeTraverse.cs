@@ -21,7 +21,7 @@ namespace SuperVision.ExperimentalClimb
         const float RopeDepth = .40f;
         float RopeRise => StoneRun!=null ? StoneRun.Layout.GoalHeight : 0;
         public Vector3 ActiveKnot => KnotPoint(ropeMotor.Target>=0?ropeMotor.Target:Climbed);
-        Vector3 KnotPoint(int index)=>transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f+Pitch*index,RopeDepth)));
+        Vector3 KnotPoint(int index)=>transform.InverseTransformPoint(destination.TransformPoint(new Vector3(0,RopeRise+.02f+(index==Knots ? RopeClimbMotor.BottomCenterOffset(Pitch) : Pitch*index),RopeDepth)));
         public CheckpointDioramaTouch CheckpointDiorama { get; private set; }
         public ExperimentalClimbRun MainRun { get; private set; }
         public ExperimentalClimbRun StoneRun {get;private set;}
@@ -34,6 +34,7 @@ namespace SuperVision.ExperimentalClimb
         Vector3 checkpoint, ropeBase, approachEnd, summitEnd;
         Material rockMaterial;
 
+        Renderer[] bottomRenderers=System.Array.Empty<Renderer>();
         readonly Transform[] knots=new Transform[Knots];
         readonly Renderer[][] knotRenderers=new Renderer[Knots][];
         MaterialPropertyBlock knotBlock;
@@ -137,7 +138,7 @@ namespace SuperVision.ExperimentalClimb
 
             // Each middle FBX supplies one visual and one climbable grip.
             float y = RopeRise+.02f - Pitch*.5f;
-            AddSegment("RopeBottom",y-.16f,.16f);
+            bottomRenderers=AddSegment("RopeBottom",y-RopeClimbMotor.BottomLength,RopeClimbMotor.BottomLength).GetComponentsInChildren<Renderer>(true);
             for (int i=0;i<Knots;i++)
             {
                 var piece=AddSegment("RopeMiddle",y+i*Pitch,Pitch);
@@ -290,11 +291,11 @@ namespace SuperVision.ExperimentalClimb
         }
         void ShadeRope(int knot,Vector3 worldPoint,bool touching)
         {
-            if(knot<0||knot>=Knots)return;
+            if(knot<0||knot>Knots)return;
             var local=transform.InverseTransformPoint(worldPoint);
             var axis=KnotPoint(knot); axis.y=local.y;
             worldPoint=transform.TransformPoint(axis);
-            foreach(var renderer in knotRenderers[knot])
+            foreach(var renderer in knot==Knots ? bottomRenderers : knotRenderers[knot])
             {
                 renderer.GetPropertyBlock(knotBlock);
                 // Relative position follows the moving scenery without shading neighbouring segments.

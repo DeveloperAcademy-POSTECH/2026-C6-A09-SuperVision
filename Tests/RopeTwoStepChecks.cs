@@ -19,7 +19,28 @@ class RopeTwoStepChecks {
             for(int i=0;i<samples;i++)Frame(hand,target,.02f);
         }
     }
+    static void BottomSample(Run r,int hand,float offset,float pull,bool tracked=true,float sideways=0) {
+        r.Time+=.02;r.Wrist+=Vector3.down*pull;
+        var f=new ClimbHandFrame{tracked=tracked,sourceTime=r.Time,wrist=r.Wrist,
+            contact=r.Point(0)+new Vector3(sideways,RopeClimbMotor.BottomCenterOffset(.2f)+offset-pull,0)};
+        r.Motor.Step(hand==0?f:default(ClimbHandFrame),hand==1?f:default(ClimbHandFrame),r.Time,r.Point);
+    }
+    static void BottomChecks(){
+        foreach(int hand in new[]{0,1}) foreach(float offset in new[]{-.08f,0,.08f}) {
+            var r=new Run();
+            BottomSample(r,hand,offset,0);Check(r.Motor.Hand==hand&&r.Motor.Target==6&&r.Motor.Ascent==0,"bottom acquisition failed or teleported");
+            for(int i=0;i<5;i++)BottomSample(r,hand,offset,.02f);
+            Check(Math.Abs(r.Motor.Ascent-.1f)<.00001f,"bottom pull failed");
+            BottomSample(r,hand,offset,0,false);BottomSample(r,hand,offset,0);Check(r.Motor.Hand==hand&&Math.Abs(r.Motor.Ascent-.1f)<.00001f,"bottom partial regrab failed");
+            for(int i=0;i<55;i++)BottomSample(r,hand,offset,.02f);
+            Check(r.Motor.Complete,"bottom continuous pull did not finish");
+            r.Motor.Reset();BottomSample(r,hand,offset,0,true,.10f);Check(r.Motor.Hand<0,"bottom sideways empty space acquired");
+            BottomSample(r,hand,offset,0);BottomSample(r,hand,offset,0,true,.20f);Check(r.Motor.Hand<0&&r.Motor.Ascent==0,"bottom sideways exit failed");
+        }
+        Console.WriteLine("ROPE_BOTTOM_PASS both hands, full 16cm segment, acquisition without travel, partial regrab, continuous completion, sideways rejection/release");
+    }
     public static void Main(){
+        BottomChecks();
         foreach(int target in new[]{0,1}){
             var r=new Run();r.Stroke(0,target,30);
             Check(Math.Abs(r.Motor.Ascent-.6f)<.00001f&&r.Motor.Climbed==3,"long stroke from either knot");

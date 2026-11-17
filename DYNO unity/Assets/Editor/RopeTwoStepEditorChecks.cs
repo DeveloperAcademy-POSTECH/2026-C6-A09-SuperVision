@@ -5,6 +5,9 @@ using UnityEngine;
 using SuperVision.ExperimentalClimb;
 public static class RopeTwoStepEditorChecks {
     public static void Run(){
+        foreach(bool bottom in new[]{false,true}) RunCase(bottom);
+    }
+    static void RunCase(bool bottom){
         var root=new GameObject("Rope input integration check");
         try {
             var rope=root.AddComponent<DemoRopeTraverse>();
@@ -15,7 +18,7 @@ public static class RopeTwoStepEditorChecks {
             Set("scenery",scenery);Set("destination",destination);Set("<Phase>k__BackingField",DemoRopeTraverse.Stage.Climb);
             var renderers=(Renderer[][])typeof(DemoRopeTraverse).GetField("knotRenderers",flags).GetValue(rope);
             for(int i=0;i<renderers.Length;i++)renderers[i]=Array.Empty<Renderer>();
-            var hand=new ClimbHandFrame{tracked=true,sourceTime=1,wrist=Vector3.zero,contact=rope.ActiveKnot+Vector3.up*DemoRopeTraverse.Pitch};
+            var hand=new ClimbHandFrame{tracked=true,sourceTime=1,wrist=Vector3.zero,contact=rope.ActiveKnot+Vector3.up*(bottom ? RopeClimbMotor.BottomCenterOffset(DemoRopeTraverse.Pitch) : DemoRopeTraverse.Pitch)};
             rope.Step(hand,default,1,.02f);
             if(rope.GrippedHand!=0||rope.Ascent!=0||scenery.localPosition!=Vector3.zero)throw new Exception("Two-step acquisition moved scenery");
             for(int i=0;i<40;i++){
@@ -34,7 +37,7 @@ public static class RopeTwoStepEditorChecks {
                 }
             }
             if(rope.GrippedHand!=0||rope.Climbed!=4||Mathf.Abs(rope.Ascent-.8f)>.00001f)throw new Exception("Long stroke progress not applied");
-            Debug.Log("ROPE_TWO_STEP_EDITOR_PASS acquisition, continuous 80cm scenery movement, partial relaxation and no duplicate credit");
+            Debug.Log("ROPE_TWO_STEP_EDITOR_PASS bottom="+bottom+" acquisition, continuous 80cm scenery movement, partial relaxation and no duplicate credit");
         } finally {UnityEngine.Object.DestroyImmediate(root);}
     }
 }

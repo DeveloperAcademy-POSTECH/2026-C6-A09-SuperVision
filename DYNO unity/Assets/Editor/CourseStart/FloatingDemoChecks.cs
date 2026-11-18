@@ -302,6 +302,8 @@ public static class FloatingDemoChecks
                                 // Returning now enters a new diorama rest after active climbing.
                                 // Freeze the current timer, not the previous rest's value.
                                 restAt=now;frozenTime=controller.RemainingSeconds;
+                                previous=now;
+                                return;
                             }
                             stoneReplay ??= new ClimbCourseReplay(lower.Rope.StoneRun,firstHold:0);
                             stoneReplay.Tick((float)(now-previous),now);

@@ -13,6 +13,7 @@ namespace SuperVision.ExperimentalClimb
         SummitTopOut action;
         int selected;
         public SummitTopOut ActiveAction => action;
+        public int SelectedIndex => action==null ? -1 : selected;
         bool engaged;
         Transform gauge;
         Material gaugeMaterial;
@@ -27,10 +28,12 @@ namespace SuperVision.ExperimentalClimb
             {
                 if (!run.Holds[i].IsCrossHold) continue;
                 candidates.Add(i);
+                run.Holds[i].GetComponent<HoldFeedbackController>().ExternalContactAudio=true;
                 run.Holds[i].GetComponent<HoldFeedbackController>()
                     .SetCourseAccent(FloatingDemoCourse.HoldLime);
             }
             if (candidates.Count == 0) return;
+            var observer=gameObject.AddComponent<CrossHoldAudioObserver>();observer.Run=run;
             gauge = GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             Destroy(gauge.GetComponent<Collider>());
             gauge.SetParent(run.MovingRoot, false);
@@ -56,6 +59,9 @@ namespace SuperVision.ExperimentalClimb
                     action = new SummitTopOut(center,center+Vector3.right*.001f,Vector3.zero,
                         settings,new PrototypeGripProvider(settings));
                     action.SurfaceDistance = point => run.Distance(selected,point);
+                    var hold=run.Holds[i];
+                    var sound=hold.GetComponent<BilateralHoldAudio>()??hold.gameObject.AddComponent<BilateralHoldAudio>();
+                    action.JumpLaunched+=sound.PlayLaunch;
                     action.JumpEnabled = true;
                     action.JumpOnly = true;
                     action.LaunchPastHolds = true;

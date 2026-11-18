@@ -12,6 +12,8 @@ namespace SuperVision.CourseStart
         public float HelpOpacity { get; private set; }
         public float PulseStrength { get; private set; }
         public bool IsPulsing { get; private set; }
+        AudioSource departureAudio;
+        public void PlayDepartureSound() => departureAudio.Play();
         DioramaFloatingHum pulseClock;
         public void BindPulseClock(DioramaFloatingHum sound) { pulseClock=sound; }
         public static float PulseAtSeconds(float seconds) =>
@@ -37,6 +39,11 @@ namespace SuperVision.CourseStart
         public void Initialize(MountainMapSceneView sceneMap)
         {
             map=sceneMap;
+            departureAudio = map.gameObject.AddComponent<AudioSource>();
+            departureAudio.playOnAwake = false;
+            departureAudio.clip = Resources.Load<AudioClip>("ClimbingAudio/DioramaTouch");
+            departureAudio.spatialBlend = .45f;
+            departureAudio.volume = .55f;
             var mesh=Resources.Load<Mesh>("DioramaEntryOutline");
             var shader=Resources.Load<Shader>("DioramaEntryOutline");
             if(mesh==null || shader==null)throw new System.InvalidOperationException("Diorama entry outline assets missing");
@@ -124,6 +131,8 @@ namespace SuperVision.CourseStart
         }
         public void Dispose()
         {
+            Release(departureAudio);
+            departureAudio=null;
             if(disposed)return;
             disposed=true;
             SetWaiting(false);

@@ -102,11 +102,13 @@ namespace SuperVision.ExperimentalClimb
         {
             chargeReferenceHeight=float.NaN; pullArmed=false; chargeStart=-1; ChargeSeconds=0; lastDescent=-1; strokeTier=0;
         }
+        public event Action<bool> JumpLaunched;
         void BeginJump(float height)
         {
             launchOffset=Offset; fullJump=height>.5f;
             JumpHeight=Mathf.Min(height,Mathf.Max(0,MaximumJumpHeight)); jumpTime=0;
             Phase=Stage.Jumping; Suspend();
+            JumpLaunched?.Invoke(fullJump);
         }
         void Fly(float dt)
         {

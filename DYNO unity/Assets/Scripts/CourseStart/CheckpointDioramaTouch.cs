@@ -98,6 +98,7 @@ namespace SuperVision.CourseStart
                 {
                     returnPosition = map.transform.position; returnRotation = map.transform.rotation; returnScale = map.transform.localScale;
                     hum.SetFloating(false); presentation.SetWaiting(false);
+                    presentation.PlayDepartureSound();
                     Phase = Stage.Returning; age = 0;
                 }
                 return;

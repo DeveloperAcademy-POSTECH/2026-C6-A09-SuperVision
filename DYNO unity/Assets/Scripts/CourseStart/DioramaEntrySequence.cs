@@ -21,6 +21,10 @@ namespace SuperVision.CourseStart
         public const float PresentationDistance = .40f;
         // HMD-relative estimate, not a tracked anatomical chest position.
         public const float EstimatedChestDrop = .35f;
+        const float GrowthDelaySeconds = .08f;
+        // Align the end of the main rumble with the summit. The clip has a one-second tail.
+        const float RockSoundStartAge = ShrinkSeconds + GrowthDelaySeconds + GrowthSeconds - 4f;
+        AudioSource rockRiseAudio;
         PlaceholderCourseView course;
         MountainMapPublisher publisher;
         MountainMapSceneView map;
@@ -76,6 +80,16 @@ namespace SuperVision.CourseStart
             presentation.Initialize(map);
             var sound=new GameObject("Diorama floating hum");sound.transform.SetParent(transform,false);
             hum=sound.AddComponent<DioramaFloatingHum>();hum.Initialize(map.transform);presentation.BindPulseClock(hum);
+            var rockSound = new GameObject("Tutorial rock rise");
+            rockSound.transform.SetParent(transform, false);
+            rockSound.transform.position = wall.TransformPoint(pivot);
+            rockRiseAudio = rockSound.AddComponent<AudioSource>();
+            rockRiseAudio.spatialBlend = 1f;
+            rockRiseAudio.dopplerLevel = 0f;
+            rockRiseAudio.minDistance = 2f;
+            rockRiseAudio.maxDistance = 12f;
+            rockRiseAudio.playOnAwake = false;
+            rockRiseAudio.clip = Resources.Load<AudioClip>("ClimbingAudio/TutorialRockRise");
             SetMiniature(0,0.001f);
             course.SetCliffReveal(0);course.SetHoldReveal(0);
             CurrentStage=Stage.Arriving;
@@ -128,7 +142,9 @@ namespace SuperVision.CourseStart
                 floatingAge+=elapsed;
                 if(departurePending)floatingAge=Mathf.Min(floatingAge,departureAt);
             }
-            age+=CurrentStage==Stage.WaitingForTouch ? elapsed : dt;
+            float previousAge = age;
+            bool useElapsed = CurrentStage == Stage.WaitingForTouch || CurrentStage == Stage.Shrinking || CurrentStage == Stage.Growing;
+            age += useElapsed ? elapsed : dt;
             if(CurrentStage!=Stage.WaitingForTouch)presentation.Step(0,elapsed,false,false);
             if(CurrentStage==Stage.Arriving)
             {
@@ -176,6 +192,7 @@ namespace SuperVision.CourseStart
                 if(departurePending && floatingAge>=departureAt)
                 {
                     flightPosition=map.transform.position;flightRotation=map.transform.rotation;flightScale=map.transform.localScale;
+                    presentation.PlayDepartureSound();
                     Next(Stage.Flying);
                 }
                 return;
@@ -191,6 +208,8 @@ namespace SuperVision.CourseStart
             }
             if(CurrentStage==Stage.Shrinking)
             {
+                if (previousAge < RockSoundStartAge && age >= RockSoundStartAge && rockRiseAudio.clip != null)
+                    rockRiseAudio.Play();
                 float t=Ease(age/ShrinkSeconds);
                 SetRockScale(Vector3.Lerp(pedestalScale,Vector3.one*.004f,t));
                 if(age>=ShrinkSeconds){SetRockEmergence(0);rock.gameObject.SetActive(true);Next(Stage.Growing);}
@@ -198,8 +217,8 @@ namespace SuperVision.CourseStart
             }
             if(CurrentStage==Stage.Growing)
             {
-                SetRockEmergence(Mathf.Max(0,age-.08f)/GrowthSeconds);
-                if(age>=GrowthSeconds+.08f)
+                SetRockEmergence(Mathf.Max(0,age-GrowthDelaySeconds)/GrowthSeconds);
+                if(age>=GrowthSeconds+GrowthDelaySeconds)
                 {
                     // Exact same mesh, transform and shader: the replacement occurs in one frame.
                     rock.SetPositionAndRotation(finalRockPosition,finalRockRotation);rock.localScale=finalRockScale;
@@ -244,6 +263,7 @@ namespace SuperVision.CourseStart
         {
             if(disposed)return;
             disposed=true;hum?.Stop();RestoreMap();
+            if (rockRiseAudio != null) { rockRiseAudio.Stop(); Destroy(rockRiseAudio.gameObject); }
             if(course!=null)course.Amplification?.SetDebugPresentation(true);
             if(course!=null && course.Backdrop!=null)course.Backdrop.SetIntroHoldReveal(1);
             if(rock!=null){rock.gameObject.SetActive(false);Destroy(rock.gameObject);}

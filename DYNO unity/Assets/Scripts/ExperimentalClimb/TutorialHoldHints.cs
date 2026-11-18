@@ -12,6 +12,7 @@ namespace SuperVision.ExperimentalClimb
         ExperimentalClimbRun run;
         Transform panel;
         Material material;
+        AudioSource hintSound;
         int next;
         string shown;
         float age, closing;
@@ -22,6 +23,10 @@ namespace SuperVision.ExperimentalClimb
             run=GetComponent<ExperimentalClimbRun>();
             panel=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             Destroy(panel.GetComponent<Collider>());
+            hintSound=panel.gameObject.AddComponent<AudioSource>();
+            hintSound.playOnAwake=false;
+            hintSound.clip=Resources.Load<AudioClip>("ClimbingAudio/hint");
+            hintSound.volume=.55f;
             panel.SetParent(run.MovingRoot,false);
             material=new Material(Resources.Load<Shader>("MinimapCallout"));
             panel.GetComponent<Renderer>().sharedMaterial=material;
@@ -41,6 +46,8 @@ namespace SuperVision.ExperimentalClimb
 
         void ShowLesson(int lesson,bool missed)
         {
+            panel.gameObject.SetActive(true);
+            hintSound.Play();
             displayed=lesson;
             shown=Lessons[displayed];
             var beside=LabelPosition(displayed,missed);

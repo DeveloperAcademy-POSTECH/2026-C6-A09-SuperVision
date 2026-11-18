@@ -18,7 +18,7 @@ import Observation
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        ContentView(waitsForUnityPresentation: true).environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
+        ContentView(waitsForUnityPresentation: true, onReturnToTitle: onReturnToTitle).environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
             .onAppear {
                 coordinator.activate(dismiss: { await dismissSpace() },
                     hideWindow: { dismissWindow(id: "rehab-settings") },

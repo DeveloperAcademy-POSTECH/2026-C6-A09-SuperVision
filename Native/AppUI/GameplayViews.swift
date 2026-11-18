@@ -214,6 +214,11 @@ fileprivate struct DevelopmentGameMenu: View {
                     Text("일시정지").font(.title.bold()).padding(.bottom, 20)
                     action("이어하기", "play.fill", 3)
                     action("체크포인트부터", "flag", 14)
+#if DYNO_DEVELOPMENT_LAUNCHER
+                    if UserDefaults.standard.bool(forKey: "DYNO.Development.canSkipTutorial") {
+                        action("튜토리얼 건너뛰기", "forward.end.fill", 17)
+                    }
+#endif
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     action("그만하기", "stop.fill", 5)
                     Divider().padding(.vertical, 16)

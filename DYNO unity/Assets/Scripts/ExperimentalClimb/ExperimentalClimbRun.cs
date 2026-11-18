@@ -25,7 +25,7 @@ namespace SuperVision.ExperimentalClimb
         readonly List<OrientedHoldContact> contacts=new List<OrientedHoldContact>();
         float mountOverlap;
         public SummitTopOut Tutorial {get;private set;}
-        public bool InTutorial => Tutorial!=null && !Tutorial.Completed && Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f;
+        public bool InTutorial => Rope == null && Tutorial!=null && !Tutorial.Completed && Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f;
         bool launcherEngaged;
 
         ClimbPrototypeSettings gripSettings;
@@ -486,7 +486,7 @@ namespace SuperVision.ExperimentalClimb
             var head=Camera.main;
             float headHeight=head!=null ? transform.InverseTransformPoint(head.transform.position).y : 0;
             if(crossJumps != null && crossJumps.Step(left,right,now,headHeight,Time.unscaledDeltaTime)) return;
-            if(Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f))
+            if(Rope == null && Tutorial!=null && !Tutorial.Completed && Summit==null && (launcherEngaged || Motor.Height < (summitBackdrop?.JumpHoldHeight ?? FloatingDemoCourse.JumpDeck) + .35f))
             {
                 Tutorial.HeadHeight=headHeight; Tutorial.EstimatedShoulderDrop=estimatedShoulderDrop;
                 if(!launcherEngaged)
@@ -579,6 +579,16 @@ namespace SuperVision.ExperimentalClimb
         {
             if(summitDecoration!=null)Destroy(summitDecoration);
         }
+        public bool CanSkipToFirstCheckpoint => Tutorial != null && Rope == null && preparedRope != null && summitBackdrop != null;
+        public void SkipToFirstCheckpoint()
+        {
+            if (!CanSkipToFirstCheckpoint) return;
+            var landing = summitBackdrop.SummitLanding;
+            movingRoot.localPosition = new Vector3(0, -landing.y - summitEyeClearance, -landing.z);
+            Rope = preparedRope;
+            Rope.EnterRest();
+        }
+
         void FinishCourse()
         {
             completionSent=true; IsPaused=true; Completed?.Invoke();

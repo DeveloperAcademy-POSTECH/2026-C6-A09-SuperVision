@@ -91,6 +91,9 @@ public func developmentPopCommand() -> Int32 {
             }
         }
     }
+#if !DYNO_DEVELOPMENT_LAUNCHER
+    if command == 17 { return 0 }
+#endif
     return command
 }
 
@@ -225,6 +228,15 @@ public func developmentPublishSession(_ remaining: Float, _ reason: Int32, _ com
 
 // Version the extended snapshot instead of changing the shared five-argument ABI.
 // One publication avoids resetting the visible timer/rest state between calls.
+@_cdecl("RC_DevelopmentTutorialSkipAvailable")
+public func developmentTutorialSkipAvailable(_ available: Int32) {
+#if DYNO_DEVELOPMENT_LAUNCHER
+    let defaults = UserDefaults.standard
+    let key = "DYNO.Development.canSkipTutorial"
+    if defaults.bool(forKey: key) != (available != 0) { defaults.set(available != 0, forKey: key) }
+#endif
+}
+
 @_cdecl("RC_DevelopmentPublishSessionV2")
 public func developmentPublishSessionV2(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32, _ ropePhase: Int32, _ seconds: Int32, _ checkpointFlag: Int32) {
     guard measuredGameFlowEnabled else { return }

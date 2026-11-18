@@ -5,6 +5,7 @@ import QuartzCore
 struct ContentView: View {
     // The Unity host waits for its display acknowledgement; standalone QA owns its own window.
     var waitsForUnityPresentation = false
+    var onReturnToTitle: (() -> Void)? = nil
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
     @Environment(\.dismissWindow) private var dismissWindow
@@ -447,7 +448,22 @@ struct ContentView: View {
             case .welcome, .setup:
                 EmptyView()
             case .completed:
-                Button("측정 다시하기") { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
+                HStack {
+                    Button("측정 다시하기") { measurement.reset() }
+                    if let onReturnToTitle, measurement.result?.workflowStatus != "completed" {
+                        Button("타이틀로 돌아가기") {
+                            Task { @MainActor in
+                                if session.spaceIsOpen {
+                                    await dismissSpace()
+                                    session.spaceClosed()
+                                }
+                                review.leaveSpace()
+                                measurement.reset(prepareNewEntry: false)
+                                onReturnToTitle()
+                            }
+                        }
+                    }
+                }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             case .failed:
                 Button("설정으로 돌아가기") { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             default:

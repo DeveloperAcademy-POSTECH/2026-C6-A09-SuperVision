@@ -213,6 +213,7 @@ namespace SuperVision.CourseStart
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentCheckpointTutorialCompleted();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishEnvironmentReady(int ready);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentTutorialSkipAvailable(int available);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSessionV2(float remaining, int reason, int completed, int total, int simulated, int ropePhase, int seconds, int checkpointFlag);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
@@ -264,6 +265,7 @@ namespace SuperVision.CourseStart
             RefreshHandPresentation();
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
+            RC_DevelopmentTutorialSkipAvailable(CanSkipTutorial ? 1 : 0);
             RC_DevelopmentPublishSessionV2(RemainingSeconds, EndReason, courseView?.ClimbRun?.CourseUsed ?? 0,
                 courseView?.ClimbRun?.CourseCount ?? 0, SimulatedEnd ? 1 : 0,
                 courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (rope.Resting ? 1 : (int)rope.Phase + 1) : 0, SessionSeconds, courseView?.ClimbRun?.CurrentTraverse?.ShowCheckpointFlag==true ? 1 : 0);
@@ -273,6 +275,9 @@ namespace SuperVision.CourseStart
 #endif
         }
         // The same command path is used by SwiftUI and the development flow checks.
+        bool CanSkipTutorial => CurrentPhase == Phase.Paused && !PreparationPaused &&
+            !SystemSuspended && courseView?.ClimbRun?.CanSkipToFirstCheckpoint == true;
+
         public void HandleCommand(int command)
         {
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
@@ -304,6 +309,11 @@ namespace SuperVision.CourseStart
             {
                 if (courseView.ClimbRun.Rope != null) courseView.ClimbRun.Rope.ReturnToCheckpoint();
                 else courseView.ClimbRun.ResetStageStart();
+                Resume();
+            }
+            else if (command == 17 && CanSkipTutorial)
+            {
+                courseView.ClimbRun.SkipToFirstCheckpoint();
                 Resume();
             }
             else if (command == 11) PrepareSystemResume();

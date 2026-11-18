@@ -210,6 +210,19 @@ public static class FloatingDemoChecks
                         throw new Exception("Course must start with forest only");
                     VerifyHandPresentation(view);
                     AuthoredRockChecks.Verify(view);
+                    if (Environment.GetEnvironmentVariable("DYNO_CHECK_TUTORIAL_SKIP") == "1")
+                    {
+                        controller.Pause();
+                        controller.HandleCommand(17);
+                        var skipped = view.ClimbRun;
+                        if (controller.CurrentPhase != DevelopmentCourseController.Phase.Playing ||
+                            skipped.Rope?.Phase != DemoRopeTraverse.Stage.Rest || skipped.InTutorial ||
+                            skipped.CanSkipToFirstCheckpoint)
+                            throw new Exception("Tutorial skip did not resume at the first checkpoint");
+                        Debug.Log("TUTORIAL_SKIP_CHECKPOINT_PASS");
+                        Finish(0);
+                        return;
+                    }
                     var run = view.ClimbRun;
                     replay = new ClimbCourseReplay(run, hand => run.transform.InverseTransformPoint(
                         view.Backdrop.SummitHold.FrontPoint(hand == 0 ? .2f : .8f)), firstHold: 0);

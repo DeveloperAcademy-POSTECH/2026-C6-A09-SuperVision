@@ -7,6 +7,20 @@
 import Foundation
 import CryptoKit
 
+/// Game-only spacing for title height choices. Direct measurements keep Unity's 20cm default.
+public enum DemoChallengeSpacing {
+    public static func extraRise(profileID: String?) -> Float {
+        switch profileID {
+        case "petite": return 0.14
+        case "short": return 0.16
+        case "medium": return 0.18
+        case "tall": return 0.20
+        case "extraTall": return 0.22
+        default: return 0.18 // Same 160–170cm default as ProductionTitleView.
+        }
+    }
+}
+
 /// Read-only Release catalog. Its identifiers are the title's height choices;
 /// each resource is a derived, non-synthetic completed measurement with an
 /// integrity hash. This is deliberately separate from the app's private
@@ -24,6 +38,9 @@ public enum ReleaseGameProfileStore {
     enum Error: Swift.Error { case unavailable, invalid }
 
     public static func selectedData(bundle: Bundle = .main, defaults: UserDefaults = .standard) throws -> Data {
+#if DYNO_APP_STORE
+        throw Error.unavailable
+#else
         guard let catalogURL = bundle.url(forResource: "profiles", withExtension: "json", subdirectory: "ReleaseGameProfiles"),
               let catalog = try? JSONDecoder().decode(Catalog.self, from: Data(contentsOf: catalogURL)),
               catalog.schemaVersion == 1,
@@ -36,6 +53,7 @@ public enum ReleaseGameProfileStore {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard digest == profile.workspaceSHA256, try isUsableMeasuredWorkspace(data) else { throw Error.invalid }
         return data
+#endif
     }
 
     private static func isUsableMeasuredWorkspace(_ data: Data) throws -> Bool {
@@ -74,6 +92,9 @@ public enum PersonalizedWorkspaceStore {
 }
 @_cdecl("RC_PersonalizedReadBundledMeasurement")
 public func personalizedReadBundledMeasurement(_ buffer: UnsafeMutablePointer<UInt8>?, _ capacity: Int32) -> Int32 {
+#if DYNO_APP_STORE
+    return 0
+#else
 #if DYNO_DEVELOPMENT_LAUNCHER
     guard let buffer, capacity > 0,
           let url = Bundle.main.url(forResource: "measured-right", withExtension: "json",
@@ -85,6 +106,7 @@ public func personalizedReadBundledMeasurement(_ buffer: UnsafeMutablePointer<UI
 #endif
     data.copyBytes(to: buffer, count: data.count)
     return Int32(data.count)
+#endif
 }
 
 @_cdecl("RC_PersonalizedReadWorkspace")
@@ -119,6 +141,7 @@ public func personalizedSetting(_ setting: Int32) -> Float {
         return 0
 #endif
     case 6: return 0 // Reserved. Unity chooses and captures the seed once per new game.
+    case 7: return DemoChallengeSpacing.extraRise(profileID: d.string(forKey: "DYNO.Release.demoHeightProfile"))
     default: return 0
     }
 }

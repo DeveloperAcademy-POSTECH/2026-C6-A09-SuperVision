@@ -13,6 +13,28 @@ public sealed class SummitDecorationPlacementWindow : EditorWindow
     [SerializeField] SummitDecorationPlacementSettings.Pose[] draft;
     string message="";
     Vector2 scroll;
+    [MenuItem("Tools/SuperVision/현재 정상 배치 저장")]
+    public static void SaveCurrent()
+    {
+        var window=GetWindow<SummitDecorationPlacementWindow>("정상 배치");
+        // Capture the live preview first. During script reload OnDisable captures
+        // the same poses in the serialized draft before closing the preview stage.
+        window.CaptureDraft();
+        if(window.draft==null || window.draft.Length!=SummitDecorationPlacementSettings.Paths.Length)
+        {
+            EditorUtility.DisplayDialog("정상 배치 저장", "먼저 정상 배치 미리보기를 열고 배치해주세요.", "확인");
+            return;
+        }
+        try
+        {
+            Save(window.draft);
+            window.message="전체 배치를 저장했습니다. 다음 게임 실행과 새 빌드에 적용됩니다.";
+            window.ShowNotification(new GUIContent("정상 배치 저장 완료"));
+            window.Repaint();
+            Debug.Log("SUMMIT_PLACEMENT_SAVED: "+SettingsPath);
+        }
+        catch(ArgumentException error){EditorUtility.DisplayDialog("정상 배치 저장 실패",error.Message,"확인");}
+    }
     [MenuItem("Tools/SuperVision/정상 깃발·캐릭터 배치 편집")]
     public static void Open()
     {

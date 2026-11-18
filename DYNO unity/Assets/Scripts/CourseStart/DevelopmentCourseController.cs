@@ -125,6 +125,7 @@ namespace SuperVision.CourseStart
 #endif
         bool referenceConfigured;
         string workspaceSnapshot;
+        float? challengeExtraRiseSnapshot;
         CourseHeadSample placement;
         public bool SystemSuspended { get; private set; }
         public bool SystemResumeReady => resumeReady && ResumeEvidenceReady();
@@ -259,6 +260,7 @@ namespace SuperVision.CourseStart
                 courseView.Demo = command == 12 || command == 15 || personalizeIslands ? DemoTerrain.Islands : command == 13 ? DemoTerrain.Cliff : DemoTerrain.None;
                 measuredHand = command == 9 || command == 10 ? command - 9 : -1;
                 workspaceSnapshot = null;
+                challengeExtraRiseSnapshot = null;
                 referenceConfigured = false;
                 if (courseView != null) courseView.PersonalizedWorkspaceJSON = null;
                 Begin();
@@ -430,12 +432,15 @@ namespace SuperVision.CourseStart
                 var token = cancellation.Token;
                 var readExample = PersonalizedExperiment.BundledMeasurementReader();
                 int selectedHand = measuredHand;
+                challengeExtraRiseSnapshot ??= floating && selectedHand < 0
+                    ? PersonalizedExperiment.DemoChallengeExtraRise : FloatingDemoCourse.DefaultChallengeExtraRise;
+                float demoExtraRise = challengeExtraRiseSnapshot.Value;
                 var planning = System.Threading.Tasks.Task.Run(() => {
                     try {
                         var input = ReachWorkspaceReader.Read(workspace);
                         if (floating)
                         {
-                            var reach = FloatingReachInput.PrepareMeasuredCourse(input, selectedHand, longReach, readExample, token);
+                            var reach = FloatingReachInput.PrepareMeasuredCourse(input, selectedHand, longReach, readExample, token, demoExtraRise);
                             return (plan: (PersonalizedCourse)null, reach, error: (Exception)null);
                         }
                         var plan = new PersonalizedCourse(input, seed, settings, token);
@@ -681,6 +686,7 @@ namespace SuperVision.CourseStart
                     }
                     if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                     courseView.SetReveal(1);
+                    courseView.ClimbRun.GetComponent<DemoRopeTraverse>()?.ShowCheckpointCharacter();
                 }
                 else
                 {

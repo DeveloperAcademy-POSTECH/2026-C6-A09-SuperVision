@@ -98,7 +98,6 @@ namespace SuperVision.ExperimentalClimb
         Vector3 launchOffset;
         double chargeStart=-1, lastDescent=-1;
         float strokeTier;
-        readonly Vector3[] raised=new Vector3[2];
         void ClearCharge()
         {
             chargeReferenceHeight=float.NaN; pullArmed=false; chargeStart=-1; ChargeSeconds=0; lastDescent=-1; strokeTier=0;
@@ -170,6 +169,7 @@ namespace SuperVision.ExperimentalClimb
                 if(Travel>=TravelSeconds){Offset=landing;Phase=Stage.Landed;}
                 return;
             }
+            var beforeLeft=previous[0]; var beforeRight=previous[1];
             var frames=new[]{left,right};var moves=new[]{Motion(0,left,now),Motion(1,right,now)};
             if(pullArmed)
             {
@@ -197,10 +197,13 @@ namespace SuperVision.ExperimentalClimb
                     lastDescent=now;
                 }
                 if(strokeTier>=WeakCharge &&
-                   (raised[0].y-left.wrist.y>.018f || raised[1].y-right.wrist.y>.018f) &&
                    Mathf.Max(moves[0].downSpeed,moves[1].downSpeed)>=.18f)
                 {
-                    chargedPull.Arm(left,right,now,chargeReferenceHeight);
+                    // Start at the last validated sample, before the fast stroke.
+                    // ChargedJumpPull still requires 35mm, two downward samples and
+                    // both wrists below the reference; do not discard the first 18mm.
+                    chargedPull.Arm(beforeLeft,beforeRight,now,chargeReferenceHeight);
+                    chargedPull.Step(left,right,now);
                     armedHeight=strokeTier>=FullCharge?1f:.30f;
                     ChargeSeconds=strokeTier;
                     pullArmed=true;
@@ -223,8 +226,7 @@ namespace SuperVision.ExperimentalClimb
                 if(Finite(reference) && left.wrist.y>=reference && right.wrist.y>=reference)
                 {
                     // Freeze one reference for charge, hysteresis and the entire pull.
-                    if(chargeStart<0) { chargeReferenceHeight=reference; chargeStart=now; raised[0]=left.wrist; raised[1]=right.wrist; }
-                    for(int h=0;h<2;h++) if(frames[h].wrist.y>=raised[h].y) raised[h]=frames[h].wrist;
+                    if(chargeStart<0) { chargeReferenceHeight=reference; chargeStart=now; }
                     ChargeSeconds=(float)(now-chargeStart);
                     if(ChargeSeconds>=FullCharge)
                     {

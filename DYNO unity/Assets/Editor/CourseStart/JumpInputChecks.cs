@@ -37,10 +37,29 @@ public static class JumpInputChecks
             if(loss==ChargedJumpPull.Result.Launch) throw new Exception("Tracking loss launched");}
         if(loss!=ChargedJumpPull.Result.Cancel) throw new Exception("Stale green retained");
     }
+    static void VerifyCompletedHandLoss(int rate)
+    {
+        var gesture=new ChargedJumpPull();
+        ClimbHandFrame Frame(float y,double t) => new ClimbHandFrame {
+            tracked=true,wristKnown=true,sourceTime=t,wrist=Vector3.up*y
+        };
+        gesture.Arm(Frame(.08f,0),Frame(.08f,0),0,0);
+        bool cancelled=false;
+        for(int i=1;i<=rate;i++) {
+            double time=(double)i/rate;
+            var left=Frame(Mathf.Max(-.04f,.08f-(float)time*.5f),time);
+            if(time>.30) { left.tracked=false; left.wristKnown=false; }
+            var result=gesture.Step(left,Frame(.08f,time),time);
+            if(result==ChargedJumpPull.Result.Cancel) { cancelled=true; break; }
+            if(result==ChargedJumpPull.Result.Launch) throw new Exception("Missing hand launched");
+        }
+        if(!cancelled) throw new Exception("Completed first hand bypassed the tracking-loss timeout");
+    }
     public static void Run()
     {
         foreach(int rate in new[]{60,90})
         {
+            VerifyCompletedHandLoss(rate);
             VerifyFullPull(rate);
             var settings=new ClimbPrototypeSettings();
             var action=new SummitTopOut(new Vector3(-.3f,.35f,.45f),new Vector3(.3f,.35f,.45f),

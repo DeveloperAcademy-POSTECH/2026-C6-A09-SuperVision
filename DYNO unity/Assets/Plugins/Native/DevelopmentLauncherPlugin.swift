@@ -141,6 +141,7 @@ private var developmentPreviousPhase: Int32 = -1
 private var developmentPreviousEnvironmentReady = false
 private var developmentOpenWindows = Set<String>()
 private var developmentCheckpointTutorialShown = false
+private var developmentCheckpointTutorialOpenAt = -Double.infinity
 
 // Unity publishes this before its phase snapshot. Loading a scene isn't enough:
 // the forest reveal must finish inside a ready immersive space first.
@@ -236,19 +237,34 @@ public func developmentPublishSessionV2(_ remaining: Float, _ reason: Int32, _ c
     d.set(Int(completed), forKey: "DYNO.Development.completed")
     d.set(Int(total), forKey: "DYNO.Development.total")
     d.set(simulated == 1, forKey: "DYNO.Development.simulatedEnd")
-    // The in-world checkpoint marker intentionally lasts only 1.8 seconds.
-    // Its rising edge opens one durable SwiftUI tutorial surface for this game.
-    guard checkpointFlag != 0,
-          !developmentCheckpointTutorialShown,
-          !d.bool(forKey: "DYNO.Development.checkpointTutorialCompleted"),
-          d.integer(forKey: "DYNO.Development.phase") == 3,
-          !d.bool(forKey: "DYNO.Development.systemSuspended") else { return }
+}
+
+// Called synchronously by gameplay at the first summit landing, before
+// another movement frame. Completion is only acknowledged by the tutorial button.
+@_cdecl("RC_DevelopmentBeginCheckpointTutorial")
+public func developmentBeginCheckpointTutorial() -> Int32 {
+    let d = UserDefaults.standard
+    guard measuredGameFlowEnabled, !d.bool(forKey: "DYNO.Development.checkpointTutorialCompleted") else { return 0 }
+    let id = "development-checkpoint-tutorial"
+    let now = ProcessInfo.processInfo.systemUptime
+    let present = d.bool(forKey: "DYNO.Development.windowPresent." + id)
+    if developmentCheckpointTutorialShown && (present || now - developmentCheckpointTutorialOpenAt < 1) { return 1 }
     developmentCheckpointTutorialShown = true
+    developmentCheckpointTutorialOpenAt = now
     DispatchQueue.main.async {
         let id = "development-checkpoint-tutorial"
+        guard !d.bool(forKey: "DYNO.Development.nativeRecovery"),
+              d.integer(forKey: "DYNO.Development.phase") == 3 else { return }
+        if !present { developmentOpenWindows.remove(id) }
         guard developmentOpenWindows.insert(id).inserted else { return }
         EnvironmentValues().openWindow(id: id, value: id)
     }
+    return 1
+}
+
+@_cdecl("RC_DevelopmentCheckpointTutorialCompleted")
+public func developmentCheckpointTutorialCompleted() -> Int32 {
+    UserDefaults.standard.bool(forKey: "DYNO.Development.checkpointTutorialCompleted") ? 1 : 0
 }
 
 @_cdecl("RC_DevelopmentVolume")

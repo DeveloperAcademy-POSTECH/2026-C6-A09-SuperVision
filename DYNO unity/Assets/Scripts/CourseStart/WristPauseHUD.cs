@@ -253,7 +253,7 @@ namespace SuperVision.CourseStart
                 panel.rotation = smooth ? Quaternion.Slerp(panel.rotation, orientation, 1 - Mathf.Exp(-14 * Time.unscaledDeltaTime)) : orientation;
             }
             float remaining = owner.RemainingSeconds;
-            float duration = owner.courseView != null && owner.courseView.Demo != DemoTerrain.None ? 300 : 180;
+            float duration = DevelopmentCourseController.SessionSeconds;
             material.SetFloat("_Progress", Mathf.Clamp01(remaining / duration));
             int seconds = Mathf.CeilToInt(Mathf.Max(0, remaining));
             UpdateDigits(seconds);

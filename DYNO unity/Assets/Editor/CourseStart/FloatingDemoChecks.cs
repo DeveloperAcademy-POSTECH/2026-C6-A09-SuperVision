@@ -185,7 +185,7 @@ public static class FloatingDemoChecks
                     foreach(var node in prepared.GetComponentsInChildren<Transform>(true))
                         if(node.name=="Two palm departure panels")throw new Exception("Removed checkpoint palm panels returned");
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
-                    if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
+                    if(controller.RemainingSeconds!=180 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
                         prepared.MainRun.Count != 30 || (!PersonalizedCommand && Mathf.Abs(prepared.MainRun.Layout.GoalHeight-(8.2f+2*FloatingDemoCourse.DefaultChallengeExtraRise))>.001f))
                         throw new Exception("Tutorial sequence or main course length mismatch");
@@ -302,6 +302,8 @@ public static class FloatingDemoChecks
                                 // Returning now enters a new diorama rest after active climbing.
                                 // Freeze the current timer, not the previous rest's value.
                                 restAt=now;frozenTime=controller.RemainingSeconds;
+                                previous=now;
+                                return;
                             }
                             stoneReplay ??= new ClimbCourseReplay(lower.Rope.StoneRun,firstHold:0);
                             stoneReplay.Tick((float)(now-previous),now);
@@ -406,7 +408,11 @@ public static class FloatingDemoChecks
             if(rope.Phase==DemoRopeTraverse.Stage.Rest && rope.DestinationOpacity!=0) throw new Exception("Premature reveal");
             if(rope.DestinationOpacity>.05f && rope.DestinationOpacity<.95f) sawFade=true;
             if(restAt==0) { restAt=now; frozenTime=controller.RemainingSeconds; }
-            if(Mathf.Abs(controller.RemainingSeconds-frozenTime)>.005f) throw new Exception("Rest timer drift");
+            bool timerStarted = rope == controller.courseView.ClimbRun.Rope && rope.CheckpointDiorama?.Accepted == true;
+            if (!timerStarted && Mathf.Abs(controller.RemainingSeconds-frozenTime) > .005f)
+                throw new Exception("Checkpoint timer changed while waiting for touch");
+            if (timerStarted && rope.Phase == DemoRopeTraverse.Stage.Approach && controller.RemainingSeconds >= frozenTime)
+                throw new Exception("Timer did not start before the next arena reveal");
             var sequence=rope.CheckpointDiorama;
             if(sequence!=null && sequence.Phase==CheckpointDioramaTouch.Stage.WaitingForTouch)
             {

@@ -105,7 +105,7 @@ public static class DioramaEntryChecks
             {
                 if(mapID==0){mapID=maps.MapRoot.GetInstanceID();wallPosition=view.Backdrop.transform.position;}
                 Check(maps.MapRoot.GetInstanceID()==mapID,"Minimap replaced during intro");
-                Check(view.ClimbRun.IsPaused && !view.ClimbRun.HasGrabbed && Mathf.Abs(controller.RemainingSeconds-300)<.001f,"Intro advanced gameplay/time");
+                Check(view.ClimbRun.IsPaused && !view.ClimbRun.HasGrabbed && Mathf.Abs(controller.RemainingSeconds-180)<.001f,"Intro advanced gameplay/time");
                 Check(Vector3.Distance(view.Backdrop.transform.position,wallPosition)<.00001f && view.Backdrop.transform.localScale==Vector3.one,"Live cliff moved/scaled");
                 Check(UnityEngine.Object.FindObjectsByType<MountainMapSceneView>(FindObjectsSortMode.None).Length==1,"Duplicate minimap");
                 if(scenario==3)Capture(now);
@@ -191,7 +191,7 @@ public static class DioramaEntryChecks
                     Check(view.RevealProgress==1 && view.ClimbRun.Count==13 && !view.ClimbRun.IsPaused,"Tutorial did not resume normally");
                 }
                 if(playingAt==0){
-                    Check(Mathf.Abs(controller.RemainingSeconds-300)<.001f,"Timer started before first hold");
+                    Check(Mathf.Abs(controller.RemainingSeconds-180)<.001f,"Timer started before summit diorama touch");
                     playingAt=now;Debug.Log("INTRO_HANDOFF_PASS scenario="+scenario);
                 }
                 if(scenario==3 && now-playingAt<1.0){Capture(now);return;}

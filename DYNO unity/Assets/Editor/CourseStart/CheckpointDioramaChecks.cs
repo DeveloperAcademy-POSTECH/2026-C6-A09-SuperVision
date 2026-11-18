@@ -89,7 +89,17 @@ public static class CheckpointDioramaChecks
             Check(main.IsPaused && (stoneRun==null || stoneRun.IsPaused),"Gameplay waits for map reveal");
             for(int i=0;i<90;i++)Tick();
             Check(rope.Phase==DemoRopeTraverse.Stage.Approach && rope.DestinationOpacity>0 && rope.DestinationOpacity<1 && rope.Resting,"Map fades in while timer remains resting");
-            for(int i=0;i<100 && rope.Phase==DemoRopeTraverse.Stage.Approach;i++)Tick();
+            var growthField = typeof(ExperimentalClimbRun).GetField("holdGrowthProgress", BindingFlags.Instance | BindingFlags.NonPublic);
+            float Growth(ExperimentalClimbRun run) => (float)growthField.GetValue(run);
+            Check(Growth(main)==0 && (stoneRun==null || Growth(stoneRun)==0),"Holds stay hidden during the rock reveal");
+            for(int i=0;i<120 && rope.DestinationOpacity<1;i++)Tick();
+            Check(rope.Phase==DemoRopeTraverse.Stage.Approach && main.IsPaused && (stoneRun==null || stoneRun.IsPaused),
+                "Rock is fully visible before gameplay is enabled");
+            for(int i=0;i<30;i++)Tick();
+            Check(Growth(main)>0 && Growth(main)<1 && (stoneRun==null || Growth(stoneRun)==Growth(main)),
+                "Holds grow in order after the rock is visible");
+            for(int i=0;i<120 && rope.Phase==DemoRopeTraverse.Stage.Approach;i++)Tick();
+            Check(Growth(main)==1 && (stoneRun==null || Growth(stoneRun)==1),"Hold growth completes before entering next stage");
             Check(rope.DestinationOpacity==1 && rope.Phase==(stone?DemoRopeTraverse.Stage.ApproachStone:DemoRopeTraverse.Stage.Climb),"Correct next stage for each checkpoint");
             Check(stoneRun==null || !stoneRun.IsPaused,"Stone play activated only after reveal");
             Check(scenery.localPosition==checkpoint && scenery.localRotation==sceneryRotation,"No automatic scenery retreat or rotation");

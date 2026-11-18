@@ -4,7 +4,75 @@ using System.Reflection;
 using UnityEngine;
 using SuperVision.CourseStart;
 using SuperVision.ExperimentalClimb;
+[UnityEditor.InitializeOnLoad]
 public static class TutorialTimerChecks {
+ const string GrowthCheck = "DYNO.CheckpointHoldGrowthCheck";
+ static ExperimentalClimbRun normalRun, growingRun;
+ static double growthCheckDeadline;
+ static TutorialTimerChecks() {
+  if (UnityEditor.SessionState.GetBool(GrowthCheck,false)) UnityEditor.EditorApplication.update += CheckGrowth;
+ }
+ public static void RunHoldGrowth() {
+  UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+  UnityEditor.SessionState.SetBool(GrowthCheck,true);
+  UnityEditor.EditorApplication.EnterPlaymode();
+ }
+ static void CheckGrowth() {
+  if (!UnityEditor.EditorApplication.isPlaying) return;
+  try {
+   if (normalRun == null) {
+    var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Hold_Base.prefab");
+    ExperimentalClimbRun CreateRun(string name, bool growing) {
+     var root = new GameObject(name);
+     root.SetActive(false);
+     var run = root.AddComponent<ExperimentalClimbRun>();
+     var scenery = new GameObject("Scenery").transform;
+     scenery.SetParent(root.transform,false);
+     run.Initialize(prefab,scenery,new FloatingDemoCourse(false,true,false));
+     if (growing) run.SetHoldGrowth(.12f);
+     root.SetActive(true);
+     return run;
+    }
+    normalRun = CreateRun("Baseline",false);
+    growingRun = CreateRun("Reveal",true);
+    growthCheckDeadline = UnityEditor.EditorApplication.timeSinceStartup + 30;
+    return;
+   }
+   if (!normalRun.VisualsFitted || !growingRun.VisualsFitted) {
+    Check(UnityEditor.EditorApplication.timeSinceStartup < growthCheckDeadline,"Hold fitting timed out");
+    return;
+   }
+   bool sawGrowth = false;
+   for (int i=0;i<normalRun.Holds.Count;i++) {
+    var baseline = normalRun.Holds[i].transform;
+    var growing = growingRun.Holds[i].transform;
+    Check(Vector3.Distance(baseline.localScale,growing.localScale) < .0001f,"Growth changed the fitted root size");
+    float partial = growing.Find("Visual").localScale.magnitude;
+    float original = baseline.Find("Visual").localScale.magnitude;
+    Check(partial <= original && !growingRun.IsHoldAvailable(i),"Growing hold exceeds its size or can be grabbed");
+    sawGrowth |= partial > 0 && partial < original;
+   }
+   Check(sawGrowth,"At least one low hold should be growing");
+   growingRun.SetHoldGrowth(0);
+   foreach(var hold in growingRun.Holds)
+    Check(hold.transform.Find("Visual").localScale == Vector3.zero,"Reveal starts at zero");
+   growingRun.SetHoldGrowth(1);
+   for (int i=0;i<normalRun.Holds.Count;i++) {
+    var original = normalRun.Holds[i].transform.Find("Visual").localScale;
+    var final = growingRun.Holds[i].transform.Find("Visual").localScale;
+    // Feedback can slightly pulse the baseline after its ordinary Update.
+    Check(Vector3.Distance(final,original) < original.magnitude * .02f && growingRun.IsHoldAvailable(i),
+      "Reveal must restore the normal size and grab availability");
+   }
+   Debug.Log("HOLD_GROWTH257_PASS fitted scale matches baseline; zero to original visual size");
+   UnityEditor.SessionState.EraseBool(GrowthCheck);
+   UnityEditor.EditorApplication.Exit(0);
+  } catch (Exception failure) {
+   Debug.LogException(failure);
+   UnityEditor.SessionState.EraseBool(GrowthCheck);
+   UnityEditor.EditorApplication.Exit(1);
+  }
+ }
  static void Set(object target,string name,object value) {
   var flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
   var p=target.GetType().GetProperty(name,flags);

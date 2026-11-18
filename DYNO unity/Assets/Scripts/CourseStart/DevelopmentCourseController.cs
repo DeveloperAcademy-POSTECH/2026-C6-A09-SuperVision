@@ -215,6 +215,7 @@ namespace SuperVision.CourseStart
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishEnvironmentReady(int ready);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentTutorialSkipAvailable(int available);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSessionV2(float remaining, int reason, int completed, int total, int simulated, int ropePhase, int seconds, int checkpointFlag);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_PlayerFootplateVisible();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_DevelopmentInterruptionGeneration();
@@ -227,6 +228,7 @@ namespace SuperVision.CourseStart
             // 16 is the native recovery cleanup of a game the player already left.
             if (command == 2 || command == 16) RequestReturnToTitle(RC_DevelopmentAcknowledgeTitleReturn, command == 16);
             else HandleCommand(command);
+            courseView?.SetFootplatePreference(RC_PlayerFootplateVisible() != 0);
             effectsVolume = RC_DevelopmentVolume(1);
             courseAudio?.SetVolumes(RC_DevelopmentVolume(0), effectsVolume);
         }

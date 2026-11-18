@@ -187,6 +187,7 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Development.measuredGame") private var measuredGame = false
     @AppStorage("DYNO.Development.bundledMeasurement") private var bundledMeasurement = false
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
+    @AppStorage("DYNO.playerFootplateVisible") private var playerFootplateVisible = true
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
 #if DEBUG
@@ -222,6 +223,7 @@ fileprivate struct DevelopmentGameMenu: View {
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     action("그만하기", "stop.fill", 5)
                     Divider().padding(.vertical, 16)
+                    Toggle("플레이어 발판 표시", isOn: $playerFootplateVisible)
                     if personalized {
 #if DYNO_DEVELOPMENT_LAUNCHER
                         if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }

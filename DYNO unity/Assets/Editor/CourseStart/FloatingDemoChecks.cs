@@ -185,7 +185,7 @@ public static class FloatingDemoChecks
                     foreach(var node in prepared.GetComponentsInChildren<Transform>(true))
                         if(node.name=="Two palm departure panels")throw new Exception("Removed checkpoint palm panels returned");
                     var layout=(FloatingDemoCourse)view.ClimbRun.Layout;
-                    if(controller.RemainingSeconds!=300 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
+                    if(controller.RemainingSeconds!=180 || layout.HandFor(0)!=-1 || layout.HandFor(2)!=-1 ||
                         layout.HandFor(3)!=0 || layout.HandFor(4)!=1 || layout.HandFor(5)!=0 || layout.HandFor(6)!=1 ||
                         prepared.MainRun.Count != 30 || (!PersonalizedCommand && Mathf.Abs(prepared.MainRun.Layout.GoalHeight-(8.2f+2*FloatingDemoCourse.DefaultChallengeExtraRise))>.001f))
                         throw new Exception("Tutorial sequence or main course length mismatch");

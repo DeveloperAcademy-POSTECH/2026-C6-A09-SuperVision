@@ -237,6 +237,15 @@ public func developmentTutorialSkipAvailable(_ available: Int32) {
 #endif
 }
 
+// Recording follows the game's selected arm even when no personal measurement was loaded.
+@_cdecl("RC_DevelopmentPublishMovementHand")
+public func developmentPublishMovementHand(_ hand: Int32) {
+    let d = UserDefaults.standard
+    let key = "DYNO.Development.movementHand"
+    guard hand == 0 || hand == 1 else { d.removeObject(forKey: key); return }
+    if d.object(forKey: key) as? Int != Int(hand) { d.set(Int(hand), forKey: key) }
+}
+
 @_cdecl("RC_DevelopmentPublishSessionV2")
 public func developmentPublishSessionV2(_ remaining: Float, _ reason: Int32, _ completed: Int32, _ total: Int32, _ simulated: Int32, _ ropePhase: Int32, _ seconds: Int32, _ checkpointFlag: Int32) {
     guard measuredGameFlowEnabled else { return }

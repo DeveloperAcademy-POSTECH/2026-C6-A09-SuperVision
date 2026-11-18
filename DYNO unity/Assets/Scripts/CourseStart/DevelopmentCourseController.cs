@@ -77,6 +77,15 @@ namespace SuperVision.CourseStart
             if(EntrySequence!=null){EntrySequence.Dispose();Destroy(EntrySequence.gameObject);EntrySequence=null;}
         }
         int measuredHand = -1; // 0 left, 1 right; -1 uses the direct-game fixture.
+        public int MovementRecordingHand {
+            get {
+                var run = courseView?.ClimbRun;
+                if (measuredHand >= 0) return measuredHand;
+                if (run?.Layout is FloatingDemoCourse route && route.ReachPlan != null) return route.ReachPlan.Hand;
+                if (run != null && run.AffectedHand >= 0) return run.AffectedHand;
+                return 1; // Legacy direct-game launch defaults to the right hand.
+            }
+        }
 #if UNITY_EDITOR
         // Explicit legacy fixture for the old 32-hold regression suite only.
         public bool LegacyCourseForChecks;
@@ -214,6 +223,7 @@ namespace SuperVision.CourseStart
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublish(int phase, int countdown);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishEnvironmentReady(int ready);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentTutorialSkipAvailable(int available);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishMovementHand(int hand);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentPublishSessionV2(float remaining, int reason, int completed, int total, int simulated, int ropePhase, int seconds, int checkpointFlag);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RC_DevelopmentVolume(int channel);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void RC_DevelopmentAcknowledgeTitleReturn();
@@ -266,6 +276,7 @@ namespace SuperVision.CourseStart
 #if UNITY_VISIONOS && !UNITY_EDITOR
             RC_DevelopmentPublishRetention(RetainedSessionID, interruptionGeneration, SystemResumeReady ? 1 : 0, SystemSuspended ? 1 : 0);
             RC_DevelopmentTutorialSkipAvailable(CanSkipTutorial ? 1 : 0);
+            RC_DevelopmentPublishMovementHand(MovementRecordingHand);
             RC_DevelopmentPublishSessionV2(RemainingSeconds, EndReason, courseView?.ClimbRun?.CourseUsed ?? 0,
                 courseView?.ClimbRun?.CourseCount ?? 0, SimulatedEnd ? 1 : 0,
                 courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse rope ? (rope.Resting ? 1 : (int)rope.Phase + 1) : 0, SessionSeconds, courseView?.ClimbRun?.CurrentTraverse?.ShowCheckpointFlag==true ? 1 : 0);

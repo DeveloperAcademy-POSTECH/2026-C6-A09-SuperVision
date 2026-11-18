@@ -28,6 +28,9 @@ struct DevelopmentSessionPolicy {
         watching = true; healthyAt = now; sawGame = false; interrupted = false
         spaceMissingSince = nil; spaceLossReported = false
     }
+    // System UI may delay rendering updates while the space remains attached.
+    // Keep the run and grant fresh frames a full grace period after it returns.
+    mutating func renderingTemporarilyPaused(now: Double) { healthyAt = now }
     mutating func stop() { watching = false }
     mutating func applicationInterrupted() { if watching { interrupted = true } }
 

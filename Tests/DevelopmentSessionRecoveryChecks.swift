@@ -40,6 +40,14 @@ import Foundation
             check(!policy.needsRecovery(now: 210, phase: phase, heartbeatFresh: false, appActive: true, spaceActive: false, transitioning: true), "Explicit transitions own their timeout")
             check(policy.needsRecovery(now: 211, phase: 0, heartbeatFresh: true, appActive: true, spaceActive: false, transitioning: false), "Unity cleanup restores native title")
         }
+        // System UI can cover the still-attached space much longer than the
+        // watchdog timeout. Returning must allow frames to resume, not reset play.
+        var covered = DevelopmentSessionPolicy(); covered.begin(now: 0)
+        check(!covered.needsRecovery(now: 0.1, phase: 3, heartbeatFresh: true, appActive: true, spaceActive: true, transitioning: false), "Healthy before Control Center")
+        covered.renderingTemporarilyPaused(now: 30)
+        check(!covered.needsRecovery(now: 30.1, phase: 3, heartbeatFresh: false, appActive: true, spaceActive: false, transitioning: false), "Control Center return gets fresh-frame grace")
+        check(!covered.needsRecovery(now: 30.5, phase: 3, heartbeatFresh: true, appActive: true, spaceActive: true, transitioning: false), "Same run continues after Control Center")
+        check(covered.needsRecovery(now: 33, phase: 3, heartbeatFresh: false, appActive: true, spaceActive: false, transitioning: false), "A real stall after return still recovers")
         var startup = DevelopmentSessionPolicy(); startup.begin(now: 0)
         check(!startup.needsRecovery(now: 1, phase: 0, heartbeatFresh: true, appActive: true, spaceActive: true, transitioning: false), "Allow Start consumption")
         check(startup.needsRecovery(now: 2.1, phase: 0, heartbeatFresh: true, appActive: true, spaceActive: true, transitioning: false), "Unconsumed Start escapes")

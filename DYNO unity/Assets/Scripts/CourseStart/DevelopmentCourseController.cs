@@ -351,7 +351,7 @@ namespace SuperVision.CourseStart
             }
             if (CurrentPhase == Phase.Playing) {
                 var rope=courseView?.ClimbRun?.Rope;
-                if (rope != null) courseAudio?.SetRopeAscent(rope.Ascent);
+                if (rope != null) courseAudio?.SetRopeAscent(rope.TransitionAscent);
                 // The first checkpoint starts the clock at touch, including its departure.
                 // Later checkpoint rests retain their existing timer pause.
                 if (courseView?.ClimbRun?.CurrentTraverse is DemoRopeTraverse current && current != rope && current.Resting) return;

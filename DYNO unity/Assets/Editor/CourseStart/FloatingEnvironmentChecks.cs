@@ -2,7 +2,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using SuperVision.CourseStart;
+using SuperVision.ExperimentalClimb;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -23,6 +25,12 @@ public sealed class FloatingEnvironmentChecks
     readonly Matrix4x4[][] matrices;
     bool descended;
     int samples;
+    readonly ForestClimbEnvironment environment;
+    readonly MethodInfo updateEnvironment;
+    readonly Material panorama;
+    readonly GameObject dome, forest;
+    bool firstRopeForest, lowerMapForest, secondRopeBlend, upperMapSky;
+    const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
 
     public FloatingEnvironmentChecks(PlaceholderCourseView view, int mode)
     {
@@ -37,6 +45,11 @@ public sealed class FloatingEnvironmentChecks
         data = terrain.terrainData; material = terrain.materialTemplate;
         grass = visual.GetComponentInChildren<DYNOCameraGrassInstances>(true);
         matrices = grass.clusters.Select(c => c.matrices.ToArray()).ToArray();
+        environment=UnityEngine.Object.FindFirstObjectByType<ForestClimbEnvironment>();
+        updateEnvironment=typeof(ForestClimbEnvironment).GetMethod("LateUpdate",Private);
+        object Read(string name)=>typeof(ForestClimbEnvironment).GetField(name,Private).GetValue(environment);
+        panorama=(Material)Read("panoramaMaterial");
+        dome=(GameObject)Read("panoramaDome");forest=(GameObject)Read("visualRoot");
         CaptureGround();
     }
 
@@ -52,13 +65,41 @@ public sealed class FloatingEnvironmentChecks
                 children[i].localRotation != rotations[i])
                 throw new Exception("Authored scenery drift: " + children[i].name);
         descended |= view.EnvironmentRoot.position.y < initialRoot.y - .2f;
+        VerifySkyTransition();
         samples++;
+    }
+
+    void VerifySkyTransition()
+    {
+        var first=view.ClimbRun.Rope;
+        var second=first?.MainRun?.Rope;
+        if(first!=null)Check(first.KnotCount==4&&Mathf.Abs(first.Length-.8f)<.0001f,"First rope must have four steps");
+        if(second!=null)Check(second.KnotCount==6&&Mathf.Abs(second.Length-1.2f)<.0001f,"Second rope length changed");
+        float expected=Mathf.Clamp01(((second?.Ascent ?? 0)+(second?.Phase==DemoRopeTraverse.Stage.Main || second?.Phase==DemoRopeTraverse.Stage.Finished ? second.MainRun.Motor.Height : 0))/1.2f);
+        // Evaluate the real LateUpdate after the current simulated input, avoiding
+        // depending on the Editor callback's ordering relative to player frames.
+        updateEnvironment.Invoke(environment,null);
+        Check(Mathf.Abs(panorama.GetFloat("_SkyAscent")-expected)<.0001f,"Sky did not follow second rope ascent");
+        Check(dome.activeSelf==(expected>0)&&forest.activeSelf==(expected<.5f),"Cloud/forest visibility disagrees with second rope");
+        if(first?.Phase==DemoRopeTraverse.Stage.Climb && first.Ascent>.2f) {
+            Check(expected==0,"First rope changed the background");firstRopeForest=true;
+        }
+        if(first?.Phase==DemoRopeTraverse.Stage.Main && second==null) {
+            Check(expected==0,"Lower map changed the background");lowerMapForest=true;
+        }
+        secondRopeBlend|=second?.Phase==DemoRopeTraverse.Stage.Climb && expected>.1f && expected<.9f;
+        if(second?.Phase==DemoRopeTraverse.Stage.Main) {
+            if(second.MainRun.Motor.Height>=second.Length-second.Ascent)Check(expected==1,"Sky did not finish during ordinary pulling");
+            upperMapSky|=expected==1;
+        }
     }
 
     public void Complete()
     {
         Verify();
         Check(descended, "Forest never followed ascent");
+        Check(firstRopeForest&&lowerMapForest&&secondRopeBlend&&upperMapSky,"Sky transition replay missed a stage");
+        Debug.Log("SECOND_ROPE_SKY_PASS firstRope=forest lowerMap=forest secondRope=blend upperMap=sky firstRope=0.8m secondRope=1.2m");
         for (int c = 0; c < matrices.Length; c++)
             Check(matrices[c].SequenceEqual(grass.clusters[c].matrices), "Authored grass matrices changed");
         Debug.Log($"FLOATING_ENVIRONMENT_CHECKS_PASSED mode={mode} samples={samples} terrain-yaw/assets/scenery/grass/ascent/rope/checkpoint");

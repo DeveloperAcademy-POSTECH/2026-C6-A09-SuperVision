@@ -40,9 +40,11 @@ namespace SuperVision.ExperimentalClimb
         public Transform MovingRoot => movingRoot;
         public ClimbBackdropView Wall => summitBackdrop;
         public DemoRopeTraverse CurrentTraverse => Rope?.MainRun?.CurrentTraverse ?? Rope;
+        // Keep the forest through the first rope and lower map.
+        public DemoRopeTraverse SkyTransitionRope => Rope?.MainRun?.Rope;
         public float StageProgress => Rope==null ? Mathf.Clamp01(FirstStageProgress) :
-            ((Rope.StoneRun?.Motor.Height ?? 0)+Rope.Climbed*DemoRopeTraverse.Pitch+Rope.MainRun.StageProgress*Rope.MainRun.Layout.GoalHeight) /
-            ((Rope.StoneRun?.Layout.GoalHeight ?? 0)+DemoRopeTraverse.Knots*DemoRopeTraverse.Pitch+Rope.MainRun.Layout.GoalHeight);
+            ((Rope.StoneRun?.Motor.Height ?? 0)+Rope.Progress*Rope.Length+Rope.MainRun.StageProgress*Rope.MainRun.Layout.GoalHeight) /
+            ((Rope.StoneRun?.Layout.GoalHeight ?? 0)+Rope.Length+Rope.MainRun.Layout.GoalHeight);
         public bool IsCompleted => completionSent;
         public float summitHeadToChest=.30f, summitTravelSeconds=2.5f, summitEyeClearance=1.15f;
         public bool HasSummit => summitBackdrop != null;
@@ -77,7 +79,7 @@ namespace SuperVision.ExperimentalClimb
         }
         public DemoRopeTraverse Rope { get; private set; }
         public float ProgressFraction => Layout is FloatingDemoCourse
-            ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Climbed / DemoRopeTraverse.Knots + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.41f : .41f+.59f*Rope.MainRun.StageProgress))
+            ? (completionSent ? 1 : Rope == null ? .14f * FirstStageProgress : .14f + .04f * Rope.Progress + .82f * (Rope.MainRun.Rope==null ? Rope.MainRun.StageProgress*.41f : .41f+.59f*Rope.MainRun.StageProgress))
             : FirstStageProgress;
         float FirstStageProgress => !HasSummit ? Motor.Height/Layout.GoalHeight : completionSent ? 1 : Summit == null ? .9f*Mathf.Clamp01(Motor.Height/Layout.GoalHeight) : Mathf.Min(.999f,.9f+.04f*Summit.Pull/Summit.PullDistance+.06f*Summit.Travel/Summit.TravelSeconds);
         public void EnableSummit(ClimbBackdropView backdrop)
@@ -164,9 +166,33 @@ namespace SuperVision.ExperimentalClimb
         public bool IsHoldAvailable(int hold) => hold >= 0 && hold < Holds.Count && Holds[hold].gameObject.activeSelf &&
             (!hideHoldsWhileFitting || VisualsFitted) &&
             (holdGrowthProgress >= 1f || HoldGrowth(hold) >= 1f);
-        public float Distance(int hold,Vector3 contact)=>IsHoldAvailable(hold)&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
+        bool ropeArrivalOnly;
+        public float Distance(int hold,Vector3 contact)=>(!ropeArrivalOnly || hold==0)&&IsHoldAvailable(hold)&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
         public bool AcceptsHand(int hold,int hand) => IsHoldAvailable(hold) && (!(Layout is FloatingDemoCourse route) ||
             route.HandFor(hold)<0 || route.HandFor(hold)==hand);
+        // Warm the ordinary motor while paused, limited to the arrival hold.
+        // Its normal freshness/stability/grip rules still apply. Acquisition earns
+        // no travel; retain that baseline and ownership when handing off.
+        public bool TryRopeArrival(Transform from,ClimbHandFrame left,ClimbHandFrame right,double now)
+        {
+            if(!IsPaused || !VisualsFitted || !(Layout is FloatingDemoCourse route) || !route.HasRopeArrival)return false;
+            ClimbHandFrame Convert(ClimbHandFrame frame)
+            {
+                frame.wrist=transform.InverseTransformPoint(from.TransformPoint(frame.wrist));
+                frame.contact=transform.InverseTransformPoint(from.TransformPoint(frame.contact));
+                frame.measurementPalm=transform.InverseTransformPoint(from.TransformPoint(frame.measurementPalm));
+                return frame;
+            }
+            left=Convert(left);right=Convert(right);
+            ropeArrivalOnly=true;
+            try { Motor.Step(left,right,now); }
+            finally { ropeArrivalOnly=false; }
+            if(Motor.Grips.Held(0)!=0 && Motor.Grips.Held(1)!=0)return false;
+            IsPaused=false;HasGrabbed=true;
+            latestLeft=left;latestRight=right;
+            RefreshFeedback();
+            return true;
+        }
         public void Initialize(GameObject prefab,Transform scenery,IClimbLayout layout,float overlap=.008f)
         {
             Layout=layout??throw new ArgumentNullException(nameof(layout));

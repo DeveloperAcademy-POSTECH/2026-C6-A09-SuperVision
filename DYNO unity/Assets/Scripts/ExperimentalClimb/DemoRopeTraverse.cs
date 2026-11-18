@@ -38,6 +38,7 @@ namespace SuperVision.ExperimentalClimb
         readonly Dictionary<Material,Material> ropeMaterials = new Dictionary<Material,Material>();
         public float DestinationOpacity { get; private set; }
         public float revealSeconds = 2f;
+        const float HoldRevealSeconds = .9f;
         Vector3 checkpoint, ropeBase, approachEnd, summitEnd;
         Material rockMaterial;
 
@@ -164,6 +165,7 @@ namespace SuperVision.ExperimentalClimb
                 knotRenderers[i]=piece.GetComponentsInChildren<MeshRenderer>(true);
             }
             topRenderers=AddSegment("RopeTop",y+Length,RopeClimbMotor.TopLength(Pitch)).GetComponentsInChildren<Renderer>(true);
+            SetDestinationHoldGrowth(0);
             SetDestinationOpacity(0);
         }
         static void Sign(Transform parent, Vector3 point,string label,float width)
@@ -204,7 +206,6 @@ namespace SuperVision.ExperimentalClimb
             bool solid=alpha>=1;
             float terrainAlpha=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1,alpha));
             if(mainFrame.gameObject.activeSelf != (terrainAlpha>0)) mainFrame.gameObject.SetActive(terrainAlpha>0);
-            MainRun.Wall.SetLongHoldReveal(terrainAlpha);
             rockMaterial.SetFloat("_Opacity",terrainAlpha);
             rockMaterial.SetFloat("_ZWrite",solid?1:0);
             rockMaterial.renderQueue=solid?2000:3000;
@@ -214,6 +215,12 @@ namespace SuperVision.ExperimentalClimb
                 material.SetFloat("_ZWrite",solid?1:0);
                 material.renderQueue=solid?2000:3000;
             }
+        }
+        void SetDestinationHoldGrowth(float progress)
+        {
+            MainRun.Wall.SetLongHoldReveal(progress);
+            MainRun.SetHoldGrowth(progress);
+            StoneRun?.SetHoldGrowth(progress);
         }
         Transform AddSegment(string name,float bottom,float height)
         {
@@ -262,6 +269,7 @@ namespace SuperVision.ExperimentalClimb
             if(CheckpointDiorama!=null) { CheckpointDiorama.Dispose(); Release(CheckpointDiorama.gameObject); CheckpointDiorama=null; }
             Phase=Stage.Rest; travel=0; ResetGrip(); ropeMotor.Reset();
             destination.localRotation=Quaternion.identity;
+            SetDestinationHoldGrowth(0);
             SetDestinationOpacity(0); destination.gameObject.SetActive(false);
             if(StoneRun!=null) { StoneRun.SetPaused(true); StoneRun.gameObject.SetActive(false); }
             scenery.localPosition=checkpoint;
@@ -334,8 +342,6 @@ namespace SuperVision.ExperimentalClimb
         {
             if(Phase==Stage.ApproachStone)
             {
-                travel+=dt;
-                if(DestinationOpacity<1) SetDestinationOpacity(Mathf.SmoothStep(0,1,travel/Mathf.Max(.1f,revealSeconds)));
                 scenery.localPosition=checkpoint+StoneRun.MovingRoot.localPosition;
                 if(StoneRun.IsCompleted)
                 {
@@ -378,10 +384,14 @@ namespace SuperVision.ExperimentalClimb
             if(Phase==Stage.Approach)
             {
                 travel+=Mathf.Clamp(dt,0,.05f);
-                float alpha=DioramaEntrySequence.Ease(travel/Mathf.Max(.1f,revealSeconds));
-                SetDestinationOpacity(alpha);
-                // Only the next map fades in. Never move/rotate the camera or the old scenery.
-                if(alpha>=1)
+                float rockDuration = Mathf.Max(.1f, revealSeconds);
+                if (DestinationOpacity < 1f)
+                    SetDestinationOpacity(DioramaEntrySequence.Ease(Mathf.Clamp01(travel / rockDuration)));
+
+                // Grow holds only after the rock has fully appeared.
+                float holdProgress = Mathf.Clamp01((travel - rockDuration) / HoldRevealSeconds);
+                if (holdProgress > 0f) SetDestinationHoldGrowth(holdProgress);
+                if (holdProgress >= 1f)
                 {
                     if(StoneRun!=null) { Phase=Stage.ApproachStone; StoneRun.SetPaused(false); }
                     else { approachEnd=scenery.localPosition; Phase=Stage.Climb; }

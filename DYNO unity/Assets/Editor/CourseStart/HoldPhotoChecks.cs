@@ -73,7 +73,7 @@ public static class HoldPhotoChecks
             if(!EditorApplication.isPlaying)return;
             if(phase==0){lower=Build(true,-4);tutorial=Build(false,4);phase++;return;}
             if(!lower.VisualsFitted || !tutorial.VisualsFitted || !tutorial.Wall.IsBuilt)return;
-            if(phase==1){lower.PrepareRopeTraverse();rope=lower.GetComponent<DemoRopeTraverse>();var destination=(Transform)typeof(DemoRopeTraverse).GetField("destination",Private).GetValue(rope);destination.gameObject.SetActive(true);rope.MainRun.gameObject.SetActive(true);rope.StoneRun.gameObject.SetActive(true);typeof(DemoRopeTraverse).GetMethod("SetDestinationOpacity",Private).Invoke(rope,new object[]{1f});tutorial.PrepareRopeTraverse();lower.MovingRoot.GetComponent<Renderer>().forceRenderingOff=true;foreach(var h in lower.Holds)foreach(var r in h.GetComponentsInChildren<Renderer>())r.forceRenderingOff=true;lower.Wall.SetLongHoldReveal(0);phase++;return;}
+            if(phase==1){lower.PrepareRopeTraverse();rope=lower.GetComponent<DemoRopeTraverse>();var destination=(Transform)typeof(DemoRopeTraverse).GetField("destination",Private).GetValue(rope);destination.gameObject.SetActive(true);rope.MainRun.gameObject.SetActive(true);rope.StoneRun.gameObject.SetActive(true);typeof(DemoRopeTraverse).GetMethod("SetDestinationOpacity",Private).Invoke(rope,new object[]{1f});typeof(DemoRopeTraverse).GetMethod("SetDestinationHoldGrowth",Private).Invoke(rope,new object[]{1f});tutorial.PrepareRopeTraverse();lower.MovingRoot.GetComponent<Renderer>().forceRenderingOff=true;foreach(var h in lower.Holds)foreach(var r in h.GetComponentsInChildren<Renderer>())r.forceRenderingOff=true;lower.Wall.SetLongHoldReveal(0);phase++;return;}
             if(!rope.MainRun.VisualsFitted || !rope.StoneRun.VisualsFitted)return;
             Check(lower.Wall.TutorialHold==null,"Redundant main jump bar remains");
             foreach(var stage in new[]{lower,rope.MainRun}) {
@@ -91,7 +91,12 @@ public static class HoldPhotoChecks
             foreach(var hold in rope.StoneRun.Holds)Debug.Log("PHOTO_DEPARTURE "+hold.HoldId+" model="+hold.GetComponentInChildren<SuperVision.Climbing.HoldModelVariant>()?.name+" point="+hold.transform.position);
             Capture("departure",new Vector3(-4,.70f,.45f),.46f);Capture("arrival",rope.MainRun.transform.TransformPoint(new Vector3(0,.04f,.45f)),.40f);
             tutorial.Wall.SetVisible(true);tutorial.Wall.SetReveal(1);
-            var hint=tutorial.GetComponent<TutorialHoldHints>();typeof(TutorialHoldHints).GetMethod("ShowLesson",Private).Invoke(hint,new object[]{3,false});var panel=(Transform)typeof(TutorialHoldHints).GetField("panel",Private).GetValue(hint);panel.gameObject.SetActive(true);panel.localScale=new Vector3(.268f,.045f,1);
+            var hint=tutorial.GetComponent<TutorialHoldHints>();typeof(TutorialHoldHints).GetMethod("ShowLesson",Private).Invoke(hint,new object[]{3,false});var panel=(Transform)typeof(TutorialHoldHints).GetField("panel",Private).GetValue(hint);panel.gameObject.SetActive(true);panel.localScale=Vector3.one;
+            foreach(int lesson in new[]{4,5,3}) {
+                typeof(TutorialHoldHints).GetMethod("ShowLesson",Private).Invoke(hint,new object[]{lesson,false});
+                Check(panel.GetComponent<MeshFilter>().sharedMesh.vertexCount>4,"Missing rock backing for lesson "+lesson);
+                Capture("tutorial-rock-"+lesson,panel.TransformPoint(panel.GetComponent<MeshFilter>().sharedMesh.bounds.center),.22f);
+            }
             var panelBounds=panel.GetComponent<Renderer>().bounds;
             foreach(var h in tutorial.Holds) {
                 var c=h.GetComponent<OrientedHoldContact>();var bounds=new Bounds(c.transform.TransformPoint(c.LocalBounds.center),Vector3.zero);

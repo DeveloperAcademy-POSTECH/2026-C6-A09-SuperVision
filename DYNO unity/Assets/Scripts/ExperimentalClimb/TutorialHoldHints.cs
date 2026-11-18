@@ -12,6 +12,8 @@ namespace SuperVision.ExperimentalClimb
         ExperimentalClimbRun run;
         Transform panel;
         Material material;
+        const float PanelWidth=.268f, PanelHeight=.045f;
+        Mesh flatPanel, rockPanel;
         AudioSource hintSound;
         int next;
         string shown;
@@ -23,6 +25,7 @@ namespace SuperVision.ExperimentalClimb
             run=GetComponent<ExperimentalClimbRun>();
             panel=GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
             Destroy(panel.GetComponent<Collider>());
+            flatPanel=panel.GetComponent<MeshFilter>().sharedMesh;
             hintSound=panel.gameObject.AddComponent<AudioSource>();
             hintSound.playOnAwake=false;
             hintSound.clip=Resources.Load<AudioClip>("ClimbingAudio/hint");
@@ -54,6 +57,57 @@ namespace SuperVision.ExperimentalClimb
             age=closing=0;
             material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+shown);
             panel.localPosition=beside;
+            var filter=panel.GetComponent<MeshFilter>();
+            filter.sharedMesh=flatPanel;
+            if(rockPanel!=null) Destroy(rockPanel);
+            rockPanel=null;
+            if(lesson>=3 && run.Wall.SurfaceMesh!=null)
+                FitToRock(beside,filter);
+        }
+
+        // Sample the visible rock under the entire label, including its ends.
+        void FitToRock(Vector3 anchor, MeshFilter filter)
+        {
+            const int columns=16, rows=4;
+            var wall=run.Wall;
+            var probeObject=new GameObject("Tutorial label surface probe");
+            probeObject.transform.SetParent(wall.transform,false);
+            var probe=probeObject.AddComponent<MeshCollider>();
+            probe.sharedMesh=wall.SurfaceMesh;
+            Physics.SyncTransforms();
+            var vertices=new Vector3[(columns+1)*(rows+1)];
+            var uv=new Vector2[vertices.Length];
+            try {
+                // A label near a ledge may need to move down to find solid backing.
+                for(int attempt=0;attempt<30;attempt++) {
+                    var center=anchor-Vector3.up*(attempt*.01f);
+                    bool covered=true;
+                    for(int y=0;y<=rows && covered;y++) for(int x=0;x<=columns;x++) {
+                        int index=y*(columns+1)+x;
+                        uv[index]=new Vector2((float)x/columns,(float)y/rows);
+                        var point=center+new Vector3((uv[index].x-.5f)*PanelWidth,
+                            (uv[index].y-.5f)*PanelHeight,0);
+                        var forward=run.MovingRoot.forward;
+                        var ray=new Ray(run.MovingRoot.TransformPoint(point)-forward*2,forward);
+                        if(!probe.Raycast(ray,out var hit,4)) { covered=false;break; }
+                        vertices[index]=run.MovingRoot.InverseTransformPoint(hit.point-forward*.002f)-center;
+                    }
+                    if(!covered)continue;
+                    int[] triangles=new int[columns*rows*6];
+                    int t=0;
+                    for(int y=0;y<rows;y++) for(int x=0;x<columns;x++) {
+                        int a=y*(columns+1)+x,b=a+columns+1;
+                        triangles[t++]=a;triangles[t++]=b;triangles[t++]=a+1;
+                        triangles[t++]=a+1;triangles[t++]=b;triangles[t++]=b+1;
+                    }
+                    rockPanel=new Mesh {name="Tutorial text on rock",vertices=vertices,uv=uv,triangles=triangles};
+                    rockPanel.RecalculateBounds();
+                    filter.sharedMesh=rockPanel;
+                    panel.localPosition=center;
+                    panel.localScale=Vector3.one;
+                    return;
+                }
+            } finally { probe.enabled=false;Destroy(probeObject); }
         }
 
         Vector3 LabelPosition(int lesson,bool missed)
@@ -99,11 +153,14 @@ namespace SuperVision.ExperimentalClimb
             // Leave the lettering at reading size during the first half of the exit.
             float open=Mathf.SmoothStep(0,1,Mathf.Clamp01(age/OpenSeconds));
             float size=open*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.50f,1,closing)));
-            panel.localScale=new Vector3(.008f+.26f*size,.008f+.037f*size,1);
+            if(rockPanel==null) panel.localScale=new Vector3(.008f+.26f*size,.008f+.037f*size,1);
             material.color=Color.Lerp(Color.white,Color.black,Mathf.SmoothStep(0,1,closing));
+            if(rockPanel!=null) {
+                var color=material.color;color.a=size;material.color=color;
+            }
             if(closing>=1) {shown=null;panel.gameObject.SetActive(false);}
         }
-        void OnDestroy(){if(material!=null) Destroy(material);}
+        void OnDestroy(){if(rockPanel!=null)Destroy(rockPanel);if(material!=null) Destroy(material);}
     }
 }
 #endif

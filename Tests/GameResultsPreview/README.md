@@ -30,28 +30,17 @@ retry and acknowledged title transition, rendering with a real selected workspac
 
 Run `swiftc -module-cache-path /private/tmp/game-results-host-cache Native/AppUI/GameResultSummary.swift Native/AppUI/GameMovementRecord.swift Tests/GameResultsPreview/MovementChecks.swift -o /private/tmp/game-movement-checks && /private/tmp/game-movement-checks` for coordinate and observation checks.
 
-The result chart uses actual RealityKit stereo meshes inside the existing result
+The result chart is an orbitable orthographic 3D scatter projection inside the SwiftUI
 window, with a floor grid, rear coordinate frame, and direction labels. Both layers
-share metre scale and bounds. Purple wire diamonds = initial measurement, shaded cyan spheres = gameplay.
+share metre scale and bounds. Purple hollow diamonds = initial measurement, cyan filled circles = gameplay.
 Occupied 2cm cells retain a real observation as their representative dot; repeated
 visits increase its size. No trajectory lines, interpolation, hull, or volume fill is
-added. Drag changes yaw/pitch; the slider changes yaw. The scene rebuilds only when
-point data changes, reusing merged meshes during rotation. Baked sphere shading and
-unlit materials keep the chart readable independently of Unity's environment lights.
-The entire scene sits in front of the glass card and keeps uniform XYZ scale.
-Grid edges are display axes,
+added. Drag changes yaw/pitch; the slider changes yaw. Grid edges are display axes,
 not measured reachable-space boundaries. `--gameplay-fixture` uses explicit synthetic
 3D loops to inspect this layout; these are never included in product capture.
 
 Plot checks: compile GameResultSummary.swift + GameMovementPlotGeometry.swift +
 Tests/GameResultsPreview/PlotGeometryChecks.swift with swiftc, then run the binary.
-The main check script also runs `SpatialMeshChecks.swift` against the product mesh
-builder, including actual depth, face winding, materials, and valid indices.
-For a dense XYZ cloud launch with `--gameplay-cloud` (explicit QA data only), plus
-`--game-only` for no measurement layer. `--check-spatial-scene` exercises actual
-RealityKit mesh creation, rotation without rebuilding, uniform scale and placement;
-its success marker is `Documents/spatial-scene-checks.txt` in the QA app container.
-
 ## Game-only results (#265)
 
 Run `python3 Tests/check_game_movement.py` for actual capture/transport/hand-adapter

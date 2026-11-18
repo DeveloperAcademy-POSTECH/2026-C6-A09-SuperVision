@@ -16,7 +16,6 @@ with tempfile.TemporaryDirectory(prefix="game-movement-", dir="/private/tmp") as
     run("movement", base + [repo / "Tests/GameResultsPreview/MovementChecks.swift"])
     run("summary", [base[0], repo / "Tests/GameResultsPreview/SummaryChecks.swift"])
     run("plot", [base[0], repo / "Native/AppUI/GameMovementPlotGeometry.swift", repo / "Tests/GameResultsPreview/PlotGeometryChecks.swift"])
-    run("spatial-mesh", [repo / "Native/AppUI/GameMovementPlotMesh.swift", repo / "Tests/GameResultsPreview/SpatialMeshChecks.swift"])
     paths = [repo / "Native/AppUI/ReachMeasure" / name for name in
              ["ReachGeometry.swift", "ReachEnvironment.swift", "ReachWorkspace.swift", "AssumedReachRegion.swift", "HandTrackingService.swift"]]
     paths += [repo / "DYNO unity/Assets/Plugins/Native/ReachUnityTransport.swift", repo / "Native/AppUI/GameMovementCapture.swift"]

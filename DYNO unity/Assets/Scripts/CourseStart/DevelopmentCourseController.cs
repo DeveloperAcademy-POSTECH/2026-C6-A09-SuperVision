@@ -285,7 +285,7 @@ namespace SuperVision.CourseStart
             if (SystemSuspended) return;
             if (CurrentPhase == Phase.Playing) {
                 var rope=courseView?.ClimbRun?.Rope;
-                if (rope != null) courseAudio?.SetRopeAscent(rope.Ascent);
+                if (rope != null) courseAudio?.SetRopeAscent(rope.TransitionAscent);
                 if (courseView?.ClimbRun?.CurrentTraverse?.Resting == true) return;
                 if(courseView?.ClimbRun?.Layout is FloatingDemoCourse && rope == null && !courseView.ClimbRun.HasGrabbed) return;
                 float previousRemaining = RemainingSeconds;

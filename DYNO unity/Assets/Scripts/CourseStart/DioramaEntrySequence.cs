@@ -18,6 +18,9 @@ namespace SuperVision.CourseStart
         public Transform RockVisual => rock;
         public Vector3 TouchPoint => map != null ? map.transform.TransformPoint(map.ModelBounds.center) : Vector3.zero;
         public const float FlightSeconds = .85f, ShrinkSeconds = 1.15f, GrowthSeconds = 3.6f, HoldRevealSeconds = 2.4f;
+        public const float PresentationDistance = .40f;
+        // HMD-relative estimate, not a tracked anatomical chest position.
+        public const float EstimatedChestDrop = .35f;
         PlaceholderCourseView course;
         MountainMapPublisher publisher;
         MountainMapSceneView map;
@@ -67,7 +70,7 @@ namespace SuperVision.CourseStart
             rock.SetPositionAndRotation(pedestalPosition,finalRockRotation);
             rock.localScale=Vector3.Scale(finalRockScale,pedestalScale);
             rock.gameObject.SetActive(false);
-            miniatureBase=course.ClimbRun.transform.TransformPoint(new Vector3(0,deskTop+.006f,.59f));
+            miniatureBase=course.ClimbRun.transform.TransformPoint(new Vector3(0,-EstimatedChestDrop,PresentationDistance));
             startMapRotation=finalRockRotation*Quaternion.Euler(0,180,0);
             presentation=gameObject.AddComponent<DioramaEntryPresentation>();
             presentation.Initialize(map);
@@ -81,9 +84,10 @@ namespace SuperVision.CourseStart
         void SetMiniature(float degrees,float size=1.30f)
         {
             var rotation=startMapRotation*Quaternion.Euler(0,degrees,0);
-            var bottom=map.ModelBounds.center;bottom.y=map.ModelBounds.min.y;
+            // Position the model's center at estimated chest height, independent of its size.
+            var center=map.ModelBounds.center;
             map.transform.localScale=finalMapScale*size;
-            map.transform.SetPositionAndRotation(miniatureBase+Vector3.up*FloatingOffset(floatingAge,floatAmplitude,floatPeriodSeconds)-rotation*Vector3.Scale(bottom,map.transform.localScale),rotation);
+            map.transform.SetPositionAndRotation(miniatureBase+Vector3.up*FloatingOffset(floatingAge,floatAmplitude,floatPeriodSeconds)-rotation*Vector3.Scale(center,map.transform.localScale),rotation);
         }
         public static float FloatingOffset(float seconds,float amplitude,float period) =>
             Mathf.Max(0,amplitude)*Mathf.Sin(Mathf.Max(0,seconds)*Mathf.PI*2/Mathf.Max(.1f,period));

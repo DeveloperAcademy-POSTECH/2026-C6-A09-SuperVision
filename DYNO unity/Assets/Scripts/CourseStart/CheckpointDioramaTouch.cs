@@ -19,7 +19,7 @@ namespace SuperVision.CourseStart
         Transform handSpace;
         DioramaEntryPresentation presentation;
         DioramaFloatingHum hum;
-        Vector3 homePosition, homeScale, bottomTarget, returnPosition, returnScale;
+        Vector3 homePosition, homeScale, centerTarget, returnPosition, returnScale;
         Quaternion homeRotation, facing, returnRotation;
         float age, floatingAge, turnAge, lookAge, repeatRemaining, departureAt;
         bool armed, turning, handNearPreviously, disposed, restored;
@@ -38,7 +38,8 @@ namespace SuperVision.CourseStart
             if (forward.sqrMagnitude < .001f) forward = Vector3.forward;
             forward.Normalize();
             // Capture the seated facing once. The map does not chase later head movements.
-            bottomTarget = head.transform.position + forward * .60f - Vector3.up * .50f;
+            centerTarget = head.transform.position + forward * DioramaEntrySequence.PresentationDistance
+                - Vector3.up * DioramaEntrySequence.EstimatedChestDrop;
             facing = Quaternion.LookRotation(-forward, Vector3.up);
             presentation = gameObject.AddComponent<DioramaEntryPresentation>(); presentation.Initialize(map);
             var sound = new GameObject("Checkpoint diorama hum"); sound.transform.SetParent(transform, false);
@@ -50,10 +51,10 @@ namespace SuperVision.CourseStart
         void Center(float degrees)
         {
             var rotation = facing * Quaternion.Euler(0, degrees, 0);
-            var bottom = map.ModelBounds.center; bottom.y = map.ModelBounds.min.y;
+            var center = map.ModelBounds.center;
             map.transform.localScale = homeScale * 1.30f;
-            map.transform.SetPositionAndRotation(bottomTarget + Vector3.up * DioramaEntrySequence.FloatingOffset(floatingAge, .012f, 2.8f)
-                - rotation * Vector3.Scale(bottom, map.transform.localScale), rotation);
+            map.transform.SetPositionAndRotation(centerTarget + Vector3.up * DioramaEntrySequence.FloatingOffset(floatingAge, .012f, 2.8f)
+                - rotation * Vector3.Scale(center, map.transform.localScale), rotation);
         }
         public void SuspendInput() { armed = false; handNearPreviously = false; lookAge = 0; }
         public void Step(ClimbHandFrame left, ClimbHandFrame right, double now, float delta)

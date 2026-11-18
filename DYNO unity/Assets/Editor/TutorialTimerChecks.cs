@@ -24,15 +24,16 @@ public static class TutorialTimerChecks {
    controller.AdvanceSession(500);Check(controller.RemainingSeconds==180,"Tutorial rock must not consume time");
    var rope=root.AddComponent<DemoRopeTraverse>();var touch=root.AddComponent<CheckpointDioramaTouch>();
    Set(run,"Rope",rope);Set(rope,"CheckpointDiorama",touch);
-   controller.AdvanceSession(500);Check(controller.RemainingSeconds==180,"Summit waiting must not consume time");
-   Set(touch,"Accepted",true);controller.AdvanceSession(1);
-   Check(requests>=1 && controller.CheckpointTutorialBlocking && run.IsPaused,"Touch must synchronously block gameplay");
+   controller.AdvanceSession(1);
+   Check(requests==1 && controller.CheckpointTutorialBlocking && run.IsPaused && !touch.Accepted,"Summit landing must block gameplay before diorama touch");
    controller.AdvanceSession(500);Check(controller.RemainingSeconds==180,"Popup must not consume time");
    controller.Pause();completed=true;controller.AdvanceSession(10);
    Check(!controller.CheckpointTutorialBlocking && controller.CurrentPhase==DevelopmentCourseController.Phase.Paused && run.IsPaused,"Closing tutorial must preserve manual pause");
    // Avoid normal resume setup: verify the actual timer after ordinary play resumes.
-   Set(controller,"CurrentPhase",DevelopmentCourseController.Phase.Playing);controller.AdvanceSession(1);
-   Check(controller.RemainingSeconds==179,"Timer starts once after tutorial completion");
+   Set(controller,"CurrentPhase",DevelopmentCourseController.Phase.Playing);controller.AdvanceSession(20);
+   Check(controller.RemainingSeconds==180,"Dismissal alone must not start the timer");
+   Set(touch,"Accepted",true);controller.AdvanceSession(1);
+   Check(controller.RemainingSeconds==179 && !controller.CheckpointTutorialBlocking,"Only diorama touch starts the timer");
    Set(controller,"SystemSuspended",true);controller.AdvanceSession(20);
    Check(controller.RemainingSeconds==179,"System interruption freezes timer");
    Set(controller,"SystemSuspended",false);

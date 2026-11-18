@@ -128,7 +128,25 @@ namespace SuperVision.ExperimentalClimb
         public int CourseUsed => UsedHoldCount+(Rope?.StoneRun?.UsedHoldCount ?? 0)+(Rope?.MainRun?.CourseUsed ?? 0);
         public int CourseCount => Count+(preparedRope?.StoneRun?.Count ?? 0)+(preparedRope?.MainRun?.CourseCount ?? 0);
         public float Height(int hold)=>Layout[hold].position.y;
-        public bool IsHoldAvailable(int hold) => hold>=0 && hold<Holds.Count && Holds[hold].gameObject.activeSelf;
+        float holdGrowthProgress = 1f;
+        float HoldGrowth(int index)
+        {
+            var bounds = Layout.Bounds;
+            float heightOrder = Mathf.InverseLerp(bounds.min.y, bounds.max.y, Layout[index].position.y);
+            return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(heightOrder * .64f, heightOrder * .64f + .36f, holdGrowthProgress));
+        }
+        public void SetHoldGrowth(float progress)
+        {
+            if (progress == 1f && holdGrowthProgress == 1f) return;
+            holdGrowthProgress = progress;
+            for (int i = 0; i < feedback.Count; i++) {
+                float growth = HoldGrowth(i);
+                feedback[i].SetPresentationAlpha(growth);
+                feedback[i].SetPresentationGrowth(Mathf.Lerp(.28f, 1, growth));
+            }
+        }
+        public bool IsHoldAvailable(int hold) => hold >= 0 && hold < Holds.Count && Holds[hold].gameObject.activeSelf &&
+            (holdGrowthProgress >= 1f || HoldGrowth(hold) >= 1f);
         public float Distance(int hold,Vector3 contact)=>IsHoldAvailable(hold)&&hold<contacts.Count&&contacts.Count==Holds.Count?contacts[hold].Distance(transform.TransformPoint(contact)):float.PositiveInfinity;
         public bool AcceptsHand(int hold,int hand) => IsHoldAvailable(hold) && (!(Layout is FloatingDemoCourse route) ||
             route.HandFor(hold)<0 || route.HandFor(hold)==hand);

@@ -195,6 +195,8 @@ namespace SuperVision.ExperimentalClimb
             float terrainAlpha=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1,alpha));
             if(mainFrame.gameObject.activeSelf != (terrainAlpha>0)) mainFrame.gameObject.SetActive(terrainAlpha>0);
             MainRun.Wall.SetLongHoldReveal(terrainAlpha);
+            MainRun.SetHoldGrowth(terrainAlpha);
+            StoneRun?.SetHoldGrowth(alpha);
             rockMaterial.SetFloat("_Opacity",terrainAlpha);
             rockMaterial.SetFloat("_ZWrite",solid?1:0);
             rockMaterial.renderQueue=solid?2000:3000;

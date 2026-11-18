@@ -239,7 +239,7 @@ public func developmentPublishSessionV2(_ remaining: Float, _ reason: Int32, _ c
     d.set(simulated == 1, forKey: "DYNO.Development.simulatedEnd")
 }
 
-// Called synchronously by gameplay at the first summit diorama touch, before
+// Called synchronously by gameplay at the first summit landing, before
 // another movement frame. Completion is only acknowledged by the tutorial button.
 @_cdecl("RC_DevelopmentBeginCheckpointTutorial")
 public func developmentBeginCheckpointTutorial() -> Int32 {

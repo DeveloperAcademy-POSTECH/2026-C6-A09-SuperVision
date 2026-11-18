@@ -20,7 +20,7 @@ namespace SuperVision.CourseStart
         public const int SessionSeconds = 180;
         public float RemainingSeconds { get; private set; } = SessionSeconds;
         public bool CheckpointTutorialBlocking { get; private set; }
-        bool sessionClockStarted;
+        bool sessionClockStarted, checkpointTutorialResolved;
 #if UNITY_EDITOR
         public Func<bool> CheckpointTutorialRequestOverride;
         public Func<bool> CheckpointTutorialCompleteOverride;
@@ -190,7 +190,7 @@ namespace SuperVision.CourseStart
         bool PlacementStillValid()=>placement.StillUsable(ReadPlacementSample());
         void ClearPreparationAttempt() {
             EnvironmentPresented = false;
-            CheckpointTutorialBlocking=false; sessionClockStarted=false;
+            CheckpointTutorialBlocking=false; sessionClockStarted=false; checkpointTutorialResolved=false;
             ClearEntrySequence();
             courseAudio?.StopClimb();
             if(controls!=null){controls.Dispose();Destroy(controls);controls=null;}
@@ -311,13 +311,18 @@ namespace SuperVision.CourseStart
         bool UpdateCheckpointClock()
         {
             bool tutorialCourse = courseView?.ClimbRun?.Layout is FloatingDemoCourse;
-            if (!sessionClockStarted) {
-                if (tutorialCourse && courseView.ClimbRun.Rope?.CheckpointDiorama?.Accepted != true) return false;
-                sessionClockStarted=true;
-                if (tutorialCourse && RequestCheckpointTutorial()) {
-                    CheckpointTutorialBlocking=true;
+            var firstCheckpoint = courseView?.ClimbRun?.Rope;
+            if (tutorialCourse && firstCheckpoint == null) return false;
+
+            // Rope is assigned by top-out, before its first Rest update can
+            // show or accept the summit diorama.
+            if (tutorialCourse && !checkpointTutorialResolved && !CheckpointTutorialBlocking) {
+                CheckpointTutorialBlocking = RequestCheckpointTutorial();
+                checkpointTutorialResolved = !CheckpointTutorialBlocking;
+                if (CheckpointTutorialBlocking) {
                     courseView.SetPaused(true);
                     courseAudio?.PauseClimb();
+                    return false;
                 }
             }
             if (CheckpointTutorialBlocking) {
@@ -328,12 +333,15 @@ namespace SuperVision.CourseStart
                     return false;
                 }
                 CheckpointTutorialBlocking=false;
+                checkpointTutorialResolved=true;
                 // Closing an instruction must not undo a manual/system pause.
                 if(CurrentPhase==Phase.Playing && !SystemSuspended) {
                     courseView.SetPaused(false); courseAudio?.ResumeClimb();
                 }
             }
-            return true;
+            if (!sessionClockStarted)
+                sessionClockStarted = !tutorialCourse || firstCheckpoint.CheckpointDiorama?.Accepted == true;
+            return sessionClockStarted;
         }
         public void AdvanceSession(float delta)
         {
@@ -389,7 +397,7 @@ namespace SuperVision.CourseStart
             ApplyForestInitialYaw();
             if(Camera.main!=null)Camera.main.GetComponent<CoursePoseReadiness>()?.BeginPlacementVisit();
             PersonalizedExperiment.Status("");
-            sessionClockStarted=false; CheckpointTutorialBlocking=false;
+            sessionClockStarted=false; checkpointTutorialResolved=false; CheckpointTutorialBlocking=false;
             RemainingSeconds = SessionSeconds; Score = 0; EndReason = 0; SimulatedEnd = false;
             countdownCuePlayed = false; timeWarningPlayed = false;
             pausedFrom=Phase.Playing; preparationPausedSeconds=0;
@@ -1024,7 +1032,7 @@ namespace SuperVision.CourseStart
         void CompleteReturnToTitle(bool environmentAlreadyCleared = false)
         {
             EnvironmentPresented = false;
-            CheckpointTutorialBlocking=false; sessionClockStarted=false;
+            CheckpointTutorialBlocking=false; sessionClockStarted=false; checkpointTutorialResolved=false;
             ClearEntrySequence();
             if (resumePreparation != null) StopCoroutine(resumePreparation);
             resumePreparation = null; resumeReady = false; SystemSuspended = false;

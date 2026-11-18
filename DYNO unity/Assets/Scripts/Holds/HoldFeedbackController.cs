@@ -87,6 +87,10 @@ namespace SuperVision.Climbing
         private bool lightWhenHeld;
         private float gripLight, arrivalPulse;
         private bool approachReady, correctNear, wrongNear;
+        private const float RestingApproachScale = .6f;
+        private float previousApproachTarget = RestingApproachScale;
+        private AudioSource approachAudio;
+        private AudioClip growClip, shrinkClip;
         private Vector3 approachAnchor, basePosition;
         public float ApproachScale => !approachReady || visualRoot==null ? 1 : visualRoot.localScale.x/baseScale.x;
         public void ConfigureApproachAnchor(Vector3 worldBack)
@@ -95,6 +99,20 @@ namespace SuperVision.Climbing
             basePosition=visualRoot.localPosition;
             approachAnchor=visualRoot.InverseTransformPoint(worldBack);
             approachReady=true;
+            if (approachAudio == null && audioSource != null)
+            {
+                approachAudio = gameObject.AddComponent<AudioSource>();
+                approachAudio.playOnAwake = false;
+                approachAudio.spatialBlend = audioSource.spatialBlend;
+                approachAudio.rolloffMode = audioSource.rolloffMode;
+                approachAudio.minDistance = audioSource.minDistance;
+                approachAudio.maxDistance = audioSource.maxDistance;
+                approachAudio.dopplerLevel = 0f;
+                approachAudio.outputAudioMixerGroup = audioSource.outputAudioMixerGroup;
+                approachAudio.volume = contactVolume;
+                growClip = Resources.Load<AudioClip>("ClimbingAudio/ColorHoldGrow");
+                shrinkClip = Resources.Load<AudioClip>("ClimbingAudio/ColorHoldShrink");
+            }
             visualRoot.localScale=baseScale*.6f;
             visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
         }
@@ -296,10 +314,18 @@ namespace SuperVision.Climbing
                 PlayReleaseSound();
         }
 
+        public bool ExternalContactAudio { get; set; }
+
         private void PlayGripSound()
         {
-            if (audioSource == null)
-                return;
+            if (ExternalContactAudio) return;
+            PlayStandardGripSound(audioSource);
+        }
+
+        // Shared by ordinary holds and one-hand contact on bilateral holds.
+        public void PlayStandardGripSound(AudioSource target)
+        {
+            if (target == null) return;
 
             AudioClip clip = Resources.Load<AudioClip>("ClimbingAudio/GB2_Grunt") ?? contactClip;
             if (clip == null && useProceduralGripSound)
@@ -314,12 +340,13 @@ namespace SuperVision.Climbing
 
             float low = Mathf.Min(minimumGripPitch, maximumGripPitch);
             float high = Mathf.Max(minimumGripPitch, maximumGripPitch);
-            audioSource.pitch = Random.Range(low, high);
-            audioSource.PlayOneShot(clip, contactVolume);
+            target.pitch = Random.Range(low, high);
+            target.PlayOneShot(clip, contactVolume);
         }
 
         private void PlayReleaseSound()
         {
+            if (ExternalContactAudio) return;
             if (audioSource == null)
                 return;
 
@@ -516,7 +543,17 @@ namespace SuperVision.Climbing
                     break;
             }
 
-            if(approachReady) multiplier=state==HoldFeedbackState.Holding || correctNear ? 1f : wrongNear ? .3f : .6f;
+            if (approachReady)
+            {
+                multiplier = state == HoldFeedbackState.Holding || correctNear ? 1f : wrongNear ? .3f : RestingApproachScale;
+                if (multiplier != previousApproachTarget && multiplier != RestingApproachScale &&
+                    (correctNear || wrongNear) && presentationGrowth > 0 && presentationAlpha > 0 && approachAudio != null)
+                {
+                    approachAudio.clip = multiplier == 1f ? growClip : shrinkClip;
+                    if (approachAudio.clip != null) approachAudio.Play();
+                }
+                previousApproachTarget = multiplier;
+            }
             float k = 1f - Mathf.Exp(-(approachReady ? 12f : scaleResponseSpeed) * Time.deltaTime);
             visualRoot.localScale = Vector3.Lerp(visualRoot.localScale, baseScale * multiplier * presentationGrowth, k);
             if(approachReady) visualRoot.localPosition=basePosition+visualRoot.localRotation*Vector3.Scale(baseScale-visualRoot.localScale,approachAnchor);
@@ -1090,6 +1127,8 @@ namespace SuperVision.Climbing
             if (contactDustParticles != null)
                 contactDustParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
+            previousApproachTarget = RestingApproachScale;
+            if (approachAudio != null) approachAudio.Stop();
             state = HoldFeedbackState.Idle;
             completedAt = -100f;
             presentationAlpha = 1f;

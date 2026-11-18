@@ -72,6 +72,9 @@ namespace SuperVision.ExperimentalClimb
         }
         void BindLongHold(SummitTopOut action,WideHoldSurface hold)
         {
+            var sound=hold.GetComponent<BilateralHoldAudio>()??hold.gameObject.AddComponent<BilateralHoldAudio>();
+            sound.StandardFeedback=feedback[0];
+            action.JumpLaunched+=sound.PlayLaunch;
             action.SurfaceDistance=point=>hold.Distance(transform.TransformPoint(point));
             var touch=hold.gameObject.AddComponent<LongHoldTouch>();
             touch.Initialize(hold,feedback[0],movingRoot);
@@ -497,6 +500,7 @@ namespace SuperVision.ExperimentalClimb
                     Tutorial.MinimumPull=-Motor.Height;
                 }
                 Tutorial.Step(left,right,now,Time.unscaledDeltaTime);
+                summitBackdrop.ShowCharge(Tutorial,summitBackdrop.TutorialHold);
                 bool owns=(Tutorial.Grips.Held(0)>=0 && Tutorial.Grips.Held(1)>=0) ||
                     Tutorial.Phase==SummitTopOut.Stage.Jumping || Tutorial.GaugeVisible;
                 if(owns || launcherEngaged || Tutorial.Completed)
@@ -504,7 +508,6 @@ namespace SuperVision.ExperimentalClimb
                     if(!launcherEngaged) Motor.Suspend();
                     launcherEngaged=true;
                     movingRoot.localPosition=Vector3.down*Motor.Height+Tutorial.Offset;
-                    summitBackdrop.ShowCharge(Tutorial,summitBackdrop.TutorialHold);
                     if(!owns || Tutorial.Completed)
                     {
                         Motor.ResumeFromLauncher(-movingRoot.localPosition.y);

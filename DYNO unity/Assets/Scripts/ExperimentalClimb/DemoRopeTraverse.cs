@@ -48,7 +48,7 @@ namespace SuperVision.ExperimentalClimb
         readonly Renderer[][] knotRenderers=new Renderer[Knots][];
         MaterialPropertyBlock knotBlock;
         AudioSource interactionAudio;
-        AudioClip landing;
+        AudioClip landing, ropeGrab;
         double checkpointUntil;
         public bool ShowCheckpointFlag => Time.unscaledTimeAsDouble < checkpointUntil;
         public int GrippedHand => ropeMotor.Hand;
@@ -68,6 +68,7 @@ namespace SuperVision.ExperimentalClimb
             interactionAudio.spatialBlend=1;
             interactionAudio.minDistance=.65f;
             interactionAudio.dopplerLevel=0;
+            ropeGrab=Resources.Load<AudioClip>("ClimbingAudio/rope_grab");
             landing=Resources.Load<AudioClip>("ClimbingAudio/IslandLanding");
             destination = new GameObject("Prepared rope and final island").transform;
             destination.SetParent(moving,false);
@@ -312,6 +313,7 @@ namespace SuperVision.ExperimentalClimb
         }
         void Sound(AudioClip clip,Vector3 position,float gain)
         {
+            if(interactionAudio==null || clip==null)return;
             interactionAudio.transform.position=position;
             interactionAudio.PlayOneShot(clip,gain);
         }
@@ -403,7 +405,10 @@ namespace SuperVision.ExperimentalClimb
                 return;
             }
             int oldTarget=ropeMotor.Target;
+            int oldHand=ropeMotor.Hand;
             ropeMotor.Step(left,right,now,KnotPoint);
+            if(ropeMotor.Hand>=0 && (ropeMotor.Hand!=oldHand || ropeMotor.Target!=oldTarget))
+                Sound(ropeGrab,transform.TransformPoint((ropeMotor.Hand==0?left:right).contact),.55f);
             if(oldTarget!=ropeMotor.Target)ShadeRope(oldTarget,Vector3.zero,false);
             if(ropeMotor.Hand>=0)ShadeRope(ropeMotor.Target,transform.TransformPoint((ropeMotor.Hand==0?left:right).contact),true);
             scenery.localPosition=approachEnd+Vector3.down*Ascent;

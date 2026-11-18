@@ -80,7 +80,7 @@ namespace SuperVision.CourseStart
 
         public void PlayStartCountdown() => PlayEffect("StartCountDown", 0.88f);
         public void PlayTimeWarning() => PlayEffect("TimeCount", 0.94f);
-        public void PlayOutcome(bool completed) => PlayEffect(completed ? "Completed" : "Uncompleted", 1f);
+        public void PlayOutcome(bool completed) => PlayEffect(completed ? "Completed" : "Uncompleted", completed ? 0.707946f : 0.5f);
 
         AudioSource CreateSource(string sourceName, bool loop)
         {

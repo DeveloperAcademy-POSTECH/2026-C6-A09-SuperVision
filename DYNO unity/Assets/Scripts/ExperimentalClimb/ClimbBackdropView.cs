@@ -165,8 +165,17 @@ namespace SuperVision.ExperimentalClimb
         public WideHoldSurface TutorialHold {get;private set;}
         Material gaugeMaterial;
         Transform gauge;
+        BilateralHoldAudio chargeAudio;
         public void ShowCharge(SummitTopOut action, WideHoldSurface hold)
         {
+            if(action==null || hold==null) {if(chargeAudio!=null)chargeAudio.Reset();}
+            else {
+                var next=hold.GetComponent<BilateralHoldAudio>()??hold.gameObject.AddComponent<BilateralHoldAudio>();
+                if(chargeAudio!=next && chargeAudio!=null)chargeAudio.Reset();
+                chargeAudio=next;
+                int mask=(action.Grips.Held(0)>=0?1:0)|(action.Grips.Held(1)>=0?2:0);
+                chargeAudio.Step(mask,Time.realtimeSinceStartupAsDouble,action.GaugeVisible,action.ChargeSeconds);
+            }
             bool visible=action!=null && hold!=null && action.GaugeVisible;
             // Main stages have only the summit bar; its gauge must not depend
             // on construction of the tutorial's separate jump hold.

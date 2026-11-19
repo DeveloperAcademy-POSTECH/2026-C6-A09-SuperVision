@@ -44,6 +44,6 @@ final class DevelopmentTitleReturn: ObservableObject {
             do { try await Task.sleep(for: .milliseconds(50)) }
             catch { break }
         }
-        errorMessage = "종료 확인이 지연되고 있습니다. 타이틀로 버튼을 눌러 다시 시도해 주세요."
+        errorMessage = dynoText("종료 확인이 지연되고 있습니다. 타이틀로 버튼을 눌러 다시 시도해 주세요.", "Closing is taking a little longer. Tap Back to Title to try again.")
     }
 }

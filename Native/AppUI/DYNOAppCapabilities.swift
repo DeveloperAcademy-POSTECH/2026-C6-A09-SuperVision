@@ -17,3 +17,13 @@ enum DYNOAppCapabilities {
         Bundle.main.object(forInfoDictionaryKey: "MeasuredGameFlow") as? Bool == true
     }
 }
+
+enum DynoLanguage {
+    static let storageKey = "DYNO.InterfaceLanguage"
+    static var isEnglish: Bool { UserDefaults.standard.string(forKey: storageKey) == "en" }
+}
+
+/// Runtime-selected copy. Spoken Korean instructions use their original strings.
+func dynoText(_ korean: @autoclosure () -> String, _ english: @autoclosure () -> String) -> String {
+    DynoLanguage.isEnglish ? english() : korean()
+}

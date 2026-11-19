@@ -29,16 +29,16 @@ struct ProductionMenuActions: View {
 
     var body: some View {
         VStack(spacing: ProductionTitleLayout.menuSpacing) {
-            action("새 게임", symbol: "play.fill", perform: onNewGame)
+            action(dynoText("새 게임", "New Game"), symbol: "play.fill", perform: onNewGame)
                 .disabled(!canStart)
-                .accessibilityHint("가동범위를 새로 측정합니다")
-            action("불러오기", symbol: "long.text.page.and.pencil.fill", perform: onLoad)
+                .accessibilityHint(dynoText("가동범위를 새로 측정합니다", "Take a new range-of-motion measurement"))
+            action(dynoText("불러오기", "Load"), symbol: "long.text.page.and.pencil.fill", perform: onLoad)
                 .disabled(!canStart || !canLoad)
-                .accessibilityHint("저장된 측정 기록을 선택해 게임을 시작합니다")
+                .accessibilityHint(dynoText("저장된 측정 기록을 선택해 게임을 시작합니다", "Start a game with a saved measurement"))
             HStack(spacing: ProductionTitleLayout.menuSpacing) {
                 Spacer()
-                icon("튜토리얼", symbol: "questionmark.circle.fill", perform: onTutorial)
-                icon("설정", symbol: "gear", perform: onSettings)
+                icon(dynoText("튜토리얼", "Tutorial"), symbol: "questionmark.circle.fill", perform: onTutorial)
+                icon(dynoText("설정", "Settings"), symbol: "gear", perform: onSettings)
             }
         }
     }
@@ -86,7 +86,7 @@ struct SavedMeasurementRow: Identifiable {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "ko_KR")
         formatter.dateFormat = "yyyy. MM. dd  HH:mm"
-        return formatter.string(from: date) + " 측정값"
+        return formatter.string(from: date) + dynoText(" 측정값", " Measurement")
     }
 }
 
@@ -111,7 +111,7 @@ struct SavedMeasurementPicker: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Text("가동범위를 선택해주세요.")
+                Text(dynoText("가동범위를 선택해주세요.", "Select a range-of-motion record."))
                     .font(.title.weight(.semibold))
                     .padding(.horizontal, 68)
                     .multilineTextAlignment(.center)
@@ -121,19 +121,19 @@ struct SavedMeasurementPicker: View {
                     Button(action: onBack) {
                         Image(systemName: "chevron.backward").frame(width: 60, height: 60)
                     }
-                        .accessibilityLabel("뒤로")
+                        .accessibilityLabel(dynoText("뒤로", "Back"))
                     Spacer()
                     Button { managementActionsPresented = true } label: {
                         Image(systemName: "ellipsis").frame(width: 60, height: 60)
                     }
-                    .accessibilityLabel("측정 데이터 관리")
+                    .accessibilityLabel(dynoText("측정 데이터 관리", "Manage Measurements"))
                     .popover(isPresented: $managementActionsPresented, arrowEdge: .top) {
                         VStack(alignment: .leading, spacing: 0) {
                             Button(role: .destructive) {
                                 requestedDeletion = .selected
                                 managementActionsPresented = false
                             } label: {
-                                Label("선택한 기록 삭제", systemImage: "trash")
+                                Label(dynoText("선택한 기록 삭제", "Delete Selected Record"), systemImage: "trash")
                                     .padding(16)
                             }
                             .disabled(selection == nil || isLoading || error != nil)
@@ -142,7 +142,7 @@ struct SavedMeasurementPicker: View {
                                 requestedDeletion = .listed
                                 managementActionsPresented = false
                             } label: {
-                                Label("목록의 기록 모두 삭제", systemImage: "trash")
+                                Label(dynoText("목록의 기록 모두 삭제", "Delete All Records"), systemImage: "trash")
                                     .padding(16)
                             }
                             .disabled(rows.isEmpty || isLoading || error != nil)
@@ -168,18 +168,18 @@ struct SavedMeasurementPicker: View {
 
             if isLoading {
                 Spacer()
-                ProgressView("측정 데이터를 확인하고 있어요")
+                ProgressView(dynoText("측정 데이터를 확인하고 있어요", "Checking saved measurements"))
                 Spacer()
             } else if let error {
                 Spacer()
                 Text(error).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                Button("다시 시도", action: onRetry).font(.title3).padding(.top, 16)
+                Button(dynoText("다시 시도", "Try Again"), action: onRetry).font(.title3).padding(.top, 16)
                 Spacer()
             } else if rows.isEmpty {
                 Spacer()
-                Text("불러올 측정 데이터가 없어요")
+                Text(dynoText("불러올 측정 데이터가 없어요", "No saved measurements"))
                     .font(.title3)
-                Text("새 게임에서 가동범위를 먼저 측정해주세요.")
+                Text(dynoText("새 게임에서 가동범위를 먼저 측정해주세요.", "Start a new game to measure your range of motion."))
                     .foregroundStyle(.secondary).padding(.top, 12)
                 Spacer()
             } else {
@@ -193,7 +193,7 @@ struct SavedMeasurementPicker: View {
             }
 
             Button(action: onLoad) {
-                Text("불러오기")
+                Text(dynoText("불러오기", "Load"))
                     .font(.title3.bold())
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -230,8 +230,8 @@ struct SavedMeasurementPicker: View {
                 .strokeBorder(borderColor, lineWidth: 2)
                 .allowsHitTesting(false)
         }
-        .accessibilityLabel(row.title + (row.isRecent ? ", 최근 사용" : ""))
-        .accessibilityHint(row.accessibilityDetail + " · 선택 후 아래 불러오기 버튼을 눌러주세요")
+        .accessibilityLabel(row.title + (row.isRecent ? dynoText(", 최근 사용", ", recently used") : ""))
+        .accessibilityHint(row.accessibilityDetail + dynoText(" · 선택 후 아래 불러오기 버튼을 눌러주세요", " · Select a record, then tap Load"))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -240,7 +240,7 @@ struct SavedMeasurementPicker: View {
             Text(row.title).font(.title3.weight(.semibold))
             Spacer(minLength: 0)
             if row.isRecent {
-                Text("최근 사용")
+                Text(dynoText("최근 사용", "Recent"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
                     .padding(.horizontal, 10).padding(.vertical, 6)
@@ -273,13 +273,13 @@ struct MeasurementDeletionConfirmation: ViewModifier {
     let onDelete: () -> Void
 
     func body(content: Content) -> some View {
-        content.alert(scope == .listed ? "목록의 측정 데이터를 모두 삭제할까요?" : "측정 데이터를 삭제할까요?", isPresented: $isPresented) {
-            Button("취소", role: .cancel) {}
-            Button("삭제", role: .destructive, action: onDelete)
+        content.alert(scope == .listed ? dynoText("목록의 측정 데이터를 모두 삭제할까요?", "Delete all measurement records?") : dynoText("측정 데이터를 삭제할까요?", "Delete this measurement?"), isPresented: $isPresented) {
+            Button(dynoText("취소", "Cancel"), role: .cancel) {}
+            Button(dynoText("삭제", "Delete"), role: .destructive, action: onDelete)
         } message: {
             Text(scope == .listed
-                 ? "목록에 있는 측정 기록 \(count)개가 삭제되며 복구할 수 없어요."
-                 : "선택한 측정 기록이 삭제되며 복구할 수 없어요.")
+                 ? dynoText("목록에 있는 측정 기록 \(count)개가 삭제되며 복구할 수 없어요.", "This will permanently delete \(count) measurement records.")
+                 : dynoText("선택한 측정 기록이 삭제되며 복구할 수 없어요.", "This will permanently delete the selected record."))
         }
     }
 }

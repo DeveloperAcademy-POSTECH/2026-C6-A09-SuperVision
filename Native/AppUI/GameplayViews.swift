@@ -36,7 +36,7 @@ fileprivate struct GameSnapshot {
         simulated = d.bool(forKey: "DYNO.Development.simulatedEnd")
     }
     var time: String { let t = max(0, Int(ceil(remaining))); return String(format: "%d:%02d", t / 60, t % 60) }
-    var ending: String { reason == 3 ? "완등 성공!" : reason == 2 ? "시간 종료!" : "등반 종료" }
+    var ending: String { reason == 3 ? dynoText("완등 성공!", "Climb complete!") : reason == 2 ? dynoText("시간 종료!", "Time’s up!") : dynoText("등반 종료", "Climb ended") }
 }
 private func gameCommand(_ value: Int) { UserDefaults.standard.set(value, forKey: "DYNO.Development.command") }
 @MainActor private func playedGameCommand(_ value: Int) {
@@ -204,8 +204,8 @@ fileprivate struct DevelopmentGameMenu: View {
                 EmptyView()
             } else if game.phase == 2 || game.phase == 9 {
                 VStack(spacing: 12) {
-                    if game.phase == 2 { Text("시작까지").font(.system(size: 36, weight: .semibold)) }
-                    Text(game.phase == 9 ? "시작!" : "\(game.countdown)")
+                    if game.phase == 2 { Text(dynoText("시작까지", "Starting in")).font(.system(size: 36, weight: .semibold)) }
+                    Text(game.phase == 9 ? dynoText("시작!", "Go!") : "\(game.countdown)")
                         .font(.system(size: 60, weight: .semibold))
                         .contentTransition(.opacity)
                         .animation(.easeInOut(duration: 0.18), value: game.countdown)
@@ -215,44 +215,44 @@ fileprivate struct DevelopmentGameMenu: View {
             } else if game.phase == 6 && !cuesOnly {
                 ScrollView {
                 VStack(spacing: 12) {
-                    Text("일시정지").font(.title.bold()).padding(.bottom, 20)
-                    action("이어하기", "play.fill", 3)
-                    action("체크포인트부터", "flag", 14)
+                    Text(dynoText("일시정지", "Paused")).font(.title.bold()).padding(.bottom, 20)
+                    action(dynoText("이어하기", "Resume"), "play.fill", 3)
+                    action(dynoText("체크포인트부터", "Back to Checkpoint"), "flag", 14)
 #if DYNO_DEVELOPMENT_LAUNCHER
                     if UserDefaults.standard.bool(forKey: "DYNO.Development.canSkipTutorial") {
-                        action("튜토리얼 건너뛰기", "forward.end.fill", 17)
+                        action(dynoText("튜토리얼 건너뛰기", "Skip Tutorial"), "forward.end.fill", 17)
                     }
 #endif
-                    action("처음부터", "arrow.trianglehead.counterclockwise", 6)
-                    action("그만하기", "stop.fill", 5)
+                    action(dynoText("처음부터", "Restart"), "arrow.trianglehead.counterclockwise", 6)
+                    action(dynoText("그만하기", "End Game"), "stop.fill", 5)
                     Divider().padding(.vertical, 16)
                     if personalized {
 #if DYNO_DEVELOPMENT_LAUNCHER
-                        if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }
+                        if syntheticExample { Text(dynoText("더미 데이터 테스트 중", "Using test data")).font(.caption).foregroundStyle(.orange) }
 #endif
                         if !amplificationDisabledByTitle {
-                            Toggle("움직임 증폭", isOn: $amplification)
+                            Toggle(dynoText("움직임 증폭", "Movement Amplification"), isOn: $amplification)
                             Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
                         }
-                        Text("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.").font(.caption).foregroundStyle(.secondary)
+                        Text(dynoText("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.", "Purple A and B are challenge holds. L and R show the suggested hand. Grab B to continue.")).font(.caption).foregroundStyle(.secondary)
                     }
-                    volume("배경음", value: $music)
-                    volume("효과음", value: $effects)
-                    Toggle("플레이어 발판 표시", isOn: $playerFootplateVisible)
+                    volume(dynoText("배경음", "Music"), value: $music)
+                    volume(dynoText("효과음", "Sound Effects"), value: $effects)
+                    Toggle(dynoText("플레이어 발판 표시", "Show foot platform"), isOn: $playerFootplateVisible)
                         .padding(.top, 12)
 #if DEBUG
-                    DisclosureGroup("환경 성능 비교") {
-                        Toggle("잔디 끄기", isOn: $hideGrass)
-                        Toggle("나무 끄기", isOn: $hideTrees)
-                        Text("플레이 중 각 조합을 비교하세요. Unity Development Build에서는 Xcode 콘솔의 [ForestPerf] 로그로 측정할 수 있습니다.")
+                    DisclosureGroup(dynoText("환경 성능 비교", "Environment Performance")) {
+                        Toggle(dynoText("잔디 끄기", "Hide grass"), isOn: $hideGrass)
+                        Toggle(dynoText("나무 끄기", "Hide trees"), isOn: $hideTrees)
+                        Text(dynoText("플레이 중 각 조합을 비교하세요. Unity Development Build에서는 Xcode 콘솔의 [ForestPerf] 로그로 측정할 수 있습니다.", "Compare settings as you play. Development builds log [ForestPerf] in Xcode."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
 #endif
 
 #if targetEnvironment(simulator)
-                    DisclosureGroup("개발용 종료 UI 확인") {
-                        Button("완등 성공 표시 (모의)") { send(7) }
-                        Button("시간 종료 표시 (모의)") { send(8) }
+                    DisclosureGroup(dynoText("개발용 종료 UI 확인", "Test Results Screen")) {
+                        Button(dynoText("완등 성공 표시 (모의)", "Simulate Completion")) { send(7) }
+                        Button(dynoText("시간 종료 표시 (모의)", "Simulate Time Out")) { send(8) }
                     }.font(.footnote).padding(.top, 8)
 #endif
                 }.padding(28)
@@ -262,12 +262,12 @@ fileprivate struct DevelopmentGameMenu: View {
                 GameResultsView(
                     summary: GameResultSummary(completed: game.completed, total: game.total,
                         remainingSeconds: game.remaining, didFinish: game.reason == 3, durationSeconds: game.duration),
-                    sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? (bundledMeasurement ? "내장 측정 테스트 자료" : "") : ((game.simulated ? " · " : "") + (game.duration == 300 ? "개인화 부유섬 테스트" : "내장 양손 개인화 코스"))),
+                    sourceDescription: (game.simulated ? dynoText("모의 입력/종료", "Simulated play") : "") + (measuredGame ? (bundledMeasurement ? dynoText("내장 측정 테스트 자료", "Built-in test measurements") : "") : ((game.simulated ? " · " : "") + (game.duration == 300 ? dynoText("개인화 부유섬 테스트", "Personalized island test") : dynoText("내장 양손 개인화 코스", "Built-in two-hand course")))),
                     initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: movement.points,
                     recordedHand: movement.recordingHand) {
                     VStack(spacing: 8) {
                         HStack(spacing: 16) {
-                            action("다시하기", "arrow.trianglehead.counterclockwise", 6)
+                            action(dynoText("다시하기", "Play Again"), "arrow.trianglehead.counterclockwise", 6)
                                 .disabled(titleReturn.errorMessage != nil)
                             Button {
                                 AppAudio.shared.playButton()
@@ -285,11 +285,11 @@ fileprivate struct DevelopmentGameMenu: View {
                                     if titleReturn.errorMessage != nil { await recovery.recoverToTitle() }
                                 }
                             } label: {
-                                Label("타이틀로", systemImage: "house.fill").font(.system(size: 19, weight: .bold))
+                                Label(dynoText("타이틀로", "Back to Title"), systemImage: "house.fill").font(.system(size: 19, weight: .bold))
                                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                             }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(pending || titleReturn.isPending)
                         }
-                        if titleReturn.isPending { ProgressView("종료 확인 중…") }
+                        if titleReturn.isPending { ProgressView(dynoText("종료 확인 중…", "Closing game…")) }
                         if let message = titleReturn.errorMessage {
                             Text(message).font(.footnote).foregroundStyle(.secondary)
                         }

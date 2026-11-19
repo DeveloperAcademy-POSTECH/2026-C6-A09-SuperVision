@@ -36,7 +36,7 @@ struct EnvironmentSnapshot {
     var surfaces: [DetectedSurface]
     var hasObservation: Bool { isRunning && !surfaces.isEmpty }
     static var demoClear: EnvironmentSnapshot {
-        EnvironmentSnapshot(isRunning: true, surfaces: [DetectedSurface(kind: "바닥", worldFromSurface: matrix_identity_float4x4, width: 8, depth: 8)])
+        EnvironmentSnapshot(isRunning: true, surfaces: [DetectedSurface(kind: dynoText("바닥", "Floor"), worldFromSurface: matrix_identity_float4x4, width: 8, depth: 8)])
     }
 }
 struct EnvironmentCheck: Codable {

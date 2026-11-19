@@ -60,7 +60,7 @@ namespace SuperVision.CourseStart
             help.SetParent(transform,false);
             help.localScale=new Vector3(.32f,.0512f,1);
             helpMaterial=new Material(Resources.Load<Shader>("MinimapCallout")) {
-                mainTexture=Resources.Load<Texture2D>("CourseHints/diorama-touch")
+                mainTexture=DynoInterfaceLanguage.CourseHint("diorama-touch")
             };
             ConfigureRenderer(help.GetComponent<MeshRenderer>(),helpMaterial);
             SetWaiting(false);

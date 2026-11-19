@@ -23,16 +23,16 @@ def configs(key, config_key):
     obj(key, f"isa = XCConfigurationList; buildConfigurations = ({config_key},); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;")
 
 obj("ROOT", "isa = PBXProject; attributes = { LastUpgradeCheck = 2700; }; buildConfigurationList = PROJECT_CONFIGS; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en,Base,); mainGroup = GROUP; productRefGroup = PRODUCTS; projectDirPath = \"\"; projectRoot = \"\"; targets = (APP,TEST,);")
-obj("GROUP", "isa = PBXGroup; children = (APP_SRC,CARD_SRC,TEST_SRC,ASSETS,PRODUCTS,); sourceTree = \"<group>\";")
+obj("GROUP", "isa = PBXGroup; children = (APP_SRC,CARD_SRC,LANG_SRC,TEST_SRC,ASSETS,PRODUCTS,); sourceTree = \"<group>\";")
 obj("PRODUCTS", "isa = PBXGroup; children = (APP_PRODUCT,TEST_PRODUCT,); name = Products; sourceTree = \"<group>\";")
-for key, path in [("APP_SRC", repo / "Tests/CheckpointTutorialAccessibility/App.swift"), ("CARD_SRC", repo / "Native/AppUI/CheckpointTutorialView.swift"), ("TEST_SRC", repo / "Tests/CheckpointTutorialAccessibility/AccessibilityTests.swift")]:
+for key, path in [("APP_SRC", repo / "Tests/CheckpointTutorialAccessibility/App.swift"), ("CARD_SRC", repo / "Native/AppUI/CheckpointTutorialView.swift"), ("LANG_SRC", repo / "Native/AppUI/DYNOAppCapabilities.swift"), ("TEST_SRC", repo / "Tests/CheckpointTutorialAccessibility/AccessibilityTests.swift")]:
     obj(key, f"isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {json.dumps(str(path))}; sourceTree = \"<absolute>\";")
     obj(key + "_BUILD", f"isa = PBXBuildFile; fileRef = {key};")
 obj("ASSETS", 'isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Tutorial.xcassets; sourceTree = "<group>";')
 obj("ASSETS_BUILD", "isa = PBXBuildFile; fileRef = ASSETS;")
 obj("APP_PRODUCT", 'isa = PBXFileReference; explicitFileType = wrapper.application; path = TutorialQA.app; sourceTree = BUILT_PRODUCTS_DIR;')
 obj("TEST_PRODUCT", 'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = TutorialQATests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
-obj("APP_SOURCES", "isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (APP_SRC_BUILD,CARD_SRC_BUILD,); runOnlyForDeploymentPostprocessing = 0;")
+obj("APP_SOURCES", "isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (APP_SRC_BUILD,CARD_SRC_BUILD,LANG_SRC_BUILD,); runOnlyForDeploymentPostprocessing = 0;")
 obj("TEST_SOURCES", "isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (TEST_SRC_BUILD,); runOnlyForDeploymentPostprocessing = 0;")
 obj("RESOURCES", "isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (ASSETS_BUILD,); runOnlyForDeploymentPostprocessing = 0;")
 obj("APP", 'isa = PBXNativeTarget; buildConfigurationList = APP_CONFIGS; buildPhases = (APP_SOURCES,RESOURCES,); buildRules = (); dependencies = (); name = TutorialQA; productName = TutorialQA; productReference = APP_PRODUCT; productType = "com.apple.product-type.application";')

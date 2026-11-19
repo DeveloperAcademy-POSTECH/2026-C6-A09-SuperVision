@@ -2,6 +2,23 @@ import Foundation
 import simd
 
 enum ReachGuidanceCopy {
+    static var displayOpening: String { dynoText(opening, "Keep your body still and follow the ball with your eyes.") }
+    static var displayPreparation: String { dynoText(preparation, "Reach toward the ball as far as feels comfortable. Hold for one second.") }
+    static var displayNextPosition: String { dynoText(nextPosition, "Follow the next ball with your eyes.") }
+    static var displayReturnReminder: String { dynoText(returnReminder, "Slowly return to where you started.") }
+
+    static func displayMovement(_ route: ReachRoute) -> String {
+        let english: String
+        switch route {
+        case .horizontalSweep: english = "Move your hand side to side with the ball."
+        case .frontalArc: english = "Follow the ball in a wide arc."
+        case .sagittalArc: english = "Move your hand up and down with the ball."
+        default: english = "Follow the ball with your hand."
+        }
+        return dynoText(movement(route), english)
+    }
+
+
     static let opening = "몸을 고정한 채 고개를 돌려 눈으로 공을 따라가 주세요."
     static let completion = "측정을 마쳤습니다. 현재 마비측 팔의 가동범위를 확인해 주세요."
     static let nextPosition = "다음 공을 눈으로 따라가 주세요."
@@ -125,41 +142,41 @@ extension ReachVisualizationState {
         let visible = enabled && s.spatialPresentationAllowed && s.usesBallGuidance && s.spaceIsOpen && !s.waitingForBothHands && s.frameID != nil &&
             ([.calibrating,.movementPreview,.measuring,.posturePaused,.completed].contains(s.phase) || (s.spatialGuidanceRequested && [.checking,.spaceChecking].contains(s.phase)))
         let lost = s.palmWorld == nil || s.showHandRecovery
-        var state = "preparing", instruction = "공을 향해 팔을 뻗어주세요", status = "현재 동작을 준비하고 있어요", tracking = lost ? "lost":"normal"
-        if s.routeIndex > 0 { status = "이전 동작 완료 · 다음 동작을 준비하세요" }
-        if s.showsMovementCompletionCheck { state="movementCompleted";instruction="✓";status="동작 측정 완료";tracking="unknown" }
-        else if completed { state="completed";instruction="세 동작 측정이 완료됐어요";status="측정 결과를 저장하고 있어요";tracking="unknown" }
-        else if s.phase == .completed { state="interrupted";instruction="측정을 종료했어요";status="완료한 동작만 표시해요";tracking="unknown" }
-        else if s.isUserPaused || s.phase == .posturePaused { state="paused";instruction="잠시 쉬는 중이에요";status="2D 창에서 측정을 이어갈 수 있어요";tracking="paused" }
+        var state = "preparing", instruction = dynoText("공을 향해 팔을 뻗어주세요", "Reach toward the ball"), status = dynoText("현재 동작을 준비하고 있어요", "Preparing this movement"), tracking = lost ? "lost":"normal"
+        if s.routeIndex > 0 { status = dynoText("이전 동작 완료 · 다음 동작을 준비하세요", "Movement complete · Get ready for the next one") }
+        if s.showsMovementCompletionCheck { state="movementCompleted";instruction="✓";status=dynoText("동작 측정 완료", "Movement recorded");tracking="unknown" }
+        else if completed { state="completed";instruction=dynoText("세 동작 측정이 완료됐어요", "All three movements recorded");status=dynoText("측정 결과를 저장하고 있어요", "Saving your measurement");tracking="unknown" }
+        else if s.phase == .completed { state="interrupted";instruction=dynoText("측정을 종료했어요", "Measurement ended");status=dynoText("완료한 동작만 표시해요", "Showing completed movements");tracking="unknown" }
+        else if s.isUserPaused || s.phase == .posturePaused { state="paused";instruction=dynoText("잠시 쉬는 중이에요", "On a break");status=dynoText("2D 창에서 측정을 이어갈 수 있어요", "Resume in the window");tracking="paused" }
         else if s.isObservingBallStart || (s.usesHeadFixedROM && [.checking, .spaceChecking].contains(s.phase)) {
             if s.usesHeadFixedROM && s.routeIndex > 0 {
                 state = "approaching"
-                instruction = ReachGuidanceCopy.nextPosition
+                instruction = ReachGuidanceCopy.displayNextPosition
             } else {
                 state = "observingStart"
-                instruction = s.usesHeadFixedROM ? ReachGuidanceCopy.opening : "공을 눈으로 따라가세요."
+                instruction = s.usesHeadFixedROM ? ReachGuidanceCopy.displayOpening : dynoText("공을 눈으로 따라가세요.", "Follow the ball with your eyes.")
             }
-            if !s.canConfirmSeat { instruction = "공간 추적을 위해 고개를 들고 주변을 천천히 둘러봐 주세요." }
-            status = "공의 시작 위치를 확인해주세요"
+            if !s.canConfirmSeat { instruction = dynoText("공간 추적을 위해 고개를 들고 주변을 천천히 둘러봐 주세요.", "Lift your head and slowly look around to help track the space.") }
+            status = dynoText("공의 시작 위치를 확인해주세요", "Check the ball’s starting position")
             tracking = "unknown"
         }
-        else if s.isShowingDemonstration { state="demonstrating";instruction="공을 눈으로 따라가세요.";status="시범 이동 · 측정 기록 제외";tracking="unknown" }
-        else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status="손 인식·출발점 준비 완료" }
+        else if s.isShowingDemonstration { state="demonstrating";instruction=dynoText("공을 눈으로 따라가세요.", "Follow the ball with your eyes.");status=dynoText("시범 이동 · 측정 기록 제외", "Demonstration · Recording hasn’t started");tracking="unknown" }
+        else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status=dynoText("손 인식·출발점 준비 완료", "Hand and start position ready") }
         else if s.isAnnouncingMovement {
-            state="movementInstruction";instruction=s.pendingMovementTrackingHint ?? ReachGuidanceCopy.movement(s.currentRoute);status="안내 음성 후 공이 출발해요"
+            state="movementInstruction";instruction=s.pendingMovementTrackingHint ?? ReachGuidanceCopy.displayMovement(s.currentRoute);status=dynoText("안내 음성 후 공이 출발해요", "The ball moves after the spoken cue")
         }
         else if s.isGuidingReturn {
-            state="returning";instruction=s.showsReturnReminder ? ReachGuidanceCopy.returnReminder : ReachGuidanceCopy.movement(s.currentRoute);status="손의 복귀를 확인하고 있어요"
+            state="returning";instruction=s.showsReturnReminder ? ReachGuidanceCopy.displayReturnReminder : ReachGuidanceCopy.displayMovement(s.currentRoute);status=dynoText("손의 복귀를 확인하고 있어요", "Checking if your hand has returned")
         }
-        else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction="환측 손을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }
+        else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction=dynoText("환측 손을 다시 보여주세요", "Show your affected hand again");status=dynoText("손 추적 누락 · 같은 동작에서 대기 중이에요", "Hand tracking lost · Waiting at this movement") }
         else if s.phase == .measuring {
-            state="measuring";instruction=s.usesHeadFixedROM ? ReachGuidanceCopy.movement(s.currentRoute) : "공을 따라 손을 움직이세요.";status="손 추적 정상 · 실제 손의 움직임을 관측해요"
-            if s.ballGuidance.state == .finished { status="공 안내 완료 · 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요" }
-        } else if s.canStartFirstMovement { status="준비 완료 · 2D 창에서 측정 시작을 눌러주세요" }
-        else if s.phase == .movementPreview { status=s.preparationNeedsReturn ? "출발 영역에서 준비해주세요":"준비 중 · 조건이 충족되면 시작해요" }
+            state="measuring";instruction=s.usesHeadFixedROM ? ReachGuidanceCopy.displayMovement(s.currentRoute) : dynoText("공을 따라 손을 움직이세요.", "Follow the ball with your hand.");status=dynoText("손 추적 정상 · 실제 손의 움직임을 관측해요", "Hand tracked · Recording your movement")
+            if s.ballGuidance.state == .finished { status=dynoText("공 안내 완료 · 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요", "Guidance complete · Move within a comfortable range, then return to the start area") }
+        } else if s.canStartFirstMovement { status=dynoText("준비 완료 · 2D 창에서 측정 시작을 눌러주세요", "Ready · Tap Start in the window") }
+        else if s.phase == .movementPreview { status=s.preparationNeedsReturn ? dynoText("출발 영역에서 준비해주세요", "Get ready in the start area"):dynoText("준비 중 · 조건이 충족되면 시작해요", "Getting ready · Starts when tracking is ready") }
         if state == "preparing" {
-            if s.usesHeadFixedROM { instruction=s.visiblePreparationHint ?? ReachGuidanceCopy.preparation }
-            else if s.routeIndex > 0 { instruction="한 번 더 공을 향해 팔을 뻗어주세요" }
+            if s.usesHeadFixedROM { instruction=s.visiblePreparationHint ?? ReachGuidanceCopy.displayPreparation }
+            else if s.routeIndex > 0 { instruction=dynoText("한 번 더 공을 향해 팔을 뻗어주세요", "Reach toward the ball once more") }
         }
         let bars = done.map { Float($0 ? 1 : 0) }
         let start=s.ballConfiguration.position(route:s.currentRoute,hand:s.hand,progress:0)

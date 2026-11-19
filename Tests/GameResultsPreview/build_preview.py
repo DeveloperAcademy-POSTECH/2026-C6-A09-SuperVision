@@ -12,7 +12,7 @@ app = out / "GameResultsPreview.app"
 app.mkdir()
 shutil.copyfile(repo / "Docs/ReachWorkspaceExamples/bilateral/workspace.json", app / "measurement.json")
 files = [repo / "Tests/GameResultsPreview/App.swift", repo / "Native/SwiftCore/DevelopmentTitleMailbox.swift"]
-for name in ["GameplayViews.swift", "DevelopmentTitleReturn.swift", "GameResultSummary.swift", "GameResultsView.swift", "GameMovementPlotGeometry.swift"]:
+for name in ["DYNOAppCapabilities.swift", "GameplayViews.swift", "DevelopmentTitleReturn.swift", "GameResultSummary.swift", "GameResultsView.swift", "GameMovementPlotGeometry.swift"]:
     source = repo / "Native/AppUI" / name
     dest = out / name
     dest.write_text(source.read_text().replace("import UnityFramework\n", ""))

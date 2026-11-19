@@ -9,7 +9,7 @@ extension RCReachPoint {
 enum AffectedHand: String, Codable, CaseIterable, Identifiable {
     case left, right
     var id: String { rawValue }
-    var title: String { self == .left ? "왼손" : "오른손" }
+    var title: String { self == .left ? dynoText("왼손", "Left hand") : dynoText("오른손", "Right hand") }
     var sign: Float { self == .left ? -1 : 1 }
 }
 
@@ -26,7 +26,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     var isThreePlane: Bool { Self.allCases.contains(self) }
     var isRangeFinding: Bool { rangeDirection != nil }
     var isVertical: Bool { [.verticalFront, .verticalOutward, .verticalSide, .verticalInward].contains(self) }
-    var family: String { isThreePlane ? "세 평면의 손 궤적" : (isRangeFinding ? "나의 도달 방향 확인" : (isVertical ? "나의 세로 경계 탐색" : "나의 높이별 가로 탐색")) }
+    var family: String { isThreePlane ? dynoText("세 평면의 손 궤적", "Hand Paths in Three Planes") : (isRangeFinding ? dynoText("나의 도달 방향 확인", "Explore Your Reach") : (isVertical ? dynoText("나의 세로 경계 탐색", "Explore Vertical Reach") : dynoText("나의 높이별 가로 탐색", "Explore Side-to-Side Reach"))) }
     var rangeDirection: ReachDirection? {
         switch self {
         case .reachForward: .forward
@@ -39,36 +39,36 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     }
     var instruction: String {
         switch self {
-        case .horizontalSweep: "팔 쪽 옆에서 시작해 몸 앞을 지나 반대쪽으로 크게 쓸어보세요. 가능한 높이에서 팔을 자연스럽게 뻗어요."
-        case .frontalArc: "팔 쪽 옆에서 위로 올리고 반대쪽으로 큰 호를 그려보세요. 머리 위가 어렵다면 닿는 높이까지만 움직여요."
-        case .sagittalArc: "편한 낮은 위치에서 팔을 앞으로 들어 올린 뒤 같은 위치로 내려보세요. 가능한 높이까지만 움직여요."
-        case .reachForward: "편안한 범위에서 손을 정면 앞으로 보내고, 팔꿈치를 자연스럽게 펴보세요."
-        case .reachUp: "손을 앞쪽 위로 올려, 내가 편안하게 도달할 수 있는 높은 곳을 찾아보세요."
-        case .reachOutward: "편안한 범위에서 손을 측정하는 팔 쪽 바깥으로 보내보세요."
-        case .reachInward: "편안한 범위에서 손을 몸 앞을 가로질러 반대쪽으로 보내보세요."
-        case .reachDown: "다리와 의자를 피해 손을 앞쪽 아래로 내려, 편안하게 닿는 곳을 찾아보세요."
-        case .verticalFront: "정면에서 편안하게 닿는 낮은 곳부터 높은 곳까지 호를 그려보세요."
-        case .verticalOutward: "바깥 대각선에서 낮은 곳부터 높은 곳까지 큰 호를 그려보세요."
-        case .verticalSide: "팔 쪽 옆 공간에서 아래부터 위까지 넓게 쓸어보세요."
-        case .verticalInward: "몸 앞을 가로지르는 대각선에서 아래부터 위까지 쓸어보세요."
-        case .horizontalLow: "낮은 높이에서 왼쪽부터 오른쪽으로, 편하게 뻗을 수 있는 바깥 경계를 훑어보세요."
-        case .horizontalMiddle: "중간 높이에서 오른쪽부터 왼쪽으로, 편안하게 닿는 범위를 훑어보세요."
-        case .horizontalHigh: "높은 곳에서 편안한 범위만 좌우로 훑어보세요. 이 높이가 어렵다면 손을 낮춰도 괜찮아요."
+        case .horizontalSweep: dynoText("팔 쪽 옆에서 시작해 몸 앞을 지나 반대쪽으로 크게 쓸어보세요. 가능한 높이에서 팔을 자연스럽게 뻗어요.", "Start at your side and sweep across your body. Keep your arm at a comfortable height.")
+        case .frontalArc: dynoText("팔 쪽 옆에서 위로 올리고 반대쪽으로 큰 호를 그려보세요. 머리 위가 어렵다면 닿는 높이까지만 움직여요.", "Start at your side and sweep up and across. Go only as high as feels comfortable.")
+        case .sagittalArc: dynoText("편한 낮은 위치에서 팔을 앞으로 들어 올린 뒤 같은 위치로 내려보세요. 가능한 높이까지만 움직여요.", "Lift your arm forward from a comfortable low position, then lower it along the same path.")
+        case .reachForward: dynoText("편안한 범위에서 손을 정면 앞으로 보내고, 팔꿈치를 자연스럽게 펴보세요.", "Reach straight ahead as far as feels comfortable. Let your elbow extend naturally.")
+        case .reachUp: dynoText("손을 앞쪽 위로 올려, 내가 편안하게 도달할 수 있는 높은 곳을 찾아보세요.", "Reach forward and up to a height that feels comfortable.")
+        case .reachOutward: dynoText("편안한 범위에서 손을 측정하는 팔 쪽 바깥으로 보내보세요.", "Reach out to the side of the arm being measured.")
+        case .reachInward: dynoText("편안한 범위에서 손을 몸 앞을 가로질러 반대쪽으로 보내보세요.", "Reach across the front of your body as far as feels comfortable.")
+        case .reachDown: dynoText("다리와 의자를 피해 손을 앞쪽 아래로 내려, 편안하게 닿는 곳을 찾아보세요.", "Reach down and forward, clear of your legs and chair.")
+        case .verticalFront: dynoText("정면에서 편안하게 닿는 낮은 곳부터 높은 곳까지 호를 그려보세요.", "Trace an arc in front of you from low to high.")
+        case .verticalOutward: dynoText("바깥 대각선에서 낮은 곳부터 높은 곳까지 큰 호를 그려보세요.", "Trace an arc outward at an angle, from low to high.")
+        case .verticalSide: dynoText("팔 쪽 옆 공간에서 아래부터 위까지 넓게 쓸어보세요.", "Sweep up at the side of the arm being measured.")
+        case .verticalInward: dynoText("몸 앞을 가로지르는 대각선에서 아래부터 위까지 쓸어보세요.", "Sweep up at an angle across the front of your body.")
+        case .horizontalLow: dynoText("낮은 높이에서 왼쪽부터 오른쪽으로, 편하게 뻗을 수 있는 바깥 경계를 훑어보세요.", "Sweep from left to right at a low, comfortable height.")
+        case .horizontalMiddle: dynoText("중간 높이에서 오른쪽부터 왼쪽으로, 편안하게 닿는 범위를 훑어보세요.", "Sweep from right to left at a comfortable middle height.")
+        case .horizontalHigh: dynoText("높은 곳에서 편안한 범위만 좌우로 훑어보세요. 이 높이가 어렵다면 손을 낮춰도 괜찮아요.", "Sweep side to side as high as feels comfortable. You can lower your hand.")
         }
     }
     var preparation: String {
         switch self {
-        case .horizontalSweep: "측정하는 팔 쪽 옆의 편한 높이에서 시작해요. 반대쪽까지 꼭 도달할 필요는 없어요."
-        case .frontalArc: "팔 쪽 옆에서 시작해요. 위를 지나 반대쪽으로 향하는 모양만 참고하고 가능한 만큼 움직여요."
-        case .sagittalArc: "손이 보이는 몸 앞쪽의 편한 낮은 위치에서 시작해요. 몸 옆으로 완전히 내릴 필요는 없어요."
+        case .horizontalSweep: dynoText("측정하는 팔 쪽 옆의 편한 높이에서 시작해요. 반대쪽까지 꼭 도달할 필요는 없어요.", "Start at a comfortable height beside the arm being measured. You can stop before reaching the other side.")
+        case .frontalArc: dynoText("팔 쪽 옆에서 시작해요. 위를 지나 반대쪽으로 향하는 모양만 참고하고 가능한 만큼 움직여요.", "Start at your side, then reach up and across as far as feels comfortable.")
+        case .sagittalArc: dynoText("손이 보이는 몸 앞쪽의 편한 낮은 위치에서 시작해요. 몸 옆으로 완전히 내릴 필요는 없어요.", "Start low in front of you with your hand visible. You can keep your arm slightly raised.")
         default: instruction
         }
     }
     var viewpoint: String {
         switch self {
-        case .horizontalSweep: "위에서 본 동작"
-        case .frontalArc: "앞에서 본 동작"
-        default: "옆에서 본 동작"
+        case .horizontalSweep: dynoText("위에서 본 동작", "Top View")
+        case .frontalArc: dynoText("앞에서 본 동작", "Front View")
+        default: dynoText("옆에서 본 동작", "Side View")
         }
     }
     /// Unitless teaching sketch only. Never used as a world target or a reachable-space estimate.
@@ -88,21 +88,21 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
-        case .horizontalSweep: "수평으로 크게 쓸기"
-        case .frontalArc: "정면에서 큰 호 그리기"
-        case .sagittalArc: "앞으로 들어 올렸다 내리기"
-        case .reachForward: "앞으로 뻗기"
-        case .reachUp: "위로 뻗기"
-        case .reachOutward: "바깥으로 뻗기"
-        case .reachInward: "안쪽으로 뻗기"
-        case .reachDown: "아래로 뻗기"
-        case .verticalFront: "정면 위아래"
-        case .verticalOutward: "바깥 대각선 위아래"
-        case .verticalSide: "바깥 옆 위아래"
-        case .verticalInward: "안쪽 대각선 위아래"
-        case .horizontalLow: "낮은 높이 좌우"
-        case .horizontalMiddle: "중간 높이 좌우"
-        case .horizontalHigh: "높은 높이 좌우"
+        case .horizontalSweep: dynoText("수평으로 크게 쓸기", "Side-to-side sweep")
+        case .frontalArc: dynoText("정면에서 큰 호 그리기", "Overhead arc")
+        case .sagittalArc: dynoText("앞으로 들어 올렸다 내리기", "Lift forward and lower")
+        case .reachForward: dynoText("앞으로 뻗기", "Reach forward")
+        case .reachUp: dynoText("위로 뻗기", "Reach up")
+        case .reachOutward: dynoText("바깥으로 뻗기", "Reach outward")
+        case .reachInward: dynoText("안쪽으로 뻗기", "Reach across")
+        case .reachDown: dynoText("아래로 뻗기", "Reach down")
+        case .verticalFront: dynoText("정면 위아래", "Up and down in front")
+        case .verticalOutward: dynoText("바깥 대각선 위아래", "Up and down diagonally outward")
+        case .verticalSide: dynoText("바깥 옆 위아래", "Up and down at the side")
+        case .verticalInward: dynoText("안쪽 대각선 위아래", "Up and down diagonally inward")
+        case .horizontalLow: dynoText("낮은 높이 좌우", "Low side-to-side sweep")
+        case .horizontalMiddle: dynoText("중간 높이 좌우", "Mid-height side-to-side sweep")
+        case .horizontalHigh: dynoText("높은 높이 좌우", "High side-to-side sweep")
         }
     }
     // Hand-origin reference guides, not shoulder calibration or a clinical RWS protocol.
@@ -203,11 +203,11 @@ enum ReachDirection: String, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
-        case .forward: "앞쪽"
-        case .outward: "바깥쪽"
-        case .inward: "안쪽"
-        case .upward: "위쪽"
-        case .downward: "아래쪽"
+        case .forward: dynoText("앞쪽", "Front")
+        case .outward: dynoText("바깥쪽", "Outward")
+        case .inward: dynoText("안쪽", "Inward")
+        case .upward: dynoText("위쪽", "Top")
+        case .downward: dynoText("아래쪽", "Down")
         }
     }
 }
@@ -270,17 +270,17 @@ enum TrackingLossReason: String, Codable {
     case wristNotTracked, knuckleNotTracked, staleObservation, headUnavailable, invalidCoordinates, positionJump
     var title: String {
         switch self {
-        case .valid: "유효 관찰"
-        case .handUnavailable: "손 좌표 없음"
-        case .providerUnavailable: "손 추적 중단"
-        case .handNotTracked: "손 추적 누락"
-        case .skeletonUnavailable: "관절 정보 없음"
-        case .wristNotTracked: "손목 추적 누락"
-        case .knuckleNotTracked: "가운데손가락 시작 관절 누락"
-        case .staleObservation: "손 좌표 갱신 지연"
-        case .headUnavailable: "머리 좌표 누락"
-        case .invalidCoordinates: "유효하지 않은 좌표"
-        case .positionJump: "급격한 좌표 변화 제외"
+        case .valid: dynoText("유효 관찰", "Valid sample")
+        case .handUnavailable: dynoText("손 좌표 없음", "No hand position")
+        case .providerUnavailable: dynoText("손 추적 중단", "Hand tracking stopped")
+        case .handNotTracked: dynoText("손 추적 누락", "Hand tracking lost")
+        case .skeletonUnavailable: dynoText("관절 정보 없음", "No joint data")
+        case .wristNotTracked: dynoText("손목 추적 누락", "Wrist tracking lost")
+        case .knuckleNotTracked: dynoText("가운데손가락 시작 관절 누락", "Middle finger base not detected")
+        case .staleObservation: dynoText("손 좌표 갱신 지연", "Hand position update delayed")
+        case .headUnavailable: dynoText("머리 좌표 누락", "Head position not detected")
+        case .invalidCoordinates: dynoText("유효하지 않은 좌표", "Invalid position")
+        case .positionJump: dynoText("급격한 좌표 변화 제외", "Sudden position change excluded")
         }
     }
 }
@@ -318,14 +318,14 @@ enum RouteEndReason: String, Codable {
     case automaticRoundTrip, pathExplored, followingNotConfirmed, observationPaused, returnedByUser, timeLimit, userConfirmed, interrupted
     var title: String {
         switch self {
-        case .automaticRoundTrip: "왕복 패턴 감지 · 자동 전환"
-        case .pathExplored: "확장 안내 완료"
-        case .followingNotConfirmed: "공과 간격 유지 · 관찰 종료"
-        case .observationPaused: "움직임 잠시 유지 · 관찰 종료"
-        case .returnedByUser: "손 복귀 · 관찰 종료"
-        case .timeLimit: "관찰 시간 종료"
-        case .userConfirmed: "동작 기록 완료"
-        case .interrupted: "진행 중 종료"
+        case .automaticRoundTrip: dynoText("왕복 패턴 감지 · 자동 전환", "Return movement detected · Moving on")
+        case .pathExplored: dynoText("확장 안내 완료", "Extended guidance complete")
+        case .followingNotConfirmed: dynoText("공과 간격 유지 · 관찰 종료", "Distance from ball held · Recording ended")
+        case .observationPaused: dynoText("움직임 잠시 유지 · 관찰 종료", "Movement held · Recording ended")
+        case .returnedByUser: dynoText("손 복귀 · 관찰 종료", "Hand returned · Recording ended")
+        case .timeLimit: dynoText("관찰 시간 종료", "Recording time ended")
+        case .userConfirmed: dynoText("동작 기록 완료", "Movement recorded")
+        case .interrupted: dynoText("진행 중 종료", "Stopped early")
         }
     }
 }

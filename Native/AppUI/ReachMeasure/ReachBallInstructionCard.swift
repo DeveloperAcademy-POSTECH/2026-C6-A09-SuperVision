@@ -35,8 +35,9 @@ private struct ReachBallInstructionCard: View, Equatable {
                 Text(verbatim: instruction)
                     .font(.system(size: 26, weight: .semibold))
                     .multilineTextAlignment(.center)
-                    .lineLimit(4).minimumScaleFactor(0.8)
-                    .padding(.horizontal, 20)
+                    .lineLimit(5).minimumScaleFactor(0.75)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 34)
             }
             VStack {
                 HStack(spacing: 2) {

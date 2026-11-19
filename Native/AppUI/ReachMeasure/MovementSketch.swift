@@ -7,22 +7,22 @@ struct MovementSketch: View {
     let hand: AffectedHand
     var animated = true
     var compact = false
-    private var turnLabel: String { route == .sagittalArc ? "앞쪽 아래로" : "반대쪽으로" }
+    private var turnLabel: String { route == .sagittalArc ? dynoText("앞쪽 아래로", "Down and forward") : dynoText("반대쪽으로", "Across your body") }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("움직일 순서 · 내 속도로").font(.headline)
+            Text(dynoText("움직일 순서 · 내 속도로", "Movement guide · At your own pace")).font(.headline)
             HStack(spacing: 10) {
-                pose("시작", progress: 0, returning: false, showPath: false)
+                pose(dynoText("시작", "Start"), progress: 0, returning: false, showPath: false)
                 Image(systemName: "arrow.right").foregroundStyle(ReachTheme.accent)
                 pose(turnLabel, progress: 1, returning: false, showPath: true)
                 Image(systemName: "arrow.right").foregroundStyle(ReachTheme.accent)
-                pose("처음 위치로", progress: 0, returning: true, showPath: true)
+                pose(dynoText("처음 위치로", "Return to Start"), progress: 0, returning: true, showPath: true)
             }
-            Text("그림은 순서예요. 편안하게 가능한 만큼 크게 움직이세요.")
+            Text(dynoText("그림은 순서예요. 편안하게 가능한 만큼 크게 움직이세요.", "Follow the steps and move as far as feels comfortable."))
                 .font(.caption).foregroundStyle(ReachTheme.muted)
         }.padding(compact ? 12 : 18).background(ReachTheme.room,in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(hand.title). \(route.instruction) 같은 길로 처음 위치까지 돌아옵니다. 가능한 크기로 움직이세요.")
+        .accessibilityLabel(dynoText("\(hand.title). \(route.instruction) 같은 길로 처음 위치까지 돌아옵니다. 가능한 크기로 움직이세요.", "\(hand.title). \(route.instruction) Return along the same path. Move within a comfortable range."))
     }
     private func pose(_ label: String, progress: Float, returning: Bool, showPath: Bool) -> some View {
         VStack(spacing: 8) {

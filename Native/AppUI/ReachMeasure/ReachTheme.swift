@@ -52,7 +52,7 @@ struct ReachWindowProgress: View {
     let routeIndex: Int
     var body: some View {
         HStack(spacing: 14) {
-            Text("\(hand == .left ? "왼팔" : "오른팔") · \(routeIndex + 1)/3 동작").font(.system(size: 15, weight: .semibold))
+            Text(dynoText("\(hand == .left ? "왼팔" : "오른팔") · \(routeIndex + 1)/3 동작", "\(hand.title) · \(routeIndex + 1) of 3")).font(.system(size: 15, weight: .semibold))
             Spacer()
             ForEach(0..<3) { index in
                 let current = routeIndex
@@ -61,7 +61,7 @@ struct ReachWindowProgress: View {
             }
         }.foregroundStyle(ReachTheme.muted)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(hand == .left ? "왼팔" : "오른팔"), \(routeIndex + 1)번째 동작. 선택한 환측의 세 동작")
+            .accessibilityLabel(dynoText("\(hand == .left ? "왼팔" : "오른팔"), \(routeIndex + 1)번째 동작. 선택한 환측의 세 동작", "\(hand.title), movement \(routeIndex + 1) of 3"))
     }
 }
 

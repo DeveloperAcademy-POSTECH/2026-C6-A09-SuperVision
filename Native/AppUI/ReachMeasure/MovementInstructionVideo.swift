@@ -162,7 +162,7 @@ struct MovementInstructionVideo: View {
                         Image(uiImage: poster).resizable().scaledToFit()
                     } else if playback.posterFailed {
                         fallback
-                    } else { ProgressView("대표 장면을 준비하고 있어요") }
+                    } else { ProgressView(dynoText("대표 장면을 준비하고 있어요", "Preparing the preview")) }
                 } else {
                     ReachInstructionPlayer(player: playback.player)
                 }
@@ -173,24 +173,24 @@ struct MovementInstructionVideo: View {
                 if compact && allowsReplay && !playback.videoFailed {
                     Button { playback.replay(allowStillFrame: allowsReplay) } label: { Image(systemName: "arrow.counterclockwise") }
                         .buttonStyle(.bordered).buttonBorderShape(.circle).disabled(paused)
-                        .accessibilityLabel("영상 다시 보기").padding(10)
+                        .accessibilityLabel(dynoText("영상 다시 보기", "Replay Video")).padding(10)
                 }
             }
             .overlay(alignment: .top) {
                 if compact && playback.videoFailed {
-                    Text("영상 재생 불가 · 위 안내를 보고 진행할 수 있어요")
+                    Text(dynoText("영상 재생 불가 · 위 안내를 보고 진행할 수 있어요", "Video unavailable · Follow the instructions above"))
                         .font(.caption).padding(8).background(.regularMaterial, in: .capsule).padding(8)
                 }
             }
             .clipShape(.rect(cornerRadius: 12))
             .accessibilityIdentifier("reach.media")
-            .accessibilityLabel("\(hand.title) · \(route.title) · \(showsStillFrame ? "대표 정지 장면" : "동작 안내 영상")")
+            .accessibilityLabel("\(hand.title) · \(route.title) · \(showsStillFrame ? dynoText("대표 정지 장면", "Still image") : dynoText("동작 안내 영상", "Movement video"))")
             if !compact {
                 if playback.videoFailed {
-                    Text("영상을 재생하지 못했어요. 동작 안내를 읽고 손을 편하게 두면 자동으로 준비해요.")
+                    Text(dynoText("영상을 재생하지 못했어요. 동작 안내를 읽고 손을 편하게 두면 자동으로 준비해요.", "The video couldn’t play. Read the instructions and rest your hand to get ready automatically."))
                         .font(.caption).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
                 } else if allowsReplay {
-                    Button("영상 다시 보기") { playback.replay(allowStillFrame: allowsReplay) }.font(.callout).disabled(paused)
+                    Button(dynoText("영상 다시 보기", "Replay Video")) { playback.replay(allowStillFrame: allowsReplay) }.font(.callout).disabled(paused)
                 }
             }
 
@@ -205,7 +205,7 @@ struct MovementInstructionVideo: View {
     private var fallback: some View {
         VStack(spacing: 14) {
             Image(systemName: "hand.raised").font(.system(size: 44))
-            Text("동작 안내를 읽고 가능한 범위에서 움직여주세요.").font(.callout).multilineTextAlignment(.center)
+            Text(dynoText("동작 안내를 읽고 가능한 범위에서 움직여주세요.", "Read the instructions and move within a comfortable range.")).font(.callout).multilineTextAlignment(.center)
         }.padding(24)
     }
     private func load() {

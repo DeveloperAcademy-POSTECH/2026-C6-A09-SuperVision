@@ -82,6 +82,7 @@ struct GamePreparationPanel: View {
     while defaults.integer(forKey: "DYNO.Development.phase") != 0 && Date() < deadline {
         try? await Task.sleep(for: .milliseconds(50))
     }
+    GameMovementCapture.shared.stop()
     ReachUnityTransport.configure(right: true, running: false)
     if defaults.integer(forKey: "DYNO.Development.command") == 2 {
         defaults.removeObject(forKey: "DYNO.Development.command")
@@ -92,6 +93,7 @@ struct GamePreparationPanel: View {
 // Sending the ordinary title command in that case races the measurement teardown
 // and can leave the following attempt with tracking disabled.
 @MainActor func cancelPendingDevelopmentGameStart() {
+    GameMovementCapture.shared.stop()
     let defaults = UserDefaults.standard
     if [1, 9, 10, 12, 13, 15].contains(defaults.integer(forKey: "DYNO.Development.command")) {
         defaults.removeObject(forKey: "DYNO.Development.command")
@@ -171,6 +173,7 @@ fileprivate struct DevelopmentGameMenu: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pending = false
     @ObservedObject private var titleReturn = DevelopmentTitleReturn.shared
+    @ObservedObject private var movement = GameMovementCapture.shared
     @AppStorage("DYNO.Personalized.amplification") private var amplification = true
     @AppStorage("DYNO.Personalized.status") private var personalizedStatus = ""
 #if DYNO_DEVELOPMENT_LAUNCHER
@@ -257,7 +260,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     summary: GameResultSummary(completed: game.completed, total: game.total,
                         remainingSeconds: game.remaining, didFinish: game.reason == 3, durationSeconds: game.duration),
                     sourceDescription: (game.simulated ? "모의 입력/종료" : "") + (measuredGame ? (bundledMeasurement ? "내장 측정 테스트 자료" : "") : ((game.simulated ? " · " : "") + (game.duration == 300 ? "개인화 부유섬 테스트" : "내장 양손 개인화 코스"))),
-                    initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: GameMovementCapture.shared.points) {
+                    initialPoints: measuredGame ? GameResultMovement.initial : [], gamePoints: movement.points,
+                    recordedHand: movement.recordingHand) {
                     VStack(spacing: 8) {
                         HStack(spacing: 16) {
                             action("다시하기", "arrow.trianglehead.counterclockwise", 6)
@@ -269,6 +273,7 @@ fileprivate struct DevelopmentGameMenu: View {
                                     guard recovery.beginTransition() else { return }
                                     defer { recovery.endTransition() }
                                     await titleReturn.perform {
+                                        GameMovementCapture.shared.stop()
                                         recovery.gameEnded()
                                         for id in ["development-cue", "development-pause", "development-game-menu"] { dismissWindow(id: id) }
                                         await dismissSpace()

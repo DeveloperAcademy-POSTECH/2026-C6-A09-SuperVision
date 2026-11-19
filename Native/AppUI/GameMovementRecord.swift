@@ -12,8 +12,8 @@ struct GameMovementRecord: Codable, Equatable {
     }
     var id = UUID().uuidString
     var schemaVersion = 1
-    var measurementAttemptID: String
-    var measurementFrameID: String
+    var measurementAttemptID: String?
+    var measurementFrameID: String?
     var hand: String
     var createdAt = ISO8601DateFormatter().string(from: Date())
     var coordinateAlignment = "game-start-horizontal-head-aligned-to-initial-measurement"
@@ -29,10 +29,13 @@ struct GameMovementRecord: Codable, Equatable {
     var scoringPolicy = "holds10-completion50-remainingSeconds1-v2"
     var score = 0
     func validate() throws {
-        guard schemaVersion == 1, UUID(uuidString: id) != nil, UUID(uuidString: measurementAttemptID) != nil,
-              !measurementFrameID.isEmpty, ["left", "right"].contains(hand), units == "m",
+        let measured = schemaVersion == 1 && measurementAttemptID.flatMap(UUID.init(uuidString:)) != nil
+            && !(measurementFrameID ?? "").isEmpty
+        let standalone = schemaVersion == 2 && measurementAttemptID == nil && measurementFrameID == nil
+            && coordinateAlignment == "game-start-horizontal-head"
+        guard measured || standalone, UUID(uuidString: id) != nil, ["left", "right"].contains(hand), units == "m",
               gameWorldFromMeasurement.count == 16, gameWorldFromMeasurement.allSatisfy(\.isFinite),
-              remainingSeconds.isFinite, (0...180).contains(remainingSeconds),
+              remainingSeconds.isFinite, (0...300).contains(remainingSeconds),
               completedHolds >= 0, totalHolds >= completedHolds else { throw CocoaError(.coderInvalidValue) }
         var previous = -Double.infinity
         for sample in samples {
@@ -42,6 +45,65 @@ struct GameMovementRecord: Codable, Equatable {
                   ["wrist", "trackedPalmCenter"].contains(sample.jointMethod) else { throw CocoaError(.coderInvalidValue) }
             previous = sample.sourceTime
         }
+    }
+}
+
+/// Gameplay observations use one frozen head frame and the hand designated by the game.
+/// Game-only records carry no initial measurement identity or comparison layer.
+struct GameMovementSession {
+    let hand: String
+    let measurementAttemptID: String?
+    let measurementFrameID: String?
+    private(set) var phase = -1
+    private(set) var frame: GameMovementCoordinates?
+    private(set) var result: GameMovementRecord?
+    private var accumulator: GameMovementAccumulator?
+
+    init(hand: String, measurementAttemptID: String? = nil, measurementFrameID: String? = nil) {
+        self.hand = hand
+        self.measurementAttemptID = measurementAttemptID
+        self.measurementFrameID = measurementFrameID
+    }
+
+    mutating func enter(phase next: Int) {
+        guard next != phase else { return }
+        if [1, 10].contains(next) { frame = nil; result = nil; accumulator = nil }
+        if next != 3 { accumulator?.interrupt() }
+        phase = next
+    }
+
+    mutating func interrupt() { accumulator?.interrupt() }
+
+    mutating func observe(worldPosition: SIMD3<Float>, head: [Float], sourceTime: Double,
+                          now: Double, method: String) {
+        guard phase == 3, result == nil, ["left", "right"].contains(hand) else { return }
+        guard worldPosition.x.isFinite, worldPosition.y.isFinite, worldPosition.z.isFinite,
+              sourceTime.isFinite, now.isFinite, now >= sourceTime, now-sourceTime < 0.15,
+              ["wrist", "trackedPalmCenter"].contains(method) else { interrupt(); return }
+        if frame == nil { frame = GameMovementCoordinates(head: head) }
+        guard let frame else { return }
+        if accumulator == nil {
+            var record = GameMovementRecord(measurementAttemptID: measurementAttemptID,
+                measurementFrameID: measurementFrameID, hand: hand)
+            if measurementAttemptID == nil && measurementFrameID == nil {
+                record.schemaVersion = 2
+                record.coordinateAlignment = "game-start-horizontal-head"
+                record.assumptions = ["Gameplay observations only; no initial measurement or maximum reachable volume is inferred."]
+            }
+            record.gameWorldFromMeasurement = frame.matrix
+            accumulator = GameMovementAccumulator(record: record)
+        }
+        accumulator?.observe(position: frame.local(worldPosition), sourceTime: sourceTime, now: now, method: method)
+    }
+
+    mutating func finalize(completed: Int, total: Int, remaining: Double, reason: Int,
+                           simulated: Bool, duration: Double) {
+        guard phase == 8, result == nil, var record = accumulator?.record else { return }
+        record.completedHolds = completed; record.totalHolds = total
+        record.remainingSeconds = remaining; record.endReason = reason; record.simulated = simulated
+        record.score = GameResultSummary(completed: completed, total: total, remainingSeconds: remaining,
+            didFinish: reason == 3, durationSeconds: duration).score
+        result = record
     }
 }
 

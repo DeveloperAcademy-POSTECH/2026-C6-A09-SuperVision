@@ -16,9 +16,11 @@ struct DevelopmentLaunchRecovery: ViewModifier {
  var windowID:String
  func body(content:Content)->some View {content}
 }
-@MainActor final class GameMovementCapture {
+@MainActor final class GameMovementCapture: ObservableObject {
  static let shared = GameMovementCapture()
- var points: [GameResultPoint] = []
+ @Published var points: [GameResultPoint] = []
+ var recordingHand: String? = nil
+ func stop() {}
 }
 @main struct CurrentGameResultsReview:App {
  init() {
@@ -48,13 +50,18 @@ struct DevelopmentLaunchRecovery: ViewModifier {
       }
   }
   let d=UserDefaults.standard
+  if ProcessInfo.processInfo.arguments.contains("--game-only") {
+      GameResultMovement.initial = []
+      GameMovementCapture.shared.recordingHand = "left"
+  }
   d.set(8,forKey:"DYNO.Development.phase")
   d.set(3,forKey:"DYNO.Development.reason")
   d.set(60.0,forKey:"DYNO.Development.remaining")
   d.set(12,forKey:"DYNO.Development.completed")
   d.set(12,forKey:"DYNO.Development.total")
   d.set(true,forKey:"DYNO.Development.simulatedEnd")
-  d.set(true,forKey:"DYNO.Development.measuredGame")
+  d.set(!ProcessInfo.processInfo.arguments.contains("--game-only"),forKey:"DYNO.Development.measuredGame")
+
  }
  var body:some Scene {
   WindowGroup {DevelopmentGameMenuWindow().preferredColorScheme(.dark)}

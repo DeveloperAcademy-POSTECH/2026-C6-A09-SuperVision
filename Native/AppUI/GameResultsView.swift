@@ -11,6 +11,7 @@ struct GameResultsView<Actions: View>: View {
     let sourceDescription: String
     let initialPoints: [GameResultPoint]
     let gamePoints: [GameResultPoint]
+    var recordedHand: String? = nil
     @ViewBuilder let actions: () -> Actions
     @State private var angle = 0.35
     @State private var elevation = 0.35
@@ -39,8 +40,11 @@ struct GameResultsView<Actions: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("나의 움직임 기록").font(.headline)
                     HStack(spacing: 18) {
-                        Label("초기 측정", systemImage: "diamond").foregroundStyle(.purple)
-                        Label("게임 중 손 위치", systemImage: "circle.fill").foregroundStyle(.cyan)
+                        if !initialPoints.isEmpty {
+                            Label("초기 측정", systemImage: "diamond").foregroundStyle(.purple)
+                        }
+                        Label(recordedHand == "left" ? "게임 중 왼손 위치" : recordedHand == "right" ? "게임 중 오른손 위치" : "게임 중 손 위치",
+                              systemImage: "circle.fill").foregroundStyle(.cyan)
                     }.font(.caption)
                     GameMovementPlot(initial: initialPoints, gameplay: gamePoints, angle: $angle, elevation: $elevation)
                         .frame(maxWidth: .infinity).frame(height: 310)
@@ -149,7 +153,7 @@ struct GameMovementPlot: View {
         }.onEnded { _ in dragOrigin = nil })
         .overlay {
             if !initial.contains(where: \.isFinite) && !gameplay.contains(where: \.isFinite) {
-                ContentUnavailableView("움직임 기록 없음", systemImage: "figure.climbing", description: Text("측정 기록이 연결되면 이곳에서 확인할 수 있어요"))
+                ContentUnavailableView("움직임 기록 없음", systemImage: "figure.climbing", description: Text("이번 게임에서 유효한 손 위치를 기록하지 못했어요"))
             }
         }
         .accessibilityLabel("3차원 움직임 범위. 빈 마름모는 초기 측정, 채운 원은 게임 중 손 위치. 초기 측정 \(initial.filter(\.isFinite).count)개, 게임 중 손 위치 \(gameplay.filter(\.isFinite).count)개 관측점")

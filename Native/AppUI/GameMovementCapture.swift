@@ -1,76 +1,87 @@
 import Foundation
+import Combine
 import QuartzCore
 import simd
 import UnityFramework
 
-/// Reuses the existing bilateral sensor packets. Never starts a second tracking provider.
-@MainActor final class GameMovementCapture {
+/// Reuses existing real-hand sensor packets; recording never drives the game or amplification.
+@MainActor final class GameMovementCapture: ObservableObject {
     static let shared = GameMovementCapture()
     private var task: Task<Void, Never>?
-    private var accumulator: GameMovementAccumulator?
     private var selected: ReachWorkspaceResult?
-    private var gameFrame: GameMovementCoordinates?
+    private var session: GameMovementSession?
     private var phase = -1
-    private var finalizedID: String?
-    private(set) var result: GameMovementRecord?
-    private(set) var points: [GameResultPoint] = []
+    private var titleSince: Double?
+    @Published private(set) var result: GameMovementRecord?
+    @Published private(set) var points: [GameResultPoint] = []
+    @Published private(set) var recordingHand: String?
 
     func begin(result: ReachWorkspaceResult?) {
-        task?.cancel(); selected = result; accumulator = nil; gameFrame = nil
-        phase = -1; points = []; self.result = nil; finalizedID = nil
-        guard result != nil else { return }
+        stop()
+        selected = result; session = nil; phase = -1; titleSince = nil
+        points = []; self.result = nil; recordingHand = nil
+        UserDefaults.standard.removeObject(forKey: "DYNO.Development.movementHand")
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.tick()
-                try? await Task.sleep(for: .milliseconds(50))
+                do { try await Task.sleep(for: .milliseconds(50)) }
+                catch { return }
             }
         }
     }
+
+    func stop() { task?.cancel(); task = nil }
+
     private func tick() {
-        guard let selected, let initialFrame = selected.frame else { return }
-        let defaults = UserDefaults.standard
-        let next = defaults.integer(forKey: "DYNO.Development.phase")
-        if next == 0 && phase > 0 { task?.cancel(); task = nil; return }
+        let d = UserDefaults.standard
+        let next = d.integer(forKey: "DYNO.Development.phase")
+        if next == 0 && phase > 0 { titleSince = CACurrentMediaTime() }
+        if next != 0 { titleSince = nil }
+        if let titleSince, CACurrentMediaTime()-titleSince >= 1 { stop(); return }
         if next != phase {
             if [1, 10].contains(next) {
-                accumulator = nil; gameFrame = nil; points = []; result = nil; finalizedID = nil
+                session = nil; points = []; result = nil; recordingHand = nil
             }
-            if next != 3 { accumulator?.interrupt() }
+            session?.enter(phase: next)
             phase = next
         }
-        if next == 8 { finalizeIfNeeded(); return }
+        // A retry briefly passes through Title. Keep the recorder alive until explicit
+        // title cleanup, so replay does not lose capture or reuse the previous record.
+        if next == 8 {
+            session?.finalize(completed: d.integer(forKey: "DYNO.Development.completed"),
+                total: d.integer(forKey: "DYNO.Development.total"),
+                remaining: d.double(forKey: "DYNO.Development.remaining"),
+                reason: d.integer(forKey: "DYNO.Development.reason"),
+                simulated: d.bool(forKey: "DYNO.Development.simulatedEnd"),
+                duration: d.object(forKey: "DYNO.Development.duration") == nil ? 180 : d.double(forKey: "DYNO.Development.duration"))
+            if let finished = session?.result, result?.id != finished.id {
+                result = finished
+                points = finished.samples.map { GameResultPoint(x: Double($0.position[0]), y: Double($0.position[1]), z: Double($0.position[2])) }
+            }
+            return
+        }
         guard next == 3 else { return }
+        if session == nil {
+            let hand: AffectedHand
+            if let selected { hand = selected.measuredHand }
+            else {
+                guard let index = d.object(forKey: "DYNO.Development.movementHand") as? Int,
+                      index == 0 || index == 1 else { return }
+                hand = index == 0 ? .left : .right
+            }
+            recordingHand = hand.rawValue
+            session = GameMovementSession(hand: hand.rawValue, measurementAttemptID: selected?.attemptID,
+                measurementFrameID: selected?.frame?.id)
+            session?.enter(phase: next)
+        }
+        guard let name = recordingHand, let hand = AffectedHand(rawValue: name) else { return }
         let now = CACurrentMediaTime(), (data, received) = ReachUnityTransport.readSensors()
         guard let sensor = try? JSONDecoder().decode(UnitySensorFrame.self, from: data),
               sensor.immersiveReady, sensor.headValid, unityMatrix(sensor.head) != nil,
-              let observation = HandTrackingService.observations(frame: sensor, received: received, now: now)[selected.measuredHand],
+              let observation = HandTrackingService.observations(frame: sensor, received: received, now: now)[hand],
               observation.isValid(now: now, maximumAge: 0.15), let palm = observation.position,
-              let sourceTime = observation.time else { accumulator?.interrupt(); return }
-        if gameFrame == nil {
-            guard let frame = GameMovementCoordinates(head: sensor.head) else { return }
-            gameFrame = frame
-            var record = GameMovementRecord(measurementAttemptID: selected.attemptID, measurementFrameID: initialFrame.id,
-                                            hand: selected.measuredHand.rawValue)
-            record.gameWorldFromMeasurement = frame.matrix
-            accumulator = GameMovementAccumulator(record: record)
-        }
-        guard let frame = gameFrame else { return }
-        let p = frame.local(palm)
-        accumulator?.observe(position: p, sourceTime: sourceTime, now: now, method: observation.tracking.positionSource ?? "trackedPalmCenter")
-    }
-    private func finalizeIfNeeded() {
-        guard var record = accumulator?.record, finalizedID != record.id else { return }
-        let d = UserDefaults.standard
-        record.completedHolds = d.integer(forKey: "DYNO.Development.completed")
-        record.totalHolds = d.integer(forKey: "DYNO.Development.total")
-        record.remainingSeconds = d.double(forKey: "DYNO.Development.remaining")
-        record.endReason = d.integer(forKey: "DYNO.Development.reason")
-        record.simulated = d.bool(forKey: "DYNO.Development.simulatedEnd")
-        record.score = GameResultSummary(completed: record.completedHolds, total: record.totalHolds, remainingSeconds: record.remainingSeconds, didFinish: record.endReason == 3,
-            durationSeconds: d.object(forKey: "DYNO.Development.duration") == nil ? 180 : d.double(forKey: "DYNO.Development.duration")).score
-        points = record.samples.map { GameResultPoint(x: Double($0.position[0]), y: Double($0.position[1]), z: Double($0.position[2])) }
-        result = record
-        finalizedID = record.id
-
+              let sourceTime = observation.time else { session?.interrupt(); return }
+        session?.observe(worldPosition: palm, head: sensor.head, sourceTime: sourceTime, now: now,
+            method: observation.tracking.positionSource ?? "trackedPalmCenter")
     }
 }

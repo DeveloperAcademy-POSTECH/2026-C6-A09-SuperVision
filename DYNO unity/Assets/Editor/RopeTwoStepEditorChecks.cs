@@ -40,17 +40,22 @@ public static class RopeTwoStepEditorChecks {
             }
             if(rope.GrippedHand!=0||rope.Climbed!=count-2||Mathf.Abs(rope.Ascent-partial)>.00001f)throw new Exception("Long stroke progress not applied");
             // Hand off to the newly grabbable top piece, then enter the next course.
-            rope.ResetGrip();
+            var supportingHand = hand;
             var main=new GameObject("main").transform;main.SetParent(destination,false);
             Set("mainFrame",main);
             Set("<MainRun>k__BackingField",main.gameObject.AddComponent<ExperimentalClimbRun>());
             var top=(Vector3)typeof(DemoRopeTraverse).GetMethod("KnotPoint",flags).Invoke(rope,new object[]{count+1});
             hand.sourceTime+=.02;hand.contact=top;
-            rope.Step(default,hand,hand.sourceTime,.02f);
+            supportingHand.sourceTime = hand.sourceTime;
+            rope.Step(supportingHand,hand,hand.sourceTime,.02f);
             if(rope.GrippedHand!=1||Mathf.Abs(rope.Ascent-partial)>.00001f)throw new Exception("Top acquisition failed or moved scenery");
             for(int i=0;i<20;i++) {
                 hand.sourceTime+=.02;hand.wrist+=Vector3.down*.02f;hand.contact=rope.ActiveKnot+Vector3.down*.02f;
-                rope.Step(default,hand,hand.sourceTime,.02f);
+                supportingHand.sourceTime = hand.sourceTime;
+                supportingHand.contact += Vector3.down*.02f;
+                rope.Step(supportingHand,hand,hand.sourceTime,.02f);
+                if(i<19 && (rope.GrippedHand!=1 || Mathf.Abs(rope.Ascent-partial-(i+1)*.02f)>.00001f))
+                    throw new Exception("Lower hand interrupted upper hand pull");
             }
             if(rope.Phase!=DemoRopeTraverse.Stage.Main||rope.GrippedHand>=0||Mathf.Abs(rope.Ascent-total)>.00001f||Mathf.Abs(scenery.localPosition.y+total)>.00001f||main.parent!=root.transform)
                 throw new Exception("Top pull did not finish at the existing next-course position");

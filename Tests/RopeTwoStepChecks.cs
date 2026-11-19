@@ -61,7 +61,31 @@ class RopeTwoStepChecks {
         }
         Console.WriteLine("ROPE_TOP_PASS both hands/full segment, no early skip or acquisition travel, partial regrab, side rejection, completion clamp");
     }
+    static void HandoffChecks(){
+        foreach (int first in new[]{0,1}) {
+            var r = new Run();
+            r.Stroke(first,0,5);
+            float before = r.Motor.Ascent;
+            var lower = new ClimbHandFrame {tracked=true,wrist=r.Wrist,contact=r.Point(0)};
+            var upper = new ClimbHandFrame {tracked=true,wrist=Vector3.up*.4f};
+            for (int step=0;step<4;step++) {
+                r.Time+=.02;
+                lower.sourceTime=upper.sourceTime=r.Time;
+                upper.contact=r.Point(step==0 ? 0 : 1);
+                if (step==1) upper.sourceTime-=.2;
+                if (step==3) {
+                    upper.wrist+=Vector3.down*.02f;
+                    upper.contact+=Vector3.down*.02f;
+                }
+                r.Motor.Step(first==0 ? lower : upper,first==0 ? upper : lower,r.Time,r.Point);
+                Check(r.Motor.Hand==(step<2 ? first : 1-first),"same knot, stale hand or lower hand stole grip");
+                Check(Math.Abs(r.Motor.Ascent-before-(step==3 ? .02f : 0))<.00001f,"handoff changed pull distance");
+            }
+        }
+        Console.WriteLine("ROPE_HANDOFF_PASS both directions, same knot, stale hand, no acquisition travel, held lower hand");
+    }
     public static void Main(){
+        HandoffChecks();
         TopChecks();
         BottomChecks();
         foreach(int target in new[]{0,1}){

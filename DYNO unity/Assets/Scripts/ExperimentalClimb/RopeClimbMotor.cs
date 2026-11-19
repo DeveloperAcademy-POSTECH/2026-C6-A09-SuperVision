@@ -49,6 +49,42 @@ namespace SuperVision.ExperimentalClimb
             return (Climbed==0 && Vector3.Distance(f.contact,EndContact(count,f.contact,point))<=.14f) ||
                 (Climbed>=count-2 && Vector3.Distance(f.contact,EndContact(count+1,f.contact,point))<=.14f);
         }
+        // In climbing order the bottom end precedes knot zero and the top follows the last knot.
+        int RopeOrder(int target) => target == count ? -1 : target;
+        bool TryAcquire(int hand, ClimbHandFrame frame, double now, Func<int,Vector3> point)
+        {
+            if (hand == LastHand || !Fresh(frame, now)) return false;
+            int minimumOrder = Hand < 0 ? -1 : RopeOrder(Target) + 1;
+            int nearest = -1;
+            float distance = .085f;
+            Vector3 offset = Vector3.zero;
+
+            for (int target = Climbed; target < count + 2; target++)
+            {
+                if (RopeOrder(target) < minimumOrder) continue;
+                if (target < count && target > Climbed + 1) continue;
+                if (target == count && Climbed != 0) continue;
+                if (target == count + 1 && Climbed < count - 2) continue;
+
+                var anchor = Anchor(target, point);
+                var touch = target < count ? anchor : EndContact(target, frame.contact, point);
+                float separation = Vector3.Distance(frame.contact, touch);
+                if (separation > distance) continue;
+                nearest = target;
+                distance = separation;
+                offset = touch - anchor;
+            }
+            if (nearest < 0) return false;
+
+            Hand = hand;
+            Target = nearest;
+            contactOffset = offset;
+            wrist = frame.wrist;
+            sampleTime = frame.sourceTime;
+            strokeStart = Ascent;
+            strokeWristY = wrist.y;
+            return true;
+        }
         public void Step(ClimbHandFrame left,ClimbHandFrame right,double now,Func<int,Vector3> point)
         {
             if(Complete)return;
@@ -60,32 +96,15 @@ namespace SuperVision.ExperimentalClimb
                     if(now-releasedSince>=.25)LastHand=-1;
                 }
                 else releasedSince=-1;
-                for(int h=0;h<2;h++)
-                {
-                    var f=h==0?left:right;
-                    if(h==LastHand||!Fresh(f,now))continue;
-                    int nearest=-1;float distance=.085f;
-                    for(int i=Climbed;i<Math.Min(count,Climbed+2);i++)
-                    {
-                        float d=Vector3.Distance(f.contact,point(i));
-                        if(d<=distance){distance=d;nearest=i;}
-                    }
-                    contactOffset=Vector3.zero;
-                    for(int endTarget=count;endTarget<=count+1;endTarget++) {
-                        if(endTarget==count ? Climbed!=0 : Climbed<count-2)continue;
-                        var endContact=EndContact(endTarget,f.contact,point);
-                        float d=Vector3.Distance(f.contact,endContact);
-                        if(d<=distance) {
-                            nearest=endTarget;distance=d;
-                            contactOffset=endContact-Anchor(endTarget,point);
-                        }
-                    }
-                    if(nearest<0)continue;
-                    Hand=h;Target=nearest;wrist=f.wrist;sampleTime=f.sourceTime;strokeStart=Ascent;strokeWristY=f.wrist.y;
-                    break;
-                }
-                return; // Acquisition never earns travel.
+                if (!TryAcquire(0, left, now, point))
+                    TryAcquire(1, right, now, point);
+                return;
             }
+
+            int other = 1 - Hand;
+            if (TryAcquire(other, other == 0 ? left : right, now, point))
+                return;
+
             var hand=Hand==0?left:right;
             if(!Fresh(hand,now)){Release();return;}
             if(hand.sourceTime==sampleTime)return;

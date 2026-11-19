@@ -223,7 +223,6 @@ fileprivate struct DevelopmentGameMenu: View {
                     action("처음부터", "arrow.trianglehead.counterclockwise", 6)
                     action("그만하기", "stop.fill", 5)
                     Divider().padding(.vertical, 16)
-                    Toggle("플레이어 발판 표시", isOn: $playerFootplateVisible)
                     if personalized {
 #if DYNO_DEVELOPMENT_LAUNCHER
                         if syntheticExample { Text("더미 데이터 테스트 중").font(.caption).foregroundStyle(.orange) }
@@ -236,6 +235,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     }
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
+                    Toggle("플레이어 발판 표시", isOn: $playerFootplateVisible)
+                        .padding(.top, 12)
 #if DEBUG
                     DisclosureGroup("환경 성능 비교") {
                         Toggle("잔디 끄기", isOn: $hideGrass)

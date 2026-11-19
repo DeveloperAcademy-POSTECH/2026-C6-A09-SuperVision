@@ -135,7 +135,7 @@ private struct GameSpaceReadiness {
             } else if opening || preparingGame {
                 GamePreparationPanel(
                     message: opening ? (launchProgress.isEmpty ? dynoText("게임 공간을 열고 있어요", "Opening the game space") : launchProgress) :
-                        (preparationStatus.isEmpty ? dynoText("클라이밍 환경을 준비하고 있어요.", "Preparing the climb") : preparationStatus),
+                        (preparationStatus.isEmpty ? dynoText("클라이밍 환경을 준비하고 있어요.", "Preparing the climb") : DynoLanguage.status(preparationStatus)),
                     detail: dynoText("한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다.", "Show one hand. We’ll check your palm and finger joints before starting.")
                 )
                 // Match the development title's default glass, rather than the
@@ -427,7 +427,7 @@ private struct GameSpaceReadiness {
                     let status = defaults.string(forKey: "DYNO.Personalized.status")?
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     if let status, !status.isEmpty {
-                        preparationFailure = dynoText("클라이밍 환경 준비가 중단됐어요.\n\(status)", "Climb setup was interrupted.\n\(status)")
+                        preparationFailure = dynoText("클라이밍 환경 준비가 중단됐어요.\n\(status)", "Climb setup was interrupted.\n\(DynoLanguage.status(status))")
                     } else {
                         preparationFailure = dynoText("클라이밍 환경 준비가 중단됐어요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시도해 주세요.", "Climb setup was interrupted. Look ahead, slowly look around, and try again.")
                     }

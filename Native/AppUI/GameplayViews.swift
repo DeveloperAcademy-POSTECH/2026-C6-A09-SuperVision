@@ -232,7 +232,7 @@ fileprivate struct DevelopmentGameMenu: View {
 #endif
                         if !amplificationDisabledByTitle {
                             Toggle(dynoText("움직임 증폭", "Movement Amplification"), isOn: $amplification)
-                            Text(personalizedStatus).font(.caption).foregroundStyle(.secondary)
+                            Text(DynoLanguage.status(personalizedStatus)).font(.caption).foregroundStyle(.secondary)
                         }
                         Text(dynoText("보라색 A·B는 도전 홀드입니다. L·R은 권장 손이며, B를 잡으면 다음 구간으로 진행합니다.", "Purple A and B are challenge holds. L and R show the suggested hand. Grab B to continue.")).font(.caption).foregroundStyle(.secondary)
                     }

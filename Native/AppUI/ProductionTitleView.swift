@@ -611,7 +611,7 @@ struct ProductionTitleView: View {
             } else {
                 GamePreparationPanel(
                     message: openingGame ? (launchProgress.isEmpty ? dynoText("게임 공간을 열고 있어요", "Opening the game space") : launchProgress) :
-                        (preparingGame ? (preparationStatus.isEmpty ? dynoText("클라이밍 환경을 준비하고 있어요.", "Preparing the climb") : preparationStatus) : dynoText("권한을 확인하고 있어요", "Checking permissions")),
+                        (preparingGame ? (preparationStatus.isEmpty ? dynoText("클라이밍 환경을 준비하고 있어요.", "Preparing the climb") : DynoLanguage.status(preparationStatus)) : dynoText("권한을 확인하고 있어요", "Checking permissions")),
                     detail: openingGame || preparingGame ? dynoText("한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다.", "Show one hand. We’ll check your palm and finger joints before starting.") : nil
                 )
                 .glassBackgroundEffect()

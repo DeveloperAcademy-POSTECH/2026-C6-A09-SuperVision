@@ -284,15 +284,28 @@ struct ProductionTitleView: View {
     }
 
     private func languageButton(_ title: String, code: String) -> some View {
-        Button {
+        let isSelected = language == code
+
+        return Button {
             AppAudio.shared.playButton()
             language = code
         } label: {
-            Text(title).frame(minWidth: 96, minHeight: 32)
+            HStack(spacing: 8) {
+                Text(title)
+                Image(systemName: "checkmark")
+                    .foregroundStyle(brandAccent)
+                    .opacity(isSelected ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .frame(minWidth: 104, minHeight: 48)
+            .padding(.horizontal, 16)
+            .contentShape(.interaction, Capsule())
         }
-        .buttonStyle(.bordered)
-        .tint(language == code ? brandAccent : .white)
-        .accessibilityAddTraits(language == code ? .isSelected : [])
+        .buttonStyle(.plain)
+        .glassBackgroundEffect(in: .capsule)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var demoMenu: some View {

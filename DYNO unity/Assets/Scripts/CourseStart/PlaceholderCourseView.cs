@@ -37,6 +37,19 @@ namespace SuperVision.CourseStart
         [Tooltip("Move the visual footplate backward along the captured course heading (metres).")]
         public float userFootplateBackOffset=.15f;
         UserFootplate userFootplate;
+        bool showFootplate = true;
+
+        public void SetFootplatePreference(bool visible)
+        {
+            if (showFootplate == visible) return;
+            showFootplate = visible;
+            RefreshFootplateVisibility();
+        }
+
+        void RefreshFootplateVisibility()
+        {
+            if (userFootplate != null) userFootplate.SetVisible(showFootplate && floorReveal > .001f);
+        }
         public ClimbBackdropView Backdrop { get; private set; }
         [Tooltip("Designer-authored forest scene loaded additively for each climbing course.")]
         public string environmentSceneName = ForestEnvironmentScene.Name;
@@ -257,7 +270,7 @@ namespace SuperVision.CourseStart
         public void SetFloorReveal(float value)
         {
             floorReveal = Mathf.Clamp01(value);
-            if(userFootplate!=null)userFootplate.SetVisible(floorReveal>.001f);
+            RefreshFootplateVisibility();
             forestEnvironment?.SetFloorReveal(floorReveal);
         }
 

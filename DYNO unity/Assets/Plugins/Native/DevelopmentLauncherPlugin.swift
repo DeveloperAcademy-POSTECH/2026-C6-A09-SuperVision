@@ -288,6 +288,11 @@ public func developmentCheckpointTutorialCompleted() -> Int32 {
     UserDefaults.standard.bool(forKey: "DYNO.Development.checkpointTutorialCompleted") ? 1 : 0
 }
 
+@_cdecl("RC_PlayerFootplateVisible")
+public func playerFootplateVisible() -> Int32 {
+    (UserDefaults.standard.object(forKey: "DYNO.playerFootplateVisible") as? Bool ?? true) ? 1 : 0
+}
+
 @_cdecl("RC_DevelopmentVolume")
 public func developmentVolume(_ channel: Int32) -> Float {
     let key = channel == 0 ? "DYNO.Development.musicVolume" : "DYNO.Development.effectsVolume"

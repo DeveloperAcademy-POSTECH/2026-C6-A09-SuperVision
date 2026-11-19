@@ -190,6 +190,7 @@ fileprivate struct DevelopmentGameMenu: View {
     @AppStorage("DYNO.Development.measuredGame") private var measuredGame = false
     @AppStorage("DYNO.Development.bundledMeasurement") private var bundledMeasurement = false
     private var personalized: Bool { !measuredGame && Bundle.main.object(forInfoDictionaryKey: "PersonalizedCourseExperiment") as? Bool == true }
+    @AppStorage("DYNO.playerFootplateVisible") private var playerFootplateVisible = true
     @AppStorage("DYNO.Development.musicVolume") private var music = 0.7
     @AppStorage("DYNO.Development.effectsVolume") private var effects = 0.8
 #if DEBUG
@@ -237,6 +238,8 @@ fileprivate struct DevelopmentGameMenu: View {
                     }
                     volume("배경음", value: $music)
                     volume("효과음", value: $effects)
+                    Toggle("플레이어 발판 표시", isOn: $playerFootplateVisible)
+                        .padding(.top, 12)
 #if DEBUG
                     DisclosureGroup("환경 성능 비교") {
                         Toggle("잔디 끄기", isOn: $hideGrass)

@@ -24,11 +24,11 @@ private enum DemoCourseProfile: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .petite: return "140 ~ 150 cm"
-        case .short: return "150 ~ 160 cm"
-        case .medium: return "160 ~ 170 cm"
-        case .tall: return "170 ~ 180 cm"
-        case .extraTall: return "180 ~ 190 cm"
+        case .petite: return dynoText("140 ~ 150 cm", "140–150 cm  (4′7″–4′11″)")
+        case .short: return dynoText("150 ~ 160 cm", "150–160 cm  (4′11″–5′3″)")
+        case .medium: return dynoText("160 ~ 170 cm", "160–170 cm  (5′3″–5′7″)")
+        case .tall: return dynoText("170 ~ 180 cm", "170–180 cm  (5′7″–5′11″)")
+        case .extraTall: return dynoText("180 ~ 190 cm", "180–190 cm  (5′11″–6′3″)")
         }
     }
 
@@ -518,6 +518,8 @@ struct ProductionTitleView: View {
                         selectedProfile = profile
                     } label: {
                         Text(profile.title)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(selectedProfile == profile ? brandAccent : .primary)
                             .frame(maxWidth: .infinity)

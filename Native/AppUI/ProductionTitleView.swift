@@ -82,6 +82,7 @@ struct ProductionTitleView: View {
     private let measurementStore = ReachWorkspaceStore()
 
     @State private var panel: Panel = .title
+    @State private var languageMenuOpen = false
     @State private var selectedProfile: DemoCourseProfile?
     @State private var pendingAction: PendingAction?
     @State private var authorizing = false
@@ -573,16 +574,48 @@ struct ProductionTitleView: View {
             panelHeader(DynoLanguage.localized("설정"))
                 .padding(.bottom, 16)
             if DYNOAppCapabilities.isAppStore {
-                VStack(alignment: .leading, spacing: 8) {
+                HStack {
                     Text(DynoLanguage.localized("언어")).font(.headline)
-                    Picker(DynoLanguage.localized("언어"), selection: $language) {
-                        Text(DynoLanguage.localized("시스템 기본")).tag("system")
-                        Text(verbatim: "English").tag("en")
-                        Text(verbatim: "한국어").tag("ko")
+                    Spacer()
+                    Button {
+                        languageMenuOpen.toggle()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(verbatim: languageName(language))
+                            Image(systemName: "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .accessibilityHidden(true)
+                        }
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(DynoLanguage.localized("언어"))
+                    .accessibilityValue(languageName(language))
                     .accessibilityIdentifier("settings.language")
+                    .popover(isPresented: $languageMenuOpen, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                        VStack(spacing: 4) {
+                            ForEach(["system", "en", "ko"], id: \.self) { code in
+                                Button {
+                                    language = code
+                                    languageMenuOpen = false
+                                } label: {
+                                    HStack {
+                                        Text(verbatim: languageName(code))
+                                        Spacer()
+                                        Image(systemName: "checkmark")
+                                            .opacity(language == code ? 1 : 0)
+                                            .accessibilityHidden(true)
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityAddTraits(language == code ? .isSelected : [])
+                                .accessibilityIdentifier("settings.language." + code)
+                            }
+                        }
+                        .padding(12)
+                        .frame(minWidth: 220)
+                    }
                 }
             }
             settingSlider(DynoLanguage.localized("배경음"), value: $musicVolume)
@@ -598,6 +631,14 @@ struct ProductionTitleView: View {
         .padding(32)
         .frame(width: 610)
         .glassBackgroundEffect()
+    }
+
+    private func languageName(_ code: String) -> String {
+        switch code {
+        case "en": "English"
+        case "ko": "한국어"
+        default: DynoLanguage.localized("시스템 기본")
+        }
     }
 
     private func panelHeader(_ title: String) -> some View {

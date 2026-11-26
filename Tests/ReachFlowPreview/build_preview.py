@@ -88,6 +88,8 @@ def main():
     for name in ['ReachWelcome','ReachPalmCheck','ReachRecognizeLeft','ReachRecognizeRight','ReachBallGlow']:
         assert any(row.get('Name')==name and row.get('SizeOnDisk',0)>0 for row in compiled_assets),name
     shutil.copytree(repo/'Native/Assets/ReachInstructionVideos',app/'ReachInstructionVideos')
+    if not args.ref:
+        run(['xcrun', 'xcstringstool', 'compile', str(repo/'Native/Assets/Interface.xcstrings'), '--output-directory', str(app)])
     run(['codesign','--force','--sign','-',str(app)])
     (output/'source-manifest.json').write_text(json.dumps({'gitSourceRef':resolved,'assetsFromWorkingTree':True,'assetSHA256':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['Native/Assets/ReachMeasure.xcassets','Native/Assets/ReachInstructionVideos'] for p in (repo/base).rglob('*') if p.is_file()},'validatedAssetColors':validated_colors,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'nativeSpatial':args.native_spatial,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','tick access','clock initializer','opt-in autoplay through original ContentView.start(demo:true)','read-only geometry probes in temporary QA sources']},indent=2))
     print('QA app:',app)

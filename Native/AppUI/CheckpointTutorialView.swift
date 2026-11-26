@@ -44,7 +44,7 @@ struct TitleTutorialView: View {
     var body: some View {
         CheckpointTutorialCard(page: $page, pages: CheckpointTutorialPage.all,
                                onDismiss: { AppAudio.shared.playButton(); onDismiss() },
-                               completionTitle: dynoText("닫기", "Close"))
+                               completionTitle: DynoLanguage.localized("닫기"))
             .frame(width: 750, height: 700)
     }
 }
@@ -56,16 +56,16 @@ struct CheckpointTutorialPage: Identifiable {
 
     var artworkDescription: String {
         switch id {
-        case 0: dynoText("손목 위에 남은 시간과 일시정지 버튼이 표시됩니다.", "Your wrist shows the time left and a pause button.")
-        case 1: dynoText("반대 손으로 타이머 옆 일시정지 버튼을 핀치하는 모습입니다.", "Pinch the pause button next to the timer with your other hand.")
-        default: dynoText("별 아이템은 10점을, 시계 아이템은 10초를 더합니다.", "Stars add 10 points. Clocks add 10 seconds.")
+        case 0: DynoLanguage.localized("손목 위에 남은 시간과 일시정지 버튼이 표시됩니다.")
+        case 1: DynoLanguage.localized("반대 손으로 타이머 옆 일시정지 버튼을 핀치하는 모습입니다.")
+        default: DynoLanguage.localized("별 아이템은 10점을, 시계 아이템은 10초를 더합니다.")
         }
     }
 
     static var all: [Self] { [
-        Self(id: 0, message: dynoText("어느 손이든 시계를 보듯 손목을 바라보면,\n남은 시간을 확인할 수 있어요.", "Look at either wrist to see how much time is left."), artwork: "CheckpointTutorialTimer"),
-        Self(id: 1, message: dynoText("타이머 옆의 일시정지 버튼을\n핀치하면 게임을 잠시 멈출 수 있어요.", "Pinch the button beside the timer to pause."), artwork: "CheckpointTutorialPinch"),
-        Self(id: 2, message: dynoText("체크포인트에 도착했어요.\n편한 속도로 다음 구간을 이어가 보세요.", "You reached a checkpoint.\nTake the next section at your own pace."), artwork: "CheckpointTutorialSummit")
+        Self(id: 0, message: DynoLanguage.localized("어느 손이든 시계를 보듯 손목을 바라보면,\n남은 시간을 확인할 수 있어요."), artwork: "CheckpointTutorialTimer"),
+        Self(id: 1, message: DynoLanguage.localized("타이머 옆의 일시정지 버튼을\n핀치하면 게임을 잠시 멈출 수 있어요."), artwork: "CheckpointTutorialPinch"),
+        Self(id: 2, message: DynoLanguage.localized("체크포인트에 도착했어요.\n편한 속도로 다음 구간을 이어가 보세요."), artwork: "CheckpointTutorialSummit")
     ] }
 }
 
@@ -76,7 +76,7 @@ struct CheckpointTutorialCard: View {
     @Binding var page: Int
     let pages: [CheckpointTutorialPage]
     let onDismiss: () -> Void
-    var completionTitle = dynoText("등반 시작하기", "Start climbing")
+    var completionTitle = DynoLanguage.localized("등반 시작하기")
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,7 +102,7 @@ struct CheckpointTutorialCard: View {
             .frame(minWidth: 60, minHeight: 60, alignment: .bottom)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(dynoText("튜토리얼 페이지", "Tutorial page"))
+            .accessibilityLabel(DynoLanguage.localized("튜토리얼 페이지"))
             .accessibilityValue("\(page + 1) / \(pages.count)")
             .accessibilityIdentifier("tutorial.pageIndicator")
             .accessibilityAdjustableAction { direction in
@@ -115,7 +115,7 @@ struct CheckpointTutorialCard: View {
             .frame(height: 8, alignment: .bottom)
 
             Button(action: page == pages.count - 1 ? onDismiss : showLastPage) {
-                Text(page == pages.count - 1 ? completionTitle : dynoText("건너뛰기", "Skip"))
+                Text(page == pages.count - 1 ? completionTitle : DynoLanguage.localized("건너뛰기"))
                     .font(.title3)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
@@ -124,7 +124,7 @@ struct CheckpointTutorialCard: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .accessibilityIdentifier("tutorial.continue")
-            .accessibilityHint(page == pages.count - 1 ? dynoText("튜토리얼을 닫습니다", "Closes the tutorial") : dynoText("마지막 안내로 이동합니다", "Goes to the last page"))
+            .accessibilityHint(page == pages.count - 1 ? DynoLanguage.localized("튜토리얼을 닫습니다") : DynoLanguage.localized("마지막 안내로 이동합니다"))
             .padding(.top, 18)
         }
         .foregroundStyle(.white)
@@ -197,7 +197,7 @@ struct CheckpointTutorialCard: View {
             // The original SVG contains outlined lettering. Repeat its reward
             // information as scalable text only at accessibility text sizes.
             if typeSize.isAccessibilitySize && item.id == 2 {
-                Text(dynoText("별 +10점 · 시계 +10초", "Star +10 points · Clock +10 sec"))
+                Text(DynoLanguage.localized("별 +10점 · 시계 +10초"))
                     .font(.body)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

@@ -6,11 +6,11 @@ struct EnvironmentFeedback: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !session.blockedRoutes.isEmpty {
-                Label(dynoText("손 주변 물건을 치워주세요", "Clear objects away from your hand"), systemImage: "exclamationmark.triangle")
+                Label(DynoLanguage.localized("손 주변 물건을 치워주세요"), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(ReachTheme.amber)
             } else {
                 ProgressView(value: session.scanProgress).tint(ReachTheme.accent)
-                Text(session.environmentHasObservation ? dynoText("주변 공간 확인 중", "Checking your surroundings") : dynoText("바닥과 주변을 천천히 둘러보세요", "Slowly look around and down at the floor"))
+                Text(session.environmentHasObservation ? DynoLanguage.localized("주변 공간 확인 중") : DynoLanguage.localized("바닥과 주변을 천천히 둘러보세요"))
             }
         }
     }

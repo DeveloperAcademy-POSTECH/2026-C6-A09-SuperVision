@@ -70,7 +70,7 @@ final class ReachSession {
     }
     var movementTrackingHint: String? {
         guard usesHeadFixedROM else { return nil }
-        if currentDevice == nil { return dynoText("고개를 들고 공을 다시 바라봐 주세요.", "Lift your head and look at the ball again.") }
+        if currentDevice == nil { return DynoLanguage.localized("고개를 들고 공을 다시 바라봐 주세요.") }
         return nil
     }
     var pendingMovementTrackingHint: String? {
@@ -382,11 +382,11 @@ final class ReachSession {
         fixMovementStart(recent.isEmpty ? palm : AutomaticStartCandidate.median(recent), automatic: false)
     }
     var movementReturnInstruction: String {
-        if movementStartWorld == nil { return dynoText("손을 잠깐 편하게 두세요. 출발 영역을 잡아요.", "Rest your hand briefly to set the start area.") }
-        if roundTripDetector.dwell > 0 { return dynoText("좋아요. 잠깐 머물러 주세요.", "Nice. Stay there for a moment.") }
-        if roundTripDetector.returnObserved { return dynoText("파란 출발 영역 안으로 돌아오세요.", "Return to the blue start area.") }
-        if roundTripDetector.hasExcursion { return dynoText("가능한 만큼 쓸고, 파란 출발 영역으로 돌아오세요.", "Sweep as far as feels comfortable, then return to the blue start area.") }
-        return dynoText("편안하게 움직일 수 있는 만큼 크게 쓸어보세요.", "Sweep as far as you can comfortably.")
+        if movementStartWorld == nil { return DynoLanguage.localized("손을 잠깐 편하게 두세요. 출발 영역을 잡아요.") }
+        if roundTripDetector.dwell > 0 { return DynoLanguage.localized("좋아요. 잠깐 머물러 주세요.") }
+        if roundTripDetector.returnObserved { return DynoLanguage.localized("파란 출발 영역 안으로 돌아오세요.") }
+        if roundTripDetector.hasExcursion { return DynoLanguage.localized("가능한 만큼 쓸고, 파란 출발 영역으로 돌아오세요.") }
+        return DynoLanguage.localized("편안하게 움직일 수 있는 만큼 크게 쓸어보세요.")
     }
     private var events: [SessionEvent] = []
     var waitingForBothHands = false
@@ -435,59 +435,59 @@ final class ReachSession {
         return total > 0 ? validTrackingSeconds / total : 0
     }
     var trackingDetail: String {
-        if isDemo { return dynoText("시뮬레이션 손 · 실제 센서 인식이 아니에요", "Simulated hand · No live sensor input") }
-        if isUserPaused { return dynoText("휴식 중 · 기록하지 않아요", "On a break · Recording paused") }
+        if isDemo { return DynoLanguage.localized("시뮬레이션 손 · 실제 센서 인식이 아니에요") }
+        if isUserPaused { return DynoLanguage.localized("휴식 중 · 기록하지 않아요") }
         if let reason = observationRejection { return reason }
         if let value = tracker.latest {
             let age = CACurrentMediaTime()-value.time
             if age > configuration.staleSeconds {
-                return dynoText("손 좌표 갱신이 늦어지고 있어요 · \(Int(max(age,0)*1000)) ms 전 데이터 · 기록 제외", "Tracking is delayed · Data is \(Int(max(age,0)*1000)) ms old and excluded")
+                return DynoLanguage.formatted("손 좌표 갱신이 늦어지고 있어요 · %1$@ ms 전 데이터 · 기록 제외", "\(Int(max(age,0)*1000))")
             }
-            if currentDevice == nil { return dynoText("손은 인식했어요 · 머리 위치를 확인 중이라 기록은 기다려요", "Hand detected · Waiting for head tracking") }
+            if currentDevice == nil { return DynoLanguage.localized("손은 인식했어요 · 머리 위치를 확인 중이라 기록은 기다려요") }
         }
         return tracker.statusMessage
     }
     var feedback: String {
-        if isUserPaused { return dynoText("잠시 쉬는 중 · 기록과 준비 시간이 멈췄어요", "On a break · Recording and countdown paused") }
-        if phase == .spaceChecking { return dynoText("주변 공간 확인 중 · 아직 기록하지 않아요", "Checking surroundings · Recording hasn’t started") }
-        if phase == .movementPreview { return dynoText("\(preparationRemaining)초 후 자동 시작 · 아직 기록하지 않아요", "Starting in \(preparationRemaining) sec · Recording hasn’t started") }
-        if phase == .trackingLost || palmWorld == nil { return dynoText("손을 다시 인식하고 있어요 · 단계는 유지됩니다", "Finding your hand again · Your place is saved") }
-        if phase == .posturePaused { return dynoText("수동 확인 중", "Checking manually") }
-        if phase == .checking || phase == .calibrating { return dynoText("손 인식 확인 중 · 아직 기록하지 않아요", "Checking your hand · Recording hasn’t started") }
-        if phase == .returning { return dynoText("이번 방향 기록 완료 · 다음 방향으로 넘어갑니다", "Direction recorded · Moving to the next one") }
+        if isUserPaused { return DynoLanguage.localized("잠시 쉬는 중 · 기록과 준비 시간이 멈췄어요") }
+        if phase == .spaceChecking { return DynoLanguage.localized("주변 공간 확인 중 · 아직 기록하지 않아요") }
+        if phase == .movementPreview { return DynoLanguage.formatted("%1$@초 후 자동 시작 · 아직 기록하지 않아요", "\(preparationRemaining)") }
+        if phase == .trackingLost || palmWorld == nil { return DynoLanguage.localized("손을 다시 인식하고 있어요 · 단계는 유지됩니다") }
+        if phase == .posturePaused { return DynoLanguage.localized("수동 확인 중") }
+        if phase == .checking || phase == .calibrating { return DynoLanguage.localized("손 인식 확인 중 · 아직 기록하지 않아요") }
+        if phase == .returning { return DynoLanguage.localized("이번 방향 기록 완료 · 다음 방향으로 넘어갑니다") }
 
-        return dynoText("내 속도로 탐색 중 · 멈춰 쉬어도 기록은 이어져요", "Explore at your own pace · Recording continues when you rest")
+        return DynoLanguage.localized("내 속도로 탐색 중 · 멈춰 쉬어도 기록은 이어져요")
     }
     var title: String {
         switch phase {
-        case .positioning: dynoText("원하는 자리에 앉아 정면을 봐주세요", "Sit where you’re comfortable and face forward")
-        case .calibrating: dynoText("손을 편한 위치에 놓아주세요", "Rest your hand in a comfortable position")
-        case .checking: dynoText("손을 조금 움직여보세요", "Move your hand a little")
-        case .spaceChecking: blockedRoutes.isEmpty ? dynoText("측정할 주변 공간을 확인하고 있어요", "Checking room for the measurement") : dynoText("경로와 주변 물체가 겹쳐요", "An object is in the movement path")
-        case .movementPreview: dynoText("\(preparationRemaining)초 후 동작을 시작해요", "Starting the movement in \(preparationRemaining) sec")
+        case .positioning: DynoLanguage.localized("원하는 자리에 앉아 정면을 봐주세요")
+        case .calibrating: DynoLanguage.localized("손을 편한 위치에 놓아주세요")
+        case .checking: DynoLanguage.localized("손을 조금 움직여보세요")
+        case .spaceChecking: blockedRoutes.isEmpty ? DynoLanguage.localized("측정할 주변 공간을 확인하고 있어요") : DynoLanguage.localized("경로와 주변 물체가 겹쳐요")
+        case .movementPreview: DynoLanguage.formatted("%1$@초 후 동작을 시작해요", "\(preparationRemaining)")
         case .measuring: currentRoute.title
-        case .returning: dynoText("이번 방향의 움직임을 기록했어요", "Movement recorded for this direction")
-        case .trackingLost: dynoText("손 위치를 다시 확인하고 있어요", "Checking your hand position again")
-        case .posturePaused: dynoText("동반자와 자세·추적을 확인해주세요", "Check your posture and tracking with your companion")
-        case .completed: dynoText("도달 위치를 기록했어요", "Reach position recorded")
-        case .failed: dynoText("측정을 시작할 수 없어요", "Measurement can’t start")
-        default: dynoText("나에게 맞는 홀드 위치를 찾아요", "Finding hold positions that suit your reach")
+        case .returning: DynoLanguage.localized("이번 방향의 움직임을 기록했어요")
+        case .trackingLost: DynoLanguage.localized("손 위치를 다시 확인하고 있어요")
+        case .posturePaused: DynoLanguage.localized("동반자와 자세·추적을 확인해주세요")
+        case .completed: DynoLanguage.localized("도달 위치를 기록했어요")
+        case .failed: DynoLanguage.localized("측정을 시작할 수 없어요")
+        default: DynoLanguage.localized("나에게 맞는 홀드 위치를 찾아요")
         }
     }
     var subtitle: String {
         switch phase {
-        case .positioning: return dynoText("안내창을 옆으로 옮겨주세요. 정면을 보고 ‘여기서 측정 시작’을 누르면 지금 머리 위치와 방향을 기준으로 고정해요.", "Move this window aside. Face forward and tap Start Here to set your position.")
-        case .calibrating: return dynoText("\(currentRoute.preparation) 영상을 본 뒤 손을 편한 출발 위치에 두면 자동으로 준비해요.", "\(currentRoute.preparation) After the video, rest your hand at the starting point.")
-        case .checking: return dynoText("손 위치 표시가 손을 따라오는지 확인해요. 공에 닿을 필요는 없어요.", "Check that the marker follows your hand. You can stay clear of the ball.")
+        case .positioning: return DynoLanguage.localized("안내창을 옆으로 옮겨주세요. 정면을 보고 ‘여기서 측정 시작’을 누르면 지금 머리 위치와 방향을 기준으로 고정해요.")
+        case .calibrating: return DynoLanguage.formatted("%1$@ 영상을 본 뒤 손을 편한 출발 위치에 두면 자동으로 준비해요.", "\(currentRoute.preparation)")
+        case .checking: return DynoLanguage.localized("손 위치 표시가 손을 따라오는지 확인해요. 공에 닿을 필요는 없어요.")
         case .spaceChecking:
-            if !environmentHasObservation { return dynoText("주변을 천천히 둘러봐주세요. 아직 감지된 면이 없어 탐색을 시작하지 않아요.", "Slowly look around. We’ll start once a surface is detected.") }
-            if !blockedRoutes.isEmpty { return dynoText("\(blockedSurfaceKinds.joined(separator: ", "))와 겹치는 경로가 있어요. 물건을 치워주세요. 의자를 옮겼다면 아래 버튼으로 처음부터 다시 보정해주세요.", "Clear these surfaces from your path: \(blockedSurfaceKinds.joined(separator: ", ")). If you move your chair, recalibrate below.") }
-            return dynoText("감지한 면에서 경로 겹침을 확인 중이에요. 작은 물건과 팔이 지날 공간은 동반자가 함께 확인해주세요.", "Checking detected surfaces for obstacles. Ask your companion to check for small objects and arm clearance.")
-        case .trackingLost: return dynoText("손을 앞쪽으로 가져와주세요. 확인되면 자동으로 이어집니다.", "Bring your hand forward. We’ll resume once it’s detected.")
-        case .posturePaused: return dynoText("공간과 자세를 확인한 뒤 아래 재개 버튼을 눌러주세요. 원래 머리 위치로 돌아갈 필요는 없어요.", "Check the space and your posture, then tap Resume. You can keep your current head position.")
-        case .returning: return dynoText("잠시 뒤 다음 방향을 안내해요. 손을 원위치에 맞추지 않아도 돼요.", "The next direction is coming up. You can leave your hand where it is.")
-        case .movementPreview: return dynoText("\(currentRoute.preparation) 안내가 끝나면 자동으로 기록해요. 준비 시간이 더 필요하면 ‘잠시 쉬기’를 눌러주세요.", "\(currentRoute.preparation) Recording starts after guidance. Tap Take a Break if you need more time.")
-        default: return dynoText("\(currentRoute.instruction) 초록 공은 내 손이에요. 팔꿈치와 어깨는 자연스럽게 사용하고, 더 움직이기 어렵다면 ‘다음 동작’ 또는 ‘결과 보기’를 눌러주세요.", "\(currentRoute.instruction) The green ball follows your hand. Move naturally and tap Next Movement or View Results when you’re ready.")
+            if !environmentHasObservation { return DynoLanguage.localized("주변을 천천히 둘러봐주세요. 아직 감지된 면이 없어 탐색을 시작하지 않아요.") }
+            if !blockedRoutes.isEmpty { return DynoLanguage.formatted("%1$@와 겹치는 경로가 있어요. 물건을 치워주세요. 의자를 옮겼다면 아래 버튼으로 처음부터 다시 보정해주세요.", "\(blockedSurfaceKinds.joined(separator: ", "))") }
+            return DynoLanguage.localized("감지한 면에서 경로 겹침을 확인 중이에요. 작은 물건과 팔이 지날 공간은 동반자가 함께 확인해주세요.")
+        case .trackingLost: return DynoLanguage.localized("손을 앞쪽으로 가져와주세요. 확인되면 자동으로 이어집니다.")
+        case .posturePaused: return DynoLanguage.localized("공간과 자세를 확인한 뒤 아래 재개 버튼을 눌러주세요. 원래 머리 위치로 돌아갈 필요는 없어요.")
+        case .returning: return DynoLanguage.localized("잠시 뒤 다음 방향을 안내해요. 손을 원위치에 맞추지 않아도 돼요.")
+        case .movementPreview: return DynoLanguage.formatted("%1$@ 안내가 끝나면 자동으로 기록해요. 준비 시간이 더 필요하면 ‘잠시 쉬기’를 눌러주세요.", "\(currentRoute.preparation)")
+        default: return DynoLanguage.formatted("%1$@ 초록 공은 내 손이에요. 팔꿈치와 어깨는 자연스럽게 사용하고, 더 움직이기 어렵다면 ‘다음 동작’ 또는 ‘결과 보기’를 눌러주세요.", "\(currentRoute.instruction)")
 
         }
     }
@@ -596,7 +596,7 @@ final class ReachSession {
                 (ProcessInfo.processInfo.arguments.contains("--demo-obstacle-clears") && now-startedAt < 9)) {
                 var table = matrix_identity_float4x4
                 table.columns.3 = SIMD4<Float>(palm ?? baseline, 1)
-                environment.surfaces.append(DetectedSurface(kind: dynoText("책상·테이블", "Table or desk"), worldFromSurface: table, width: 0.8, depth: 0.8))
+                environment.surfaces.append(DetectedSurface(kind: DynoLanguage.localized("책상·테이블"), worldFromSurface: table, width: 0.8, depth: 0.8))
             }
             if isDemo && ProcessInfo.processInfo.arguments.contains("--demo-no-surfaces") { environment.surfaces = [] }
             tick(now: now, dt: dt, palm: palm, device: device, environment: environment)
@@ -743,7 +743,7 @@ final class ReachSession {
                 ReachGeometry.isFresh(now: now, timestamp: preparationTime, maximumAge: configuration.staleSeconds)
             guard valid, let palm, let device = currentDevice else {
                 if usesHeadFixedROM {
-                    setPreparationHint(currentDevice == nil ? dynoText("고개를 들고 공을 바라봐 주세요.", "Lift your head and look at the ball.") : nil, at: now)
+                    setPreparationHint(currentDevice == nil ? DynoLanguage.localized("고개를 들고 공을 바라봐 주세요.") : nil, at: now)
                     preparationPositions.removeAll(keepingCapacity: true)
                     preparationSource = nil
                     RC_ReachBreakHold(guidedFlow.pointer)
@@ -862,7 +862,7 @@ final class ReachSession {
             lossReason = .positionJump
             if phase == .calibrating { stableTime = 0; stablePalm = nil; checkProgress = 0 }
             palmWorld = nil
-            observationRejection = dynoText("갑작스러운 손 좌표 변화가 감지돼 이번 위치를 기록에서 제외했어요", "A sudden change in the hand position was excluded from the recording.")
+            observationRejection = DynoLanguage.localized("갑작스러운 손 좌표 변화가 감지돼 이번 위치를 기록에서 제외했어요")
             if !trackingGap { log("outlier_dropped_stage_retained", now) }; trackingGap = true; return
         }
         if let oldRaw, now > oldRaw.time, now - oldRaw.time < 0.25 {
@@ -903,8 +903,8 @@ final class ReachSession {
             guideObstructed = !environmentHasObservation || !kinds.isEmpty
             // Every blocked sensor tick breaks continuity, including ticks between legacy samples.
             if environmentBlocksMeasurement { roundTripDetector.invalidateContinuity() }
-            environmentWarning = !environmentHasObservation ? dynoText("주변 면 인식이 갱신 중이에요. 동반자와 공간을 확인해주세요.", "Updating surface tracking. Check the space with your companion.") :
-                (kinds.isEmpty ? "" : dynoText("손의 이동이 감지된 면과 가까워요. 물건을 치우거나 다른 쪽으로 움직여주세요.", "Your hand is close to a surface. Clear the space or move in another direction."))
+            environmentWarning = !environmentHasObservation ? DynoLanguage.localized("주변 면 인식이 갱신 중이에요. 동반자와 공간을 확인해주세요.") :
+                (kinds.isEmpty ? "" : DynoLanguage.localized("손의 이동이 감지된 면과 가까워요. 물건을 치우거나 다른 쪽으로 움직여주세요."))
             let key = "advisory-\(routeIndex)-\(guideObstructed)-\(kinds)"
             if key != lastEnvironmentKey {
                 environmentChecks.append(EnvironmentCheck(time: now-startedAt,
@@ -934,7 +934,7 @@ final class ReachSession {
             }
             if latestEnvironment.surfaces.contains(where: { $0.intersects(from: palm, to: palm, margin: configuration.obstacleMargin) }) {
                 if !blockedRoutes.contains(currentRoute) { blockedRoutes.insert(currentRoute, at: 0) }
-                kinds.insert(dynoText("현재 손 주변의 면", "Surfaces near your hand"))
+                kinds.insert(DynoLanguage.localized("현재 손 주변의 면"))
             }
             blockedSurfaceKinds = kinds.sorted()
             let outcome = !environmentHasObservation ? "unobserved" : (blockedRoutes.isEmpty ? "detectedPlanesNoConflict" : "blocked")

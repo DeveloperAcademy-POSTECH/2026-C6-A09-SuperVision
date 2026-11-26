@@ -31,7 +31,7 @@ import Observation
             }
             .safeAreaInset(edge: .top) {
                 if let onReturnToTitle, coordinator.session.phase != .welcome && coordinator.session.phase != .setup, coordinator.session.phase != .completed, !coordinator.session.spaceIsOpen && !coordinator.session.isOpening {
-                    Button(dynoText("타이틀로", "Back to Title")) { onReturnToTitle() }.padding(8)
+                    Button(DynoLanguage.localized("타이틀로")) { onReturnToTitle() }.padding(8)
                 }
             }
     }

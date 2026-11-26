@@ -266,7 +266,7 @@ final class ReachMeasurementCoordinator {
         pending.removeAll { $0.raw.attemptID == raw.attemptID }
         failed.removeValue(forKey: raw.attemptID)
         pending.append(SaveRequest(raw: raw, mode: mode))
-        storageState = .saving; storageMessage = dynoText("측정은 기록됐어요 · 파일 저장 중…", "Measurement recorded · Saving…")
+        storageState = .saving; storageMessage = DynoLanguage.localized("측정은 기록됐어요 · 파일 저장 중…")
         startWorker()
     }
     private func startWorker() {
@@ -282,7 +282,7 @@ final class ReachMeasurementCoordinator {
                             if request.raw.measurementProtocol == .unaffectedForwardKinematicsV1 { unaffectedResult = derived; unaffectedRecord = request.raw }
                             else { result = derived }
                         }
-                        storageMessage = request.raw.measurementProtocol == .unaffectedForwardKinematicsV1 && request.mode == .final ? dynoText("건측 모델 기반 추정 공간 저장 완료", "Unaffected-side model estimate saved") : request.mode == .final ? dynoText("최종 측정 데이터 저장 완료", "Final measurement saved") : dynoText("완료한 동작까지 저장됐어요", "Completed movements saved")
+                        storageMessage = request.raw.measurementProtocol == .unaffectedForwardKinematicsV1 && request.mode == .final ? DynoLanguage.localized("건측 모델 기반 추정 공간 저장 완료") : request.mode == .final ? DynoLanguage.localized("최종 측정 데이터 저장 완료") : DynoLanguage.localized("완료한 동작까지 저장됐어요")
                     }
                 } catch {
                     latestSaveError = error
@@ -290,7 +290,7 @@ final class ReachMeasurementCoordinator {
                     if !pending.contains(where: { $0.raw.attemptID == request.raw.attemptID }) {
                         failed[request.raw.attemptID] = request
                     }
-                    storageMessage = dynoText("저장 실패: \(error.localizedDescription) · 데이터를 유지하고 있어요. 다시 시도해주세요.", "Couldn’t save: \(error.localizedDescription) · Your data is still here. Try again.")
+                    storageMessage = DynoLanguage.formatted("저장 실패: %1$@ · 데이터를 유지하고 있어요. 다시 시도해주세요.", "\(error.localizedDescription)")
                 }
             }
             // Presentation time for Figma's recognized hands -> checkmark sequence.
@@ -317,7 +317,7 @@ final class ReachMeasurementCoordinator {
         if worker != nil { return await flush() }
         guard !failed.isEmpty else { return .success(()) }
         pending.append(contentsOf: failed.values.sorted { $0.raw.attemptID < $1.raw.attemptID })
-        failed.removeAll(); storageState = .saving; storageMessage = dynoText("저장을 다시 시도하고 있어요…", "Trying to save again…")
+        failed.removeAll(); storageState = .saving; storageMessage = DynoLanguage.localized("저장을 다시 시도하고 있어요…")
         startWorker()
         return await flush()
     }
@@ -343,7 +343,7 @@ final class ReachMeasurementCoordinator {
     }
     func refreshSaved() async {
         do { savedAttempts = try await store.listEntries() }
-        catch { storageMessage = dynoText("저장 목록 오류: \(error.localizedDescription)", "Couldn’t open the saved list: \(error.localizedDescription)") }
+        catch { storageMessage = DynoLanguage.formatted("저장 목록 오류: %1$@", "\(error.localizedDescription)") }
     }
     func load(_ url: URL) async {
         guard !session.active, !session.spaceIsOpen, !hasUnsavedData else { return }
@@ -364,12 +364,12 @@ final class ReachMeasurementCoordinator {
             session.reset(); session.phase = .completed
             storageState = snapshot.commitVerified ? .saved : .idle
             storageMessage = snapshot.commitVerified
-                ? (snapshot.recoveredPrevious ? dynoText("직전 정상 저장본을 불러왔어요.", "Loaded the last confirmed save.") : dynoText("저장 데이터를 불러왔어요.", "Measurement loaded."))
-                : dynoText("파일은 확인했지만 저장 완료 여부를 확인할 수 없는 기록이에요. 최종 배치 결과로 사용하지 않아요.", "This record has no confirmed save and can’t be used for final hold placement.")
+                ? (snapshot.recoveredPrevious ? DynoLanguage.localized("직전 정상 저장본을 불러왔어요.") : DynoLanguage.localized("저장 데이터를 불러왔어요."))
+                : DynoLanguage.localized("파일은 확인했지만 저장 완료 여부를 확인할 수 없는 기록이에요. 최종 배치 결과로 사용하지 않아요.")
             if snapshot.mode == .checkpoint {
-                storageMessage += dynoText(" 중간 기록은 조회만 가능해요. 새 측정은 처음부터 시작해요.", " Incomplete records are read-only. New measurements start from the beginning.")
+                storageMessage += DynoLanguage.localized(" 중간 기록은 조회만 가능해요. 새 측정은 처음부터 시작해요.")
             }
-        } catch { storageState = .failed(error.localizedDescription); storageMessage = dynoText("불러오기 실패: \(error.localizedDescription)", "Couldn’t load: \(error.localizedDescription)") }
+        } catch { storageState = .failed(error.localizedDescription); storageMessage = DynoLanguage.formatted("불러오기 실패: %1$@", "\(error.localizedDescription)") }
     }
     private func referenceLocked() {
         guard !isViewingSavedRecord, let fresh = session.measurementFrame(worldEpochID: worldEpochID) else { return }
@@ -377,7 +377,7 @@ final class ReachMeasurementCoordinator {
     }
     var selectedReport: ReachReport? { record?.arms.first { $0.hand == selectedResultHand }?.report }
     func reset(prepareNewEntry: Bool = true) {
-        guard !hasUnsavedData else { storageMessage = dynoText("저장 중이거나 실패한 데이터가 있어요. 저장을 완료한 뒤 처음으로 돌아가주세요.", "A save is pending or failed. Finish saving before going back."); return }
+        guard !hasUnsavedData else { storageMessage = DynoLanguage.localized("저장 중이거나 실패한 데이터가 있어요. 저장을 완료한 뒤 처음으로 돌아가주세요."); return }
         protocolStage = .affected; session.waitingForBothHands = false; pendingBilateralReach = nil; selectedAffectedHand = nil; recognizedHands = [:]; forwardReach = nil; unaffectedRecord = nil; unaffectedResult = nil
         record = nil; result = nil; isViewingSavedRecord = false; savedRecordCommitVerified = true
         storageState = .idle; storageMessage = ""; session.reset()

@@ -20,25 +20,39 @@ enum DYNOAppCapabilities {
 
 enum DynoLanguage {
     static let storageKey = "DYNO.InterfaceLanguage"
-    static var isEnglish: Bool { UserDefaults.standard.string(forKey: storageKey) == "en" }
+    static var defaultSelection: String { DYNOAppCapabilities.isAppStore ? "system" : "ko" }
+
+    static func resolve(_ selection: String?, preferences: [String] = Locale.preferredLanguages) -> String {
+        switch selection ?? defaultSelection {
+        case "en": return "en"
+        case "ko": return "ko"
+        default:
+            for preference in preferences {
+                let code = Locale(identifier: preference).language.languageCode?.identifier
+                if let code, ["en", "ko"].contains(code) { return code }
+            }
+            return "ko"
+        }
+    }
+
+    static var code: String { resolve(UserDefaults.standard.string(forKey: storageKey)) }
+    static var isEnglish: Bool { code == "en" }
+
+    private static let bundles = Dictionary(uniqueKeysWithValues: ["en", "ko"].compactMap { code in
+        Bundle.main.url(forResource: code, withExtension: "lproj").flatMap(Bundle.init(url:)).map { (code, $0) }
+    })
+
+    static func localized(_ key: String) -> String {
+        bundles[code]?.localizedString(forKey: key, value: key, table: "Interface") ?? key
+    }
+
+    static func formatted(_ key: String, _ values: String...) -> String {
+        String(format: localized(key), locale: Locale(identifier: code), arguments: values)
+    }
 
     // Recovery and planning can publish these status strings from UnityFramework.
     // Translate at the display boundary to support older cached values as well.
     static func status(_ value: String) -> String {
-        guard isEnglish else { return value }
-        return englishStatus[value] ?? value
+        localized(value)
     }
-
-    private static let englishStatus = [
-        "실제/증폭 손 경로를 연결할 수 없어 시작을 보류했습니다. 측정을 재확인해 주세요.": "The tracked and amplified hand paths couldn’t connect. Check your measurement.",
-        "코스 측정 좌표/손 경로를 재확인해 주세요.": "Check the measured positions and hand paths for this course.",
-        "증폭 꺼짐 · 양손 1:1": "Amplification off · Both hands at 1:1",
-        "증폭 사용 불가 · 측정 경계 모델 없음": "Amplification unavailable · No reach boundary",
-        "환측 증폭 켜짐 · 건측 1:1": "Affected side amplified · Other hand at 1:1"
-    ]
-}
-
-/// Runtime-selected copy. Spoken Korean instructions use their original strings.
-func dynoText(_ korean: @autoclosure () -> String, _ english: @autoclosure () -> String) -> String {
-    DynoLanguage.isEnglish ? english() : korean()
 }

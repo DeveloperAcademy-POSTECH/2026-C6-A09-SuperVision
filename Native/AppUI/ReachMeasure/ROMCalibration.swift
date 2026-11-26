@@ -6,7 +6,7 @@ enum ROMHandSide: String, CaseIterable, Identifiable, Hashable, Codable, Sendabl
     case left
 
     var id: String { rawValue }
-    var title: String { self == .right ? dynoText("오른손", "Right hand") : dynoText("왼손", "Left hand") }
+    var title: String { self == .right ? DynoLanguage.localized("오른손") : DynoLanguage.localized("왼손") }
 }
 
 enum ROMPlane: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
@@ -17,9 +17,9 @@ enum ROMPlane: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .horizontal: return dynoText("수평면", "Horizontal plane")
-        case .coronal: return dynoText("관상면", "Frontal plane")
-        case .sagittal: return dynoText("시상면", "Sagittal plane")
+        case .horizontal: return DynoLanguage.localized("수평면")
+        case .coronal: return DynoLanguage.localized("관상면")
+        case .sagittal: return DynoLanguage.localized("시상면")
         }
     }
     var axisLabels: (String, String) {
@@ -109,10 +109,10 @@ enum ROMCaptureIssue: String, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .invalidReference: return dynoText("기준 좌표 없음", "No reference position")
-        case .insufficientSamples: return dynoText("관측 표본 부족", "Too few samples")
-        case .insufficientDuration: return dynoText("유효 기록 시간 부족", "Recording too short")
-        case .insufficientMovement: return dynoText("두 축의 관측 범위 부족", "Range along two axes is too small")
+        case .invalidReference: return DynoLanguage.localized("기준 좌표 없음")
+        case .insufficientSamples: return DynoLanguage.localized("관측 표본 부족")
+        case .insufficientDuration: return DynoLanguage.localized("유효 기록 시간 부족")
+        case .insufficientMovement: return DynoLanguage.localized("두 축의 관측 범위 부족")
         }
     }
 }

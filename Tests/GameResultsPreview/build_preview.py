@@ -26,5 +26,7 @@ sdk = subprocess.check_output(["xcrun", "--sdk", "xrsimulator", "--show-sdk-path
 subprocess.run(["xcrun", "--sdk", "xrsimulator", "swiftc", "-sdk", sdk,
     "-target", "arm64-apple-xros26.0-simulator", "-module-cache-path", str(out / "cache"),
     "-parse-as-library", *map(str, files), "-o", str(app / "GameResultsPreview")], check=True)
+subprocess.run(["xcrun", "xcstringstool", "compile", str(repo / "Native/Assets/Interface.xcstrings"),
+                "--output-directory", str(app)], check=True)
 subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
 print(app)

@@ -29,16 +29,16 @@ struct ProductionMenuActions: View {
 
     var body: some View {
         VStack(spacing: ProductionTitleLayout.menuSpacing) {
-            action(dynoText("새 게임", "New Game"), symbol: "play.fill", perform: onNewGame)
+            action(DynoLanguage.localized("새 게임"), symbol: "play.fill", perform: onNewGame)
                 .disabled(!canStart)
-                .accessibilityHint(dynoText("가동범위를 새로 측정합니다", "Take a new range-of-motion measurement"))
-            action(dynoText("불러오기", "Load"), symbol: "long.text.page.and.pencil.fill", perform: onLoad)
+                .accessibilityHint(DynoLanguage.localized("가동범위를 새로 측정합니다"))
+            action(DynoLanguage.localized("불러오기"), symbol: "long.text.page.and.pencil.fill", perform: onLoad)
                 .disabled(!canStart || !canLoad)
-                .accessibilityHint(dynoText("저장된 측정 기록을 선택해 게임을 시작합니다", "Start a game with a saved measurement"))
+                .accessibilityHint(DynoLanguage.localized("저장된 측정 기록을 선택해 게임을 시작합니다"))
             HStack(spacing: ProductionTitleLayout.menuSpacing) {
                 Spacer()
-                icon(dynoText("튜토리얼", "Tutorial"), symbol: "questionmark.circle.fill", perform: onTutorial)
-                icon(dynoText("설정", "Settings"), symbol: "gear", perform: onSettings)
+                icon(DynoLanguage.localized("튜토리얼"), symbol: "questionmark.circle.fill", perform: onTutorial)
+                icon(DynoLanguage.localized("설정"), symbol: "gear", perform: onSettings)
             }
         }
     }
@@ -84,9 +84,9 @@ struct SavedMeasurementRow: Identifiable {
 
     static func title(for date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "yyyy. MM. dd  HH:mm"
-        return formatter.string(from: date) + dynoText(" 측정값", " Measurement")
+        formatter.locale = Locale(identifier: DynoLanguage.code)
+        formatter.setLocalizedDateFormatFromTemplate("yMMMdjm")
+        return formatter.string(from: date) + DynoLanguage.localized(" 측정값")
     }
 }
 
@@ -111,7 +111,7 @@ struct SavedMeasurementPicker: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Text(dynoText("가동범위를 선택해주세요.", "Select a range-of-motion record."))
+                Text(DynoLanguage.localized("가동범위를 선택해주세요."))
                     .font(.title.weight(.semibold))
                     .padding(.horizontal, 68)
                     .multilineTextAlignment(.center)
@@ -121,19 +121,19 @@ struct SavedMeasurementPicker: View {
                     Button(action: onBack) {
                         Image(systemName: "chevron.backward").frame(width: 60, height: 60)
                     }
-                        .accessibilityLabel(dynoText("뒤로", "Back"))
+                        .accessibilityLabel(DynoLanguage.localized("뒤로"))
                     Spacer()
                     Button { managementActionsPresented = true } label: {
                         Image(systemName: "ellipsis").frame(width: 60, height: 60)
                     }
-                    .accessibilityLabel(dynoText("측정 데이터 관리", "Manage Measurements"))
+                    .accessibilityLabel(DynoLanguage.localized("측정 데이터 관리"))
                     .popover(isPresented: $managementActionsPresented, arrowEdge: .top) {
                         VStack(alignment: .leading, spacing: 0) {
                             Button(role: .destructive) {
                                 requestedDeletion = .selected
                                 managementActionsPresented = false
                             } label: {
-                                Label(dynoText("선택한 기록 삭제", "Delete Selected Record"), systemImage: "trash")
+                                Label(DynoLanguage.localized("선택한 기록 삭제"), systemImage: "trash")
                                     .padding(16)
                             }
                             .disabled(selection == nil || isLoading || error != nil)
@@ -142,7 +142,7 @@ struct SavedMeasurementPicker: View {
                                 requestedDeletion = .listed
                                 managementActionsPresented = false
                             } label: {
-                                Label(dynoText("목록의 기록 모두 삭제", "Delete All Records"), systemImage: "trash")
+                                Label(DynoLanguage.localized("목록의 기록 모두 삭제"), systemImage: "trash")
                                     .padding(16)
                             }
                             .disabled(rows.isEmpty || isLoading || error != nil)
@@ -168,18 +168,18 @@ struct SavedMeasurementPicker: View {
 
             if isLoading {
                 Spacer()
-                ProgressView(dynoText("측정 데이터를 확인하고 있어요", "Checking saved measurements"))
+                ProgressView(DynoLanguage.localized("측정 데이터를 확인하고 있어요"))
                 Spacer()
             } else if let error {
                 Spacer()
                 Text(error).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                Button(dynoText("다시 시도", "Try Again"), action: onRetry).font(.title3).padding(.top, 16)
+                Button(DynoLanguage.localized("다시 시도"), action: onRetry).font(.title3).padding(.top, 16)
                 Spacer()
             } else if rows.isEmpty {
                 Spacer()
-                Text(dynoText("불러올 측정 데이터가 없어요", "No saved measurements"))
+                Text(DynoLanguage.localized("불러올 측정 데이터가 없어요"))
                     .font(.title3)
-                Text(dynoText("새 게임에서 가동범위를 먼저 측정해주세요.", "Start a new game to measure your range of motion."))
+                Text(DynoLanguage.localized("새 게임에서 가동범위를 먼저 측정해주세요."))
                     .foregroundStyle(.secondary).padding(.top, 12)
                 Spacer()
             } else {
@@ -193,7 +193,7 @@ struct SavedMeasurementPicker: View {
             }
 
             Button(action: onLoad) {
-                Text(dynoText("불러오기", "Load"))
+                Text(DynoLanguage.localized("불러오기"))
                     .font(.title3.bold())
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -230,8 +230,8 @@ struct SavedMeasurementPicker: View {
                 .strokeBorder(borderColor, lineWidth: 2)
                 .allowsHitTesting(false)
         }
-        .accessibilityLabel(row.title + (row.isRecent ? dynoText(", 최근 사용", ", recently used") : ""))
-        .accessibilityHint(row.accessibilityDetail + dynoText(" · 선택 후 아래 불러오기 버튼을 눌러주세요", " · Select a record, then tap Load"))
+        .accessibilityLabel(row.title + (row.isRecent ? DynoLanguage.localized(", 최근 사용") : ""))
+        .accessibilityHint(row.accessibilityDetail + DynoLanguage.localized(" · 선택 후 아래 불러오기 버튼을 눌러주세요"))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -240,7 +240,7 @@ struct SavedMeasurementPicker: View {
             Text(row.title).font(.title3.weight(.semibold))
             Spacer(minLength: 0)
             if row.isRecent {
-                Text(dynoText("최근 사용", "Recent"))
+                Text(DynoLanguage.localized("최근 사용"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
                     .padding(.horizontal, 10).padding(.vertical, 6)
@@ -273,13 +273,13 @@ struct MeasurementDeletionConfirmation: ViewModifier {
     let onDelete: () -> Void
 
     func body(content: Content) -> some View {
-        content.alert(scope == .listed ? dynoText("목록의 측정 데이터를 모두 삭제할까요?", "Delete all measurement records?") : dynoText("측정 데이터를 삭제할까요?", "Delete this measurement?"), isPresented: $isPresented) {
-            Button(dynoText("취소", "Cancel"), role: .cancel) {}
-            Button(dynoText("삭제", "Delete"), role: .destructive, action: onDelete)
+        content.alert(scope == .listed ? DynoLanguage.localized("목록의 측정 데이터를 모두 삭제할까요?") : DynoLanguage.localized("측정 데이터를 삭제할까요?"), isPresented: $isPresented) {
+            Button(DynoLanguage.localized("취소"), role: .cancel) {}
+            Button(DynoLanguage.localized("삭제"), role: .destructive, action: onDelete)
         } message: {
             Text(scope == .listed
-                 ? dynoText("목록에 있는 측정 기록 \(count)개가 삭제되며 복구할 수 없어요.", "This will permanently delete \(count) measurement records.")
-                 : dynoText("선택한 측정 기록이 삭제되며 복구할 수 없어요.", "This will permanently delete the selected record."))
+                 ? DynoLanguage.formatted("목록에 있는 측정 기록 %1$@개가 삭제되며 복구할 수 없어요.", "\(count)")
+                 : DynoLanguage.localized("선택한 측정 기록이 삭제되며 복구할 수 없어요."))
         }
     }
 }

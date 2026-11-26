@@ -326,5 +326,5 @@ public func developmentCliffOpacity() -> Float {
 
 @_cdecl("RC_DynoInterfaceUsesEnglish")
 public func dynoInterfaceUsesEnglish() -> Int32 {
-    UserDefaults.standard.string(forKey: "DYNO.InterfaceLanguage") == "en" ? 1 : 0
+    DynoLanguage.isEnglish ? 1 : 0
 }

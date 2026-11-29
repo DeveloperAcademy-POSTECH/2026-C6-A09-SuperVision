@@ -7,22 +7,22 @@ struct MovementSketch: View {
     let hand: AffectedHand
     var animated = true
     var compact = false
-    private var turnLabel: String { route == .sagittalArc ? "앞쪽 아래로" : "반대쪽으로" }
+    private var turnLabel: String { route == .sagittalArc ? DynoLanguage.localized("앞쪽 아래로") : DynoLanguage.localized("반대쪽으로") }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("움직일 순서 · 내 속도로").font(.headline)
+            Text(DynoLanguage.localized("움직일 순서 · 내 속도로")).font(.headline)
             HStack(spacing: 10) {
-                pose("시작", progress: 0, returning: false, showPath: false)
+                pose(DynoLanguage.localized("시작"), progress: 0, returning: false, showPath: false)
                 Image(systemName: "arrow.right").foregroundStyle(ReachTheme.accent)
                 pose(turnLabel, progress: 1, returning: false, showPath: true)
                 Image(systemName: "arrow.right").foregroundStyle(ReachTheme.accent)
-                pose("처음 위치로", progress: 0, returning: true, showPath: true)
+                pose(DynoLanguage.localized("처음 위치로"), progress: 0, returning: true, showPath: true)
             }
-            Text("그림은 순서예요. 편안하게 가능한 만큼 크게 움직이세요.")
+            Text(DynoLanguage.localized("그림은 순서예요. 편안하게 가능한 만큼 크게 움직이세요."))
                 .font(.caption).foregroundStyle(ReachTheme.muted)
         }.padding(compact ? 12 : 18).background(ReachTheme.room,in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(hand.title). \(route.instruction) 같은 길로 처음 위치까지 돌아옵니다. 가능한 크기로 움직이세요.")
+        .accessibilityLabel(DynoLanguage.formatted("%1$@. %2$@ 같은 길로 처음 위치까지 돌아옵니다. 가능한 크기로 움직이세요.", "\(hand.title)", "\(route.instruction)"))
     }
     private func pose(_ label: String, progress: Float, returning: Bool, showPath: Bool) -> some View {
         VStack(spacing: 8) {

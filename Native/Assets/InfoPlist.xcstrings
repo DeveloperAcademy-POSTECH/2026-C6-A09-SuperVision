@@ -1,0 +1,40 @@
+{
+  "sourceLanguage": "ko",
+  "strings": {
+    "NSWorldSensingUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주변 면을 인식해 측정 경로와 홀드 후보가 물체와 겹치는지 확인합니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DYNO checks nearby surfaces so your reaching path and climbing holds can avoid obstacles."
+          }
+        }
+      }
+    },
+    "NSHandsTrackingUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "손목과 손가락 관절을 추적해 실제 손의 도달 위치를 측정합니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DYNO tracks your wrists and fingers to measure your reach and let you grab climbing holds."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

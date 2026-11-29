@@ -24,11 +24,11 @@ private enum DemoCourseProfile: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .petite: return "140 ~ 150 cm"
-        case .short: return "150 ~ 160 cm"
-        case .medium: return "160 ~ 170 cm"
-        case .tall: return "170 ~ 180 cm"
-        case .extraTall: return "180 ~ 190 cm"
+        case .petite: return DynoLanguage.localized("140 ~ 150 cm")
+        case .short: return DynoLanguage.localized("150 ~ 160 cm")
+        case .medium: return DynoLanguage.localized("160 ~ 170 cm")
+        case .tall: return DynoLanguage.localized("170 ~ 180 cm")
+        case .extraTall: return DynoLanguage.localized("180 ~ 190 cm")
         }
     }
 
@@ -82,6 +82,7 @@ struct ProductionTitleView: View {
     private let measurementStore = ReachWorkspaceStore()
 
     @State private var panel: Panel = .title
+    @State private var languageMenuOpen = false
     @State private var selectedProfile: DemoCourseProfile?
     @State private var pendingAction: PendingAction?
     @State private var authorizing = false
@@ -89,6 +90,7 @@ struct ProductionTitleView: View {
     @State private var launchProgress = ""
     @State private var launchError: String?
     @State private var openingGame = false
+    @AppStorage(DynoLanguage.storageKey) private var language = DynoLanguage.defaultSelection
     @State private var gameSessionPresent = false
     // Keep the title-owned preparation surface through the handoff to Unity.
     // The phase publication arrives after openClimbingGame returns.
@@ -135,6 +137,7 @@ struct ProductionTitleView: View {
                 startupOrTitleSurface.frame(width: 760, height: 720)
             }
         }
+        .environment(\.locale, Locale(identifier: DynoLanguage.resolve(language)))
         .preferredColorScheme(.dark)
         .allowsHitTesting(!hiddenForGame)
         .persistentSystemOverlays(hiddenForGame ? .hidden : .visible)
@@ -183,11 +186,11 @@ struct ProductionTitleView: View {
             Task { await deleteConfirmedMeasurements() }
         })
         .onReceive(clock) { _ in updateGamePresence() }
-        .alert("게임을 시작할 수 없어요", isPresented: Binding(
+        .alert(DynoLanguage.localized("게임을 시작할 수 없어요"), isPresented: Binding(
             get: { launchError != nil },
             set: { if !$0 { launchError = nil } }
         )) {
-            Button("확인", role: .cancel) { launchError = nil }
+            Button(DynoLanguage.localized("확인"), role: .cancel) { launchError = nil }
         } message: {
             Text(launchError ?? "")
         }
@@ -263,6 +266,9 @@ struct ProductionTitleView: View {
                 }
                 .frame(width: DYNOAppCapabilities.isAppStore ? ProductionTitleLayout.menuWidth : 400)
             }
+            if !DYNOAppCapabilities.isAppStore {
+                languagePicker
+            }
             if !permissionReady {
                 permissionStatusWindow
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -272,16 +278,48 @@ struct ProductionTitleView: View {
         .frame(width: DYNOAppCapabilities.isAppStore ? ProductionTitleLayout.windowWidth : 760)
     }
 
+    private var languagePicker: some View {
+        HStack(spacing: 12) {
+            languageButton("한국어", code: "ko")
+            languageButton("English", code: "en")
+        }
+    }
+
+    private func languageButton(_ title: String, code: String) -> some View {
+        let isSelected = language == code
+
+        return Button {
+            AppAudio.shared.playButton()
+            language = code
+        } label: {
+            HStack(spacing: 8) {
+                Text(title)
+                Image(systemName: "checkmark")
+                    .foregroundStyle(brandAccent)
+                    .opacity(isSelected ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .frame(minWidth: 104, minHeight: 48)
+            .padding(.horizontal, 16)
+            .contentShape(.interaction, Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassBackgroundEffect(in: .capsule)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     private var demoMenu: some View {
         VStack(spacing: 14) {
-            menuButton("측정하기", systemImage: "ruler.fill", requiresPermission: true) {
+            menuButton(DynoLanguage.localized("측정하기"), systemImage: "ruler.fill", requiresPermission: true) {
                 begin(.measurement)
             }
-            menuButton("게임하기", systemImage: "play.fill", requiresPermission: true) {
+            menuButton(DynoLanguage.localized("게임하기"), systemImage: "play.fill", requiresPermission: true) {
                 selectedProfile = nil
                 panel = .demoProfiles
             }
-            menuButton("설정하기", systemImage: "gear") {
+            menuButton(DynoLanguage.localized("설정하기"), systemImage: "gear") {
                 panel = .settings
             }
         }
@@ -292,7 +330,7 @@ struct ProductionTitleView: View {
             rows: measurements.map { item in
                 SavedMeasurementRow(id: item.id,
                     title: SavedMeasurementRow.title(for: item.createdAt),
-                    accessibilityDetail: item.createdAt.formatted(date: .omitted, time: .shortened) + " · " + item.hand.title,
+                    accessibilityDetail: item.createdAt.formatted(.dateTime.hour().minute().locale(Locale(identifier: DynoLanguage.code))) + " · " + item.hand.title,
                     isRecent: item.id == lastUsedAttemptID)
             },
             selection: $selectedMeasurementID,
@@ -328,7 +366,7 @@ struct ProductionTitleView: View {
         } catch {
             measurements = []
             selectedMeasurementID = nil
-            measurementError = "측정 데이터를 읽지 못했어요. 다시 시도해주세요."
+            measurementError = DynoLanguage.localized("측정 데이터를 읽지 못했어요. 다시 시도해주세요.")
         }
     }
 
@@ -345,8 +383,8 @@ struct ProductionTitleView: View {
         await refreshMeasurements()
         if outcome.failedCount > 0 {
             measurementError = outcome.deletedIDs.isEmpty
-                ? "측정 데이터를 삭제하지 못했어요. 다시 시도해주세요."
-                : "일부 측정 기록을 삭제하지 못했어요. 다시 시도해주세요."
+                ? DynoLanguage.localized("측정 데이터를 삭제하지 못했어요. 다시 시도해주세요.")
+                : DynoLanguage.localized("일부 측정 기록을 삭제하지 못했어요. 다시 시도해주세요.")
         }
     }
 
@@ -356,24 +394,24 @@ struct ProductionTitleView: View {
     private var retainedGamePanel: some View {
         let showsResults = recovery.suspendedPhase == 8
         return VStack(spacing: 18) {
-            Text(showsResults ? "게임 결과가 남아 있어요" : "게임이 일시정지되었어요")
+            Text(showsResults ? DynoLanguage.localized("게임 결과가 남아 있어요") : DynoLanguage.localized("게임이 일시정지되었어요"))
                 .font(.title.bold())
-            Text(showsResults ? "결과 화면으로 돌아가 확인할 수 있어요." : "하던 코스를 그대로 이어서 할 수 있어요.")
+            Text(showsResults ? DynoLanguage.localized("결과 화면으로 돌아가 확인할 수 있어요.") : DynoLanguage.localized("하던 코스를 그대로 이어서 할 수 있어요."))
                 .foregroundStyle(.secondary)
             if !showsResults {
-                Text(String(format: "남은 시간 %d:%02d", recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
+                Text(String(format: DynoLanguage.localized("남은 시간 %d:%02d"), recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
-                Text("이어서 플레이하기 전에 손바닥과 손가락이 보이도록 한 손을 시야 앞에 두세요.")
+                Text(DynoLanguage.localized("이어서 플레이하기 전에 손바닥과 손가락이 보이도록 한 손을 시야 앞에 두세요."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
             VStack(spacing: 14) {
-                menuButton(showsResults ? "결과로 돌아가기" : "이어서 플레이", systemImage: "play.fill") {
+                menuButton(showsResults ? DynoLanguage.localized("결과로 돌아가기") : DynoLanguage.localized("이어서 플레이"), systemImage: "play.fill") {
                     Task { await recovery.resumeRetained { await openSpace(id: "CompositorSpace") } }
                 }
-                menuButton("타이틀로 돌아가기", systemImage: "house.fill") {
+                menuButton(DynoLanguage.localized("타이틀로 돌아가기"), systemImage: "house.fill") {
                     panel = .title
                     selectedProfile = nil
                     Task { await recovery.recoverToTitle() }
@@ -384,8 +422,8 @@ struct ProductionTitleView: View {
             .disabled(recovery.resuming)
             if recovery.resuming {
                 VStack(spacing: 8) {
-                    ProgressView("게임 공간과 손 추적을 준비하고 있어요…")
-                    Text("손바닥과 손가락 관절이 보이도록 한 손을 시야 앞에 두세요.")
+                    ProgressView(DynoLanguage.localized("게임 공간과 손 추적을 준비하고 있어요…"))
+                    Text(DynoLanguage.localized("손바닥과 손가락 관절이 보이도록 한 손을 시야 앞에 두세요."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -406,10 +444,10 @@ struct ProductionTitleView: View {
         VStack(spacing: 18) {
             ProgressView()
                 .controlSize(.large)
-            Text("게임을 시작할 준비를 하고 있어요")
+            Text(DynoLanguage.localized("게임을 시작할 준비를 하고 있어요"))
                 .font(.title.bold())
                 .accessibilityAddTraits(.isHeader)
-            Text("손 추적과 주변 환경 접근 권한을 확인합니다.")
+            Text(DynoLanguage.localized("손 추적과 주변 환경 접근 권한을 확인합니다."))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -424,10 +462,10 @@ struct ProductionTitleView: View {
             HStack(spacing: 8) {
                 if authorization.requesting || authorizing {
                     ProgressView().controlSize(.small)
-                    Text("권한을 확인하고 있어요")
+                    Text(DynoLanguage.localized("권한을 확인하고 있어요"))
                 } else {
                     Image(systemName: "lock.fill")
-                    Text("권한 설정이 필요해요")
+                    Text(DynoLanguage.localized("권한 설정이 필요해요"))
                 }
             }
             .font(.headline)
@@ -457,21 +495,21 @@ struct ProductionTitleView: View {
 
     private var permissionStatusMessage: String {
         if authorization.requesting || authorizing {
-            return "확인이 끝나면 게임과 측정 버튼이 활성화됩니다."
+            return DynoLanguage.localized("확인이 끝나면 게임과 측정 버튼이 활성화됩니다.")
         }
         if authorization.denied {
-            return "손 추적과 주변 환경 접근을 허용해야 게임과 측정을 진행할 수 있어요."
+            return DynoLanguage.localized("손 추적과 주변 환경 접근을 허용해야 게임과 측정을 진행할 수 있어요.")
         }
-        return "권한 요청이 표시되지 않았어요. 다시 요청해 주세요."
+        return DynoLanguage.localized("권한 요청이 표시되지 않았어요. 다시 요청해 주세요.")
     }
 
     private var permissionActionTitle: String {
-        authorization.denied ? "설정에서 권한 허용하기" : "권한 수락하러 가기"
+        authorization.denied ? DynoLanguage.localized("설정에서 권한 허용하기") : DynoLanguage.localized("권한 수락하러 가기")
     }
 
     private var demoProfilePicker: some View {
         VStack(spacing: 0) {
-            panelHeader("본인의 키를 선택해주세요")
+            panelHeader(DynoLanguage.localized("본인의 키를 선택해주세요"))
 
             Spacer(minLength: 24)
 
@@ -482,6 +520,8 @@ struct ProductionTitleView: View {
                         selectedProfile = profile
                     } label: {
                         Text(profile.title)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(selectedProfile == profile ? brandAccent : .primary)
                             .frame(maxWidth: .infinity)
@@ -513,7 +553,7 @@ struct ProductionTitleView: View {
                 guard let selectedProfile else { return }
                 begin(.demo(selectedProfile))
             } label: {
-                Text("시작하기")
+                Text(DynoLanguage.localized("시작하기"))
                     .font(.title3.bold())
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
@@ -531,13 +571,58 @@ struct ProductionTitleView: View {
 
     private var settingsPanel: some View {
         VStack(spacing: 22) {
-            panelHeader("설정")
+            panelHeader(DynoLanguage.localized("설정"))
                 .padding(.bottom, 16)
-            settingSlider("배경음", value: $musicVolume)
-            settingSlider("효과음", value: $effectsVolume)
+            if DYNOAppCapabilities.isAppStore {
+                HStack {
+                    Text(DynoLanguage.localized("언어")).font(.headline)
+                    Spacer()
+                    Button {
+                        languageMenuOpen.toggle()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(verbatim: languageName(language))
+                            Image(systemName: "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(DynoLanguage.localized("언어"))
+                    .accessibilityValue(languageName(language))
+                    .accessibilityIdentifier("settings.language")
+                    .popover(isPresented: $languageMenuOpen, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                        VStack(spacing: 4) {
+                            ForEach(["system", "en", "ko"], id: \.self) { code in
+                                Button {
+                                    language = code
+                                    languageMenuOpen = false
+                                } label: {
+                                    HStack {
+                                        Text(verbatim: languageName(code))
+                                        Spacer()
+                                        Image(systemName: "checkmark")
+                                            .opacity(language == code ? 1 : 0)
+                                            .accessibilityHidden(true)
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityAddTraits(language == code ? .isSelected : [])
+                                .accessibilityIdentifier("settings.language." + code)
+                            }
+                        }
+                        .padding(12)
+                        .frame(minWidth: 220)
+                    }
+                }
+            }
+            settingSlider(DynoLanguage.localized("배경음"), value: $musicVolume)
+            settingSlider(DynoLanguage.localized("효과음"), value: $effectsVolume)
             Divider()
             HStack {
-                Text("현재 버전 \(appVersion)")
+                Text(DynoLanguage.formatted("현재 버전 %1$@", "\(appVersion)"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -546,6 +631,14 @@ struct ProductionTitleView: View {
         .padding(32)
         .frame(width: 610)
         .glassBackgroundEffect()
+    }
+
+    private func languageName(_ code: String) -> String {
+        switch code {
+        case "en": "English"
+        case "ko": "한국어"
+        default: DynoLanguage.localized("시스템 기본")
+        }
     }
 
     private func panelHeader(_ title: String) -> some View {
@@ -563,7 +656,7 @@ struct ProductionTitleView: View {
                 Image(systemName: "chevron.backward")
                     .frame(width: 60, height: 60)
             }
-            .accessibilityLabel("타이틀로 돌아가기")
+            .accessibilityLabel(DynoLanguage.localized("타이틀로 돌아가기"))
             .buttonStyle(.bordered)
             .buttonBorderShape(.circle)
         }
@@ -573,13 +666,13 @@ struct ProductionTitleView: View {
         Group {
             if authorizationDelayed {
                 VStack(spacing: 16) {
-                    Text("권한 확인이 오래 걸리고 있어요").font(.title2.bold())
-                    Text("손 추적과 주변 환경 권한을 다시 확인해 주세요.")
+                    Text(DynoLanguage.localized("권한 확인이 오래 걸리고 있어요")).font(.title2.bold())
+                    Text(DynoLanguage.localized("손 추적과 주변 환경 권한을 다시 확인해 주세요."))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    Button("다시 확인") { retryAuthorization() }
+                    Button(DynoLanguage.localized("다시 확인")) { retryAuthorization() }
                         .buttonStyle(.borderedProminent)
-                    Button("취소") { resetPendingAction() }.buttonStyle(.bordered)
+                    Button(DynoLanguage.localized("취소")) { resetPendingAction() }.buttonStyle(.bordered)
                 }
                 .padding(32)
                 .frame(width: 500)
@@ -587,9 +680,9 @@ struct ProductionTitleView: View {
                 .glassBackgroundEffect()
             } else {
                 GamePreparationPanel(
-                    message: openingGame ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) :
-                        (preparingGame ? (preparationStatus.isEmpty ? "클라이밍 환경을 준비하고 있어요." : preparationStatus) : "권한을 확인하고 있어요"),
-                    detail: openingGame || preparingGame ? "한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다." : nil
+                    message: openingGame ? (launchProgress.isEmpty ? DynoLanguage.localized("게임 공간을 열고 있어요") : launchProgress) :
+                        (preparingGame ? (preparationStatus.isEmpty ? DynoLanguage.localized("클라이밍 환경을 준비하고 있어요.") : DynoLanguage.status(preparationStatus)) : DynoLanguage.localized("권한을 확인하고 있어요")),
+                    detail: openingGame || preparingGame ? DynoLanguage.localized("한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다.") : nil
                 )
                 .glassBackgroundEffect()
             }
@@ -602,7 +695,7 @@ struct ProductionTitleView: View {
             action()
         }) {
             Label {
-                Text(title)
+                Text(title).lineLimit(2).minimumScaleFactor(0.82)
             } icon: {
                 Image(systemName: systemImage)
                     .symbolRenderingMode(.monochrome)
@@ -619,14 +712,14 @@ struct ProductionTitleView: View {
 
     private func settingSlider(_ title: String, value: Binding<Double>) -> some View {
         HStack(spacing: 16) {
-            Text(title).font(.headline).frame(width: 76, alignment: .leading)
+            Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.82).frame(width: 140, alignment: .leading)
                 .accessibilityHidden(true)
             Image(systemName: "speaker.fill").accessibilityHidden(true)
             Slider(value: value, in: 0...1) {
                 Text(title)
             }
             .tint(.white)
-            .accessibilityValue("\(Int((value.wrappedValue * 100).rounded()))퍼센트")
+            .accessibilityValue(DynoLanguage.formatted("%1$@퍼센트", "\(Int((value.wrappedValue * 100).rounded()))"))
         }
     }
 
@@ -698,7 +791,7 @@ struct ProductionTitleView: View {
                 let result = try await measurementStore.loadPlayableMeasurement(folder)
                 await launchCourse(result: result)
             } catch {
-                launchError = "유효한 측정 데이터를 불러올 수 없어요. 다시 측정해주세요."
+                launchError = DynoLanguage.localized("유효한 측정 데이터를 불러올 수 없어요. 다시 측정해주세요.")
                 await refreshMeasurements()
             }
         case .demo(let profile):
@@ -712,7 +805,7 @@ struct ProductionTitleView: View {
         guard !openingGame else { return }
         openingGame = true
         preparationWindowActive = true
-        launchProgress = "이전 게임을 정리하고 있어요."
+        launchProgress = DynoLanguage.localized("이전 게임을 정리하고 있어요.")
         launchError = await openClimbingGame(
             result: result,
             openSpace: openSpace,

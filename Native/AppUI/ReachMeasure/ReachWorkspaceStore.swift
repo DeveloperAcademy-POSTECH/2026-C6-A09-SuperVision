@@ -155,10 +155,10 @@ actor ReachWorkspaceStore {
         var measurementProtocol: ReachMeasurementProtocol?
         var commitVerified: Bool
         var label: String {
-            if !commitVerified { return "저장 완료 확인 불가 · 기록" }
-            if mode == .checkpoint { return "중간 기록 · 조회 전용" }
-            if measurementProtocol == .unaffectedForwardKinematicsV1 { return workflowStatus == "completed" ? "건측 모델 추정 결과" : "건측 인식 중간 기록" }
-            return workflowStatus == "completed" ? "완료 결과" : "일부 결과 · 조회 전용"
+            if !commitVerified { return DynoLanguage.localized("저장 완료 확인 불가 · 기록") }
+            if mode == .checkpoint { return DynoLanguage.localized("중간 기록 · 조회 전용") }
+            if measurementProtocol == .unaffectedForwardKinematicsV1 { return workflowStatus == "completed" ? DynoLanguage.localized("건측 모델 추정 결과") : DynoLanguage.localized("건측 인식 중간 기록") }
+            return workflowStatus == "completed" ? DynoLanguage.localized("완료 결과") : DynoLanguage.localized("일부 결과 · 조회 전용")
         }
     }
     let root: URL

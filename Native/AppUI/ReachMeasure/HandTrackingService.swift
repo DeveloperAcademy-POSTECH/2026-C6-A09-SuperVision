@@ -41,7 +41,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
     private(set) var trackingState = HandTrackingState()
     private(set) var deviceTransform: simd_float4x4?
     private(set) var errorMessage: String?
-    private(set) var statusMessage = "Unity의 손·주변 공간 추적을 준비하고 있어요"
+    private(set) var statusMessage = DynoLanguage.localized("Unity의 손·주변 공간 추적을 준비하고 있어요")
     private(set) var environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
     private var hand: AffectedHand = .right
     private var running = false
@@ -71,15 +71,15 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
               let frame = try? JSONDecoder().decode(UnitySensorFrame.self, from: data) else {
             hands = [:]; latest = nil; deviceTransform = nil; trackingState = HandTrackingState()
             environmentSnapshot = EnvironmentSnapshot(isRunning: false, surfaces: [])
-            statusMessage = "Unity 추적 좌표의 갱신을 기다리고 있어요"
+            statusMessage = DynoLanguage.localized("Unity 추적 좌표의 갱신을 기다리고 있어요")
             let reason = data.isEmpty ? "transport-empty" : (time < received ? "receipt-after-tick" : (time-received >= 0.25 ? "transport-stale" : "decode-failed"))
             diagnose(time:time, received:received, bytes:data.count, stage:reason)
             return
         }
         hands = Self.observations(frame: frame, received: received, now: time)
         if diagnosticsEnabled { diagnosticLastPacket = received }
-        if frame.handPermission == 2 { errorMessage = "손 추적 권한이 거부됐어요. 기기 설정에서 손 추적 접근을 허용해주세요." }
-        if frame.worldPermission == 2 { errorMessage = "주변 공간 접근이 거부됐어요. 기기 설정에서 주변 공간 접근을 허용해주세요." }
+        if frame.handPermission == 2 { errorMessage = DynoLanguage.localized("손 추적 권한이 거부됐어요. 기기 설정에서 손 추적 접근을 허용해주세요.") }
+        if frame.worldPermission == 2 { errorMessage = DynoLanguage.localized("주변 공간 접근이 거부됐어요. 기기 설정에서 주변 공간 접근을 허용해주세요.") }
         if !frame.error.isEmpty { errorMessage = frame.error }
         deviceTransform = frame.headValid ? unityMatrix(frame.head) : nil
         let selected = hand == .right ? frame.right : frame.left
@@ -88,7 +88,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
         if let observation, observation.isValid(now: time, maximumAge: 0.15),
            let position = observation.position, let timestamp = observation.time {
             latest = PalmObservation(palm: position, time: timestamp)
-            statusMessage = "\(hand.title) 손 위치를 인식하고 있어요"
+            statusMessage = DynoLanguage.formatted("%1$@ 손 위치를 인식하고 있어요", DynoLanguage.isEnglish ? hand.title.lowercased() : hand.title)
         } else if allowWristReference, frame.immersiveReady, deviceTransform != nil, let timestamp = selected.sourceTime,
                   trackingState.providerRunning == true, trackingState.handTracked == true,
                   trackingState.skeletonAvailable == true, trackingState.wristTracked == true,
@@ -103,17 +103,17 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
             trackingState.positionSource = "wristReferencedPalm"
             trackingState.positionEstimated = true
             latest = PalmObservation(palm: palm, time: timestamp)
-            statusMessage = "\(hand.title) 손목을 기준으로 손바닥을 추적하고 있어요"
+            statusMessage = DynoLanguage.formatted("%1$@ 손목을 기준으로 손바닥을 추적하고 있어요", DynoLanguage.isEnglish ? hand.title.lowercased() : hand.title)
         } else {
             latest = nil
-            if !frame.providerRunning { statusMessage = "Unity XR Hands 공급자 시작을 기다리고 있어요" }
+            if !frame.providerRunning { statusMessage = DynoLanguage.localized("Unity XR Hands 공급자 시작을 기다리고 있어요") }
             else if !selected.tracked {
                 let other = hand == .right ? frame.left : frame.right
-                statusMessage = other.tracked ? "반대 손이 감지됐어요 · 선택한 \(hand.title)을 확인해주세요" : "선택한 \(hand.title)을 확인하고 있어요"
+                statusMessage = other.tracked ? DynoLanguage.formatted("반대 손이 감지됐어요 · 선택한 %1$@을 확인해주세요", DynoLanguage.isEnglish ? hand.title.lowercased() : hand.title) : DynoLanguage.formatted("선택한 %1$@을 확인하고 있어요", DynoLanguage.isEnglish ? hand.title.lowercased() : hand.title)
             }
-            else if !selected.skeletonKnown || !selected.skeletonAvailable { statusMessage = "손은 보이지만 관절 위치를 확인하고 있어요" }
-            else if !selected.sourceAge.isFinite || selected.sourceAge < 0 || selected.sourceAge >= 0.15 { statusMessage = "손의 원본 관측 갱신을 기다리고 있어요" }
-            else { statusMessage = "손등이나 손목이 보이도록 손을 돌려 주세요" }
+            else if !selected.skeletonKnown || !selected.skeletonAvailable { statusMessage = DynoLanguage.localized("손은 보이지만 관절 위치를 확인하고 있어요") }
+            else if !selected.sourceAge.isFinite || selected.sourceAge < 0 || selected.sourceAge >= 0.15 { statusMessage = DynoLanguage.localized("손의 원본 관측 갱신을 기다리고 있어요") }
+            else { statusMessage = DynoLanguage.localized("손등이나 손목이 보이도록 손을 돌려 주세요") }
         }
         if diagnosticsEnabled {
             let freshHand = latest.map { ReachGeometry.isFresh(now:time, timestamp:$0.time, maximumAge:0.25) } ?? false

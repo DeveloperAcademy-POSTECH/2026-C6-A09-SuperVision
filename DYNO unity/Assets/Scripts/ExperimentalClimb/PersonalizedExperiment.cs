@@ -105,7 +105,7 @@ namespace SuperVision.ExperimentalClimb {
         public static string ReadSyntheticFixture() => ReadFixture(FixtureName);
         static string ReadFixture(string name) {
             var asset=Resources.Load<TextAsset>("GeneratedWorkspaces/"+name);
-            if(asset==null)throw new InvalidOperationException("선택한 테스트 자료가 없습니다.");
+            if(asset==null)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("선택한 테스트 자료가 없습니다.", "The selected test profile couldn’t be found."));
             return asset.text;
         }
         // Capture Unity's project path on the main thread. Only read the example if planning needs it.
@@ -127,7 +127,7 @@ namespace SuperVision.ExperimentalClimb {
             int size = RC_PersonalizedReadBundledMeasurement(buffer, buffer.Length);
             if (size > 0) return Encoding.UTF8.GetString(buffer, 0, size);
 #endif
-            throw new InvalidOperationException("내장 환측 측정 자료가 없습니다.");
+            throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("내장 환측 측정 자료가 없습니다.", "The built-in affected-side profile couldn’t be found."));
         }
 #if UNITY_VISIONOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RC_ReadSelectedMeasurement(byte[] buffer, int capacity);
@@ -140,14 +140,14 @@ namespace SuperVision.ExperimentalClimb {
                 if (RC_ReadSelectedMeasurement(buffer, size) == size) return Encoding.UTF8.GetString(buffer);
             }
 #endif
-            throw new InvalidOperationException("이번 측정 결과를 찾을 수 없습니다.");
+            throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("이번 측정 결과를 찾을 수 없습니다.", "This measurement result couldn’t be found."));
         }
         public static string ReadWorkspace() {
 #if UNITY_VISIONOS && !UNITY_EDITOR
             var buffer=new byte[4*1024*1024];int size=RC_PersonalizedReadWorkspace(buffer,buffer.Length);
             if(size>0)return Encoding.UTF8.GetString(buffer,0,size);
 #endif
-            throw new InvalidOperationException("저장된 실측 자료가 없습니다. 양손 측정 후 다시 시작해 주세요.");
+            throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("저장된 실측 자료가 없습니다. 양손 측정 후 다시 시작해 주세요.", "No saved live measurement was found. Measure both hands and try again."));
         }
         static string lastStatus;
         public static void Status(string message) {

@@ -136,9 +136,9 @@ import UnityFramework
         guard generation == attempt else { return }
         switch await openSpace() {
         case .opened: break
-        case .userCancelled: resumeError = "게임 공간 열기를 취소했어요. 다시 이어할 수 있어요."; return
-        case .error: resumeError = "게임 공간을 열지 못했어요. 다시 시도해 주세요."; return
-        @unknown default: resumeError = "게임 공간 상태를 확인하지 못했어요."; return
+        case .userCancelled: resumeError = DynoLanguage.localized("게임 공간 열기를 취소했어요. 다시 이어할 수 있어요."); return
+        case .error: resumeError = DynoLanguage.localized("게임 공간을 열지 못했어요. 다시 시도해 주세요."); return
+        @unknown default: resumeError = DynoLanguage.localized("게임 공간 상태를 확인하지 못했어요."); return
         }
         guard generation == attempt else { return }
         let openedAt = CACurrentMediaTime()
@@ -190,7 +190,7 @@ import UnityFramework
         if d.integer(forKey: "DYNO.Development.command") == 11 { d.removeObject(forKey: "DYNO.Development.command") }
         ReachUnityTransport.configure(right: resumeRight, running: false)
         print("[DevelopmentRecovery] resume timed out generation=\(attempt) last=\(lastReadiness)")
-        resumeError = "손과 공간 추적 준비가 늦어지고 있어요. 손을 시야에 둔 뒤 다시 이어해 주세요."
+        resumeError = DynoLanguage.localized("손과 공간 추적 준비가 늦어지고 있어요. 손을 시야에 둔 뒤 다시 이어해 주세요.")
     }
     func beginTransition() -> Bool {
         guard !transition, !restoring else { return false }
@@ -266,7 +266,7 @@ import UnityFramework
         // resumes only after this native recovery has already returned the user to Title.
         d.set(UUID().uuidString, forKey: "DYNO.Development.recoveryCleanup")
         d.set(true, forKey: "DYNO.Development.nativeRecovery")
-        d.set("게임 공간이 종료되어 시작 화면으로 돌아왔어요. 다시 시작할 수 있어요.",
+        d.set(DynoLanguage.localized("게임 공간이 종료되어 시작 화면으로 돌아왔어요. 다시 시작할 수 있어요."),
               forKey: "DYNO.Development.recoveryMessage")
         d.removeObject(forKey: "DYNO.Development.command")
         d.set(0, forKey: "DYNO.Development.phase")

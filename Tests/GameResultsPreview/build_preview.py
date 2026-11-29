@@ -12,7 +12,7 @@ app = out / "GameResultsPreview.app"
 app.mkdir()
 shutil.copyfile(repo / "Docs/ReachWorkspaceExamples/bilateral/workspace.json", app / "measurement.json")
 files = [repo / "Tests/GameResultsPreview/App.swift", repo / "Native/SwiftCore/DevelopmentTitleMailbox.swift"]
-for name in ["GameplayViews.swift", "DevelopmentTitleReturn.swift", "GameResultSummary.swift", "GameResultsView.swift", "GameMovementPlotGeometry.swift"]:
+for name in ["DYNOAppCapabilities.swift", "GameplayViews.swift", "DevelopmentTitleReturn.swift", "GameResultSummary.swift", "GameResultsView.swift", "GameMovementPlotGeometry.swift"]:
     source = repo / "Native/AppUI" / name
     dest = out / name
     dest.write_text(source.read_text().replace("import UnityFramework\n", ""))
@@ -26,5 +26,7 @@ sdk = subprocess.check_output(["xcrun", "--sdk", "xrsimulator", "--show-sdk-path
 subprocess.run(["xcrun", "--sdk", "xrsimulator", "swiftc", "-sdk", sdk,
     "-target", "arm64-apple-xros26.0-simulator", "-module-cache-path", str(out / "cache"),
     "-parse-as-library", *map(str, files), "-o", str(app / "GameResultsPreview")], check=True)
+subprocess.run(["xcrun", "xcstringstool", "compile", str(repo / "Native/Assets/Interface.xcstrings"),
+                "--output-directory", str(app)], check=True)
 subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
 print(app)

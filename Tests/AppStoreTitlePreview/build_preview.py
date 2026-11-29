@@ -64,5 +64,7 @@ with (out / 'assets.plist').open('rb') as f:
     info.update(plistlib.load(f))
 with (app / 'Info.plist').open('wb') as f:
     plistlib.dump(info, f)
+subprocess.run(['xcrun', 'xcstringstool', 'compile', str(repo / 'Native/Assets/Interface.xcstrings'),
+                '--output-directory', str(app)], check=True)
 subprocess.run(['codesign', '--force', '--sign', '-', str(app)], check=True)
 print(app)

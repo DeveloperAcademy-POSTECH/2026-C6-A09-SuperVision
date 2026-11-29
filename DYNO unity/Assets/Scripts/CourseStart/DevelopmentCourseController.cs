@@ -459,7 +459,7 @@ namespace SuperVision.CourseStart
             // than turning a normal re-entry delay into an Error/title fallback.
             const double placementTimeoutSeconds = 40;
             CurrentPhase = Phase.Preparing;
-            PersonalizedExperiment.Status("게임 그래픽을 준비하고 있어요.");
+            PersonalizedExperiment.Status(SuperVision.CourseStart.DynoInterfaceLanguage.Text("게임 그래픽을 준비하고 있어요.", "Preparing game graphics."));
             entryTiming.Mark("shader-warmup-wait-start");
             yield return GameplayShaderWarmup.WaitForCompletion();
             entryTiming.Mark("shader-warmup-ready");
@@ -481,7 +481,7 @@ namespace SuperVision.CourseStart
                     if (workspaceSnapshot == null)
                         workspaceSnapshot = PersonalizedExperiment.ReadDefaultFixture();
                     if (ReachWorkspaceReader.Read(workspaceSnapshot).workflowStatus != "completed")
-                        throw new InvalidOperationException("측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.");
+                        throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("측정이 완료되지 않았습니다. 양손 측정을 재확인해 주세요.", "Please complete the measurement for both hands."));
                 }
                 else if (measuredHand < 0 && courseView.Demo == DemoTerrain.None)
                 {
@@ -496,8 +496,8 @@ namespace SuperVision.CourseStart
             {
                 string code = courseView == null ? "course-view-missing" : "measurement-input";
                 string message = courseView == null
-                    ? "게임 화면을 준비하지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요."
-                    : "측정 결과를 게임에 적용하지 못했어요. 측정 결과를 다시 확인해 주세요.";
+                    ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("게임 화면을 준비하지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", "The game graphics couldn’t load. Restart DYNO and try again.")
+                    : SuperVision.CourseStart.DynoInterfaceLanguage.Text("측정 결과를 게임에 적용하지 못했어요. 측정 결과를 다시 확인해 주세요.", "The measurement couldn’t be applied. Please check your results.");
                 PreparationFailed(code, message, error); yield break;
             }
             PersonalizedCourse preparedPlan = null;
@@ -527,7 +527,7 @@ namespace SuperVision.CourseStart
                 challengeExtraRiseSnapshot ??= floating && selectedHand < 0
                     ? PersonalizedExperiment.DemoChallengeExtraRise : FloatingDemoCourse.DefaultChallengeExtraRise;
                 float demoExtraRise = challengeExtraRiseSnapshot.Value;
-                var planning = System.Threading.Tasks.Task.Run(() => {
+                var planning = DynoInterfaceLanguage.RunInBackground(() => {
                     try {
                         var input = ReachWorkspaceReader.Read(workspace);
                         if (floating)
@@ -547,13 +547,13 @@ namespace SuperVision.CourseStart
                 var result = planning.Result;
                 if (result.error != null)
                 {
-                    PreparationFailed("course-planning", "도달 범위에 맞는 코스를 준비하지 못했어요.", result.error);
+                    PreparationFailed("course-planning", SuperVision.CourseStart.DynoInterfaceLanguage.Text("도달 범위에 맞는 코스를 준비하지 못했어요.", "A course couldn’t be prepared for this reach range."), result.error);
                     yield break;
                 }
                 preparedPlan = result.plan;
                 floatingReach = result.reach;
                 if (floatingReach?.UsesExampleLayout == true)
-                    PersonalizedExperiment.Status("이번 측정 범위가 부족해 예시 배치로 부유섬을 준비하고 있어요.");
+                    PersonalizedExperiment.Status(SuperVision.CourseStart.DynoInterfaceLanguage.Text("이번 측정 범위가 부족해 예시 배치로 부유섬을 준비하고 있어요.", "Preparing the sample island layout for this session."));
             }
             for (int attempt = 0; attempt < 2; attempt++)
             {
@@ -566,7 +566,7 @@ namespace SuperVision.CourseStart
                 while(PreparationNow<deadline) {
                     if(gate.Observe(ReadPlacementSample(),out placement)){ready=true;break;}
                     if (PreparationNow >= deadline - placementTimeoutSeconds + 8)
-                        PersonalizedExperiment.Status("머리 위치와 정면 방향을 확인하고 있어요. 편안히 앉아 주변을 천천히 둘러봐 주세요.");
+                        PersonalizedExperiment.Status(SuperVision.CourseStart.DynoInterfaceLanguage.Text("머리 위치와 정면 방향을 확인하고 있어요. 편안히 앉아 주변을 천천히 둘러봐 주세요.", "Checking your head position and direction. Sit comfortably and slowly look around."));
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
                     var driver=Camera.main!=null?Camera.main.GetComponent<CoursePoseReadiness>():null;
                     string reason=driver!=null?driver.CaptureEvidence().reason:"no-pose-driver";
@@ -587,7 +587,7 @@ namespace SuperVision.CourseStart
                         ready = true;
                         entryTiming.Mark("placement-floor-fallback");
                         int centimeters = Mathf.RoundToInt(Mathf.Clamp(courseView.groundStyle.eyeClearance, .8f, 1.4f) * 100f);
-                        PersonalizedExperiment.Status($"바닥을 찾지 못해 기본 설정으로 공간을 배치합니다 · 바닥 높이: 머리에서 {centimeters}cm 아래");
+                        PersonalizedExperiment.Status(SuperVision.CourseStart.DynoInterfaceLanguage.Text($"바닥을 찾지 못해 기본 설정으로 공간을 배치합니다 · 바닥 높이: 머리에서 {centimeters}cm 아래", $"Floor not detected. Using the default floor height, {centimeters} cm below your head."));
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
                         PlacementDiagnostics.Mark("placement-floor-fallback");
 #endif
@@ -597,12 +597,12 @@ namespace SuperVision.CourseStart
                 if (CourseRuntimePlatform.IsSimulator && !placement.hasFloor)
                     entryTiming.Mark("placement-simulator-default-floor");
                 entryTiming.Mark("placement-ready");
-                PersonalizedExperiment.Status("클라이밍 환경을 만들고 있어요.");
+                PersonalizedExperiment.Status(SuperVision.CourseStart.DynoInterfaceLanguage.Text("클라이밍 환경을 만들고 있어요.", "Building the climbing environment."));
                 bool built=false;
                 // Terrain footprints need fitted contacts. Prime models while camera-hidden;
                 // the finished world is revealed only after the transition cover is opaque.
                 try { courseView.Prepare(placement, measuredHand, preparedPlan, floatingReach);courseView.PrimeHoldReveal();courseView.ClimbRun.Completed+=()=>EndSession(3);courseView.ClimbRun.PickupTaken+=TakePickup;built=true; }
-                catch(Exception error){PreparationFailed("course-build", "클라이밍 환경을 만들지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", error);}
+                catch(Exception error){PreparationFailed("course-build", SuperVision.CourseStart.DynoInterfaceLanguage.Text("클라이밍 환경을 만들지 못했어요. 앱을 다시 시작한 뒤 다시 시도해 주세요.", "The climbing environment couldn’t be built. Restart DYNO and try again."), error);}
                 if(!built)yield break;
                 entryTiming.Mark("course-created");
                 // Start the reveal clock only after both independent visual systems exist.
@@ -626,24 +626,24 @@ namespace SuperVision.CourseStart
                     if (!courseView.IsEnvironmentReady)
                     {
                         code = "environment-not-ready";
-                        message = "주변 공간과 배경을 만드는 데 시간이 더 필요해요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시작해 주세요.";
+                        message = SuperVision.CourseStart.DynoInterfaceLanguage.Text("주변 공간과 배경을 만드는 데 시간이 더 필요해요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시작해 주세요.", "The surroundings are taking a while to load. Face forward, slowly look around, and try again.");
                     }
                     else if (courseView.Backdrop == null)
                     {
                         code = "backdrop-missing";
-                        message = "클라이밍 벽을 만들지 못했어요. 주변 공간 인식이 안정된 뒤 다시 시작해 주세요.";
+                        message = SuperVision.CourseStart.DynoInterfaceLanguage.Text("클라이밍 벽을 만들지 못했어요. 주변 공간 인식이 안정된 뒤 다시 시작해 주세요.", "The climbing wall couldn’t load. Wait for surroundings tracking and try again.");
                     }
                     else
                     {
                         code = "backdrop-not-built";
-                        message = "클라이밍 벽 모델 준비가 지연되고 있어요. 잠시 후 다시 시작해 주세요.";
+                        message = SuperVision.CourseStart.DynoInterfaceLanguage.Text("클라이밍 벽 모델 준비가 지연되고 있어요. 잠시 후 다시 시작해 주세요.", "The wall model is taking a while to load. Try again in a moment.");
                     }
                     PreparationFailed(code, message);
                     yield break;
                 }
                 // Fit every hold while it is still excluded from the camera. The veil is
                 // intentionally not shown during this potentially slow preparation.
-                PersonalizedExperiment.Status("홀드 위치를 준비하고 있어요.");
+                PersonalizedExperiment.Status(SuperVision.CourseStart.DynoInterfaceLanguage.Text("홀드 위치를 준비하고 있어요.", "Preparing hold positions."));
                 entryTiming.Mark("environment-and-backdrop-ready");
                 courseView.PrimeHoldReveal();
                 double holdVisualReadyDeadline = PreparationNow + 8;
@@ -652,7 +652,7 @@ namespace SuperVision.CourseStart
                     yield return null;
                 if (!courseView.AreHoldVisualsReady)
                 {
-                    PreparationFailed("hold-visual-timeout", "홀드 위치는 계산됐지만 화면 준비가 지연되고 있어요. 잠시 후 다시 시작해 주세요.");
+                    PreparationFailed("hold-visual-timeout", SuperVision.CourseStart.DynoInterfaceLanguage.Text("홀드 위치는 계산됐지만 화면 준비가 지연되고 있어요. 잠시 후 다시 시작해 주세요.", "Hold positions are ready, but the graphics are taking a while. Try again in a moment."));
                     yield break;
                 }
 
@@ -720,7 +720,7 @@ namespace SuperVision.CourseStart
                     try { segment = segment.PrepareRopeTraverse(); }
                     catch (Exception error)
                     {
-                        PreparationFailed("floating-route", "도달 범위에 맞는 부유섬 연결을 준비하지 못했어요.", error);
+                        PreparationFailed("floating-route", SuperVision.CourseStart.DynoInterfaceLanguage.Text("도달 범위에 맞는 부유섬 연결을 준비하지 못했어요.", "The islands couldn’t be connected with this reach range."), error);
                         yield break;
                     }
                     yield return null;
@@ -826,14 +826,14 @@ namespace SuperVision.CourseStart
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
                 }
                 if(!PlacementStillValid()){ClearPreparationAttempt();yield return null;continue;}
-                if(UseGeneratedCourse&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("hold-contact-missing", "홀드 접점 준비를 완료하지 못했어요. 다시 시작해 주세요.");yield break;}
+                if(UseGeneratedCourse&&!courseView.ClimbRun.VisualsFitted){PreparationFailed("hold-contact-missing", SuperVision.CourseStart.DynoInterfaceLanguage.Text("홀드 접점 준비를 완료하지 못했어요. 다시 시작해 주세요.", "Hold contacts couldn’t be prepared. Try again."));yield break;}
                 Countdown=0;
                 courseAudio?.BeginClimb(forestOnly: courseView.Demo != DemoTerrain.None);
                 controls.BeginPlaying();courseView.SetPaused(false);CurrentPhase=Phase.Playing;preparation=null;
                 entryTiming.Mark("game-playing");
                 yield break;
             }
-            PreparationFailed("placement-tracking-timeout", "머리 위치와 정면 방향을 안정적으로 확인하지 못했어요. 편안히 앉은 뒤 고개를 천천히 움직여 주변을 인식시킨 다음 다시 시작해 주세요.");
+            PreparationFailed("placement-tracking-timeout", SuperVision.CourseStart.DynoInterfaceLanguage.Text("머리 위치와 정면 방향을 안정적으로 확인하지 못했어요. 편안히 앉은 뒤 고개를 천천히 움직여 주변을 인식시킨 다음 다시 시작해 주세요.", "Head tracking isn’t steady. Sit comfortably, slowly look around, and try again."));
         }
 #if UNITY_EDITOR || DYNO_PLACEMENT_DIAGNOSTICS
         string lastPlacementWaitReason;

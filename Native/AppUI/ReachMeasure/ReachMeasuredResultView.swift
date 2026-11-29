@@ -32,14 +32,14 @@ struct ReachMeasuredResultView: View {
     let onContinue: () -> Void
     @State private var review = ReachPathReview.shared
 
-    private let labels = ["좌우 이동 폭", "옆으로 올린 높이", "앞으로 올린 높이"]
+    private let labels = [DynoLanguage.localized("좌우 이동 폭"), DynoLanguage.localized("옆으로 올린 높이"), DynoLanguage.localized("앞으로 올린 높이")]
     private let colors = [Color(red: 0.55, green: 0.91, blue: 0.95),
                           Color(red: 1, green: 0.57, blue: 0.54),
                           Color(red: 0.77, green: 0.65, blue: 0.99)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("이번에 \(result.affectedSide == .left ? "왼손" : "오른손")이 움직인 자리")
+            Text(DynoLanguage.localized(result.affectedSide == .left ? "이번에 왼손이 움직인 자리" : "이번에 오른손이 움직인 자리"))
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 4) {
@@ -52,7 +52,7 @@ struct ReachMeasuredResultView: View {
                             Circle().fill(colors[index]).frame(width: 13, height: 13).accessibilityHidden(true)
                             Text(labels[index])
                             Spacer(minLength: 8)
-                            Text(cm.map { "\($0) cm" } ?? "기록 없음").monospacedDigit().bold()
+                            Text(cm.map { "\($0) cm" } ?? DynoLanguage.localized("기록 없음")).monospacedDigit().bold()
                         }
                         .padding(.horizontal, 16)
                         .frame(minHeight: 60)
@@ -62,18 +62,18 @@ struct ReachMeasuredResultView: View {
                     }
                     .buttonStyle(.plain).hoverEffect(.highlight).disabled(cm == nil)
                     .accessibilityLabel(labels[index])
-                    .accessibilityValue(cm.map { "\($0)센티미터" } ?? "기록 없음")
+                    .accessibilityValue(cm.map { DynoLanguage.formatted("%1$@센티미터", "\($0)") } ?? DynoLanguage.localized("기록 없음"))
                     .accessibilityAddTraits(review.selection == index ? .isSelected : [])
                 }
             }
             if !review.inOriginalSpace && !review.wasRenderedInOriginalSpace {
-                Text("공간 좌표를 다시 확인할 수 없어 가동범위 수치만 표시합니다.")
+                Text(DynoLanguage.localized("공간 좌표를 다시 확인할 수 없어 가동범위 수치만 표시합니다."))
                     .font(.footnote)
             }
             Button(action: onContinue) {
                 HStack(spacing: 8) {
                     if actionState.loadingMessage != nil { ProgressView().controlSize(.small) }
-                    Text(actionState.loadingMessage == nil ? buttonTitle : "준비 중…")
+                    Text(actionState.loadingMessage == nil ? buttonTitle : DynoLanguage.localized("준비 중…"))
                 }
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
@@ -94,7 +94,7 @@ struct ReachMeasuredResultView: View {
                     Label(message, systemImage: "externaldrive.badge.exclamationmark")
                         .font(.footnote)
                     if let onRetrySave {
-                        Button("저장 다시 시도", action: onRetrySave)
+                        Button(DynoLanguage.localized("저장 다시 시도"), action: onRetrySave)
                             .buttonStyle(.bordered)
                     }
                 }
@@ -103,10 +103,10 @@ struct ReachMeasuredResultView: View {
             }
             if let launchError {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("게임을 시작하지 못했어요", systemImage: "exclamationmark.triangle")
+                    Label(DynoLanguage.localized("게임을 시작하지 못했어요"), systemImage: "exclamationmark.triangle")
                         .font(.footnote.weight(.semibold))
                     Text(launchError).font(.footnote)
-                    Text("측정 결과는 저장되어 있어요. 준비가 되면 다시 게임 시작하기를 눌러주세요.")
+                    Text(DynoLanguage.localized("측정 결과는 저장되어 있어요. 준비가 되면 다시 게임 시작하기를 눌러주세요."))
                         .font(.caption2)
                 }
                 .foregroundStyle(.secondary)

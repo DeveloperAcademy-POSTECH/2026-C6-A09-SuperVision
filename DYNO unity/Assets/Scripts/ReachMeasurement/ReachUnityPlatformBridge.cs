@@ -45,12 +45,12 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [Min(.0001f)] public float trailThickness=.005f;
     [Range(1,90)] public float trailRefreshHz=20;
     [Header("Directional guide ball (not a contact target)")]
-    public Color guidanceBallColor=new Color(1f,.12f,.10f,1f);
+    [SerializeField] GameObject target;
     [Min(.01f)] public float guidanceBallDiameter=.12f;
     public Color trailColor=new Color(1f,1f,1f,.94f);
     double nextTrailUpdate; string shownTrailKey;
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
-    GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
+    GameObject palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
     ReachObservedTrail observedTrail;
     ReachResultWorldView resultView;
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -123,9 +123,10 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         VisionOS.AuthorizationChanged+=AuthorizationChanged;
         var shader=markerTemplate!=null ? markerTemplate.shader : Shader.Find("Universal Render Pipeline/Unlit");
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
+        if(target==null) { Debug.LogError("[ReachUnity] Missing guidance ball in the measurement scene"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
         observedTrail=new ReachObservedTrail(transform,markerMaterial);
-        target=Dot("Automatic guidance ball (not measured hand)",guidanceBallDiameter,guidanceBallColor,Shader.Find("Universal Render Pipeline/Lit"));
+        target.SetActive(false);
         palm=Dot("Observed palm (blue, measured)",0.016f,new Color(.12f,.5f,1f));
         start=Dot("Movement start",0.024f,Color.blue);
         region=Dot("Saved palm start position",.09f,new Color(1f,1f,1f,.5f));
@@ -356,11 +357,10 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             planes=surfaces,handPermission=handPermission,worldPermission=worldPermission,
             error=!string.IsNullOrEmpty(nativeError) ? nativeError : ARSession.state==ARSessionState.Unsupported ? "이 기기에서 공간 추적을 사용할 수 없어요" : "" };
     }
-    GameObject Dot(string title,float diameter,Color color,Shader litShader=null) {
+    GameObject Dot(string title,float diameter,Color color) {
         var obj=GameObject.CreatePrimitive(PrimitiveType.Sphere); obj.name=title; obj.transform.SetParent(transform,false);
         obj.transform.localScale=Vector3.one*diameter; Destroy(obj.GetComponent<Collider>());
-        var mat=litShader!=null ? new Material(litShader) : new Material(markerMaterial);
-        if(litShader!=null) mat.SetFloat("_Smoothness",.8f);
+        var mat=new Material(markerMaterial);
         mat.color=color; obj.GetComponent<Renderer>().sharedMaterial=mat;
         obj.SetActive(false); return obj;
     }
@@ -404,7 +404,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         }
         // Keep sensor packets and reference transforms intact; this is visibility only.
         // The translucent marker is the captured palm position, independent of the moving guide.
-        Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter); Place(palm,frame.palm,false,.016f);
+        Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter);
+        if(target.activeSelf && headCamera!=null) {
+            // The model's ivory focus mark faces the viewer along its local +Z axis.
+            var toViewer=headCamera.transform.position-target.transform.position;
+            if(toViewer.sqrMagnitude>1e-6f) target.transform.rotation=Quaternion.LookRotation(toViewer,headCamera.transform.up);
+        }
+        Place(palm,frame.palm,false,.016f);
         Place(start,frame.start,false,.024f); Place(region,frame.start,frame.showStartMarker && frame.radius>0 && currentProgress!=null && currentProgress.visible,2*frame.radius);
         // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.
         if(shownTrailKey!=frame.trailKey) { observedTrail?.Dispose(); nextTrailUpdate=0; shownTrailKey=frame.trailKey; }
@@ -454,7 +460,8 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #endif
         if(hands!=null) hands.updatedHands-=OnHands;
         VisionOS.AuthorizationChanged-=AuthorizationChanged;
-        foreach(var renderer in GetComponentsInChildren<Renderer>(true)) Destroy(renderer.sharedMaterial);
+        foreach(var renderer in GetComponentsInChildren<Renderer>(true))
+            if(target==null || !renderer.transform.IsChildOf(target.transform)) Destroy(renderer.sharedMaterial);
         if(markerMaterial!=null) Destroy(markerMaterial);
     }
 }

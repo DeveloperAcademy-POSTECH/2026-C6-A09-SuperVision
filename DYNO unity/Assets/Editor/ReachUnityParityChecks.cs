@@ -97,9 +97,27 @@ public static class ReachUnityParityChecks
             var measuredHand=bridge.transform.Find("Observed palm (blue, measured)");
             var guide=bridge.transform.Find("Automatic guidance ball (not measured hand)");
             Require(measuredHand!=null && !measuredHand.gameObject.activeSelf,"Debug palm is hidden");
-            Require(guide!=null && guide.gameObject.activeSelf,"Single red guidance ball shown");
+            Require(guide!=null && guide.gameObject.activeSelf,"Guidance ball shown");
+            var guideMesh=guide.GetComponentInChildren<MeshFilter>();
+            Require(guideMesh!=null && AssetDatabase.GetAssetPath(guideMesh.sharedMesh)=="Assets/Models/ReachGuidanceBall.fbx",
+                "Measurement uses the imported guidance ball mesh");
+            var guideRenderer=guideMesh.GetComponent<MeshRenderer>();
+            var guideMaterials=guideRenderer.sharedMaterials;
+            Require(guideMesh.sharedMesh.subMeshCount==2 && guideMaterials.Length==2 &&
+                Array.TrueForAll(guideMaterials, material => material.shader.name=="Universal Render Pipeline/Lit") &&
+                guideMaterials[0].name.Contains("SoftCoral") && guideMaterials[1].name.Contains("WarmIvory"),
+                "Both original guidance ball materials use URP Lit");
+            var guideSize=guideRenderer.localBounds.size;
+            float diameter=Mathf.Max(guideSize.x,guideSize.y,guideSize.z)*Mathf.Abs(guideMesh.transform.lossyScale.x);
+            Require(Mathf.Abs(diameter-.12f)<.001f && guide.GetComponentInChildren<Collider>()==null,
+                "Guidance ball keeps its 12 cm visual diameter without adding a collider");
+            Require(Vector3.Dot(guide.forward,(camera.transform.position-guide.position).normalized)>.9999f,
+                "Guidance ball faces the viewer");
             packet.guidanceBall=new ReachUnityPlatformBridge.Point(new Vector3(.4f,1.1f,.55f));
             bridge.Render(packet);
+            Require(Vector3.Distance(guide.position,new Vector3(.4f,1.1f,.55f))<.00001f &&
+                Vector3.Dot(guide.forward,(camera.transform.position-guide.position).normalized)>.9999f,
+                "The model follows the existing guide position while facing the viewer");
             Require(Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f && Vector3.Distance(start.position,guide.position)>.1f,"Saved start is independent of guide motion");
             Require(bridge.transform.Find("Observed trail")==null && bridge.transform.Find("Guide")==null,"Decorative pools not allocated");
             var local=trackingSpace.localToWorldMatrix;

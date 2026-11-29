@@ -9,6 +9,7 @@ extension ROMCalibrationResult {
               record.schemaVersion == result.schemaVersion, record.measurementProtocol == result.measurementProtocol,
               record.affectedSide == result.affectedSide,
               record.measurementProtocol != .unaffectedForwardKinematicsV1,
+              record.measurementProtocol != .bilateralContinuousV1,
               let frameID = record.frame?.id, result.frame?.id == frameID else { return nil }
         let localFrame = ROMReferenceFrame(headPosition: .zero, headForward: [0, 0, -1])
         var captures: [ROMPlaneCapture] = []

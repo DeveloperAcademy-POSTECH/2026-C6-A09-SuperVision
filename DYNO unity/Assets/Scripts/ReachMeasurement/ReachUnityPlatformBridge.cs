@@ -89,6 +89,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     public ReachSpatialProgressStyle progressStyle=new ReachSpatialProgressStyle();
     ReachSpatialProgress spatialProgress;
     readonly ReachSpatialProgressInbox progressInbox=new ReachSpatialProgressInbox();
+    [SerializeField] Material markerTemplate;
     Material markerMaterial,transparentMaterial; int route=-1;
     IntPtr diagnosticStatePointer,diagnosticReadPointer; int diagnosticNativeState=-2,diagnosticReadResult=-2;
     bool previousBackground,demoInitialized,reportedPlaneSnapshot; Matrix4x4 demoAnchor;
@@ -101,20 +102,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
     [DllImport("__Internal")] static extern int RC_ReachCopyPlaneExtent(IntPtr provider,ulong idLow,ulong idHigh,[Out] float[] matrix,out float width,out float height);
     [DllImport("__Internal")] static extern int RC_ReachCopyRender([Out] byte[] bytes,int capacity);
-    [DllImport("__Internal")] static extern void RC_MeasurementSetActive(int active);
     [DllImport("__Internal")] static extern void RC_OpenRehabSettings();
 #endif
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void Install() {
-#if UNITY_VISIONOS && !UNITY_EDITOR
-        var old=UnityEngine.Object.FindFirstObjectByType<ReachMeasurementPreview>();
-        if(old!=null && old.GetComponent<ReachUnityPlatformBridge>()==null) old.gameObject.AddComponent<ReachUnityPlatformBridge>();
-        else if(old==null) RC_MeasurementSetActive(0);
-#endif
-    }
     void Awake() {
-        var old=GetComponent<ReachMeasurementPreview>();
-        if(old!=null) { markerMaterial=old.markerMaterial; old.enabled=false; if(old.source!=null) old.source.enabled=false; }
         // Sample visualization is independent of XRHandSubsystem and native providers.
         HideSampleHandVisualization(gameObject.scene);
         previousBackground=Application.runInBackground;
@@ -131,7 +121,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(headCamera!=null) { headCamera.clearFlags=CameraClearFlags.SolidColor; headCamera.backgroundColor=Color.clear; }
         if(headCamera!=null) trackingSpace=headCamera.transform.parent;
         VisionOS.AuthorizationChanged+=AuthorizationChanged;
-        var shader=markerMaterial!=null ? markerMaterial.shader : Shader.Find("Universal Render Pipeline/Unlit");
+        var shader=markerTemplate!=null ? markerTemplate.shader : Shader.Find("Universal Render Pipeline/Unlit");
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
         observedTrail=new ReachObservedTrail(transform,markerMaterial);
@@ -146,7 +136,6 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         transparentMaterial.SetFloat("_DstBlend",(float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         transparentMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); transparentMaterial.renderQueue=3000;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-        RC_MeasurementSetActive(1);
         loader=XRGeneralSettings.Instance?.Manager?.activeLoader as VisionOSLoader;
         course=FindFirstObjectByType<SuperVision.CourseStart.DevelopmentCourseController>();
         originalHandsRunning=loader!=null && loader.handSubsystem!=null && loader.handSubsystem.running;

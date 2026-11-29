@@ -4,7 +4,7 @@
 
 1. `DYNO unity/Assets`, `DYNO unity/Packages`, `DYNO unity/ProjectSettings`가 존재하는지 확인합니다.
 2. `Native/AppUI/RehabBridgeProbeViews.swift`가 저장소에 있는지 확인합니다. v2 Postprocessor의 **필수 파일**입니다.
-3. `DYNO unity/Assets/Plugins/Native/`에 `GestureReachPlugin.swift`, `RehabBridgeProbePlugin.swift`, `ReachMeasurementPlugin.swift`가 있는지 확인합니다.
+3. `DYNO unity/Assets/Plugins/Native/`에 `GestureReachPlugin.swift`, `RehabBridgeProbePlugin.swift`, `ReachGuidanceFlow.mm`가 있는지 확인합니다.
 4. Unity Hub에서 저장소 안의 `DYNO unity`를 Unity **6000.3.27f1**로 엽니다.
 5. Unity가 패키지를 로드하도록 둡니다. 현재 `Packages/manifest.json`에서 확인한 핵심 버전: `com.unity.xr.visionos 3.3.1`, `com.unity.xr.hands 1.7.3`, `com.unity.xr.interaction.toolkit 3.3.2`, `com.unity.render-pipelines.universal 17.3.0`.
 6. 프로젝트에서 `.meta`가 사라지거나 GUID가 바뀌지 않았는지 확인합니다.
@@ -21,9 +21,11 @@
 
 ### Unity Editor
 
-1. `ReachMeasurement_Preview`를 열어 `ReachMeasurementSetup.VerifyBatch`와 `ReachMeasurementVerification.VerifyPlayBatch`를 실행합니다.
+1. `ReachMeasurementSetup.VerifyBatch`로 `ReachMeasurement_Preview`의 브리지와 카메라를 확인하고, `ReachUnityParityChecks.VerifyBatch`로 씬의 Play Mode 렌더링과 입력 변환을 확인합니다.
 2. `Lv_Forest_ClimbEnvironment`를 열어 Forest 환경이 XR Origin 없이 편집 가능한지 확인합니다.
 3. `DevelopmentCourseChecks`로 런타임 코스와 additive Forest 로드를 확인합니다.
+
+현재 양팔 연속 측정은 `python3 Tests/check_reach_check_flow.py`로 확인합니다. 합성 손 입력으로 양손 인식, 왼팔에서 오른팔로 전환, 현재 팔 재측정, v4 저장과 게임의 증폭 팔 선택을 확인합니다. 저장 실패와 재시도는 `python3 Tests/check_reach_data_flow.py`로 현재 양팔 흐름에서 검증합니다. 이전 v2·v3 파일은 `python3 Tests/check_unaffected_reach.py`로 고정된 합성 기록을 읽어 검증합니다.
 
 #### 손 관절·머리 움직임 재생
 

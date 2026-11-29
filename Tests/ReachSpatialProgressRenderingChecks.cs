@@ -43,7 +43,7 @@ public static class ReachSpatialProgressRenderingChecks {
                     var texts=panel.Root.GetComponentsInChildren<Text>();
                     bool checkedState=frame.state=="startRecognized"||frame.state=="movementCompleted"||frame.state=="completed";
                     Check(checkedState ? panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf : texts.Length==2&&Array.Exists(texts,t=>t.name=="Primary instruction"&&t.text==frame.instruction),"Figma instruction or native check only "+name);
-                    Check(panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf && Array.Exists(texts,t=>t.name=="Current stage"&&t.text.Contains((frame.stage+1)+"</color>")&&t.text.Contains("/3")),"stage badge remains visible through confirmation "+name);
+                    Check(panel.Root.transform.Find("Figma hand badge").gameObject.activeSelf && Array.Exists(texts,t=>t.name=="Current hand"&&t.text == frame.handLabel),"measured hand remains visible through confirmation "+name);
                     Check(!Array.Exists(panel.Root.GetComponentsInChildren<Transform>(true),t=>t.name.Contains("Folder")||t.name.Contains("Completed movement slot")),"no folder tabs or old three-slot completion UI "+name);
                     Check(((RectTransform)panel.Root.transform).sizeDelta==new Vector2(500,250),"Figma 500x250 panel "+name);
                     Capture(panel.Root,name+"-instruction");
@@ -52,21 +52,23 @@ public static class ReachSpatialProgressRenderingChecks {
                 var fill=(RectTransform)panel.Root.transform.Find("Panel progress clip/Panel progress fill");
                 var wash=fill.GetComponent<RawImage>();
                 var measuredUv=wash.uvRect;
-                Check(fill.sizeDelta==new Vector2(500,250) && wash.gameObject.activeSelf && measuredUv.height>1 && fill.childCount==0,"one continuous feathered background uses the Swift motion progress");
+                Check(fill.sizeDelta==new Vector2(500,92.5f) && wash.gameObject.activeSelf && fill.childCount==0,"one continuous feathered background uses the Swift motion progress");
                 p.state="trackingLost";panel.Apply(p,Matrix4x4.identity);
-                Check(wash.uvRect==measuredUv,"tracking loss cannot advance progress locally");
+                Check(wash.uvRect==measuredUv && fill.sizeDelta.y==92.5f,"tracking loss cannot advance progress locally");
                 p.motionProgress=.87f;p.state="preparing";panel.Apply(p,Matrix4x4.identity);
                 Check(!fill.gameObject.activeSelf,"the hand hold stays clear even when nearly complete");
                 p.motionProgress=0;panel.Apply(p,Matrix4x4.identity);
                 p.state="startRecognized";panel.Apply(p,Matrix4x4.identity);
-                Check(panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf&&panel.Root.transform.Find("Figma stage badge").gameObject.activeSelf&&!panel.Root.transform.Find("Primary instruction").gameObject.activeSelf,"first recognized packet immediately replaces the instruction with a check, even after zero hold progress");
+                Check(panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf&&panel.Root.transform.Find("Figma hand badge").gameObject.activeSelf&&!panel.Root.transform.Find("Primary instruction").gameObject.activeSelf,"first recognized packet immediately replaces the instruction with a check, even after zero hold progress");
                 var check=(RectTransform)panel.Root.transform.Find("Figma checkmark.circle.fill");
-                Check(check.sizeDelta==new Vector2(52,52),"enlarged central recognition symbol");
+                Check(check.sizeDelta == new Vector2(36,36) && !fill.gameObject.activeSelf,
+                    "small recognition check leaves progress empty");
                 Capture(panel.Root,"start-recognized");
                 p.state="movementCompleted";p.motionProgress=1;panel.Apply(p,Matrix4x4.identity);
-                Check(wash.uvRect.yMax<=.001f&&panel.Root.transform.Find("Figma checkmark.circle.fill").gameObject.activeSelf,"actual motion completion check fills the whole panel");
-                var next=Read("preparing");next.stage=1;panel.Apply(next,Matrix4x4.identity);
-                Check(panel.Root.GetComponentsInChildren<Text>()[0].text.Contains("2</color>"),"next stage replaces old badge");
+                Check(fill.sizeDelta.y == 250 && check.gameObject.activeSelf,"arm completion fills the whole panel");
+                var next=Read("preparing");next.handLabel="오른손";panel.Apply(next,Matrix4x4.identity);
+                Check(Array.Exists(panel.Root.GetComponentsInChildren<Text>(), t=>t.name=="Current hand" && t.text=="오른손"),
+                    "right arm displays its own hand label");
                 panel.Root.SetActive(false);panel.Apply(p,Matrix4x4.identity);Check(panel.Root.activeSelf&&panel.Root.transform.position==original,"reactivation applies current full state");
                 panel.AvoidOccluding(Vector3.zero,original*2);Check(!panel.Root.activeSelf,"hide instead of covering a known hand/trail point");
                 panel.Apply(p,Matrix4x4.identity);panel.AvoidOccluding(Vector3.zero,original*.5f);Check(panel.Root.activeSelf,"near hand in front of panel stays visible");
@@ -80,8 +82,12 @@ public static class ReachSpatialProgressRenderingChecks {
                     var card=panel.Root.transform;
                     var stableRotation=card.rotation;
                     var stablePosition=card.position;
-                    Check(Vector3.Dot(card.forward,worldPoint.normalized)>.999f,"card faces the viewer above and below eye level");
-                    Check(Mathf.Abs(card.right.y)<.001f,"card top edge follows the horizon");
+                    var flat = Vector3.ProjectOnPlane(worldPoint, Vector3.up);
+                    if (flat.sqrMagnitude < .0001f) flat = new Vector3(p.forward.x,p.forward.y,-p.forward.z);
+                    Check(Vector3.Dot(card.forward,flat.normalized)>.999f,"card faces the viewer in yaw above and below eye level");
+                    Check(Vector3.Dot(card.up,Vector3.up)>.999f && Mathf.Abs(card.forward.y)<.001f,"card has neither pitch nor roll");
+                    Check(Vector3.Distance(card.position,worldPoint+Vector3.up*style.ballInstructionLift)<.0001f,
+                        "card follows the ball's height without moving forward or backward");
                     viewer.transform.rotation=Quaternion.Euler(-20,15,55);
                     panel.PresentAboveBall(p,ball,Matrix4x4.identity,viewer.transform);
                     Check(Quaternion.Angle(stableRotation,card.rotation)<.05f && Vector3.Distance(stablePosition,card.position)<.0001f,
@@ -102,7 +108,7 @@ public static class ReachSpatialProgressRenderingChecks {
             var live=(ReachSpatialProgress)field.GetValue(bridge);
             Check(live.InstructionRoot!=null&&live.InstructionRoot.activeSelf&&live.Root==live.InstructionRoot,"actual packet shows sole Figma instruction panel");
             var unified=live.InstructionRoot.GetComponentsInChildren<Text>();
-            Check(unified.Length==2&&Array.Exists(unified,t=>t.text.Contains("1</color>")),"single 1/3 badge replaces folder tabs");
+            Check(unified.Length==2&&Array.Exists(unified,t=>t.text == packet.spatialProgress.handLabel),"single measured hand badge");
             Check(Array.Exists(unified,t=>t.text==packet.spatialProgress.instruction),"actual Swift instruction shown without extra status");
             var point=packet.guidanceBall;
             Check(live.InstructionRoot.transform.position.y>point.y,"instruction is above guide ball");

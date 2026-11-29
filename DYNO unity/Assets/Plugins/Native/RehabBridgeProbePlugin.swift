@@ -12,7 +12,6 @@ private enum RehabProbeKeys {
 
 @_cdecl("RC_ProbeReset")
 public func rcProbeReset() {
-    rcMeasurementSetActive(0)
     let defaults = UserDefaults.standard
     defaults.removeObject(forKey: RehabProbeKeys.pendingMode)
     defaults.removeObject(forKey: RehabProbeKeys.resultCount)

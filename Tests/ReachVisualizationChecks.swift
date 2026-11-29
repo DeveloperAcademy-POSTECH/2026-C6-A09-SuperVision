@@ -43,42 +43,6 @@ import simd
   precondition(Set(strokes([start,slow])).count==1)
   var reordered=back; reordered.time=0.01
   precondition(Set(strokes([start,hidden,reordered])).count==2)
-  var time=0.0;let palm=SIMD3<Float>(-0.12,1.1,-0.45)
-  var head=matrix_identity_float4x4;head.columns.3=[0,1.35,0,1]
-  let session=ReachSession();session.prepare(demo:false);session.spaceIsOpen=true
-  let view=ReachVisualizationState()
-  func tick(_ p:SIMD3<Float>?) {time+=1.0/30;session.tick(now:time,dt:1.0/30,palm:p,device:head,environment:.demoClear,trackingState:p == nil ? HandTrackingState(handTracked:false):good)}
-  tick(palm);precondition(view.frame(session:session).hasPalm && view.frame(session:session).trail.isEmpty)
-  for _ in 0..<600 {
-   if session.phase == .measuring {break};tick(palm)
-   if session.phase == .positioning {session.confirmSeatReference()}
-   if session.phase == .calibrating {session.confirmMovementStart()}
-  }
-  precondition(session.phase == .measuring)
-  for i in 0..<20 {tick(palm+SIMD3<Float>(Float(i)*0.005,0,0))}
-  precondition(!view.frame(session:session).hasPalm && !view.frame(session:session).trail.isEmpty)
-  let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
-  let before=try encoder.encode(session.rawObservations),elapsed=session.routeElapsed
-  let a=view.frame(session:session)
-  precondition(a.showTrail && !a.hasPalm && !a.trail.isEmpty)
-  precondition(view.frame(session:session).trail==a.trail)
-  let after=try encoder.encode(session.rawObservations);precondition(after==before)
-  precondition(session.routeElapsed==elapsed && session.phase == .measuring)
-  for _ in 0..<12 {tick(palm+SIMD3<Float>(0.05,0,0))}
-  precondition(view.frame(session:session).trail.count>a.trail.count)
-  tick(nil);tick(palm);tick(palm)
-  precondition(Set(view.frame(session:session).trailSegments).count==1)
-  for _ in 0..<15 {tick(nil)}; tick(palm); tick(palm)
-  precondition(Set(view.frame(session:session).trailSegments).count>1)
-  session.toggleUserPause();precondition(!view.frame(session:session).hasPalm);session.toggleUserPause()
-  session.requestDirectionComplete();let next=view.frame(session:session)
-  precondition(next.trail.isEmpty && next.trailKey.isEmpty)
-  for _ in 0..<600 {
-   if session.phase == .measuring {break};tick(palm)
-   if session.phase == .calibrating {session.confirmMovementStart()}
-  }
-  let nextMovement=view.frame(session:session)
-  precondition(session.phase == .measuring && nextMovement.trail.isEmpty && nextMovement.trailKey != a.trailKey)
-  print("PASS preparation circle, measuring circle hidden, always-on measured trail, raw/time invariance, full history, gap segments, reset, bounded full-span world coordinates")
+  print("PASS observed trail limits, coordinate transforms, frame boundaries, and tracking gaps")
  }
 }

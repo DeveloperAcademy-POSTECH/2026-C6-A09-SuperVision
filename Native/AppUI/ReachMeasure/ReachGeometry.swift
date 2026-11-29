@@ -503,7 +503,6 @@ struct ReachRegion: Codable {
     }
 }
 
-
 struct ObservedCell: Hashable {
     var x: Int; var y: Int; var z: Int
     static let size: Float = 0.04
@@ -522,7 +521,6 @@ struct ObservedCell: Hashable {
         return cells.sorted { a,b in a.x != b.x ? a.x < b.x : (a.y != b.y ? a.y < b.y : a.z < b.z) }
     }
 }
-
 
 /// Convex display envelope through supported observations. Interiors are inferred,
 /// not validated reachable, safe or collision-free space. Never a hold-placement input.
@@ -588,7 +586,6 @@ struct ReachEnvelope: Codable {
         return ReachEnvelope(vertices: used.map { Position3D(points[$0]) },triangles: faces.map { $0.map { map[$0]! } })
     }
 }
-
 
 /// Automatic interaction heuristic, not a clinical movement/maximum-reach test.
 struct RoundTripDetector {
@@ -734,113 +731,89 @@ struct ReachForwardReachMeasurement: Codable {
 struct ReachGuidanceBodyReference {
     var shoulder: SIMD3<Float>
     var source: String
-    var radius: Float
-    var forwardOffset: Float
     static func make(hand: AffectedHand, shoulder: SIMD3<Float>? = nil,
-                     halfShoulderWidth: Float = 0.18, headToShoulderDrop: Float = 0.22,
-                     radius: Float = 0.50, forwardOffset: Float = 0.75) -> Self {
+                     halfShoulderWidth: Float = 0.18, headToShoulderDrop: Float = 0.22) -> Self {
         let provided = shoulder.flatMap { $0.allFinite && $0.x * hand.sign > 0 && $0.y < 0 ? $0 : nil }
         return .init(shoulder: provided ?? [hand.sign * halfShoulderWidth, -headToShoulderDrop, 0],
-                     source: provided == nil ? "estimated relative to initial head; not measured anatomy" : "externally calibrated shoulder in initial-head frame",
-                     radius: radius, forwardOffset: forwardOffset)
+                     source: provided == nil ? "estimated relative to initial head; not measured anatomy" : "externally calibrated shoulder in initial-head frame")
     }
-    func path(for route: ReachRoute, hand: AffectedHand) -> ReachBallPathConfiguration {
-        var path = ReachBallPathConfiguration.defaults(for: route)
-        // A forward-shifted teaching arc prevents the cue from passing through the
-        // inferred torso. Its size is an adjustable visual prior, not arm length/ROM.
-        path.center = [shoulder.x * hand.sign, shoulder.y, shoulder.z - forwardOffset]
-        path.radius = radius
-        path.speed *= radius / 0.16 // preserve the previous per-movement cycle time
-        return path
-    }
-}
-
-enum ReachContinuousSweep {
-    static let calibrationRevision = "bilateral-continuous-outward-5deg-rise-100cm-v1"
-    static let guidePolicy = "ReachMeasure/" + calibrationRevision + "; one mirrored, same-side 3D guide per hand"
 }
 
 enum ReachCueIndex {
     static let opening = 0
+    static let sweepRetry = 0 // The continuous guide has no opening cue.
     static func preparation(_ stage: Int) -> Int { 2 * stage + 1 }
     static func movement(_ stage: Int) -> Int { preparation(stage) + 1 }
 
+}
 
+/// The three connected arcs in the approved preview. Coordinates are in the
+/// frozen head frame, with negative Z forward. All control points stay on the
+/// measured side and the arc-length table gives both hands the same pace.
+enum ReachContinuousSweep {
+    static let duration = 12.0
+    static let start = SIMD3<Float>(0, -0.43, -0.59)
+    private static let top = SIMD3<Float>(0.10, start.y + 1, -0.27)
+    static let calibrationRevision = "bilateral-continuous-outward-5deg-rise-100cm-v1"
+    static let guidePolicy = "ReachMeasure/" + calibrationRevision + "; one mirrored, same-side 3D guide per hand"
+    private static let outside = widenOutward([0.66, -0.26, -0.34])
+    private static let segments: [[SIMD3<Float>]] = [
+        [start, [0, -0.22, -0.83], [0.05, top.y, -0.27], top],
+        [top, [0.30, top.y, -0.27], widenOutward([0.69, -0.16, -0.32]), outside],
+        [outside, widenOutward([0.63, -0.36, -0.36]), [0.23, -0.43, -0.84], start]
+    ]
+
+    // Rotate the outer point and both adjacent tangents by five degrees around
+    // vertical. Keep the horizontal radius, height, and smooth join intact.
+    private static func widenOutward(_ point: SIMD3<Float>) -> SIMD3<Float> {
+        let angle = Float.pi / 36
+        return [point.x * cos(angle) - point.z * sin(angle), point.y,
+                point.x * sin(angle) + point.z * cos(angle)]
+    }
+    private static let steps = 64
+    private static let samples: [(point: SIMD3<Float>, distance: Float)] = {
+        var points = [(point: start, distance: Float.zero)]
+        for curve in segments {
+            for i in 1...steps {
+                let t = Float(i) / Float(steps), u = 1 - t
+                let a = curve[0] * (u * u * u) + curve[1] * (3 * u * u * t)
+                let b = curve[2] * (3 * u * t * t) + curve[3] * (t * t * t)
+                let point = a + b
+                let previous = points[points.count - 1]
+                points.append((point, previous.distance + simd_distance(point, previous.point)))
+            }
+        }
+        return points
+    }()
+    static let returnStart = duration * Double(samples[2 * steps].distance / samples[samples.count - 1].distance)
+
+    static func position(progress: Double, hand: AffectedHand) -> SIMD3<Float> {
+        guard progress.isFinite, progress > 0, progress < 1 else { return start }
+        let target = Float(progress) * samples[samples.count - 1].distance
+        let upper = samples.firstIndex { $0.distance >= target } ?? samples.count - 1
+        guard upper > 0 else { return start }
+        let a = samples[upper - 1], b = samples[upper]
+        let t = (target - a.distance) / (b.distance - a.distance)
+        var point = a.point + (b.point - a.point) * t
+        point.x *= hand.sign
+        return point
+    }
 }
 
 // #75 display-only scaffold. Never a measurement target, reach estimate or detector input.
-struct ReachBallPathConfiguration {
-    var radius: Float = 0.16
-    var speed: Float = 0.07 // metres/second, constant along each circular arc
-    var startDelay: Double = 0.5
-    var center = SIMD3<Float>(0.10, -0.25, -0.40) // frozen head frame; x mirrored for left
-    private(set) var usesHeadFixedPath = false
-    static let guidedSpeedScale: Double = 0.8
-    private static let legSeconds = RC_ReachLegSeconds()
-    private static let dwellSeconds = RC_ReachEndpointDwell()
-    static var guidedReturnStart: Double { legSeconds + dwellSeconds }
-    static var headFixed: Self {
-        var path = Self()
-        path.usesHeadFixedPath = true
-        path.radius = 0.8
-        path.startDelay = 0
-        path.center = [0, -0.10, -path.radius]
-        return path
-    }
-    static func defaults(for route: ReachRoute) -> Self {
-        var value = Self()
-        if route == .frontalArc { value.speed = 0.06 }
-        if route == .sagittalArc { value.speed = 0.06; value.center = [0.16,-0.20,-0.40] }
-        return value
-    }
-    var isValid: Bool { radius.isFinite && radius > 0 && speed.isFinite && speed > 0 && startDelay.isFinite && startDelay >= 0 && center.allFinite }
-    var duration: Double {
-        usesHeadFixedPath ? 2 * Self.legSeconds + Self.dwellSeconds : Double(2 * Float.pi * radius / speed)
-    }
-    func position(route: ReachRoute, hand: AffectedHand, progress: Double) -> SIMD3<Float> {
-        if usesHeadFixedPath {
-            guard let stage = ReachRoute.allCases.firstIndex(of: route) else { return center }
-            let point = RC_ReachBallPoint(Int32(stage), hand.sign, radius, progress)
-            return [point.x, point.y, point.z]
-        }
-        var origin = center; origin.x *= hand.sign
-        return origin + route.roundTripPoint(Float(progress),hand:hand) * radius
-    }
-
-    /// Each new cue begins where the previous guide stopped so there is no
-    /// jump while the next instruction is being spoken.
-    func approachPosition(route: ReachRoute, hand: AffectedHand, progress: Double, from previousPosition: SIMD3<Float>? = nil) -> SIMD3<Float> {
-        var origin = previousPosition ?? center
-        if previousPosition == nil, let index = ReachRoute.allCases.firstIndex(of: route), index > 0 {
-            origin = position(route: ReachRoute.allCases[index - 1], hand: hand, progress: 1)
-        }
-        let start = position(route: route, hand: hand, progress: 0)
-        let point = RC_ReachApproachPoint(RCReachPoint(origin), RCReachPoint(start), progress)
-        return [point.x, point.y, point.z]
-    }
-}
 struct ReachBallGuidance {
-    enum State: String { case waiting, delaying, outbound, returning, finished, paused }
+    enum State: String { case waiting, outbound, returning, finished, paused }
     private(set) var elapsed = 0.0
     private(set) var state: State = .waiting
     private(set) var progress = 0.0
-    private var previousTime: Double?
-    private var wasAdvancing = false
+
     mutating func reset() { self = Self() }
-    mutating func update(now: Double, advancing: Bool, configuration: ReachBallPathConfiguration) {
-        guard now.isFinite, configuration.isValid else { previousTime = nil; wasAdvancing = false; return }
-        if let previousTime, now >= previousTime, now-previousTime <= 0.25, advancing && wasAdvancing {
-            elapsed += now-previousTime
-        }
-        previousTime = now; wasAdvancing = advancing
-        setElapsed(elapsed, advancing: advancing, configuration: configuration)
-    }
-    mutating func setElapsed(_ seconds: Double, advancing: Bool, configuration: ReachBallPathConfiguration) {
+
+    mutating func setElapsed(_ seconds: Double, advancing: Bool) {
         elapsed = seconds
-        progress = min(1,max(0,(elapsed-configuration.startDelay)/configuration.duration))
+        progress = min(1, max(0, elapsed / ReachContinuousSweep.duration))
         if progress >= 1 { state = .finished }
         else if !advancing { state = elapsed == 0 ? .waiting : .paused }
-        else if elapsed < configuration.startDelay { state = .delaying }
         else { state = progress < 0.5 ? .outbound : .returning }
     }
 }
@@ -882,9 +855,12 @@ struct ReachMeasurementHandResolver {
 
 /// Presentation delay only; requesting guidance still uses the session's original gates.
 struct ReachIntroductionCountdown {
-    let duration: Double = 5
+    let duration: Double
     private(set) var elapsed: Double = 0
     private var fired = false
+
+    init(duration: Double = 5) { self.duration = duration }
+
     var secondsRemaining: Int { max(0, Int(ceil(duration-elapsed-0.000001))) }
     mutating func advance(seconds: Double, active: Bool, ready: Bool) -> Bool {
         guard !fired, active, seconds.isFinite, seconds >= 0 else { return false }

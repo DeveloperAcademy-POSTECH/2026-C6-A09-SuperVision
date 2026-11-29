@@ -35,12 +35,12 @@ public static class ReachWorkspaceReaderChecks
                 var checkpointRaw = ReachWorkspaceReader.ReadRaw(File.ReadAllText(Path.Combine(dataFlow, "checkpoint/raw.json")));
                 Check(checkpoint.workflowStatus == "inProgress" && checkpointRaw.workflowStatus == "inProgress", "Checkpoint is not a final result");
                 Check(Array.TrueForAll(checkpoint.arms, arm => arm.workspace == null && arm.assumedRegion == null), "Deferred checkpoint has no computed geometry");
-                var checkpointArm = Array.Find(checkpointRaw.arms, arm => arm.hand == checkpointRaw.affectedSide);
-                Check(checkpointArm != null && checkpointArm.report != null && checkpointArm.report.routes.Length == 1, "Checkpoint preserves completed affected movement report");
+                var checkpointArm = Array.Find(checkpointRaw.arms, arm => arm.hand == "left");
+                Check(checkpointArm != null && checkpointArm.report != null && checkpointRaw.affectedSide == null && checkpointArm.report.routes.Length == 1, "Checkpoint preserves the left sweep and defers side selection");
                 var final = ReachWorkspaceReader.ReadFile(Path.Combine(dataFlow, "final/workspace.json"));
                 var finalRaw = ReachWorkspaceReader.ReadRaw(File.ReadAllText(Path.Combine(dataFlow, "final/raw.json")));
                 Check(final.workflowStatus == "completed" && finalRaw.workflowStatus == "completed", "Final save workflow");
-                Check(Array.TrueForAll(finalRaw.arms, arm => arm.hand == finalRaw.affectedSide ? arm.report != null && arm.report.completed && arm.report.routes.Length == 3 : arm.report == null && arm.observations.Length == 0), "Final affected-only report compatibility");
+                Check(Array.TrueForAll(finalRaw.arms, arm => arm.report != null && arm.report.completed && arm.report.routes.Length == 1), "Final saves one sweep per hand");
                 Debug.Log("[ReachWorkspace] DATA FLOW JSON VERIFIED: actual Swift checkpoint/final output parsed by production Unity DTO/readers.");
             }
             EditorApplication.Exit(0);

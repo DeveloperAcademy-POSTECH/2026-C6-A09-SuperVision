@@ -527,7 +527,7 @@ namespace SuperVision.CourseStart
                 challengeExtraRiseSnapshot ??= floating && selectedHand < 0
                     ? PersonalizedExperiment.DemoChallengeExtraRise : FloatingDemoCourse.DefaultChallengeExtraRise;
                 float demoExtraRise = challengeExtraRiseSnapshot.Value;
-                var planning = System.Threading.Tasks.Task.Run(() => {
+                var planning = DynoInterfaceLanguage.RunInBackground(() => {
                     try {
                         var input = ReachWorkspaceReader.Read(workspace);
                         if (floating)

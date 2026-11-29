@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using SuperVision.CourseStart;
 using SuperVision.ExperimentalClimb;
 using SuperVision.ReachData;
 using UnityEditor;
@@ -68,6 +69,13 @@ public static class VerticalFloatingChecks
                 node.radius = Vector3.Distance(center, node.position.Vector);
             }
             ExpectUnsupported(new FloatingReachInput(shorter));
+            var readExample = PersonalizedExperiment.BundledMeasurementReader();
+            var recovered = DynoInterfaceLanguage.RunInBackground(() =>
+                FloatingReachInput.PrepareMeasuredCourse(shorter, hand, false, readExample, default))
+                .GetAwaiter().GetResult();
+            Require(recovered.UsesExampleLayout && recovered.Hand == hand, "Background planner must recover an unsupported connection");
+            VerifyLayout(recovered.PreparedCourse(false, main: true));
+
             region.triangles = Array.Empty<RadialFace>();
             var unknown = new FloatingReachInput(shorter);
             Require(!unknown.Supports(new Vector3(center.x, center.y, -center.z)), "Unknown became supported");

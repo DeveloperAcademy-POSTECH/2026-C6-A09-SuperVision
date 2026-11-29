@@ -14,8 +14,8 @@ enum AffectedHand: String, Codable, CaseIterable, Identifiable {
 }
 
 enum ReachRoute: String, Codable, CaseIterable, Identifiable {
-    case horizontalSweep, frontalArc, sagittalArc
-    // Kept for decoding previous reports; the current flow has only these three tasks.
+    case horizontalSweep, frontalArc, sagittalArc, continuousSweep
+    // Earlier protocols keep their route order for decoding and isolated callers.
     case reachForward, reachUp, reachOutward, reachInward, reachDown
     case verticalFront, verticalOutward, verticalSide, verticalInward
     case horizontalLow, horizontalMiddle, horizontalHigh
@@ -39,6 +39,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     }
     var instruction: String {
         switch self {
+        case .continuousSweep: "가운데 아래에서 시작해 팔을 앞으로 들어 올리고, 측정하는 팔 쪽으로 원을 그리며 돌아오세요."
         case .horizontalSweep: "팔 쪽 옆에서 시작해 몸 앞을 지나 반대쪽으로 크게 쓸어보세요. 가능한 높이에서 팔을 자연스럽게 뻗어요."
         case .frontalArc: "팔 쪽 옆에서 위로 올리고 반대쪽으로 큰 호를 그려보세요. 머리 위가 어렵다면 닿는 높이까지만 움직여요."
         case .sagittalArc: "편한 낮은 위치에서 팔을 앞으로 들어 올린 뒤 같은 위치로 내려보세요. 가능한 높이까지만 움직여요."
@@ -88,6 +89,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
+        case .continuousSweep: "한쪽 공간 연속 측정"
         case .horizontalSweep: "수평으로 크게 쓸기"
         case .frontalArc: "정면에서 큰 호 그리기"
         case .sagittalArc: "앞으로 들어 올렸다 내리기"
@@ -108,7 +110,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     // Hand-origin reference guides, not shoulder calibration or a clinical RWS protocol.
     func offset(progress: Float, hand: AffectedHand, sweeps: SweepLevels = .preview) -> SIMD3<Float> {
         let t = min(max(progress, 0), 1)
-        if isThreePlane { return .zero } // Teaching sketches do not impose physical coordinates.
+        if isThreePlane || self == .continuousSweep { return .zero } // Teaching sketches do not impose physical coordinates.
         if isRangeFinding { return .zero }
         if isVertical {
             let angle: Float = switch self {
@@ -751,6 +753,11 @@ struct ReachGuidanceBodyReference {
         path.speed *= radius / 0.16 // preserve the previous per-movement cycle time
         return path
     }
+}
+
+enum ReachContinuousSweep {
+    static let calibrationRevision = "bilateral-continuous-outward-5deg-rise-100cm-v1"
+    static let guidePolicy = "ReachMeasure/" + calibrationRevision + "; one mirrored, same-side 3D guide per hand"
 }
 
 enum ReachCueIndex {

@@ -203,11 +203,30 @@ enum AssumedReachBuilder {
             }
         }
         guard region.boundarySamples.count>=p.minimumBoundarySamples else { region.insufficiencyReasons=["insufficient supported boundary proxies"]; return region }
-        guard ReachRoute.allCases.allSatisfy({ route in region.boundarySamples.filter { $0.route==route }.count>=p.minimumSamplesPerRoute }) else {
-            region.insufficiencyReasons=["insufficient independent support in one or more of the three tasks"]; return region
+        let continuous = arm.report?.routes.map(\.route) == [.continuousSweep]
+        let routes: [ReachRoute] = continuous ? [.continuousSweep] : ReachRoute.allCases
+        guard routes.allSatisfy({ route in region.boundarySamples.filter { $0.route==route }.count>=p.minimumSamplesPerRoute }) else {
+            region.insufficiencyReasons=["insufficient supported samples in one or more measurement movements"]; return region
         }
         let points=region.boundarySamples.map(\.position.vector)
-        guard let center=fitCenter(points,parameters:p) else { region.insufficiencyReasons=["ill-conditioned or implausibly extrapolated geometric center"]; return region }
+        let center: SIMD3<Float>
+        if continuous {
+            // A one-sided sweep traces a narrow band. A free sphere fit can
+            // mistake that band for a distant center. Reuse the head-relative
+            // arm proxy, then keep the same sampled-angle and radius checks.
+            let low = points.reduce(points[0], simd_min), high = points.reduce(points[0], simd_max)
+            guard simd_distance(low, high) > p.minimumSpatialSpan else {
+                region.insufficiencyReasons = ["insufficient spatial span for the continuous sweep"]; return region
+            }
+            center = ReachGuidanceBodyReference.make(hand: arm.hand).shoulder
+            region.centerMethod = "head-relative shoulder proxy for one-sided sweep; not an observed shoulder"
+            region.assumptions[2] = "Along a supported ray from the head-relative proxy, the interior is assumed available by posture adjustment."
+        } else {
+            guard let fitted = fitCenter(points, parameters: p) else {
+                region.insufficiencyReasons = ["ill-conditioned or implausibly extrapolated geometric center"]; return region
+            }
+            center = fitted
+        }
         region.center=Position3D(center)
         var angular: [String:ReachRadialNode]=[:]
         let radians=p.angularBinDegrees*Float.pi/180

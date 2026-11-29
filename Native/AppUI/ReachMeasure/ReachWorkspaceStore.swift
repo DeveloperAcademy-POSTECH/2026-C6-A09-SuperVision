@@ -7,6 +7,7 @@ enum ReachWorkspaceIO {
     }
     static func validate(_ raw: ReachRawRecord) throws {
         try ReachMeasurementProtocol.validate(version: raw.schemaVersion, identifier: raw.measurementProtocol)
+        guard raw.measurementProtocol == .bilateralContinuousV1 || raw.affectedSide != nil else { throw ReachDataError.invalid("affected side") }
         let statuses = ["notStarted","inProgress","completed","interrupted","recalibrated","failed"]
         guard UUID(uuidString:raw.sessionID) != nil, UUID(uuidString:raw.attemptID) != nil,
               ISO8601DateFormatter().date(from:raw.createdAt) != nil, ISO8601DateFormatter().date(from:raw.updatedAt) != nil,
@@ -50,7 +51,7 @@ enum ReachWorkspaceIO {
                 }
                 if p.jointMethod == "wristReferencedPalm" || p.tracking.positionSource == "wristReferencedPalm" ||
                     p.reason == "wristReferencedPalm" {
-                    guard raw.measurementProtocol == .affectedThreePlaneV1, p.inclusion == "excluded",
+                    guard raw.measurementProtocol?.isMeasuredGameProtocol == true, p.inclusion == "excluded",
                           p.jointMethod == p.tracking.positionSource, p.tracking.positionEstimated == true,
                           p.reason != "wristReferencedPalm" || p.isWristReferencedPathPoint else {
                         throw ReachDataError.invalid("wrist-referenced estimate provenance")
@@ -63,7 +64,7 @@ enum ReachWorkspaceIO {
             }
             guard arm.events.allSatisfy({ $0.time.isFinite && $0.time>=0 }), arm.report?.hand == nil || arm.report?.hand == arm.hand else { throw ReachDataError.invalid("events / report hand") }
             if arm.workflowStatus == "completed" && raw.measurementProtocol != .unaffectedForwardKinematicsV1 {
-                guard arm.report?.completed == true, arm.report?.routes.map(\.route) == ReachRoute.allCases else { throw ReachDataError.invalid("completed routes") }
+                guard arm.report?.completed == true, arm.report?.routes.map(\.route) == (raw.measurementProtocol?.movementRoutes ?? ReachRoute.allCases) else { throw ReachDataError.invalid("completed routes") }
             }
         }
     }
@@ -73,7 +74,12 @@ enum ReachWorkspaceIO {
     static func decodeResult(_ data: Data) throws -> ReachWorkspaceResult {
         var result = try JSONDecoder().decode(ReachWorkspaceResult.self,from:data)
         try ReachMeasurementProtocol.validate(version: result.schemaVersion, identifier: result.measurementProtocol)
+        guard result.measurementProtocol == .bilateralContinuousV1 || result.affectedSide != nil else { throw ReachDataError.invalid("affected side") }
         guard result.arms.count == 2, Set(result.arms.map(\.hand)).count == 2 else { throw ReachDataError.invalid("workspace arms") }
+        if let comparison = result.sweepComparison {
+            guard result.measurementProtocol == .bilateralContinuousV1, result.workflowStatus == "completed",
+                  !result.isSynthetic, comparison.isValid else { throw ReachDataError.invalid("sweep comparison") }
+        }
         try result.frame?.validate()
         if result.measurementProtocol == .unaffectedForwardKinematicsV1 {
             if let model = result.modeledReach {
@@ -86,13 +92,15 @@ enum ReachWorkspaceIO {
             }
         } else if result.modeledReach != nil { throw ReachDataError.invalid("kinematics mixed into measured result") }
         for arm in result.arms {
-            if result.measurementProtocol != nil && arm.hand != result.measuredHand {
+            let requiresBoth = result.measurementProtocol == nil || result.measurementProtocol == .bilateralContinuousV1
+            if !requiresBoth && arm.hand != result.measuredHand {
                 guard arm.workflowStatus == "notStarted", arm.completionReasons.isEmpty, arm.workspace == nil, arm.assumedRegion == nil, arm.boundaryModel == nil else {
                     throw ReachDataError.invalid("unmeasured arm contains results")
                 }
             }
-            if result.workflowStatus == "completed" && (result.measurementProtocol == nil || arm.hand == result.measuredHand) {
-                guard arm.workflowStatus == "completed", result.measurementProtocol == .unaffectedForwardKinematicsV1 || arm.completionReasons.map(\.route) == ReachRoute.allCases else {
+            if result.workflowStatus == "completed" && (requiresBoth || arm.hand == result.measuredHand) {
+                guard arm.workflowStatus == "completed", result.measurementProtocol == .unaffectedForwardKinematicsV1 ||
+                    arm.completionReasons.map(\.route) == (result.measurementProtocol?.movementRoutes ?? ReachRoute.allCases) else {
                     throw ReachDataError.invalid("incomplete result routes")
                 }
             }
@@ -174,6 +182,8 @@ actor ReachWorkspaceStore {
     // `derived` preserves the old API for explicit legacy/partial result generation.
     // Production checkpoints never use it; protocol completion uses `final`.
     @discardableResult func save(_ raw: ReachRawRecord, assumedParameters: AssumedReachParameters = .init(), mode: SaveMode = .derived, requestID: UUID = UUID()) throws -> Receipt {
+        var raw = raw
+        if raw.measurementProtocol == .bilateralContinuousV1 { raw.affectedSide = nil }
         try ReachWorkspaceIO.validate(raw)
         if mode == .checkpoint && raw.workflowStatus == "completed" {
             throw ReachDataError.invalid("completed sessions require a final workspace save")
@@ -191,6 +201,7 @@ actor ReachWorkspaceStore {
             result = try ReachWorkspaceBuilder.build(raw, assumedParameters: assumedParameters)
             derivedCache = (requestID, result)
         }
+        if raw.measurementProtocol == .bilateralContinuousV1 { raw.affectedSide = result.affectedSide }
         // Retain the computed result on IO failure, so retrying the same request does not rebuild.
         try beforeWrite?()
         let rawData = try ReachWorkspaceIO.encoder().encode(raw)
@@ -254,6 +265,8 @@ actor ReachWorkspaceStore {
         let folder: URL
         let createdAt: Date
         let hand: AffectedHand
+        var isBilateral = false
+        var handLabel: String { isBilateral ? "양손" : hand.title }
     }
 
     /// Only committed, real, completed affected-side measurements can start a game.
@@ -262,8 +275,9 @@ actor ReachWorkspaceStore {
         try listEntries().compactMap { entry in
             guard let result = try? loadPlayableMeasurement(entry.folder),
                   let date = ISO8601DateFormatter().date(from: result.createdAt),
-                  let hand = result.affectedArm?.hand else { return nil }
-            return PlayableMeasurement(folder: entry.folder, createdAt: date, hand: hand)
+                  let hand = result.gameArm?.hand else { return nil }
+            return PlayableMeasurement(folder: entry.folder, createdAt: date, hand: hand,
+                                       isBilateral: result.measurementProtocol == .bilateralContinuousV1)
         }.sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt > $1.createdAt }
     }
 
@@ -272,12 +286,15 @@ actor ReachWorkspaceStore {
         guard snapshot.commitVerified, snapshot.mode != .checkpoint,
               !snapshot.raw.isSynthetic, snapshot.raw.requiredArmsCompleted,
               let result = snapshot.result, !result.isSynthetic,
-              result.workflowStatus == "completed", result.measurementProtocol == .affectedThreePlaneV1,
-              let frame = result.frame, let arm = result.affectedArm,
-              arm.workflowStatus == "completed", arm.workspace?.frameID == frame.id,
-              let boundary = arm.boundaryModel, boundary.isUsable,
-              boundary.frameID == frame.id, boundary.hand == arm.hand.rawValue else {
+              result.workflowStatus == "completed", result.measurementProtocol?.isMeasuredGameProtocol == true,
+              let frame = result.frame, let arm = result.gameArm,
+              arm.workflowStatus == "completed", arm.workspace?.frameID == frame.id else {
             throw ReachDataError.invalid("no playable measured workspace")
+        }
+        let boundary = arm.boundaryModel
+        let usable = boundary?.isUsable == true && boundary?.frameID == frame.id && boundary?.hand == arm.hand.rawValue
+        guard usable else {
+            throw ReachDataError.invalid("no usable measured boundary")
         }
         return result
     }
@@ -363,8 +380,8 @@ actor ReachWorkspaceStore {
         let directory = folder.appendingPathComponent(revision)
         let rawData = try Data(contentsOf: directory.appendingPathComponent("raw.json"))
         let resultData = try Data(contentsOf: directory.appendingPathComponent("workspace.json"))
-        let raw = try ReachWorkspaceIO.decodeRaw(rawData)
-        let result = try ReachWorkspaceIO.decodeResult(resultData)
+        var raw = try ReachWorkspaceIO.decodeRaw(rawData)
+        var result = try ReachWorkspaceIO.decodeResult(resultData)
         guard raw.attemptID == folder.lastPathComponent else { throw ReachDataError.invalid("attempt reference") }
         let stateURL = directory.appendingPathComponent("state.json")
         if FileManager.default.fileExists(atPath: stateURL.path) {
@@ -382,11 +399,19 @@ actor ReachWorkspaceStore {
             }
             if metadata.mode == .checkpoint {
                 guard try ReachWorkspaceIO.encoder().encode(result) == ReachWorkspaceIO.encoder().encode(Self.deferredResult(raw)) else { throw ReachDataError.invalid("checkpoint contains a derived workspace") }
+                if raw.measurementProtocol == .bilateralContinuousV1 { raw.affectedSide = nil }
                 return Snapshot(raw: raw, result: nil, mode: .checkpoint)
             }
             if metadata.mode == .final {
                 guard raw.workflowStatus == "completed", raw.requiredArmsCompleted,
                       result.workflowStatus == "completed" else { throw ReachDataError.invalid("incomplete final snapshot") }
+            }
+            // Early v4 snapshots saved a default left side. Read their comparison
+            // after verifying the original bytes, without rewriting the snapshot.
+            if raw.measurementProtocol == .bilateralContinuousV1 {
+                let side = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
+                raw.affectedSide = side
+                result.affectedSide = side
             }
             return Snapshot(raw: raw, result: result, mode: metadata.mode)
         }

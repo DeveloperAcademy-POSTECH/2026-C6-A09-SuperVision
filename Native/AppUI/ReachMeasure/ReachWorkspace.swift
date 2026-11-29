@@ -8,13 +8,34 @@ import UnityFramework
 
 // 측정 데이터의 모양과 원본 기록을 결과로 바꾸는 계산 수행
 // Pure data API. No SwiftUI, ReachSession or scene dependency.
-enum ReachAffectedSide: String, Codable, CaseIterable { case left, right }
+enum ReachAffectedSide: String, Codable, CaseIterable {
+    case left, right
+
+    init(_ hand: AffectedHand) { self = hand == .left ? .left : .right }
+    var hand: AffectedHand { self == .left ? .left : .right }
+}
+
+// Keep the affectedSide key present even when a bilateral result is undecided.
+@propertyWrapper
+struct StoredAffectedSide: Codable {
+    var wrappedValue: ReachAffectedSide?
+
+    init(wrappedValue: ReachAffectedSide?) { self.wrappedValue = wrappedValue }
+    init(from decoder: Decoder) throws { wrappedValue = try Optional<ReachAffectedSide>(from: decoder) }
+    func encode(to encoder: Encoder) throws { try wrappedValue.encode(to: encoder) }
+}
+
 enum ReachMeasurementProtocol: String, Codable { // 어떤 측정인지, 좌표의 기준이 무엇인지?
     case affectedThreePlaneV1 = "affected-three-plane-v1"
     case unaffectedForwardKinematicsV1 = "unaffected-forward-kinematics-v1"
+    case bilateralContinuousV1 = "bilateral-continuous-v1"
+
+    var isMeasuredGameProtocol: Bool { self == .affectedThreePlaneV1 || self == .bilateralContinuousV1 }
+    var movementRoutes: [ReachRoute] { self == .bilateralContinuousV1 ? [.continuousSweep] : ReachRoute.allCases }
     static func validate(version: Int, identifier: Self?) throws {
-        guard version == 1 || version == 2 || version == 3 else { throw ReachDataError.unsupportedVersion(version) }
-        guard (version == 1 && identifier == nil) || (version == 2 && identifier == .affectedThreePlaneV1) || (version == 3 && identifier == .unaffectedForwardKinematicsV1) else {
+        guard (1...4).contains(version) else { throw ReachDataError.unsupportedVersion(version) }
+        guard (version == 1 && identifier == nil) || (version == 2 && identifier == .affectedThreePlaneV1) || (version == 3 && identifier == .unaffectedForwardKinematicsV1) ||
+              (version == 4 && identifier == .bilateralContinuousV1) else {
             throw ReachDataError.invalid("schema / measurement protocol")
         }
     }
@@ -118,30 +139,44 @@ enum ReachPalmPath { // 손 경로 잇기: 관측 점들을 선으로 이을지 
         "wristNotTracked", "knuckleNotTracked", "staleObservation"
     ]
 
+    static func breaksStroke(_ event: String) -> Bool {
+        event != "tracking_gap_stage_retained" && event != "tracking_recovered_without_resume_gate"
+    }
+
     static func forEachPoint(in rows: [ReachRawObservation], hand: AffectedHand, route: ReachRoute,
                              events: [SessionEvent], accepted: (ReachRawObservation) -> Bool = { _ in true },
                              visit: (ReachRawObservation, SIMD3<Float>, Int) -> Void) {
-        var boundaries = events.filter {
-            $0.kind != "tracking_gap_stage_retained" && $0.kind != "tracking_recovered_without_resume_gate"
-        }.map(\.time).sorted().makeIterator()
+        var boundaries = events.filter { breaksStroke($0.kind) }.map(\.time).sorted().makeIterator()
         var boundary = boundaries.next()
-        var lastRow: ReachRawObservation?
-        var lastPalm: ReachRawObservation?
-        var lastWasRecovery = false
-        var stroke = 0
+        var tracker = StrokeTracker()
         for row in rows where row.hand == hand && row.route == route {
             while let time = boundary, time < row.time {
-                lastPalm = nil
+                tracker.breakStroke()
                 boundary = boundaries.next()
             }
+            if let point = tracker.append(row, accepted: row.isPalmPathPoint && accepted(row)) {
+                visit(row, point.position, point.stroke)
+            }
+        }
+    }
+
+    struct StrokeTracker {
+        private var lastRow: ReachRawObservation?
+        private var lastPalm: ReachRawObservation?
+        private var lastWasRecovery = false
+        private var stroke = 0
+
+        mutating func breakStroke() { lastPalm = nil }
+
+        mutating func append(_ row: ReachRawObservation, accepted: Bool = true) -> (position: SIMD3<Float>, stroke: Int)? {
             if let previous = lastRow, previous.frameID != row.frameID ||
                 row.sequence != previous.sequence + 1 || row.time <= previous.time { lastPalm = nil }
             defer { lastRow = row }
-            guard row.isPalmPathPoint, accepted(row), let point = row.position?.vector else {
+            guard row.isPalmPathPoint, accepted, let point = row.position?.vector else {
                 if row.phase != "measuring" || row.inclusion != "excluded" || !recoverableLosses.contains(row.reason) {
                     lastPalm = nil
                 }
-                continue
+                return nil
             }
             let recovering = lastRow.map { !$0.isPalmPathPoint } ?? false
             var connected = false
@@ -160,9 +195,9 @@ enum ReachPalmPath { // 손 경로 잇기: 관측 점들을 선으로 이을지 
                 }
             }
             if !connected { stroke += 1 }
-            visit(row, point, stroke)
             lastPalm = row
             lastWasRecovery = recovering
+            return (point, stroke)
         }
     }
 }
@@ -180,7 +215,7 @@ struct ReachRawRecord: Codable {
     var kinematicParameters: ReachKinematicParameters? = nil
     var sessionID: String
     var attemptID: String
-    var affectedSide: ReachAffectedSide
+    @StoredAffectedSide var affectedSide: ReachAffectedSide?
     var createdAt: String
     var updatedAt: String
     var isSynthetic: Bool
@@ -188,16 +223,23 @@ struct ReachRawRecord: Codable {
     var frame: ReachFrame?
     var arms: [ReachRawArm]
     var requiredHands: [AffectedHand] {
-        if measurementProtocol == .unaffectedForwardKinematicsV1 { return [affectedSide == .left ? .right : .left] }
-        return measurementProtocol == .affectedThreePlaneV1 ? [affectedSide == .left ? .left : .right] : AffectedHand.allCases
+        switch measurementProtocol {
+        case .unaffectedForwardKinematicsV1:
+            return affectedSide.map { [$0 == .left ? .right : .left] } ?? []
+        case .affectedThreePlaneV1:
+            return affectedSide.map { [$0.hand] } ?? []
+        default:
+            return AffectedHand.allCases
+        }
     }
     var requiredArmsCompleted: Bool {
+        guard !requiredHands.isEmpty else { return false }
         if measurementProtocol == .unaffectedForwardKinematicsV1 {
             return forwardReach != nil && kinematicParameters != nil && requiredHands.allSatisfy { hand in arms.first { $0.hand == hand }?.workflowStatus == "completed" }
         }
         return requiredHands.allSatisfy { hand in
             guard let arm = arms.first(where: { $0.hand == hand }) else { return false }
-            return arm.workflowStatus == "completed" && arm.report?.completed == true && arm.report?.routes.map(\.route) == ReachRoute.allCases
+            return arm.workflowStatus == "completed" && arm.report?.completed == true && arm.report?.routes.map(\.route) == (measurementProtocol?.movementRoutes ?? ReachRoute.allCases)
         }
     }
 }
@@ -290,8 +332,86 @@ struct ReachRange: Codable, Equatable {
     let positions: [Position3D]
 }
 
+struct ReachSweepComparison: Codable {
+    struct DirectionalReach: Codable {
+        let upwardsMeters: Float
+        let outwardsMeters: Float
+
+        init(upwardsMeters: Float, outwardsMeters: Float) {
+            self.upwardsMeters = upwardsMeters
+            self.outwardsMeters = outwardsMeters
+        }
+
+        var isValid: Bool {
+            upwardsMeters.isFinite && upwardsMeters >= 0 && outwardsMeters.isFinite && outwardsMeters >= 0
+        }
+
+        init?(arm: ReachRawArm, workspace: ReachWorkspace?) {
+            guard let report = arm.report, report.completed, report.guidePolicy == ReachContinuousSweep.guidePolicy,
+                  report.routes.count == 1, report.routes.first?.endReason == .automaticRoundTrip,
+                  let workspace, workspace.hand == arm.hand else { return nil }
+            // A dropout near a directional peak can resemble a smaller reach.
+            // Require good direct coverage and reject discontinuities long
+            // enough to break the workspace's own temporal link limit.
+            let tracked = report.validTrackingSeconds, total = tracked + report.missingTrackingSeconds
+            guard total.isFinite, total > 0, tracked / total >= 0.80,
+                  let trackingGaps = report.trackingGaps,
+                  trackingGaps.allSatisfy({ $0.duration <= workspace.parameters.maxTimeGap }) else { return nil }
+
+            let directRows = arm.observations.filter {
+                $0.isObservedPalmPoint && $0.tracking.isDirectGuidancePoint &&
+                $0.frameID == workspace.frameID && $0.route == .continuousSweep
+            }
+            guard let start = directRows.first?.boundaryContext?.startPosition.vector else { return nil }
+            let directIDs = Set(directRows.map(\.id))
+            let directPoints = Dictionary(uniqueKeysWithValues: workspace.points
+                .filter { directIDs.contains($0.observationID) }.map { ($0.observationID, $0.position.vector) })
+
+            // Only sustained maxima supported by the graph can nominate a
+            // hand. The median of each linked window rejects a one-frame peak.
+            var upwards: Float?, outwards: Float?
+            for link in workspace.links {
+                let points = link.supportIDs.compactMap { directPoints[$0] }
+                guard points.count == link.supportIDs.count, points.count >= workspace.parameters.minimumSupport else { continue }
+                let high = points.map { $0.y - start.y }.sorted()[points.count / 2]
+                let wide = points.map { ($0.x - start.x) * arm.hand.sign }.sorted()[points.count / 2]
+                upwards = max(upwards ?? 0, high)
+                outwards = max(outwards ?? 0, wide)
+            }
+            guard let upwards, let outwards else { return nil }
+            self.init(upwardsMeters: upwards, outwardsMeters: outwards)
+            guard isValid else { return nil }
+        }
+    }
+
+    let guideRevision: String
+    let left: DirectionalReach
+    let right: DirectionalReach
+
+    var isValid: Bool {
+        !guideRevision.isEmpty && left.isValid && right.isValid
+    }
+
+    /// Provisional side based on fixed reach differences.
+    var assumedAffectedHand: AffectedHand? {
+        guard isValid, guideRevision == ReachContinuousSweep.calibrationRevision else { return nil }
+        let upwards = Self.shorterHand(left: left.upwardsMeters, right: right.upwardsMeters, minimumMeters: 0.07)
+        let outwards = Self.shorterHand(left: left.outwardsMeters, right: right.outwardsMeters, minimumMeters: 0.05)
+        if let upwards, let outwards, upwards != outwards { return nil }
+        return upwards ?? outwards
+    }
+
+    private static func shorterHand(left: Float, right: Float, minimumMeters: Float) -> AffectedHand? {
+        // Keep the cutoff inclusive when metre values round to neighboring Floats.
+        if left < right && right >= (left + minimumMeters).nextDown { return .left }
+        if right < left && left >= (right + minimumMeters).nextDown { return .right }
+        return nil
+    }
+}
+
 struct ReachWorkspaceResult: Codable {
     var reachRange: ReachRange? = nil
+    var sweepComparison: ReachSweepComparison? = nil
 
     /// Project the protocol-specific evidence into a common measurement-local range.
     var derivedReachRange: ReachRange? {
@@ -305,7 +425,7 @@ struct ReachWorkspaceResult: Codable {
             guard let model = modeledReach else { return nil }
             return ReachRange(hand: model.hand, frameID: model.frameID, units: frame.units,
                               source: .kinematicEstimate, positions: model.points.map(\.position))
-        case nil:
+        case .bilateralContinuousV1, nil:
             return nil
         }
     }
@@ -313,16 +433,38 @@ struct ReachWorkspaceResult: Codable {
     var schemaVersion = 1
     var measurementProtocol: ReachMeasurementProtocol? = nil
     var modeledReach: ReachKinematicEstimate? = nil
-    var sessionID: String; var attemptID: String; var affectedSide: ReachAffectedSide
+    var sessionID: String; var attemptID: String
+    @StoredAffectedSide var affectedSide: ReachAffectedSide?
     var createdAt: String; var generatedAt: String; var isSynthetic: Bool; var workflowStatus: String
     var rawRecordRef = "raw.json"
     var frame: ReachFrame?
     var arms: [ReachWorkspaceArm]
     func arm(_ hand: AffectedHand) -> ReachWorkspaceArm? { arms.first { $0.hand == hand } }
-    var measuredHand: AffectedHand {
-        measurementProtocol == .unaffectedForwardKinematicsV1 ? (affectedSide == .left ? .right : .left) : (affectedSide == .left ? .left : .right)
+    var measuredHand: AffectedHand? {
+        guard let affectedSide else { return nil }
+        if measurementProtocol == .unaffectedForwardKinematicsV1 { return affectedSide == .left ? .right : .left }
+        return affectedSide.hand
     }
-    var affectedArm: ReachWorkspaceArm? { arm(affectedSide == .left ? .left : .right) }
+    var affectedArm: ReachWorkspaceArm? { affectedSide.flatMap { arm($0.hand) } }
+    var gameArm: ReachWorkspaceArm? { gameSelection()?.arm }
+
+    func gameSelection() -> (arm: ReachWorkspaceArm, amplification: ReachBoundaryModel?)? {
+        guard measurementProtocol == .bilateralContinuousV1 else {
+            return affectedArm.map { ($0, $0.boundaryModel) }
+        }
+        // Course placement and amplification are separate decisions. An
+        // ambiguous comparison can still use a measured arm to place holds.
+        if workflowStatus == "completed", !isSynthetic, let frame,
+           let hand = affectedSide?.hand, hand == sweepComparison?.assumedAffectedHand, let candidate = arm(hand),
+           candidate.workflowStatus == "completed", candidate.workspace?.frameID == frame.id,
+           let boundary = candidate.boundaryModel, boundary.isUsable,
+           boundary.hand == hand.rawValue, boundary.frameID == frame.id {
+            return (candidate, boundary)
+        }
+        return (AffectedHand.allCases.compactMap(arm).first { $0.boundaryModel?.isUsable == true } ?? arm(.left))
+            .map { ($0, nil) }
+    }
+
 }
 enum ReachDataError: Error, LocalizedError {
     case unsupportedVersion(Int), invalid(String), registrationRequired
@@ -336,7 +478,8 @@ enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
     static func build(_ raw: ReachRawRecord, parameters: ReachWorkspaceParameters = .init(), assumedParameters: AssumedReachParameters = .init()) throws -> ReachWorkspaceResult {
         try parameters.validate()
         try ReachMeasurementProtocol.validate(version: raw.schemaVersion, identifier: raw.measurementProtocol)
-        var result = ReachWorkspaceResult(schemaVersion:raw.schemaVersion,measurementProtocol:raw.measurementProtocol,sessionID:raw.sessionID,attemptID:raw.attemptID,affectedSide:raw.affectedSide,
+        let storedSide = raw.measurementProtocol == .bilateralContinuousV1 ? nil : raw.affectedSide
+        var result = ReachWorkspaceResult(schemaVersion:raw.schemaVersion,measurementProtocol:raw.measurementProtocol,sessionID:raw.sessionID,attemptID:raw.attemptID,affectedSide:storedSide,
             createdAt:raw.createdAt,generatedAt:raw.updatedAt,isSynthetic:raw.isSynthetic,workflowStatus:raw.workflowStatus,frame:raw.frame,arms:[])
         if raw.measurementProtocol == .unaffectedForwardKinematicsV1 {
             if let measurement = raw.forwardReach, let parameters = raw.kinematicParameters {
@@ -406,11 +549,26 @@ enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
             // Same boundary proxies and fitted center as assumedRegion; no new evidence selection.
             let boundary = try assumed.flatMap { region -> ReachBoundaryModel? in
                 guard region.status == "partialCandidate", let center = region.center else { return nil }
-                return try ReachBoundaryModel.build(hand:hand.rawValue,frameID:region.frameID,center:center.vector,
-                    centerSource:"assumedRegion.center (geometric sphere-center fit; not an observed shoulder)",
+                let continuous = raw.measurementProtocol == .bilateralContinuousV1
+                var boundary = try ReachBoundaryModel.build(hand:hand.rawValue,frameID:region.frameID,center:center.vector,
+                    centerSource:continuous ? region.centerMethod : "assumedRegion.center (geometric sphere-center fit; not an observed shoulder)",
                     samples:region.boundarySamples.map(\.position.vector))
+                if continuous {
+                    boundary.caution = "Directional boundary from one observed sweep per hand. Inferred bins use the smaller neighboring radius. Unknown directions return no radius; thresholds are engineering settings, not a clinical measurement."
+                }
+                return boundary
             }
             result.arms.append(.init(hand:hand,workflowStatus:arm?.workflowStatus ?? "notStarted",completionReasons:arm?.report?.routes ?? [],workspace:workspace,assumedRegion:assumed,boundaryModel:boundary))
+        }
+        if raw.measurementProtocol == .bilateralContinuousV1, raw.workflowStatus == "completed",
+           raw.requiredArmsCompleted, !raw.isSynthetic,
+           let left = raw.arms.first(where: { $0.hand == .left }),
+           let right = raw.arms.first(where: { $0.hand == .right }),
+           let leftReach = ReachSweepComparison.DirectionalReach(arm: left, workspace: result.arm(.left)?.workspace),
+           let rightReach = ReachSweepComparison.DirectionalReach(arm: right, workspace: result.arm(.right)?.workspace) {
+            result.sweepComparison = ReachSweepComparison(guideRevision: ReachContinuousSweep.calibrationRevision,
+                                                        left: leftReach, right: rightReach)
+            result.affectedSide = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
         }
         result.reachRange = result.derivedReachRange
         return result

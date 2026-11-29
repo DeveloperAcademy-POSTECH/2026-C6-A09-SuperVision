@@ -605,7 +605,13 @@ struct ReachAmplificationChecks {
 
         // MARK: Game-side loading and C ABI
         let affected = try ReachBoundaryStore.model(workspaceJSON: encoded)
-        check(affected?.hand == result.affectedSide.rawValue, "affected-side model selected by default")
+        check(affected?.hand == result.affectedSide?.rawValue, "affected-side model selected by default")
+        var bilateral = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+        bilateral["schemaVersion"] = 4
+        bilateral["measurementProtocol"] = "bilateral-continuous-v1"
+        let bilateralJSON = try JSONSerialization.data(withJSONObject: bilateral)
+        check(try ReachBoundaryStore.model(workspaceJSON: bilateralJSON, hand: result.affectedSide?.rawValue) == nil,
+              "bilateral results require explicit game selection of an arm")
         let root = temp.appendingPathComponent("latest")
         func publish(_ data: Data) throws {
             let attempt = root.appendingPathComponent(UUID().uuidString), revision = UUID().uuidString
@@ -618,7 +624,7 @@ struct ReachAmplificationChecks {
         var object = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
         object["isSynthetic"] = false; object["workflowStatus"] = "completed"
         try publish(JSONSerialization.data(withJSONObject: object))
-        check(ReachBoundaryStore.latestModel(root: root)?.hand == result.affectedSide.rawValue, "latest completed measurement found")
+        check(ReachBoundaryStore.latestModel(root: root)?.hand == result.affectedSide?.rawValue, "latest completed measurement found")
         ReachAmplificationRuntime.storageRoot = root
         check(rcReachAmpLoadLatest(-1) == 1, "RC_ReachAmpLoadLatest installs a model")
         check(rcReachAmpModelHand() == (result.affectedSide == .left ? 0 : 1), "RC_ReachAmpModelHand reports the affected arm")

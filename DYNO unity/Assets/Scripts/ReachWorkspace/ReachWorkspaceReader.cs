@@ -92,13 +92,27 @@ namespace SuperVision.ReachData
         static bool Valid(Position p) => p!=null && Finite(p.x) && Finite(p.y) && Finite(p.z);
         static bool Hand(string h) => h=="left" || h=="right";
         static bool Status(string s) => s=="notStarted"||s=="inProgress"||s=="completed"||s=="interrupted"||s=="failed"||s=="recalibrated";
-        static void Header(int version,string protocol,string session,string attempt,string affected,string status)
+        static void Header(int version,string protocol,string session,string attempt,string status)
         {
-            Require((version==1&&protocol==null)||(version==2&&protocol=="affected-three-plane-v1")||(version==3&&protocol=="unaffected-forward-kinematics-v1"),"Unsupported schema / measurement protocol");
-            Require(Guid.TryParse(session,out _) && Guid.TryParse(attempt,out _) && Hand(affected) && Status(status),"Invalid session metadata");
+            Require((version==1&&protocol==null)||(version==2&&protocol=="affected-three-plane-v1")||(version==3&&protocol=="unaffected-forward-kinematics-v1")||
+                (version==4&&protocol=="bilateral-continuous-v1"),"Unsupported schema / measurement protocol");
+            Require(Guid.TryParse(session,out _) && Guid.TryParse(attempt,out _) && Status(status),"Invalid session metadata");
         }
-        static bool Required(int version,string affected,string hand) => version==1 || (version==3 ? affected!=hand : affected==hand);
-        static bool Completed(Completion[] routes) => routes!=null&&routes.Length==3&&routes[0]!=null&&routes[0].route=="horizontalSweep"&&routes[1]!=null&&routes[1].route=="frontalArc"&&routes[2]!=null&&routes[2].route=="sagittalArc";
+        static string ReadAffectedSide(ReachJsonPresence json, int version, string side)
+        {
+            var field = json.Field("affectedSide");
+            if (version == 4 && field?.Kind == '0') return null;
+            Require(field?.Kind == 's' && Hand(side), "Invalid affectedSide");
+            return side;
+        }
+        static bool Required(int version,string affected,string hand) => version==1 || version==4 || (version==3 ? affected!=hand : affected==hand);
+        static bool Completed(int version, Completion[] routes)
+        {
+            if (version == 4)
+                return routes != null && routes.Length == 1 && routes[0]?.route == "continuousSweep";
+            return routes != null && routes.Length == 3 && routes[0]?.route == "horizontalSweep" &&
+                routes[1]?.route == "frontalArc" && routes[2]?.route == "sagittalArc";
+        }
         static void Field(ReachJsonPresence node,string name,char kind) { Require(node.Field(name)!=null&&node.Field(name).Kind==kind,"Missing/invalid kinematic field: "+name); }
         static void ValidateKinematicParameters(KinematicParameters p) {
             float[] lo={-2.9671f,-.5236f,-3.0892f,.08726646f}, hi={3.0543f,1.4661f,3.1241f,2.44346095f};
@@ -186,7 +200,8 @@ namespace SuperVision.ReachData
         {
             var presence=ReachJsonPresence.Parse(json);
             var r=JsonUtility.FromJson<Result>(json); Require(r!=null,"Empty JSON");
-            Header(r.schemaVersion,r.measurementProtocol,r.sessionID,r.attemptID,r.affectedSide,r.workflowStatus);
+            Header(r.schemaVersion,r.measurementProtocol,r.sessionID,r.attemptID,r.workflowStatus);
+            r.affectedSide = ReadAffectedSide(presence, r.schemaVersion, r.affectedSide);
             if(!presence.HasObject("frame")) r.frame=null;ValidateFrame(r.frame);
             if(!presence.HasObject("modeledReach")) r.modeledReach=null;
             if(r.schemaVersion==3) {
@@ -212,7 +227,7 @@ namespace SuperVision.ReachData
                 if(!Required(r.schemaVersion,r.affectedSide,arm.hand))
                     Require(arm.workflowStatus=="notStarted"&&arm.completionReasons!=null&&arm.completionReasons.Length==0&&arm.workspace==null&&arm.assumedRegion==null&&!fields.HasObject("boundaryModel"),"Unmeasured arm contains results");
                 else if(r.workflowStatus=="completed")
-                    Require(arm.workflowStatus=="completed"&&(r.schemaVersion==3||Completed(arm.completionReasons)),"Incomplete required result");
+                    Require(arm.workflowStatus=="completed"&&(r.schemaVersion==3||Completed(r.schemaVersion, arm.completionReasons)),"Incomplete required result");
                 if(r.schemaVersion==3) Require(arm.workspace==null&&arm.assumedRegion==null&&!fields.HasObject("boundaryModel")&&arm.completionReasons!=null&&arm.completionReasons.Length==0,"Modeled reach cannot contain trajectory geometry");
                 AssumedReachRegionReader.Validate(arm.assumedRegion,arm.hand,r.frame!=null?r.frame.id:null);
                 var w=arm.workspace; if(w==null) continue;
@@ -239,7 +254,7 @@ namespace SuperVision.ReachData
         static ReachRange ReadRange(Result result, ReachJsonPresence json)
         {
             ReachRange expected = null;
-            var workspace = result.AffectedArm.workspace;
+            var workspace = result.AffectedArm?.workspace;
             var model = result.modeledReach;
             if (result.schemaVersion == 2 && workspace != null)
                 expected = new ReachRange { hand = workspace.hand, frameID = workspace.frameID, units = result.frame.units,
@@ -267,7 +282,8 @@ namespace SuperVision.ReachData
         {
             var presence=ReachJsonPresence.Parse(json);
             var r=JsonUtility.FromJson<RawRecord>(json); Require(r!=null,"Empty raw JSON");
-            Header(r.schemaVersion,r.measurementProtocol,r.sessionID,r.attemptID,r.affectedSide,r.workflowStatus);
+            Header(r.schemaVersion,r.measurementProtocol,r.sessionID,r.attemptID,r.workflowStatus);
+            r.affectedSide = ReadAffectedSide(presence, r.schemaVersion, r.affectedSide);
             if(!presence.HasObject("frame")) r.frame=null;ValidateFrame(r.frame);
             if(!presence.HasObject("forwardReach")) r.forwardReach=null;
             if(!presence.HasObject("kinematicParameters")) r.kinematicParameters=null;
@@ -294,7 +310,7 @@ namespace SuperVision.ReachData
                 if(!Required(r.schemaVersion,r.affectedSide,arm.hand))
                     Require(arm.workflowStatus=="notStarted"&&arm.observations.Length==0&&arm.events!=null&&arm.events.Length==0&&arm.report==null,"Unmeasured arm contains data");
                 else if(r.workflowStatus=="completed")
-                    Require(arm.workflowStatus=="completed"&&(r.schemaVersion==3||(arm.report!=null&&arm.report.completed&&Completed(arm.report.routes))),"Incomplete required raw arm");
+                    Require(arm.workflowStatus=="completed"&&(r.schemaVersion==3||(arm.report!=null&&arm.report.completed&&Completed(r.schemaVersion, arm.report.routes))),"Incomplete required raw arm");
                 if(r.schemaVersion==3) Require(arm.observations.Length==0&&arm.events!=null&&arm.events.Length==0&&arm.report==null,"Recognition cannot contain a trajectory/report");
                 int prior=-1; var ids=new HashSet<string>();
                 var observationFields=fields.Array("observations");Require(observationFields.Count==arm.observations.Length,"Observation JSON mismatch");
@@ -312,7 +328,8 @@ namespace SuperVision.ReachData
                         var source=tracking.Field("positionSource");
                         var estimated=tracking.Field("positionEstimated");
                         if(source!=null&&source.Kind!='0') {
-                            Require(source.Kind=='s'&&(o.tracking.positionSource=="wrist"||o.tracking.positionSource=="middleFingerKnuckle"||o.tracking.positionSource=="trackedPalmCenter"),"Invalid affected position source");
+                            Require(source.Kind=='s'&&(o.tracking.positionSource=="wrist"||o.tracking.positionSource=="middleFingerKnuckle"||o.tracking.positionSource=="trackedPalmCenter"||
+                                ((r.schemaVersion==2||r.schemaVersion==4)&&o.tracking.positionSource=="wristReferencedPalm")),"Invalid measured position source");
                             if(o.tracking.positionSource=="trackedPalmCenter") {
                                 bool observed=o.inclusion=="observed";
                                 ValidateTrackedPalm(tracking,o.tracking.trackedKnuckleCount,o.tracking.positionEstimated,observed);

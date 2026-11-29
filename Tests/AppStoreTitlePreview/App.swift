@@ -58,6 +58,7 @@ actor ReachWorkspaceStore {
         let folder: URL
         let createdAt: Date
         let hand: PreviewHand
+        var handLabel: String { hand.title }
     }
     func playableMeasurements() throws -> [PlayableMeasurement] {
         ProcessInfo.processInfo.arguments.contains("--empty") ? [] : [

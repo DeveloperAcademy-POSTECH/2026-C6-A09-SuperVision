@@ -334,7 +334,7 @@ final class ReachMeasurementCoordinator {
             raw.workflowStatus = "recalibrated"
             raw.updatedAt = ISO8601DateFormatter().string(from: Date())
             enqueue(raw, mode: .checkpoint)
-            let oldSession = raw.sessionID, side = raw.affectedSide, demo = raw.isSynthetic
+            let oldSession = raw.sessionID, side = raw.affectedSide ?? affectedSide, demo = raw.isSynthetic
             let healthy = unaffectedRecord, model = unaffectedResult, pose = forwardReach
             affectedSide = side; begin(demo: demo); record?.sessionID = oldSession
             unaffectedRecord = healthy; unaffectedResult = model; forwardReach = pose
@@ -358,7 +358,7 @@ final class ReachMeasurementCoordinator {
             unaffectedResult = healthy && snapshot.commitVerified ? snapshot.result : nil
             forwardReach = healthy ? snapshot.raw.forwardReach : nil
             result = !healthy && snapshot.commitVerified ? snapshot.result : nil
-            affectedSide = snapshot.raw.affectedSide
+            if let side = snapshot.raw.affectedSide { affectedSide = side }
             selectedResultHand = snapshot.raw.arms.first(where: { $0.report != nil })?.hand ?? (snapshot.raw.affectedSide == .left ? .left : .right)
             isViewingSavedRecord = true; savedRecordCommitVerified = snapshot.commitVerified
             session.reset(); session.phase = .completed

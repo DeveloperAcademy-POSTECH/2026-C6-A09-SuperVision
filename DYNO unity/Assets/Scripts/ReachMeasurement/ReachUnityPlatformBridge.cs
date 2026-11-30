@@ -300,7 +300,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #if UNITY_VISIONOS && !UNITY_EDITOR
         if((RC_ReachReadControl()&1)!=0) {
             foreach(var provider in ReachVisionOSNativeAccess.ActiveProviders())
-                if(RC_ReachProviderState(provider)==3) nativeError="공간 추적이 중단됐어요. 측정을 종료하고 다시 시작해주세요.";
+                if(RC_ReachProviderState(provider)==3) nativeError=SuperVision.CourseStart.DynoInterfaceLanguage.Text("공간 추적이 중단됐어요. 측정을 종료하고 다시 시작해주세요.", "Surroundings tracking stopped. End the measurement and start again.");
             var flags=new int[10];var positions=new float[20];var sourceTimes=new double[2];var fallbackValid=new int[2];
             diagnosticStatePointer=ReachVisionOSNativeAccess.HandProvider;
             diagnosticNativeState=RC_ReachProviderState(diagnosticStatePointer);
@@ -323,13 +323,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             if(planes!=null && planes.enabled) foreach(var plane in planes.trackables) {
                 if(plane.trackingState!=TrackingState.Tracking || plane.subsumedBy!=null) continue;
                 var classification=plane.classifications;
-                string kind=(classification&PlaneClassifications.Table)!=0 ? "책상·테이블" :
-                    (classification&PlaneClassifications.SeatOfAnyType)!=0 ? "의자" :
-                    (classification&PlaneClassifications.WallFace)!=0 ? "벽" :
-                    (classification&PlaneClassifications.Floor)!=0 ? "바닥" :
-                    (classification&PlaneClassifications.DoorFrame)!=0 ? "문" :
-                    (classification&PlaneClassifications.WindowFrame)!=0 ? "창" :
-                    (classification&PlaneClassifications.Ceiling)!=0 ? "천장" : "주변 물체";
+                string kind=(classification&PlaneClassifications.Table)!=0 ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("책상·테이블", "Table or desk") :
+                    (classification&PlaneClassifications.SeatOfAnyType)!=0 ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("의자", "Chair") :
+                    (classification&PlaneClassifications.WallFace)!=0 ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("벽", "Wall") :
+                    (classification&PlaneClassifications.Floor)!=0 ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("바닥", "Floor") :
+                    (classification&PlaneClassifications.DoorFrame)!=0 ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("문", "Door") :
+                    (classification&PlaneClassifications.WindowFrame)!=0 ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("창", "Window") :
+                    (classification&PlaneClassifications.Ceiling)!=0 ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("천장", "Ceiling") : SuperVision.CourseStart.DynoInterfaceLanguage.Text("주변 물체", "Nearby object");
                 var matrix=Matrix4x4.TRS(plane.center,plane.transform.rotation,Vector3.one);
                 float width=plane.size.x,depth=plane.size.y;
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -355,7 +355,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             left=fresh ? left : new Hand(),right=fresh ? right : new Hand(),
             planesRunning=planes!=null && planes.enabled && planes.subsystem!=null && planes.subsystem.running,
             planes=surfaces,handPermission=handPermission,worldPermission=worldPermission,
-            error=!string.IsNullOrEmpty(nativeError) ? nativeError : ARSession.state==ARSessionState.Unsupported ? "이 기기에서 공간 추적을 사용할 수 없어요" : "" };
+            error=!string.IsNullOrEmpty(nativeError) ? nativeError : ARSession.state==ARSessionState.Unsupported ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("이 기기에서 공간 추적을 사용할 수 없어요", "Surroundings tracking is unavailable on this device.") : "" };
     }
     GameObject Dot(string title,float diameter,Color color) {
         var obj=GameObject.CreatePrimitive(PrimitiveType.Sphere); obj.name=title; obj.transform.SetParent(transform,false);

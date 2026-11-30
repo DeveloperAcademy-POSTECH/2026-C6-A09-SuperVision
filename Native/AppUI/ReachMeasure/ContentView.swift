@@ -94,7 +94,7 @@ struct ContentView: View {
         ScrollView {
             VStack(spacing: 24) {
                 if session.isDemo {
-                    Text("시뮬레이션 · 실제 환자 측정이 아닙니다").font(.caption).foregroundStyle(ReachTheme.amber)
+                    Text(DynoLanguage.localized("시뮬레이션 · 실제 환자 측정이 아닙니다")).font(.caption).foregroundStyle(ReachTheme.amber)
                 }
                 switch session.phase {
                 case .welcome, .setup: setup
@@ -111,7 +111,7 @@ struct ContentView: View {
 
     private var measurementPurpose: some View {
         VStack(spacing: 0) {
-            Text("홀드를 배치하기 위해\n팔을 뻗을 수 있는 범위를 측정하겠습니다.")
+            Text(DynoLanguage.localized("홀드를 배치하기 위해\n팔을 뻗을 수 있는 범위를 측정하겠습니다."))
                 .font(.system(size: 28, weight: .bold))
                 .multilineTextAlignment(.center)
                 .frame(height: 82)
@@ -123,7 +123,7 @@ struct ContentView: View {
             Spacer()
             HStack(spacing: 8) {
                 ProgressView().accessibilityHidden(true)
-                Text("\(purposeCountdown.secondsRemaining)초 뒤 측정 시작")
+                Text(DynoLanguage.formatted("%1$@초 뒤 측정 시작", String(purposeCountdown.secondsRemaining)))
             }
             .font(.body)
             .accessibilityIdentifier("reach.measurement-countdown")
@@ -161,7 +161,7 @@ struct ContentView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 50))
                     .foregroundStyle(Color("ReachGuideLime"))
-                    .accessibilityLabel("양팔 인식 완료")
+                    .accessibilityLabel(DynoLanguage.localized("양팔 인식 완료"))
                     .accessibilityIdentifier("reach.both-hands-complete")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .task(id: scenePhase) {
@@ -177,7 +177,7 @@ struct ContentView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    Text("양 팔을 앞으로 뻗어주세요.")
+                    Text(DynoLanguage.localized("양 팔을 앞으로 뻗어주세요."))
                         .font(.system(size: 24, weight: .bold))
                         .multilineTextAlignment(.center)
                         .frame(height: 82)
@@ -209,35 +209,36 @@ struct ContentView: View {
                         }
                 }
             }
-            .accessibilityLabel("양팔 인식 상태")
-            .accessibilityValue("왼손: \(left ? "인식됨" : "대기"), 오른손: \(right ? "인식됨" : "대기")")
+            .accessibilityLabel(DynoLanguage.localized("양팔 인식 상태"))
+            .accessibilityValue(DynoLanguage.formatted("왼손: %1$@, 오른손: %2$@",
+                DynoLanguage.localized(left ? "인식됨" : "대기"), DynoLanguage.localized(right ? "인식됨" : "대기")))
     }
 
     private var setup: some View {
         VStack(spacing: 24) {
-            Text("양팔을 앞으로 뻗어주세요.").font(.system(size:28,weight:.bold))
+            Text(DynoLanguage.localized("양팔을 앞으로 뻗어주세요.")).font(.system(size:28,weight:.bold))
             if measurement.hasUnsavedData {
                 if measurement.canRetrySave {
                     Text(measurement.storageMessage).font(.callout)
-                    Button("저장 후 다시 시작") {
+                    Button(DynoLanguage.localized("저장 후 다시 시작")) {
                         Task {
                             if case .success = await measurement.retrySave() { await start(demo: session.isDemo) }
                         }
                     }
                 } else {
-                    ProgressView("이전 측정 기록을 저장하고 있어요")
+                    ProgressView(DynoLanguage.localized("이전 측정 기록을 저장하고 있어요"))
                 }
             } else if let error = session.errorMessage {
                 Text(error).font(.callout)
-                Button("다시 시도") { Task { await start(demo: session.isDemo) } }
+                Button(DynoLanguage.localized("다시 시도")) { Task { await start(demo: session.isDemo) } }
             } else {
-                ProgressView(session.isOpening ? "측정 공간을 준비하고 있어요" : "손 인식을 준비하고 있어요")
+                ProgressView(session.isOpening ? DynoLanguage.localized("측정 공간을 준비하고 있어요") : DynoLanguage.localized("손 인식을 준비하고 있어요"))
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 
     private var displayedMovementInstruction: String {
-        if session.isUserPaused { return "일시정지" }
+        if session.isUserPaused { return DynoLanguage.localized("일시정지") }
         if session.isAnnouncingSweepRetry { return ReachGuidanceCopy.sweepRetry }
         if session.showsMovementCompletionCheck || session.showsStartRecognitionCheck { return "✓" }
         if session.isAnnouncingMovement {
@@ -245,7 +246,7 @@ struct ContentView: View {
         }
         if session.isGuidingReturn && session.showsReturnReminder { return ReachGuidanceCopy.returnReminder }
         if session.phase == .calibrating, let hint = session.visiblePreparationHint { return hint }
-        if session.showHandRecovery { return "측정하는 손을 다시 보여주세요" }
+        if session.showHandRecovery { return DynoLanguage.localized("측정하는 손을 다시 보여주세요") }
         if session.phase == .measuring { return session.isSweepGuideMoving ? ReachGuidanceCopy.moveWithinComfort : "" }
         return ReachGuidanceCopy.placeHand(session.hand)
     }
@@ -264,7 +265,7 @@ struct ContentView: View {
                 if checked {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 36)).foregroundStyle(.white).offset(y: 12)
-                        .accessibilityLabel(session.showsMovementCompletionCheck ? "측정 완료" : "인식 완료")
+                        .accessibilityLabel(session.showsMovementCompletionCheck ? DynoLanguage.localized("측정 완료") : DynoLanguage.localized("인식 완료"))
                 } else if !displayedMovementInstruction.isEmpty {
                     Text(displayedMovementInstruction)
                         .font(.system(size: 24, weight: .semibold)).multilineTextAlignment(.center)
@@ -276,18 +277,18 @@ struct ContentView: View {
     }
     private var storageStatus: some View {
         VStack(spacing: 8) {
-            if measurement.storageState == .saving { ProgressView("파일 저장 중…").font(.callout) }
+            if measurement.storageState == .saving { ProgressView(DynoLanguage.localized("파일 저장 중…")).font(.callout) }
             if case .failed = measurement.storageState {
-                Text("파일을 저장하지 못했어요. 측정 데이터는 유지하고 있습니다.")
+                Text(DynoLanguage.localized("파일을 저장하지 못했어요. 측정 데이터는 유지하고 있습니다."))
                     .font(.callout).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
-                DisclosureGroup("오류 자세히") { Text(measurement.storageMessage).font(.caption) }
+                DisclosureGroup(DynoLanguage.localized("오류 자세히")) { Text(measurement.storageMessage).font(.caption) }
                     .font(.caption).foregroundStyle(ReachTheme.muted)
             } else if !measurement.storageMessage.isEmpty {
                 Text(measurement.storageMessage).font(.callout).multilineTextAlignment(.center)
                     .foregroundStyle(ReachTheme.muted)
             }
             if measurement.canRetrySave {
-                Button("저장 다시 시도") { Task { _ = await measurement.retrySave() } }.buttonStyle(ReachPrimaryButton())
+                Button(DynoLanguage.localized("저장 다시 시도")) { Task { _ = await measurement.retrySave() } }.buttonStyle(ReachPrimaryButton())
             }
         }.accessibilityIdentifier("reach.storage")
     }
@@ -299,9 +300,9 @@ struct ContentView: View {
                 EmptyView()
             case .completed:
                 HStack {
-                    Button("측정 다시하기") { measurement.reset() }
+                    Button(DynoLanguage.localized("측정 다시하기")) { measurement.reset() }
                     if let onReturnToTitle, measurement.result?.workflowStatus != "completed" {
-                        Button("타이틀로 돌아가기") {
+                        Button(DynoLanguage.localized("타이틀로 돌아가기")) {
                             Task { @MainActor in
                                 if session.spaceIsOpen {
                                     await dismissSpace()
@@ -315,7 +316,7 @@ struct ContentView: View {
                     }
                 }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             case .failed:
-                Button("설정으로 돌아가기") { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
+                Button(DynoLanguage.localized("설정으로 돌아가기")) { measurement.reset() }.buttonStyle(ReachPrimaryButton()).disabled(measurement.hasUnsavedData)
             default:
                 EmptyView()
             }
@@ -325,16 +326,16 @@ struct ContentView: View {
     }
     private var unaffectedSummary: some View {
         VStack(spacing:22) {
-            ReachWindowHeading(title:"건측 리치 기록",subtitle:"인식 시점의 측정값과 모델 기반 추정을 구분해 저장해요.")
+            ReachWindowHeading(title:DynoLanguage.localized("건측 리치 기록"),subtitle:DynoLanguage.localized("인식 시점의 측정값과 모델 기반 추정을 구분해 저장해요."))
             if let pose = measurement.record?.forwardReach {
-                Text("\(pose.hand.title) · 머리 기준 전방 거리 \(Int(pose.forwardDistance*100)) cm")
-                Text("이 거리는 실제 팔 길이가 아니며, 팔꿈치의 완전한 신전은 확인하지 않았어요.").font(.callout).foregroundStyle(ReachTheme.muted)
-            } else { Text("유효한 양손 인식 자세를 기록하기 전에 종료됐어요.") }
+                Text(DynoLanguage.formatted("%1$@ · 머리 기준 전방 거리 %2$@ cm", pose.hand.title, String(Int(pose.forwardDistance * 100))))
+                Text(DynoLanguage.localized("이 거리는 실제 팔 길이가 아니며, 팔꿈치의 완전한 신전은 확인하지 않았어요.")).font(.callout).foregroundStyle(ReachTheme.muted)
+            } else { Text(DynoLanguage.localized("유효한 양손 인식 자세를 기록하기 전에 종료됐어요.")) }
             if let model = measurement.result?.modeledReach {
-                Text("모델 기반 추정 · \(model.points.count)개 자세 샘플")
-                Text("추정 어깨 위치·분절 비율·관절 범위에 의존하며, 실제 측정 공간이나 임상 검증 결과가 아닙니다.").font(.callout).foregroundStyle(ReachTheme.muted)
+                Text(DynoLanguage.formatted("모델 기반 추정 · %1$@개 자세 샘플", String(model.points.count)))
+                Text(DynoLanguage.localized("추정 어깨 위치·분절 비율·관절 범위에 의존하며, 실제 측정 공간이나 임상 검증 결과가 아닙니다.")).font(.callout).foregroundStyle(ReachTheme.muted)
             }
-            Text("환측 측정은 진행하지 않았어요. 새 측정에서는 양손을 다시 인식합니다.").font(.callout)
+            Text(DynoLanguage.localized("환측 측정은 진행하지 않았어요. 새 측정에서는 양손을 다시 인식합니다.")).font(.callout)
         }.multilineTextAlignment(.center)
     }
     @ViewBuilder private var results: some View {
@@ -343,7 +344,7 @@ struct ContentView: View {
             let hasGame = DYNOAppCapabilities.supportsMeasuredGame && !raw.isSynthetic
             let actionState = resultActionState(hasGame: hasGame)
             ReachMeasuredResultView(record: raw, result: result,
-                                    buttonTitle: hasGame ? "게임 시작하기" : "측정 마치기",
+                                    buttonTitle: hasGame ? DynoLanguage.localized("게임 시작하기") : DynoLanguage.localized("측정 마치기"),
                                     actionState: actionState,
                                     launchError: gameLaunchError,
                                     onRetrySave: measurement.canRetrySave ? {
@@ -381,40 +382,40 @@ struct ContentView: View {
             }
             .id(result.attemptID)
         } else if measurement.isViewingSavedRecord {
-            Text("이 기록에는 저장이 확인된 최종 결과가 없어요.").font(.headline)
+            Text(DynoLanguage.localized("이 기록에는 저장이 확인된 최종 결과가 없어요.")).font(.headline)
         } else if case .failed = measurement.storageState {
             VStack {
-                Text("결과를 저장하지 못했어요.").font(.headline)
-                Button("저장 다시 시도") { Task { _ = await measurement.retrySave() } }
+                Text(DynoLanguage.localized("결과를 저장하지 못했어요.")).font(.headline)
+                Button(DynoLanguage.localized("저장 다시 시도")) { Task { _ = await measurement.retrySave() } }
             }
         } else if measurement.hasUnsavedData {
-            ProgressView("측정 기록을 저장하고 있어요")
+            ProgressView(DynoLanguage.localized("측정 기록을 저장하고 있어요"))
         } else {
-            Text("완료된 측정 결과가 없어요.").font(.headline)
+            Text(DynoLanguage.localized("완료된 측정 결과가 없어요.")).font(.headline)
         }
     }
     private func resultActionState(hasGame: Bool) -> ReachResultActionState {
-        if openingGame { return .loading(gameLaunchProgress ?? "클라이밍 환경을 준비하고 있어요.") }
+        if openingGame { return .loading(gameLaunchProgress ?? DynoLanguage.localized("클라이밍 환경을 준비하고 있어요.")) }
         switch measurement.storageState {
         case .saving:
-            return .loading(measurement.storageMessage.isEmpty ? "측정 결과를 저장하고 있어요." : measurement.storageMessage)
+            return .loading(measurement.storageMessage.isEmpty ? DynoLanguage.localized("측정 결과를 저장하고 있어요.") : measurement.storageMessage)
         case .failed:
-            return .blocked("측정 결과 저장이 완료되지 않았어요. 저장을 마친 뒤 게임을 시작할 수 있어요.")
+            return .blocked(DynoLanguage.localized("측정 결과 저장이 완료되지 않았어요. 저장을 마친 뒤 게임을 시작할 수 있어요."))
         case .idle, .saved:
             break
         }
         if measurement.hasUnsavedData {
-            return .loading("측정 결과를 저장하고 있어요.")
+            return .loading(DynoLanguage.localized("측정 결과를 저장하고 있어요."))
         }
         guard hasGame else { return .ready }
-        if session.isOpening { return .loading("측정 공간 상태를 확인하고 있어요.") }
+        if session.isOpening { return .loading(DynoLanguage.localized("측정 공간 상태를 확인하고 있어요.")) }
         if session.spaceIsOpen && !review.inOriginalSpace {
-            return .loading("측정 공간을 정리하고 있어요.")
+            return .loading(DynoLanguage.localized("측정 공간을 정리하고 있어요."))
         }
         return .ready
     }
     private var failure: some View {
-        ReachWindowHeading(title: "측정을 진행할 수 없어요", subtitle: session.errorMessage ?? "손 추적 상태를 확인해주세요.")
+        ReachWindowHeading(title: DynoLanguage.localized("측정을 진행할 수 없어요"), subtitle: session.errorMessage ?? DynoLanguage.localized("손 추적 상태를 확인해주세요."))
     }
     private func start(demo: Bool) async {
         guard !session.isOpening else { return }
@@ -430,7 +431,7 @@ struct ContentView: View {
         }
         if measurement.hasUnsavedData {
             if case .failure = await measurement.flush() {
-                session.errorMessage = "이전 측정 기록을 저장한 뒤 다시 시작해주세요."
+                session.errorMessage = DynoLanguage.localized("이전 측정 기록을 저장한 뒤 다시 시작해주세요.")
                 return
             }
         }
@@ -450,18 +451,18 @@ struct ContentView: View {
                 ReachDeviceDiagnostics.event("previous game cleanup timed out")
                 ReachMeasurementImmersion.setMeasuring(false)
                 await dismissSpace()
-                session.phase = .setup; session.errorMessage = "이전 게임을 정리하고 있어요. 잠시 후 다시 시작해 주세요."
+                session.phase = .setup; session.errorMessage = DynoLanguage.localized("이전 게임을 정리하고 있어요. 잠시 후 다시 시작해 주세요.")
                 return
             }
             session.spaceIsOpen = true
             session.mainWindowHidden = false
         case .userCancelled:
-            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "공간 열기를 취소했어요. 다시 시작할 수 있어요."
+            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = DynoLanguage.localized("공간 열기를 취소했어요. 다시 시작할 수 있어요.")
         case .error:
-            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = "측정 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시작해주세요."
+            ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup; session.errorMessage = DynoLanguage.localized("측정 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시작해주세요.")
         @unknown default:
             ReachMeasurementImmersion.setMeasuring(false); session.phase = .setup
-            session.errorMessage = "측정 공간을 열지 못했어요. 다시 시도해주세요."
+            session.errorMessage = DynoLanguage.localized("측정 공간을 열지 못했어요. 다시 시도해주세요.")
         }
     }
 

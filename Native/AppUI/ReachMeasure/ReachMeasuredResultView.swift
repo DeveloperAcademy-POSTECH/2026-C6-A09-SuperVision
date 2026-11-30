@@ -34,7 +34,7 @@ struct ReachMeasuredResultView: View {
 
     private var bilateral: Bool { result.measurementProtocol == .bilateralContinuousV1 }
     private var labels: [String] {
-        bilateral ? ["왼손이 올라간 높이", "오른손이 올라간 높이"] : ["좌우 이동 폭", "옆으로 올린 높이", "앞으로 올린 높이"]
+        bilateral ? [DynoLanguage.localized("왼손이 올라간 높이"), DynoLanguage.localized("오른손이 올라간 높이")] : [DynoLanguage.localized("좌우 이동 폭"), DynoLanguage.localized("옆으로 올린 높이"), DynoLanguage.localized("앞으로 올린 높이")]
     }
     private let colors = [Color(red: 0.55, green: 0.91, blue: 0.95),
                           Color(red: 1, green: 0.57, blue: 0.54),
@@ -42,7 +42,8 @@ struct ReachMeasuredResultView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(bilateral ? "양손이 움직인 자리" : (result.measuredHand.map { "이번에 \($0.title)이 움직인 자리" } ?? "측정한 손이 움직인 자리"))
+            Text(DynoLanguage.localized(bilateral ? "양손이 움직인 자리" :
+                (result.measuredHand.map { $0 == .left ? DynoLanguage.localized("이번에 왼손이 움직인 자리") : DynoLanguage.localized("이번에 오른손이 움직인 자리") } ?? DynoLanguage.localized("측정한 손이 움직인 자리"))))
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 4) {
@@ -55,7 +56,7 @@ struct ReachMeasuredResultView: View {
                             Circle().fill(colors[index]).frame(width: 13, height: 13).accessibilityHidden(true)
                             Text(labels[index])
                             Spacer(minLength: 8)
-                            Text(cm.map { "\($0) cm" } ?? "기록 없음").monospacedDigit().bold()
+                            Text(cm.map { "\($0) cm" } ?? DynoLanguage.localized("기록 없음")).monospacedDigit().bold()
                         }
                         .padding(.horizontal, 16)
                         .frame(minHeight: 60)
@@ -65,18 +66,18 @@ struct ReachMeasuredResultView: View {
                     }
                     .buttonStyle(.plain).hoverEffect(.highlight).disabled(cm == nil)
                     .accessibilityLabel(labels[index])
-                    .accessibilityValue(cm.map { "\($0)센티미터" } ?? "기록 없음")
+                    .accessibilityValue(cm.map { DynoLanguage.formatted("%1$@센티미터", "\($0)") } ?? DynoLanguage.localized("기록 없음"))
                     .accessibilityAddTraits(review.selection == index ? .isSelected : [])
                 }
             }
             if !review.inOriginalSpace && !review.wasRenderedInOriginalSpace {
-                Text("공간 좌표를 다시 확인할 수 없어 가동범위 수치만 표시합니다.")
+                Text(DynoLanguage.localized("공간 좌표를 다시 확인할 수 없어 가동범위 수치만 표시합니다."))
                     .font(.footnote)
             }
             Button(action: onContinue) {
                 HStack(spacing: 8) {
                     if actionState.loadingMessage != nil { ProgressView().controlSize(.small) }
-                    Text(actionState.loadingMessage == nil ? buttonTitle : "준비 중…")
+                    Text(actionState.loadingMessage == nil ? buttonTitle : DynoLanguage.localized("준비 중…"))
                 }
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
@@ -97,7 +98,7 @@ struct ReachMeasuredResultView: View {
                     Label(message, systemImage: "externaldrive.badge.exclamationmark")
                         .font(.footnote)
                     if let onRetrySave {
-                        Button("저장 다시 시도", action: onRetrySave)
+                        Button(DynoLanguage.localized("저장 다시 시도"), action: onRetrySave)
                             .buttonStyle(.bordered)
                     }
                 }
@@ -106,10 +107,10 @@ struct ReachMeasuredResultView: View {
             }
             if let launchError {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("게임을 시작하지 못했어요", systemImage: "exclamationmark.triangle")
+                    Label(DynoLanguage.localized("게임을 시작하지 못했어요"), systemImage: "exclamationmark.triangle")
                         .font(.footnote.weight(.semibold))
                     Text(launchError).font(.footnote)
-                    Text("측정 결과는 저장되어 있어요. 준비가 되면 다시 게임 시작하기를 눌러주세요.")
+                    Text(DynoLanguage.localized("측정 결과는 저장되어 있어요. 준비가 되면 다시 게임 시작하기를 눌러주세요."))
                         .font(.caption2)
                 }
                 .foregroundStyle(.secondary)

@@ -24,7 +24,7 @@ namespace SuperVision.ExperimentalClimb
             if (hand < 0) return new FloatingReachInput(measured, demoExtraRise);
             const float directMeasuredRise = FloatingDemoCourse.DefaultChallengeExtraRise;
             if ((measured.affectedSide == "left" ? 0 : 1) != hand)
-                throw new System.InvalidOperationException("측정한 손이 일치하지 않습니다.");
+                throw new System.InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("측정한 손이 일치하지 않습니다.", "The measured hand doesn’t match the selected hand."));
             if (measured.workflowStatus == "completed" && arm?.workflowStatus == "completed" &&
                 arm.assumedRegion?.status == "insufficient")
                 return new FloatingReachInput(ReachWorkspaceReader.Read(readExample()), hand, directMeasuredRise);
@@ -33,7 +33,7 @@ namespace SuperVision.ExperimentalClimb
 
         internal sealed class UnsupportedTransition : System.InvalidOperationException
         {
-            public UnsupportedTransition(int a, int b) : base($"환측에서 지원되는 부유석 연결이 부족합니다 ({a + 1} → {b + 1}).") { }
+            public UnsupportedTransition(int a, int b) : base(SuperVision.CourseStart.DynoInterfaceLanguage.Text($"환측에서 지원되는 부유석 연결이 부족합니다 ({a + 1} → {b + 1}).", $"No supported island connection for the affected side ({a + 1} → {b + 1}).")) { }
         }
 
         public static FloatingReachInput PrepareMeasuredCourse(Result input, int hand, bool longReach,
@@ -57,7 +57,7 @@ namespace SuperVision.ExperimentalClimb
             var arm = input?.GetArm(input.affectedSide);
             if (input?.workflowStatus != "completed" || input.frame == null ||
                 arm?.workflowStatus != "completed" || arm.assumedRegion?.status != "partialCandidate")
-                throw new System.InvalidOperationException("완료된 환측 도달 범위와 증폭 경계가 필요합니다.");
+                throw new System.InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("완료된 환측 도달 범위와 증폭 경계가 필요합니다.", "A completed affected-side measurement and reach boundary are needed."));
             if (float.IsNaN(challengeExtraRise) || float.IsInfinity(challengeExtraRise) || challengeExtraRise < 0)
                 throw new System.ArgumentOutOfRangeException(nameof(challengeExtraRise));
             Input = input;
@@ -93,7 +93,7 @@ namespace SuperVision.ExperimentalClimb
         public FloatingDemoCourse PreparedCourse(bool longReach, bool main = false, bool final = false, bool stone = false)
         {
             if (!courses.TryGetValue((longReach, main, final, stone), out var course))
-                throw new System.InvalidOperationException("부유섬 배치 사전 계산이 완료되지 않았습니다.");
+                throw new System.InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("부유섬 배치 사전 계산이 완료되지 않았습니다.", "The island layout hasn’t finished preparing."));
             return course;
         }
 

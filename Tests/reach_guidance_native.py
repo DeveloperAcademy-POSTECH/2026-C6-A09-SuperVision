@@ -4,7 +4,7 @@ import shutil
 import subprocess
 
 
-def guidance_flags(build, repo=None, *, sdk="macosx", target=None, revision=None):
+def guidance_flags(build, repo=None, *, sdk="macosx", target=None, revision=None, include_language=True):
     repo = repo or Path(__file__).resolve().parents[1]
     include = build / "guidance-native"
     include.mkdir(exist_ok=True)
@@ -20,4 +20,15 @@ def guidance_flags(build, repo=None, *, sdk="macosx", target=None, revision=None
     subprocess.run(["xcrun", "--sdk", sdk, "clang++", "-std=c++17",
                     *(["-target", target] if target else []), "-c", str(include / "ReachGuidanceFlow.mm"),
                     "-o", str(obj)], check=True)
-    return ["-I", str(include), str(obj), "-lc++"]
+    flags = ["-I", str(include), str(obj), "-lc++"]
+    if include_language:
+        language = Path("Native/AppUI/DYNOAppCapabilities.swift")
+        if revision:
+            source = subprocess.run(["git", "show", f"{revision}:{language}"], cwd=repo, capture_output=True)
+            if source.returncode == 0:
+                copy = include / language.name
+                copy.write_bytes(source.stdout)
+                flags.append(str(copy))
+        else:
+            flags.append(str(repo / language))
+    return flags

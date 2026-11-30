@@ -469,9 +469,9 @@ struct ReachWorkspaceResult: Codable {
 enum ReachDataError: Error, LocalizedError {
     case unsupportedVersion(Int), invalid(String), registrationRequired
     var errorDescription: String? {
-        switch self { case .unsupportedVersion(let v): "지원하지 않는 데이터 버전: \(v)"
-        case .invalid(let text): "유효하지 않은 측정 데이터: \(text)"
-        case .registrationRequired: "현재 공간에 기준 좌표계를 다시 등록해야 합니다." }
+        switch self { case .unsupportedVersion(let v): DynoLanguage.formatted("지원하지 않는 데이터 버전: %1$@", "\(v)")
+        case .invalid(let text): DynoLanguage.formatted("유효하지 않은 측정 데이터: %1$@", "\(text)")
+        case .registrationRequired: DynoLanguage.localized("현재 공간에 기준 좌표계를 다시 등록해야 합니다.") }
     }
 }
 enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분

@@ -259,6 +259,23 @@ public static class SuperVisionVisionOSPostprocessor
         SyncFolderReference(project, exportRoot,
             Path.Combine(repoRoot, "Native/Assets/AppAudio"),
             "SuperVision/AppAudio", appTarget);
+        const string languageSource = "SuperVision/AppUI/DYNOAppCapabilities.swift";
+        string languageGuid = project.FindFileGuidByProjectPath(languageSource);
+        project.RemoveFileFromBuild(frameworkTarget, languageGuid);
+        project.AddFileToBuild(frameworkTarget, languageGuid);
+
+        string[] stringCatalogs = { "Interface.xcstrings", "InfoPlist.xcstrings" };
+        foreach (string name in stringCatalogs)
+        {
+            string path = "SuperVision/" + name;
+            File.Copy(Path.Combine(repoRoot, "Native/Assets", name), Path.Combine(exportRoot, path), true);
+            string guid = project.FindFileGuidByProjectPath(path);
+            if (string.IsNullOrEmpty(guid))
+                guid = project.AddFile(path, path, PBXSourceTree.Source);
+            project.RemoveFileFromBuild(appTarget, guid);
+            project.AddFileToBuildSection(appTarget, project.GetResourcesBuildPhaseByTarget(appTarget), guid);
+        }
+
         // Render the same prefab inside the native title's layout. Re-export on
         // every build so prefab edits also update the bundled native preview.
         const string titleDioramaPath = "SuperVision/Resources/TitleDiorama.json";
@@ -276,7 +293,13 @@ public static class SuperVisionVisionOSPostprocessor
         }
 
         // Write Xcode project once, after registration. Keep generated Unity @main intact.
-        project.WriteToFile(pbxPath);
+        // Unity 6 exports unknown extensions as generic files. Xcode needs the
+        // catalog file type to compile .lproj tables for each supported language.
+        string serialized = project.WriteToString();
+        foreach (string name in stringCatalogs)
+            serialized = serialized.Replace("lastKnownFileType = file; name = " + name + ";",
+                "lastKnownFileType = text.json.xcstrings; name = " + name + ";");
+        File.WriteAllText(pbxPath, serialized);
         DynoBuildIcons.WriteSchemes(exportRoot);
         if (newEntry != oldEntry) File.WriteAllText(entrypoints[0], newEntry);
 

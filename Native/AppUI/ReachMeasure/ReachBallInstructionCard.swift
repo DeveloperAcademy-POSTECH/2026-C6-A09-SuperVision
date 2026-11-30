@@ -61,9 +61,9 @@ private struct ReachBallInstructionCard: View, Equatable {
                     .font(.system(size: 24, weight: .bold))
                     .multilineTextAlignment(.center)
                     .lineSpacing(retryingSweep ? 7 : 0)
-                    .lineLimit(4).minimumScaleFactor(0.8)
-                    .padding(.horizontal, 20)
-                    .offset(y: retryingSweep ? 10 : 0)
+                    .lineLimit(5).minimumScaleFactor(0.75)
+                    .padding(.horizontal, 24)
+                    .offset(y: retryingSweep ? 10 : (DynoLanguage.isEnglish ? 12 : 0))
             }
             Text(verbatim: handLabel)
                 .font(.system(size: 17, weight: .bold))

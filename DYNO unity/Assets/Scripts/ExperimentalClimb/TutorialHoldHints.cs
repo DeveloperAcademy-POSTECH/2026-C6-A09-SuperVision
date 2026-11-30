@@ -55,7 +55,7 @@ namespace SuperVision.ExperimentalClimb
             shown=Lessons[displayed];
             var beside=LabelPosition(displayed,missed);
             age=closing=0;
-            material.mainTexture=Resources.Load<Texture2D>("CourseHints/"+shown);
+            material.mainTexture=SuperVision.CourseStart.DynoInterfaceLanguage.CourseHint(shown);
             panel.localPosition=beside;
             var filter=panel.GetComponent<MeshFilter>();
             filter.sharedMesh=flatPanel;

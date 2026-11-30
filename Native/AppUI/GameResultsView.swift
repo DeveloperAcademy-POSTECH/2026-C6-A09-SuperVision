@@ -28,33 +28,33 @@ struct GameResultsView<Actions: View>: View {
                 VStack(spacing: 16) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("\(summary.score)").font(.system(size: 76, weight: .bold, design: .rounded))
-                        Text("점").font(.title2.bold())
+                        Text(DynoLanguage.localized("점")).font(.title2.bold())
                     }.foregroundStyle(accent).monospacedDigit()
                     Divider().padding(.vertical, 4)
-                    HStack { Text("점수 상세").font(.headline); Spacer() }
-                    scoreRow("홀드 성공", detail: "\(summary.validCompleted)개 × 10점", score: summary.holdScore)
-                    scoreRow("완등 보너스", detail: summary.didFinish ? "코스 완등" : "미완등", score: summary.completionBonus)
-                    scoreRow("남은 시간", detail: "\(summary.timeBonus)초 × 1점", score: summary.timeBonus)
+                    HStack { Text(DynoLanguage.localized("점수 상세")).font(.headline); Spacer() }
+                    scoreRow(DynoLanguage.localized("홀드 성공"), detail: DynoLanguage.formatted("%1$@개 × 10점", "\(summary.validCompleted)"), score: summary.holdScore)
+                    scoreRow(DynoLanguage.localized("완등 보너스"), detail: summary.didFinish ? DynoLanguage.localized("코스 완등") : DynoLanguage.localized("미완등"), score: summary.completionBonus)
+                    scoreRow(DynoLanguage.localized("남은 시간"), detail: DynoLanguage.formatted("%1$@초 × 1점", "\(summary.timeBonus)"), score: summary.timeBonus)
                 }.padding(24).frame(width: 330).frame(maxHeight: .infinity).background(.white.opacity(0.055), in: .rect(cornerRadius: 24))
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("나의 움직임 기록").font(.headline)
+                    Text(DynoLanguage.localized("나의 움직임 기록")).font(.headline)
                     HStack(spacing: 18) {
                         if !initialPoints.isEmpty {
-                            Label("초기 측정", systemImage: "diamond").foregroundStyle(.purple)
+                            Label(DynoLanguage.localized("초기 측정"), systemImage: "diamond").foregroundStyle(.purple)
                         }
-                        Label(recordedHand == "left" ? "게임 중 왼손 위치" : recordedHand == "right" ? "게임 중 오른손 위치" : "게임 중 손 위치",
+                        Label(recordedHand == "left" ? DynoLanguage.localized("게임 중 왼손 위치") : recordedHand == "right" ? DynoLanguage.localized("게임 중 오른손 위치") : DynoLanguage.localized("게임 중 손 위치"),
                               systemImage: "circle.fill").foregroundStyle(.cyan)
                     }.font(.caption)
                     GameMovementPlot(initial: initialPoints, gameplay: gamePoints, angle: $angle, elevation: $elevation)
                         .frame(maxWidth: .infinity).frame(height: 310)
                     if gamePoints.isEmpty {
-                        Text("게임 중 움직임 기록이 없습니다").font(.callout).foregroundStyle(.secondary)
+                        Text(DynoLanguage.localized("게임 중 움직임 기록이 없습니다")).font(.callout).foregroundStyle(.secondary)
                     }
                     HStack {
                         Image(systemName: "rotate.3d")
                         Slider(value: $angle, in: -Double.pi...Double.pi)
-                            .accessibilityLabel("움직임 범위 보는 방향")
+                            .accessibilityLabel(DynoLanguage.localized("움직임 범위 보는 방향"))
                     }.tint(accent)
 
                 }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.055), in: .rect(cornerRadius: 24))
@@ -69,7 +69,7 @@ struct GameResultsView<Actions: View>: View {
     }
 
     private func scoreRow(_ title: String, detail: String, score: Int) -> some View {
-        HStack { VStack(alignment: .leading, spacing: 5) { Text(title); Text(detail).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text("\(score)점").font(.title3.bold()).monospacedDigit() }
+        HStack { VStack(alignment: .leading, spacing: 5) { Text(title); Text(detail).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(DynoLanguage.formatted("%1$@점", "\(score)")).font(.title3.bold()).monospacedDigit() }
     }
 
 }
@@ -140,9 +140,9 @@ struct GameMovementPlot: View {
                 context.draw(Text(text).font(.system(size:13,weight:.medium)).foregroundStyle(.white.opacity(0.8)),
                              at:CGPoint(x:p.x+offset.width,y:p.y+offset.height))
             }
-            label("위쪽", at:.init(x:lo.x,y:hi.y,z:hi.z), offset:.init(width:0,height:-14))
-            label("앞쪽", at:.init(x:lo.x,y:lo.y,z:lo.z), offset:.init(width:0,height:16))
-            label("좌우", at:.init(x:hi.x,y:lo.y,z:hi.z), offset:.init(width:20,height:0))
+            label(DynoLanguage.localized("위쪽"), at:.init(x:lo.x,y:hi.y,z:hi.z), offset:.init(width:0,height:-14))
+            label(DynoLanguage.localized("앞쪽"), at:.init(x:lo.x,y:lo.y,z:lo.z), offset:.init(width:0,height:16))
+            label(DynoLanguage.localized("좌우"), at:.init(x:hi.x,y:lo.y,z:hi.z), offset:.init(width:20,height:0))
         }
         .contentShape(Rectangle())
         .gesture(DragGesture().onChanged { value in
@@ -153,10 +153,10 @@ struct GameMovementPlot: View {
         }.onEnded { _ in dragOrigin = nil })
         .overlay {
             if !initial.contains(where: \.isFinite) && !gameplay.contains(where: \.isFinite) {
-                ContentUnavailableView("움직임 기록 없음", systemImage: "figure.climbing", description: Text("이번 게임에서 유효한 손 위치를 기록하지 못했어요"))
+                ContentUnavailableView(DynoLanguage.localized("움직임 기록 없음"), systemImage: "figure.climbing", description: Text(DynoLanguage.localized("이번 게임에서 유효한 손 위치를 기록하지 못했어요")))
             }
         }
-        .accessibilityLabel("3차원 움직임 범위. 빈 마름모는 초기 측정, 채운 원은 게임 중 손 위치. 초기 측정 \(initial.filter(\.isFinite).count)개, 게임 중 손 위치 \(gameplay.filter(\.isFinite).count)개 관측점")
-        .accessibilityHint("드래그하여 회전하거나 아래 슬라이더로 보는 방향을 조절하세요")
+        .accessibilityLabel(DynoLanguage.formatted("3차원 움직임 범위. 빈 마름모는 초기 측정, 채운 원은 게임 중 손 위치. 초기 측정 %1$@개, 게임 중 손 위치 %2$@개 관측점", "\(initial.filter(\.isFinite).count)", "\(gameplay.filter(\.isFinite).count)"))
+        .accessibilityHint(DynoLanguage.localized("드래그하여 회전하거나 아래 슬라이더로 보는 방향을 조절하세요"))
     }
 }

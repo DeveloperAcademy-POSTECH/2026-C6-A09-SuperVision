@@ -87,11 +87,11 @@ namespace SuperVision.ExperimentalClimb
         static Vector3 Flip(Vector3 p)=>new Vector3(p.x,p.y,-p.z);
         public PersonalizedCourse(Result input,int seed,float endHeight) {
             if(input?.schemaVersion==2)
-                throw new InvalidOperationException("이번 측정은 환측 한쪽 자료입니다. A/B 실험은 양손 자료가 필요하므로 타이틀에서 더미 데이터로 테스트해 주세요.");
+                throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("이번 측정은 환측 한쪽 자료입니다. A/B 실험은 양손 자료가 필요하므로 타이틀에서 더미 데이터로 테스트해 주세요.", "This result covers only the affected side. Select test data for the two-hand A/B course."));
             if(input==null||input.workflowStatus!="completed"||input.frame==null||
                 input.arms.Any(a=>a.workflowStatus!="completed"||a.assumedRegion?.status!="partialCandidate"))
-                throw new InvalidOperationException("양손 측정 자료가 부족합니다. 측정을 짧게 재확인해 주세요.");
-            if(float.IsNaN(endHeight)||endHeight>-.15f||endHeight<-.65f)throw new ArgumentException("명치 기준 높이를 다시 맞춰 주세요.");
+                throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("양손 측정 자료가 부족합니다. 측정을 짧게 재확인해 주세요.", "The measurement has too little data for both hands. Please measure again."));
+            if(float.IsNaN(endHeight)||endHeight>-.15f||endHeight<-.65f)throw new ArgumentException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("명치 기준 높이를 다시 맞춰 주세요.", "Set the chest reference height again."));
             Input=input;Seed=seed;EndHeight=endHeight;random=new System.Random(seed);
             var easy=new List<Vector3>[2];var recovery=new List<Vector3>[2];
             for(int h=0;h<2;h++) {
@@ -101,7 +101,7 @@ namespace SuperVision.ExperimentalClimb
                 easy[h]=easy[h].Distinct().ToList();
                 recovery[h]=new List<Vector3>();
                 foreach(float fraction in new[]{.35f,.45f,.55f})recovery[h].AddRange(Candidates(h,fraction,.12f));
-                if(easy[h].Count==0)throw new InvalidOperationException("연결 가능한 일반 홀드가 부족합니다. 양손 측정과 명치 높이를 재확인해 주세요.");
+                if(easy[h].Count==0)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("연결 가능한 일반 홀드가 부족합니다. 양손 측정과 명치 높이를 재확인해 주세요.", "There aren’t enough reachable holds. Check both measurements and chest height."));
             }
             float height=0;var pairs=new List<ChallengePair>();
             // Balanced comparison course: each hand × each direction exactly once.
@@ -111,7 +111,7 @@ namespace SuperVision.ExperimentalClimb
                 var options=DirectionalTargets(bHand,direction);
                 var aOptions=Candidates(aHand,OrdinaryFraction);
                 if(options.Count==0||aOptions.Count==0)
-                    throw new InvalidOperationException((bHand==0?"왼손":"오른손")+" "+direction+" 방향의 도전/준비 경로가 부족합니다. 해당 방향 측정을 재확인해 주세요.");
+                    throw new InvalidOperationException((bHand==0?SuperVision.CourseStart.DynoInterfaceLanguage.Text("왼손", "Left hand"):SuperVision.CourseStart.DynoInterfaceLanguage.Text("오른손", "Right hand"))+" "+direction+SuperVision.CourseStart.DynoInterfaceLanguage.Text(" 방향의 도전/준비 경로가 부족합니다. 해당 방향 측정을 재확인해 주세요.", " · Not enough challenge or preparation paths in this direction. Check your measurement."));
                 Exception lastFailure=null;bool added=false;int count=Count,routeCount=PrimaryRoute.Count,alternateCount=AlternateRoute.Count,choiceCount=ChoiceRows.Count;
                 for(int attempt=0;attempt<400&&!added;attempt++) {
                     Truncate(count);
@@ -174,7 +174,7 @@ namespace SuperVision.ExperimentalClimb
                         height=recoveryHeight;added=true;
                     }catch(InvalidOperationException error){lastFailure=error; /* Retry this block without changing earlier valid placements. */ }
                 }
-                if(!added)throw new InvalidOperationException("도전 홀드의 간격을 확보할 수 없습니다. 측정과 명치 높이를 재확인해 주세요.",lastFailure);
+                if(!added)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("도전 홀드의 간격을 확보할 수 없습니다. 측정과 명치 높이를 재확인해 주세요.", "The challenge holds are too close together. Check your measurement and chest height."),lastFailure);
             }
             for(int row=0;row<2;row++) {
                 int id=Add(easy[row%2],row%2,height,pairs.Count,true,row);
@@ -306,7 +306,7 @@ namespace SuperVision.ExperimentalClimb
                     (Mathf.Abs(p.x-position.x)<.14f && Mathf.Abs(p.y-position.y)<.11f)))continue;
                 positions.Add(position);LocalEndHeights.Add(SupportedEnd(hand,local));RequiredChallenges.Add(required);LocalTargets.Add(local);ArrivalHeights.Add(height);RecommendedHands.Add(hand);Evidence.Add("assumedReachable");return Count-1;
             }
-            throw new InvalidOperationException("홀드가 겹쳐 코스를 연결하지 못했습니다. 측정과 기준 높이를 재확인해 주세요.");
+            throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("홀드가 겹쳐 코스를 연결하지 못했습니다. 측정과 기준 높이를 재확인해 주세요.", "Overlapping holds prevented a connected course. Check the measurement and reference height."));
         }
         // Align the final, fitted front contact to the evaluated target. Rebuild the backing facet from the actual back plane.
         public void FitContact(int index,OrientedHoldContact contact,Transform scenery,float overlap) {
@@ -326,7 +326,7 @@ namespace SuperVision.ExperimentalClimb
                     nearest=Mathf.Min(nearest,Vector3.Dot(point-pair.PreparationEnd,axis));
                 }
                 pair.SurfaceExtra=nearest-.025f;
-                if(pair.SurfaceExtra+.001f<pair.MinimumExtra)throw new InvalidOperationException("도전 홀드의 실제 잡기 표면이 너무 가깝습니다. 코스를 재확인해 주세요.");
+                if(pair.SurfaceExtra+.001f<pair.MinimumExtra)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("도전 홀드의 실제 잡기 표면이 너무 가깝습니다. 코스를 재확인해 주세요.", "The surfaces of the challenge holds are too close. Check the course."));
             }
         }
     }

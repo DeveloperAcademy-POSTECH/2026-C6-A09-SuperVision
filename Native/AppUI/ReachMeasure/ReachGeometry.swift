@@ -9,7 +9,7 @@ extension RCReachPoint {
 enum AffectedHand: String, Codable, CaseIterable, Identifiable {
     case left, right
     var id: String { rawValue }
-    var title: String { self == .left ? "왼손" : "오른손" }
+    var title: String { self == .left ? DynoLanguage.localized("왼손") : DynoLanguage.localized("오른손") }
     var sign: Float { self == .left ? -1 : 1 }
 }
 
@@ -26,7 +26,7 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     var isThreePlane: Bool { Self.allCases.contains(self) }
     var isRangeFinding: Bool { rangeDirection != nil }
     var isVertical: Bool { [.verticalFront, .verticalOutward, .verticalSide, .verticalInward].contains(self) }
-    var family: String { isThreePlane ? "세 평면의 손 궤적" : (isRangeFinding ? "나의 도달 방향 확인" : (isVertical ? "나의 세로 경계 탐색" : "나의 높이별 가로 탐색")) }
+    var family: String { isThreePlane ? DynoLanguage.localized("세 평면의 손 궤적") : (isRangeFinding ? DynoLanguage.localized("나의 도달 방향 확인") : (isVertical ? DynoLanguage.localized("나의 세로 경계 탐색") : DynoLanguage.localized("나의 높이별 가로 탐색"))) }
     var rangeDirection: ReachDirection? {
         switch self {
         case .reachForward: .forward
@@ -39,37 +39,37 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     }
     var instruction: String {
         switch self {
-        case .continuousSweep: "가운데 아래에서 시작해 팔을 앞으로 들어 올리고, 측정하는 팔 쪽으로 원을 그리며 돌아오세요."
-        case .horizontalSweep: "팔 쪽 옆에서 시작해 몸 앞을 지나 반대쪽으로 크게 쓸어보세요. 가능한 높이에서 팔을 자연스럽게 뻗어요."
-        case .frontalArc: "팔 쪽 옆에서 위로 올리고 반대쪽으로 큰 호를 그려보세요. 머리 위가 어렵다면 닿는 높이까지만 움직여요."
-        case .sagittalArc: "편한 낮은 위치에서 팔을 앞으로 들어 올린 뒤 같은 위치로 내려보세요. 가능한 높이까지만 움직여요."
-        case .reachForward: "편안한 범위에서 손을 정면 앞으로 보내고, 팔꿈치를 자연스럽게 펴보세요."
-        case .reachUp: "손을 앞쪽 위로 올려, 내가 편안하게 도달할 수 있는 높은 곳을 찾아보세요."
-        case .reachOutward: "편안한 범위에서 손을 측정하는 팔 쪽 바깥으로 보내보세요."
-        case .reachInward: "편안한 범위에서 손을 몸 앞을 가로질러 반대쪽으로 보내보세요."
-        case .reachDown: "다리와 의자를 피해 손을 앞쪽 아래로 내려, 편안하게 닿는 곳을 찾아보세요."
-        case .verticalFront: "정면에서 편안하게 닿는 낮은 곳부터 높은 곳까지 호를 그려보세요."
-        case .verticalOutward: "바깥 대각선에서 낮은 곳부터 높은 곳까지 큰 호를 그려보세요."
-        case .verticalSide: "팔 쪽 옆 공간에서 아래부터 위까지 넓게 쓸어보세요."
-        case .verticalInward: "몸 앞을 가로지르는 대각선에서 아래부터 위까지 쓸어보세요."
-        case .horizontalLow: "낮은 높이에서 왼쪽부터 오른쪽으로, 편하게 뻗을 수 있는 바깥 경계를 훑어보세요."
-        case .horizontalMiddle: "중간 높이에서 오른쪽부터 왼쪽으로, 편안하게 닿는 범위를 훑어보세요."
-        case .horizontalHigh: "높은 곳에서 편안한 범위만 좌우로 훑어보세요. 이 높이가 어렵다면 손을 낮춰도 괜찮아요."
+        case .continuousSweep: DynoLanguage.localized("가운데 아래에서 시작해 팔을 앞으로 들어 올리고, 측정하는 팔 쪽으로 원을 그리며 돌아오세요.")
+        case .horizontalSweep: DynoLanguage.localized("팔 쪽 옆에서 시작해 몸 앞을 지나 반대쪽으로 크게 쓸어보세요. 가능한 높이에서 팔을 자연스럽게 뻗어요.")
+        case .frontalArc: DynoLanguage.localized("팔 쪽 옆에서 위로 올리고 반대쪽으로 큰 호를 그려보세요. 머리 위가 어렵다면 닿는 높이까지만 움직여요.")
+        case .sagittalArc: DynoLanguage.localized("편한 낮은 위치에서 팔을 앞으로 들어 올린 뒤 같은 위치로 내려보세요. 가능한 높이까지만 움직여요.")
+        case .reachForward: DynoLanguage.localized("편안한 범위에서 손을 정면 앞으로 보내고, 팔꿈치를 자연스럽게 펴보세요.")
+        case .reachUp: DynoLanguage.localized("손을 앞쪽 위로 올려, 내가 편안하게 도달할 수 있는 높은 곳을 찾아보세요.")
+        case .reachOutward: DynoLanguage.localized("편안한 범위에서 손을 측정하는 팔 쪽 바깥으로 보내보세요.")
+        case .reachInward: DynoLanguage.localized("편안한 범위에서 손을 몸 앞을 가로질러 반대쪽으로 보내보세요.")
+        case .reachDown: DynoLanguage.localized("다리와 의자를 피해 손을 앞쪽 아래로 내려, 편안하게 닿는 곳을 찾아보세요.")
+        case .verticalFront: DynoLanguage.localized("정면에서 편안하게 닿는 낮은 곳부터 높은 곳까지 호를 그려보세요.")
+        case .verticalOutward: DynoLanguage.localized("바깥 대각선에서 낮은 곳부터 높은 곳까지 큰 호를 그려보세요.")
+        case .verticalSide: DynoLanguage.localized("팔 쪽 옆 공간에서 아래부터 위까지 넓게 쓸어보세요.")
+        case .verticalInward: DynoLanguage.localized("몸 앞을 가로지르는 대각선에서 아래부터 위까지 쓸어보세요.")
+        case .horizontalLow: DynoLanguage.localized("낮은 높이에서 왼쪽부터 오른쪽으로, 편하게 뻗을 수 있는 바깥 경계를 훑어보세요.")
+        case .horizontalMiddle: DynoLanguage.localized("중간 높이에서 오른쪽부터 왼쪽으로, 편안하게 닿는 범위를 훑어보세요.")
+        case .horizontalHigh: DynoLanguage.localized("높은 곳에서 편안한 범위만 좌우로 훑어보세요. 이 높이가 어렵다면 손을 낮춰도 괜찮아요.")
         }
     }
     var preparation: String {
         switch self {
-        case .horizontalSweep: "측정하는 팔 쪽 옆의 편한 높이에서 시작해요. 반대쪽까지 꼭 도달할 필요는 없어요."
-        case .frontalArc: "팔 쪽 옆에서 시작해요. 위를 지나 반대쪽으로 향하는 모양만 참고하고 가능한 만큼 움직여요."
-        case .sagittalArc: "손이 보이는 몸 앞쪽의 편한 낮은 위치에서 시작해요. 몸 옆으로 완전히 내릴 필요는 없어요."
+        case .horizontalSweep: DynoLanguage.localized("측정하는 팔 쪽 옆의 편한 높이에서 시작해요. 반대쪽까지 꼭 도달할 필요는 없어요.")
+        case .frontalArc: DynoLanguage.localized("팔 쪽 옆에서 시작해요. 위를 지나 반대쪽으로 향하는 모양만 참고하고 가능한 만큼 움직여요.")
+        case .sagittalArc: DynoLanguage.localized("손이 보이는 몸 앞쪽의 편한 낮은 위치에서 시작해요. 몸 옆으로 완전히 내릴 필요는 없어요.")
         default: instruction
         }
     }
     var viewpoint: String {
         switch self {
-        case .horizontalSweep: "위에서 본 동작"
-        case .frontalArc: "앞에서 본 동작"
-        default: "옆에서 본 동작"
+        case .horizontalSweep: DynoLanguage.localized("위에서 본 동작")
+        case .frontalArc: DynoLanguage.localized("앞에서 본 동작")
+        default: DynoLanguage.localized("옆에서 본 동작")
         }
     }
     /// Unitless teaching sketch only. Never used as a world target or a reachable-space estimate.
@@ -89,22 +89,22 @@ enum ReachRoute: String, Codable, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
-        case .continuousSweep: "한쪽 공간 연속 측정"
-        case .horizontalSweep: "수평으로 크게 쓸기"
-        case .frontalArc: "정면에서 큰 호 그리기"
-        case .sagittalArc: "앞으로 들어 올렸다 내리기"
-        case .reachForward: "앞으로 뻗기"
-        case .reachUp: "위로 뻗기"
-        case .reachOutward: "바깥으로 뻗기"
-        case .reachInward: "안쪽으로 뻗기"
-        case .reachDown: "아래로 뻗기"
-        case .verticalFront: "정면 위아래"
-        case .verticalOutward: "바깥 대각선 위아래"
-        case .verticalSide: "바깥 옆 위아래"
-        case .verticalInward: "안쪽 대각선 위아래"
-        case .horizontalLow: "낮은 높이 좌우"
-        case .horizontalMiddle: "중간 높이 좌우"
-        case .horizontalHigh: "높은 높이 좌우"
+        case .continuousSweep: DynoLanguage.localized("한쪽 공간 연속 측정")
+        case .horizontalSweep: DynoLanguage.localized("수평으로 크게 쓸기")
+        case .frontalArc: DynoLanguage.localized("정면에서 큰 호 그리기")
+        case .sagittalArc: DynoLanguage.localized("앞으로 들어 올렸다 내리기")
+        case .reachForward: DynoLanguage.localized("앞으로 뻗기")
+        case .reachUp: DynoLanguage.localized("위로 뻗기")
+        case .reachOutward: DynoLanguage.localized("바깥으로 뻗기")
+        case .reachInward: DynoLanguage.localized("안쪽으로 뻗기")
+        case .reachDown: DynoLanguage.localized("아래로 뻗기")
+        case .verticalFront: DynoLanguage.localized("정면 위아래")
+        case .verticalOutward: DynoLanguage.localized("바깥 대각선 위아래")
+        case .verticalSide: DynoLanguage.localized("바깥 옆 위아래")
+        case .verticalInward: DynoLanguage.localized("안쪽 대각선 위아래")
+        case .horizontalLow: DynoLanguage.localized("낮은 높이 좌우")
+        case .horizontalMiddle: DynoLanguage.localized("중간 높이 좌우")
+        case .horizontalHigh: DynoLanguage.localized("높은 높이 좌우")
         }
     }
     // Hand-origin reference guides, not shoulder calibration or a clinical RWS protocol.
@@ -205,11 +205,11 @@ enum ReachDirection: String, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
-        case .forward: "앞쪽"
-        case .outward: "바깥쪽"
-        case .inward: "안쪽"
-        case .upward: "위쪽"
-        case .downward: "아래쪽"
+        case .forward: DynoLanguage.localized("앞쪽")
+        case .outward: DynoLanguage.localized("바깥쪽")
+        case .inward: DynoLanguage.localized("안쪽")
+        case .upward: DynoLanguage.localized("위쪽")
+        case .downward: DynoLanguage.localized("아래쪽")
         }
     }
 }
@@ -272,17 +272,17 @@ enum TrackingLossReason: String, Codable {
     case wristNotTracked, knuckleNotTracked, staleObservation, headUnavailable, invalidCoordinates, positionJump
     var title: String {
         switch self {
-        case .valid: "유효 관찰"
-        case .handUnavailable: "손 좌표 없음"
-        case .providerUnavailable: "손 추적 중단"
-        case .handNotTracked: "손 추적 누락"
-        case .skeletonUnavailable: "관절 정보 없음"
-        case .wristNotTracked: "손목 추적 누락"
-        case .knuckleNotTracked: "가운데손가락 시작 관절 누락"
-        case .staleObservation: "손 좌표 갱신 지연"
-        case .headUnavailable: "머리 좌표 누락"
-        case .invalidCoordinates: "유효하지 않은 좌표"
-        case .positionJump: "급격한 좌표 변화 제외"
+        case .valid: DynoLanguage.localized("유효 관찰")
+        case .handUnavailable: DynoLanguage.localized("손 좌표 없음")
+        case .providerUnavailable: DynoLanguage.localized("손 추적 중단")
+        case .handNotTracked: DynoLanguage.localized("손 추적 누락")
+        case .skeletonUnavailable: DynoLanguage.localized("관절 정보 없음")
+        case .wristNotTracked: DynoLanguage.localized("손목 추적 누락")
+        case .knuckleNotTracked: DynoLanguage.localized("가운데손가락 시작 관절 누락")
+        case .staleObservation: DynoLanguage.localized("손 좌표 갱신 지연")
+        case .headUnavailable: DynoLanguage.localized("머리 좌표 누락")
+        case .invalidCoordinates: DynoLanguage.localized("유효하지 않은 좌표")
+        case .positionJump: DynoLanguage.localized("급격한 좌표 변화 제외")
         }
     }
 }
@@ -320,14 +320,14 @@ enum RouteEndReason: String, Codable {
     case automaticRoundTrip, pathExplored, followingNotConfirmed, observationPaused, returnedByUser, timeLimit, userConfirmed, interrupted
     var title: String {
         switch self {
-        case .automaticRoundTrip: "왕복 패턴 감지 · 자동 전환"
-        case .pathExplored: "확장 안내 완료"
-        case .followingNotConfirmed: "공과 간격 유지 · 관찰 종료"
-        case .observationPaused: "움직임 잠시 유지 · 관찰 종료"
-        case .returnedByUser: "손 복귀 · 관찰 종료"
-        case .timeLimit: "관찰 시간 종료"
-        case .userConfirmed: "동작 기록 완료"
-        case .interrupted: "진행 중 종료"
+        case .automaticRoundTrip: DynoLanguage.localized("왕복 패턴 감지 · 자동 전환")
+        case .pathExplored: DynoLanguage.localized("확장 안내 완료")
+        case .followingNotConfirmed: DynoLanguage.localized("공과 간격 유지 · 관찰 종료")
+        case .observationPaused: DynoLanguage.localized("움직임 잠시 유지 · 관찰 종료")
+        case .returnedByUser: DynoLanguage.localized("손 복귀 · 관찰 종료")
+        case .timeLimit: DynoLanguage.localized("관찰 시간 종료")
+        case .userConfirmed: DynoLanguage.localized("동작 기록 완료")
+        case .interrupted: DynoLanguage.localized("진행 중 종료")
         }
     }
 }

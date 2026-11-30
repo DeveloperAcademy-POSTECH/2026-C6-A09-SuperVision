@@ -323,3 +323,8 @@ public func developmentCliffOpacity() -> Float {
     let value = UserDefaults.standard.object(forKey: "DYNO.Development.cliffOpacity") as? NSNumber
     return min(1, max(0, value?.floatValue ?? 0))
 }
+
+@_cdecl("RC_DynoInterfaceUsesEnglish")
+public func dynoInterfaceUsesEnglish() -> Int32 {
+    DynoLanguage.isEnglish ? 1 : 0
+}

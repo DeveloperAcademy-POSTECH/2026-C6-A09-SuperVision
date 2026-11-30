@@ -64,7 +64,7 @@ final class ReachSession {
         phase == .movementPreview && !isUserPaused && !showsStartRecognitionCheck
     }
     var movementTrackingHint: String? {
-        if currentDevice == nil { return "고개를 들고 공을 다시 바라봐 주세요." }
+        if currentDevice == nil { return DynoLanguage.localized("고개를 들고 공을 다시 바라봐 주세요.") }
         return nil
     }
     var pendingMovementTrackingHint: String? {
@@ -257,15 +257,15 @@ final class ReachSession {
     let currentRoute: ReachRoute = .continuousSweep
     var active: Bool { ![.welcome, .setup, .completed, .failed].contains(phase) }
     var trackingDetail: String {
-        if isDemo { return "시뮬레이션 손 · 실제 센서 인식이 아니에요" }
-        if isUserPaused { return "휴식 중 · 기록하지 않아요" }
+        if isDemo { return DynoLanguage.localized("시뮬레이션 손 · 실제 센서 인식이 아니에요") }
+        if isUserPaused { return DynoLanguage.localized("휴식 중 · 기록하지 않아요") }
         if let reason = observationRejection { return reason }
         if let value = tracker.latest {
             let age = CACurrentMediaTime()-value.time
             if age > configuration.staleSeconds {
-                return "손 좌표 갱신이 늦어지고 있어요 · \(Int(max(age,0)*1000)) ms 전 데이터 · 기록 제외"
+                return DynoLanguage.formatted("손 좌표 갱신이 늦어지고 있어요 · %1$@ ms 전 데이터 · 기록 제외", "\(Int(max(age,0)*1000))")
             }
-            if currentDevice == nil { return "손은 인식했어요 · 머리 위치를 확인 중이라 기록은 기다려요" }
+            if currentDevice == nil { return DynoLanguage.localized("손은 인식했어요 · 머리 위치를 확인 중이라 기록은 기다려요") }
         }
         return tracker.statusMessage
     }
@@ -372,7 +372,7 @@ final class ReachSession {
                 (ProcessInfo.processInfo.arguments.contains("--demo-obstacle-clears") && now-startedAt < 9)) {
                 var table = matrix_identity_float4x4
                 table.columns.3 = SIMD4<Float>(palm ?? baseline, 1)
-                environment.surfaces.append(DetectedSurface(kind: "책상·테이블", worldFromSurface: table, width: 0.8, depth: 0.8))
+                environment.surfaces.append(DetectedSurface(kind: DynoLanguage.localized("책상·테이블"), worldFromSurface: table, width: 0.8, depth: 0.8))
             }
             if isDemo && ProcessInfo.processInfo.arguments.contains("--demo-no-surfaces") { environment.surfaces = [] }
             tick(now: now, dt: dt, palm: palm, device: device, environment: environment)
@@ -516,7 +516,7 @@ final class ReachSession {
                 state.hasMeasurementPosition &&
                 ReachGeometry.isFresh(now: now, timestamp: preparationTime, maximumAge: configuration.staleSeconds)
             guard valid, let palm, let device = currentDevice else {
-                setPreparationHint(currentDevice == nil ? "고개를 들고 공을 바라봐 주세요." : nil, at: now)
+                setPreparationHint(currentDevice == nil ? DynoLanguage.localized("고개를 들고 공을 바라봐 주세요.") : nil, at: now)
                 preparationSource = nil
                 RC_ReachBreakHold(guidedFlow.pointer)
                 palmWorld = nil
@@ -592,7 +592,7 @@ final class ReachSession {
             if phase == .measuring { missingTrackingSeconds += dt; roundTripDetector.invalidateContinuity() }
             lossReason = .positionJump
             palmWorld = nil
-            observationRejection = "갑작스러운 손 좌표 변화가 감지돼 이번 위치를 기록에서 제외했어요"
+            observationRejection = DynoLanguage.localized("갑작스러운 손 좌표 변화가 감지돼 이번 위치를 기록에서 제외했어요")
             if !trackingGap { log("outlier_dropped_stage_retained", now) }; trackingGap = true; return
         }
         if let oldRaw, now > oldRaw.time, now - oldRaw.time < 0.25 {
@@ -620,8 +620,8 @@ final class ReachSession {
             let kinds = EnvironmentGeometry.handConflicts(from: previous, to: palm,
                 surfaces: latestEnvironment.surfaces, margin: configuration.obstacleMargin)
             guideObstructed = !environmentHasObservation || !kinds.isEmpty
-            environmentWarning = !environmentHasObservation ? "주변 면 인식이 갱신 중이에요. 동반자와 공간을 확인해주세요." :
-                (kinds.isEmpty ? "" : "손의 이동이 감지된 면과 가까워요. 물건을 치우거나 다른 쪽으로 움직여주세요.")
+            environmentWarning = !environmentHasObservation ? DynoLanguage.localized("주변 면 인식이 갱신 중이에요. 동반자와 공간을 확인해주세요.") :
+                (kinds.isEmpty ? "" : DynoLanguage.localized("손의 이동이 감지된 면과 가까워요. 물건을 치우거나 다른 쪽으로 움직여주세요."))
             let key = "advisory-\(guideObstructed)-\(kinds)"
             if key != lastEnvironmentKey {
                 environmentChecks.append(EnvironmentCheck(time: now-startedAt,

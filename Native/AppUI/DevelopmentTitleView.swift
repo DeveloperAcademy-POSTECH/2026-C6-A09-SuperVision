@@ -18,7 +18,7 @@ import ARKit
 // fresh head-tracking frames instead of a fixed delay.
 private struct GameSpaceReadiness {
     private var readySince: CFTimeInterval?
-    private(set) var waitingMessage = "게임 공간의 추적 신호를 기다리고 있어요."
+    private(set) var waitingMessage = DynoLanguage.localized("게임 공간의 추적 신호를 기다리고 있어요.")
 
     private func hasUsableHand(_ hand: UnityHandFrame) -> Bool {
         hand.tracked && hand.skeletonAvailable && hand.wristValid && hand.knuckleValid
@@ -28,32 +28,32 @@ private struct GameSpaceReadiness {
                           openedAt: CFTimeInterval, now: CFTimeInterval,
                           recoveryPending: Bool) -> Bool {
         if recoveryPending {
-            waitingMessage = "이전 게임을 정리하고 있어요. 잠시 후 다시 시도해 주세요."
+            waitingMessage = DynoLanguage.localized("이전 게임을 정리하고 있어요. 잠시 후 다시 시도해 주세요.")
             readySince = nil
             return false
         }
         guard received > openedAt else {
-            waitingMessage = "게임 공간에서 추적 신호가 아직 도착하지 않았어요."
+            waitingMessage = DynoLanguage.localized("게임 공간에서 추적 신호가 아직 도착하지 않았어요.")
             readySince = nil
             return false
         }
         guard now - received >= 0, now - received < 0.25 else {
-            waitingMessage = "게임 공간의 추적 신호가 잠시 끊겼어요. 정면을 바라봐 주세요."
+            waitingMessage = DynoLanguage.localized("게임 공간의 추적 신호가 잠시 끊겼어요. 정면을 바라봐 주세요.")
             readySince = nil
             return false
         }
         guard let frame else {
-            waitingMessage = "게임 공간의 추적 정보를 읽지 못했어요."
+            waitingMessage = DynoLanguage.localized("게임 공간의 추적 정보를 읽지 못했어요.")
             readySince = nil
             return false
         }
         guard frame.immersiveReady else {
-            waitingMessage = "게임 공간이 아직 활성화되지 않았어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
+            waitingMessage = DynoLanguage.localized("게임 공간이 아직 활성화되지 않았어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요.")
             readySince = nil
             return false
         }
         guard frame.headValid else {
-            waitingMessage = "머리 위치를 안정적으로 추적하지 못했어요. 편안히 앉아 정면을 바라봐 주세요."
+            waitingMessage = DynoLanguage.localized("머리 위치를 안정적으로 추적하지 못했어요. 편안히 앉아 정면을 바라봐 주세요.")
             readySince = nil
             return false
         }
@@ -61,7 +61,7 @@ private struct GameSpaceReadiness {
         // The Debug-only launcher is also used for simulator and course-flow
         // checks, where XR Hands may be unavailable. Release keeps the hand
         // readiness gate below before it enters the game.
-        waitingMessage = "개발용 손 확인을 건너뛰고 게임을 시작해요."
+        waitingMessage = DynoLanguage.localized("개발용 손 확인을 건너뛰고 게임을 시작해요.")
         return true
 #else
         // Starting the course after only a head frame leaves XR Hands in a
@@ -69,17 +69,17 @@ private struct GameSpaceReadiness {
         // One complete hand is enough to prove that the game-space provider is
         // live; the other hand can be acquired normally during play.
         guard frame.providerRunning else {
-            waitingMessage = "게임 공간의 손 추적을 시작하고 있어요."
+            waitingMessage = DynoLanguage.localized("게임 공간의 손 추적을 시작하고 있어요.")
             readySince = nil
             return false
         }
         guard hasUsableHand(frame.left) || hasUsableHand(frame.right) else {
-            waitingMessage = "손을 바라봐 주세요."
+            waitingMessage = DynoLanguage.localized("손을 바라봐 주세요.")
             readySince = nil
             return false
         }
         if readySince == nil { readySince = now }
-        waitingMessage = "추적 신호를 안정화하고 있어요."
+        waitingMessage = DynoLanguage.localized("추적 신호를 안정화하고 있어요.")
         return now - (readySince ?? now) >= 0.5
 #endif
     }
@@ -134,9 +134,9 @@ private struct GameSpaceReadiness {
                     .transition(.opacity)
             } else if opening || preparingGame {
                 GamePreparationPanel(
-                    message: opening ? (launchProgress.isEmpty ? "게임 공간을 열고 있어요" : launchProgress) :
-                        (preparationStatus.isEmpty ? "클라이밍 환경을 준비하고 있어요." : preparationStatus),
-                    detail: "한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다."
+                    message: opening ? (launchProgress.isEmpty ? DynoLanguage.localized("게임 공간을 열고 있어요") : launchProgress) :
+                        (preparationStatus.isEmpty ? DynoLanguage.localized("클라이밍 환경을 준비하고 있어요.") : DynoLanguage.status(preparationStatus)),
+                    detail: DynoLanguage.localized("한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다.")
                 )
                 // Match the development title's default glass, rather than the
                 // preparation panel's former always-on darker card.
@@ -147,38 +147,38 @@ private struct GameSpaceReadiness {
                     Text("DYNO").font(.largeTitle.bold())
                     switch phase {
                     case 0:
-                        Text("개인화 부유섬 코스").foregroundStyle(.secondary)
-                        Button("측정하러 가기") { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
+                        Text(DynoLanguage.localized("개인화 부유섬 코스")).foregroundStyle(.secondary)
+                        Button(DynoLanguage.localized("측정하러 가기")) { AppAudio.shared.playButton(); ReachMeasurementWindowRoute.shared.resumesMeasurement = true }
                             .buttonStyle(.borderedProminent)
                             .disabled(opening || authorizationBlocksLaunch)
                         HStack(spacing: 28) {
                             VStack(spacing: 12) {
-                                Text("잔디 끄기")
-                                Toggle("잔디 끄기", isOn: $hideGrass).labelsHidden()
+                                Text(DynoLanguage.localized("잔디 끄기"))
+                                Toggle(DynoLanguage.localized("잔디 끄기"), isOn: $hideGrass).labelsHidden()
                             }
                             VStack(spacing: 12) {
-                                Text("나무 끄기")
-                                Toggle("나무 끄기", isOn: $hideTrees).labelsHidden()
+                                Text(DynoLanguage.localized("나무 끄기"))
+                                Toggle(DynoLanguage.localized("나무 끄기"), isOn: $hideTrees).labelsHidden()
                             }
                             VStack(spacing: 12) {
-                                Text("증폭 끄기")
-                                Toggle("증폭 끄기", isOn: $disableAmplification).labelsHidden()
+                                Text(DynoLanguage.localized("증폭 끄기"))
+                                Toggle(DynoLanguage.localized("증폭 끄기"), isOn: $disableAmplification).labelsHidden()
                             }
                         }.disabled(pending || opening)
-                        Button(opening ? "게임 공간 준비 중…" : "바로 게임하러 가기") {
+                        Button(opening ? DynoLanguage.localized("게임 공간 준비 중…") : DynoLanguage.localized("바로 게임하러 가기")) {
                             AppAudio.shared.playButton()
                             Task { await startGame() }
                         }
                         .disabled(pending || opening || authorizationBlocksLaunch)
                         if authorization.requesting {
-                            ProgressView("손 추적과 주변 환경 권한을 확인하고 있어요…")
+                            ProgressView(DynoLanguage.localized("손 추적과 주변 환경 권한을 확인하고 있어요…"))
                                 .font(.footnote)
                         }
                         if authorizationTimedOut {
                             VStack(spacing: 8) {
-                                Text("권한 요청이 오래 걸리고 있어요. 권한을 다시 확인해 주세요.")
+                                Text(DynoLanguage.localized("권한 요청이 오래 걸리고 있어요. 권한을 다시 확인해 주세요."))
                                     .font(.footnote).foregroundStyle(.orange)
-                                Button("권한 요청 다시 시도") {
+                                Button(DynoLanguage.localized("권한 요청 다시 시도")) {
                                     AppAudio.shared.playButton()
                                     requestAuthorization(retry: true)
                                 }
@@ -187,9 +187,9 @@ private struct GameSpaceReadiness {
                         }
                         if authorization.denied {
                             VStack(spacing: 8) {
-                                Text("손 추적과 주변 환경 접근을 허용해야 측정과 게임을 이용할 수 있어요. 설정에서 DYNO의 권한을 확인해 주세요.")
+                                Text(DynoLanguage.localized("손 추적과 주변 환경 접근을 허용해야 측정과 게임을 이용할 수 있어요. 설정에서 DYNO의 권한을 확인해 주세요."))
                                     .font(.footnote).foregroundStyle(.orange)
-                                Button("권한 다시 확인") {
+                                Button(DynoLanguage.localized("권한 다시 확인")) {
                                     AppAudio.shared.playButton()
                                     requestAuthorization(retry: true)
                                 }
@@ -201,9 +201,9 @@ private struct GameSpaceReadiness {
                             Text(recoveryMessage).font(.footnote).foregroundStyle(.secondary)
                         }
                     default:
-                        Text("코스 준비에 실패했어요").foregroundStyle(.red)
-                        Text(UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? "편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.").font(.footnote)
-                        Button("타이틀로") { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
+                        Text(DynoLanguage.localized("코스 준비에 실패했어요")).foregroundStyle(.red)
+                        Text(UserDefaults.standard.string(forKey: "DYNO.Personalized.status") ?? DynoLanguage.localized("편안히 앉아 정면을 바라본 뒤 다시 시작해 주세요.")).font(.footnote)
+                        Button(DynoLanguage.localized("타이틀로")) { AppAudio.shared.playButton(); Task { await returnToTitle() } }.disabled(pending)
                     }
                 }
                 .padding(30)
@@ -277,30 +277,30 @@ private struct GameSpaceReadiness {
     }
     private var retainedGamePanel: some View {
         VStack(spacing: 20) {
-            Text(recovery.suspendedPhase == 8 ? "게임 결과가 남아 있어요" : "게임이 일시정지되었어요").font(.title.bold())
-            Text("진행한 코스와 남은 시간을 보관하고 있어요.").foregroundStyle(.secondary)
+            Text(recovery.suspendedPhase == 8 ? DynoLanguage.localized("게임 결과가 남아 있어요") : DynoLanguage.localized("게임이 일시정지되었어요")).font(.title.bold())
+            Text(DynoLanguage.localized("진행한 코스와 남은 시간을 보관하고 있어요.")).foregroundStyle(.secondary)
             if recovery.suspendedPhase != 8 {
-                Text(String(format: "남은 시간 %d:%02d", recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
+                Text(String(format: DynoLanguage.localized("남은 시간 %d:%02d"), recovery.retainedSeconds / 60, recovery.retainedSeconds % 60))
                     .monospacedDigit()
-                Text("이어서 플레이하기 전에 손바닥과 손가락이 보이도록 한 손을 시야 앞에 두세요.")
+                Text(DynoLanguage.localized("이어서 플레이하기 전에 손바닥과 손가락이 보이도록 한 손을 시야 앞에 두세요."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
             if recovery.resuming {
                 VStack(spacing: 8) {
-                    ProgressView("게임 공간과 손 추적을 준비하고 있어요…")
-                    Text("손바닥과 손가락 관절이 보이도록 한 손을 시야 앞에 두세요.")
+                    ProgressView(DynoLanguage.localized("게임 공간과 손 추적을 준비하고 있어요…"))
+                    Text(DynoLanguage.localized("손바닥과 손가락 관절이 보이도록 한 손을 시야 앞에 두세요."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
             }
-            Button(recovery.suspendedPhase == 8 ? "결과로 돌아가기" : "이어서 플레이") {
+            Button(recovery.suspendedPhase == 8 ? DynoLanguage.localized("결과로 돌아가기") : DynoLanguage.localized("이어서 플레이")) {
                 AppAudio.shared.playButton()
                 Task { await recovery.resumeRetained { await openSpace(id: "CompositorSpace") } }
             }.buttonStyle(.borderedProminent).disabled(recovery.resuming)
-            Button("타이틀로 돌아가기") {
+            Button(DynoLanguage.localized("타이틀로 돌아가기")) {
                 AppAudio.shared.playButton()
                 Task { await recovery.recoverToTitle() }
             }.disabled(recovery.resuming)
@@ -339,11 +339,11 @@ private struct GameSpaceReadiness {
                                  dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil,
                                  progress: (String) -> Void = { _ in }) async -> String? {
 #if DYNO_APP_STORE
-    guard result != nil, !usesBundledMeasurement else { return "새 게임에서 측정하거나 저장된 측정 데이터를 선택해주세요." }
+    guard result != nil, !usesBundledMeasurement else { return DynoLanguage.localized("새 게임에서 측정하거나 저장된 측정 데이터를 선택해주세요.") }
 #endif
     let defaults = UserDefaults.standard
     let recovery = DevelopmentSessionRecovery.shared
-    guard recovery.beginTransition() else { return "게임 공간 전환이 진행 중이에요. 잠시 후 다시 시도해 주세요." }
+    guard recovery.beginTransition() else { return DynoLanguage.localized("게임 공간 전환이 진행 중이에요. 잠시 후 다시 시도해 주세요.") }
     let entryStarted = CACurrentMediaTime()
     let entryID = UUID().uuidString.prefix(8)
     func markEntry(_ stage: String) {
@@ -373,14 +373,14 @@ private struct GameSpaceReadiness {
         guard result.workflowStatus == "completed", result.isSynthetic == bundledMeasurement,
               result.measurementProtocol?.isMeasuredGameProtocol == true, let frame = result.frame,
               let selection, selection.arm.workflowStatus == "completed",
-              selection.arm.workspace?.frameID == frame.id else { return "완료된 측정 결과를 확인할 수 없어요." }
+              selection.arm.workspace?.frameID == frame.id else { return DynoLanguage.localized("완료된 측정 결과를 확인할 수 없어요.") }
         // The game payload selects one arm for the existing climbing controls.
         // The saved record still contains both arms and its original metadata.
         result.affectedSide = right ? .right : .left
         do {
             try MeasuredClimbInput.select(hand: selection.arm.hand.rawValue, frameID: frame.id,
                                           boundary: selection.amplification, workspace: try JSONEncoder().encode(result))
-        } catch { return "측정 결과를 게임으로 전달하지 못했어요." }
+        } catch { return DynoLanguage.localized("측정 결과를 게임으로 전달하지 못했어요.") }
     }
 
     GameResultMovement.initial = selection?.arm.workspace?.points.map {
@@ -391,11 +391,11 @@ private struct GameSpaceReadiness {
     // not send command 2 here: it stops the hand provider while the next immersive
     // space is opening.  The normal Title route still performs its game teardown.
     if result == nil || bundledMeasurement {
-        reportProgress("이전 게임을 정리하고 있어요.")
+        reportProgress(DynoLanguage.localized("이전 게임을 정리하고 있어요."))
         await prepareDevelopmentReturnToTitle()
         markEntry("previous-game-cleared")
     }
-    reportProgress(result == nil ? "게임 공간을 열고 있어요." : "측정 공간을 정리하고 있어요.")
+    reportProgress(result == nil ? DynoLanguage.localized("게임 공간을 열고 있어요.") : DynoLanguage.localized("측정 공간을 정리하고 있어요."))
     await dismissSpace()
     markEntry("previous-space-dismissed")
     didDismiss?()
@@ -403,15 +403,15 @@ private struct GameSpaceReadiness {
     markEntry("space-open-start")
     switch await openSpace(id: "CompositorSpace") {
     case .opened: break
-    case .userCancelled: return "게임 공간 열기를 취소했어요. 다시 시작할 수 있어요."
-    default: return "게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요."
+    case .userCancelled: return DynoLanguage.localized("게임 공간 열기를 취소했어요. 다시 시작할 수 있어요.")
+    default: return DynoLanguage.localized("게임 공간을 열지 못했어요. 다른 몰입형 앱을 닫고 다시 시도해 주세요.")
     }
     let openedAt = CACurrentMediaTime()
     markEntry("space-opened-tracking-wait")
     // This control starts Unity's hand provider.  It must happen before waiting
     // for tracking; waiting for provider output first would be circular.
     ReachUnityTransport.configure(right: right, running: true)
-    reportProgress("손과 머리 추적을 준비하고 있어요.")
+    reportProgress(DynoLanguage.localized("손과 머리 추적을 준비하고 있어요."))
     print("[MeasuredGameTransition] Game space opened; waiting for stable tracking")
     var sentAt: Date?
     var readiness = GameSpaceReadiness()
@@ -432,9 +432,9 @@ private struct GameSpaceReadiness {
                     let status = defaults.string(forKey: "DYNO.Personalized.status")?
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     if let status, !status.isEmpty {
-                        preparationFailure = "클라이밍 환경 준비가 중단됐어요.\n\(status)"
+                        preparationFailure = DynoLanguage.formatted("클라이밍 환경 준비가 중단됐어요.\n%1$@", DynoLanguage.status(status))
                     } else {
-                        preparationFailure = "클라이밍 환경 준비가 중단됐어요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시도해 주세요."
+                        preparationFailure = DynoLanguage.localized("클라이밍 환경 준비가 중단됐어요. 정면을 바라보고 주변을 천천히 둘러본 뒤 다시 시도해 주세요.")
                     }
                     break
                 }
@@ -458,7 +458,7 @@ private struct GameSpaceReadiness {
                 markEntry("tracking-ready-start-command")
                 defaults.set("", forKey: "DYNO.Personalized.status")
                 defaults.set(result == nil ? directCommand : (right ? 10 : 9), forKey: "DYNO.Development.command")
-                reportProgress("클라이밍 환경과 홀드를 준비하고 있어요.")
+                reportProgress(DynoLanguage.localized("클라이밍 환경과 홀드를 준비하고 있어요."))
                 print("[MeasuredGameTransition] Stable tracking confirmed; start command sent")
                 // Keep the loading surface through Unity's first preparation
                 // phase for every entry route. In particular, a headset just
@@ -481,7 +481,7 @@ private struct GameSpaceReadiness {
     await dismissSpace()
     recovery.gameEnded()
     print("[MeasuredGameTransition] Timed out before Unity accepted the game start")
-    return preparationFailure ?? "게임 공간을 준비하는 데 시간이 걸리고 있어요.\n\(readiness.waitingMessage)"
+    return preparationFailure ?? DynoLanguage.formatted("게임 공간을 준비하는 데 시간이 걸리고 있어요.\n%1$@", "\(readiness.waitingMessage)")
 }
 
 // Authorization can be requested in the title window. Data-provider ownership stays

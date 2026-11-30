@@ -2,14 +2,14 @@ import Foundation
 import simd
 
 enum ReachGuidanceCopy {
-    static let completion = "측정을 마쳤습니다. 팔의 가동범위를 확인해 주세요."
+    static var completion: String { DynoLanguage.localized("측정을 마쳤습니다. 팔의 가동범위를 확인해 주세요.") }
 
-    static let moveWithinComfort = "공을 따라 무리하지 않는 범위에서\n손을 움직여 주세요."
-    static let sweepRetry = "정확한 측정을 위해\n한 번 더 진행하겠습니다."
+    static var moveWithinComfort: String { DynoLanguage.localized("공을 따라 무리하지 않는 범위에서\n손을 움직여 주세요.") }
+    static var sweepRetry: String { DynoLanguage.localized("정확한 측정을 위해\n한 번 더 진행하겠습니다.") }
     static func placeHand(_ hand: AffectedHand) -> String {
-        "공을 향해 \(hand == .left ? "왼손을" : "오른손을") 뻗으세요."
+        DynoLanguage.localized(hand == .left ? "공을 향해 왼손을 뻗으세요." : "공을 향해 오른손을 뻗으세요.")
     }
-    static let returnReminder = "처음 손을 뻗었던 위치로 천천히 돌아와 주세요"
+    static var returnReminder: String { DynoLanguage.localized("처음 손을 뻗었던 위치로 천천히 돌아와 주세요") }
 }
 
 struct ReachDisplayPoint: Codable, Equatable {
@@ -145,29 +145,33 @@ extension ReachVisualizationState {
         let motionInstruction = s.isSweepGuideMoving ? ReachGuidanceCopy.moveWithinComfort : ""
         var state = "preparing"
         var instruction = s.visiblePreparationHint ?? ReachGuidanceCopy.placeHand(s.hand)
-        var status = s.hand == .right ? "왼팔 측정 완료 · 오른팔을 준비하세요" : "현재 동작을 준비하고 있어요"
+        var status = s.hand == .right ? DynoLanguage.localized("왼팔 측정 완료 · 오른팔을 준비하세요") : DynoLanguage.localized("현재 동작을 준비하고 있어요")
         var tracking = lost ? "lost" : "normal"
-        if s.showsMovementCompletionCheck { state="movementCompleted";instruction="✓";status="동작 측정 완료";tracking="unknown" }
-        else if completed { state="completed";instruction="양팔 측정이 완료됐어요";status="측정 결과를 저장하고 있어요";tracking="unknown" }
+        if s.showsMovementCompletionCheck { state="movementCompleted";instruction="✓";status=DynoLanguage.localized("동작 측정 완료");tracking="unknown" }
+        else if completed { state="completed";instruction=DynoLanguage.localized("양팔 측정이 완료됐어요");status=DynoLanguage.localized("측정 결과를 저장하고 있어요");tracking="unknown" }
         else if s.report?.completed == true {
-            state="movementCompleted";instruction="✓";status="왼팔 측정 완료";tracking="unknown"
+            state="movementCompleted";instruction="✓";status=DynoLanguage.localized("왼팔 측정 완료");tracking="unknown"
         }
-        else if s.phase == .completed { state="interrupted";instruction="측정을 종료했어요";status="완료한 동작만 표시해요";tracking="unknown" }
-        else if s.isUserPaused { state="paused";instruction="잠시 쉬는 중이에요";status="2D 창에서 측정을 이어갈 수 있어요";tracking="paused" }
-        else if s.isAnnouncingSweepRetry { state="sweepRetry";instruction=ReachGuidanceCopy.sweepRetry;status="현재 팔을 다시 측정해요";tracking="unknown" }
-        else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status="손 인식·출발점 준비 완료" }
+        else if s.phase == .completed { state="interrupted";instruction=DynoLanguage.localized("측정을 종료했어요");status=DynoLanguage.localized("완료한 동작만 표시해요");tracking="unknown" }
+        else if s.isUserPaused { state="paused";instruction=DynoLanguage.localized("잠시 쉬는 중이에요");status=DynoLanguage.localized("2D 창에서 측정을 이어갈 수 있어요");tracking="paused" }
+        else if s.isAnnouncingSweepRetry { state="sweepRetry";instruction=ReachGuidanceCopy.sweepRetry;status=DynoLanguage.localized("현재 팔을 다시 측정해요");tracking="unknown" }
+        else if s.showsStartRecognitionCheck { state="startRecognized";instruction="✓";status=DynoLanguage.localized("손 인식·출발점 준비 완료") }
         else if s.isAnnouncingMovement {
             state="movementInstruction"
             instruction=s.pendingMovementTrackingHint ?? ReachGuidanceCopy.moveWithinComfort
-            status="안내 음성 후 공이 출발해요"
+            status=DynoLanguage.localized("안내 음성 후 공이 출발해요")
         }
         else if s.isGuidingReturn {
-            state="returning";instruction=s.showsReturnReminder ? ReachGuidanceCopy.returnReminder : motionInstruction;status="손의 복귀를 확인하고 있어요"
+            state="returning";instruction=s.showsReturnReminder ? ReachGuidanceCopy.returnReminder : motionInstruction;status=DynoLanguage.localized("손의 복귀를 확인하고 있어요")
         }
-        else if lost && (s.phase == .measuring || s.movementStartWorld != nil) { state="trackingLost";instruction="\(s.hand.title)을 다시 보여주세요";status="손 추적 누락 · 같은 동작에서 대기 중이에요" }
+        else if lost && (s.phase == .measuring || s.movementStartWorld != nil) {
+            state="trackingLost"
+            instruction=DynoLanguage.localized(s.hand == .left ? "왼손을 다시 보여주세요" : "오른손을 다시 보여주세요")
+            status=DynoLanguage.localized("손 추적 누락 · 같은 동작에서 대기 중이에요")
+        }
         else if s.phase == .measuring {
-            state="measuring";instruction=motionInstruction;status="손 추적 정상 · 실제 손의 움직임을 관측해요"
-            if s.ballGuidance.state == .finished { status="공 안내 완료 · 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요" }
+            state="measuring";instruction=motionInstruction;status=DynoLanguage.localized("손 추적 정상 · 실제 손의 움직임을 관측해요")
+            if s.ballGuidance.state == .finished { status=DynoLanguage.localized("공 안내 완료 · 가능한 범위에서 움직인 뒤 출발 영역으로 돌아오세요") }
         }
         let bars = done.map { Float($0 ? 1 : 0) }
         let position = s.worldPosition(spatialPlacement.anchor(start: ReachContinuousSweep.start))

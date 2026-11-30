@@ -13,7 +13,7 @@ struct DevelopmentCheckpointTutorialWindow: View {
     @State private var page = 0
     @State private var isVisible = false
 
-    private let pages = CheckpointTutorialPage.all
+    private var pages: [CheckpointTutorialPage] { CheckpointTutorialPage.all }
 
     var body: some View {
         CheckpointTutorialCard(page: $page, pages: pages, onDismiss: dismiss)
@@ -44,7 +44,7 @@ struct TitleTutorialView: View {
     var body: some View {
         CheckpointTutorialCard(page: $page, pages: CheckpointTutorialPage.all,
                                onDismiss: { AppAudio.shared.playButton(); onDismiss() },
-                               completionTitle: "닫기")
+                               completionTitle: DynoLanguage.localized("닫기"))
             .frame(width: 750, height: 700)
     }
 }
@@ -56,17 +56,17 @@ struct CheckpointTutorialPage: Identifiable {
 
     var artworkDescription: String {
         switch id {
-        case 0: "손목 위에 남은 시간과 일시정지 버튼이 표시됩니다."
-        case 1: "반대 손으로 타이머 옆 일시정지 버튼을 핀치하는 모습입니다."
-        default: "별 아이템은 10점을, 시계 아이템은 10초를 더합니다."
+        case 0: DynoLanguage.localized("손목 위에 남은 시간과 일시정지 버튼이 표시됩니다.")
+        case 1: DynoLanguage.localized("반대 손으로 타이머 옆 일시정지 버튼을 핀치하는 모습입니다.")
+        default: DynoLanguage.localized("별 아이템은 10점을, 시계 아이템은 10초를 더합니다.")
         }
     }
 
-    static let all = [
-        Self(id: 0, message: "어느 손이든 시계를 보듯 손목을 바라보면,\n남은 시간을 확인할 수 있어요.", artwork: "CheckpointTutorialTimer"),
-        Self(id: 1, message: "타이머 옆의 일시정지 버튼을\n핀치하면 게임을 잠시 멈출 수 있어요.", artwork: "CheckpointTutorialPinch"),
-        Self(id: 2, message: "체크포인트에 도착했어요.\n편한 속도로 다음 구간을 이어가 보세요.", artwork: "CheckpointTutorialSummit")
-    ]
+    static var all: [Self] { [
+        Self(id: 0, message: DynoLanguage.localized("어느 손이든 시계를 보듯 손목을 바라보면,\n남은 시간을 확인할 수 있어요."), artwork: "CheckpointTutorialTimer"),
+        Self(id: 1, message: DynoLanguage.localized("타이머 옆의 일시정지 버튼을\n핀치하면 게임을 잠시 멈출 수 있어요."), artwork: "CheckpointTutorialPinch"),
+        Self(id: 2, message: DynoLanguage.localized("체크포인트에 도착했어요.\n편한 속도로 다음 구간을 이어가 보세요."), artwork: "CheckpointTutorialSummit")
+    ] }
 }
 
 struct CheckpointTutorialCard: View {
@@ -76,7 +76,7 @@ struct CheckpointTutorialCard: View {
     @Binding var page: Int
     let pages: [CheckpointTutorialPage]
     let onDismiss: () -> Void
-    var completionTitle = "등반 시작하기"
+    var completionTitle = DynoLanguage.localized("등반 시작하기")
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,7 +102,7 @@ struct CheckpointTutorialCard: View {
             .frame(minWidth: 60, minHeight: 60, alignment: .bottom)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("튜토리얼 페이지")
+            .accessibilityLabel(DynoLanguage.localized("튜토리얼 페이지"))
             .accessibilityValue("\(page + 1) / \(pages.count)")
             .accessibilityIdentifier("tutorial.pageIndicator")
             .accessibilityAdjustableAction { direction in
@@ -115,7 +115,7 @@ struct CheckpointTutorialCard: View {
             .frame(height: 8, alignment: .bottom)
 
             Button(action: page == pages.count - 1 ? onDismiss : showLastPage) {
-                Text(page == pages.count - 1 ? completionTitle : "건너뛰기")
+                Text(page == pages.count - 1 ? completionTitle : DynoLanguage.localized("건너뛰기"))
                     .font(.title3)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
@@ -124,7 +124,7 @@ struct CheckpointTutorialCard: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .accessibilityIdentifier("tutorial.continue")
-            .accessibilityHint(page == pages.count - 1 ? "튜토리얼을 닫습니다" : "마지막 안내로 이동합니다")
+            .accessibilityHint(page == pages.count - 1 ? DynoLanguage.localized("튜토리얼을 닫습니다") : DynoLanguage.localized("마지막 안내로 이동합니다"))
             .padding(.top, 18)
         }
         .foregroundStyle(.white)
@@ -177,18 +177,27 @@ struct CheckpointTutorialCard: View {
 
             Spacer(minLength: 0)
 
-            Image(item.artwork)
-                .resizable()
-                .renderingMode(.original)
-                .scaledToFit()
-                .frame(width: 360, height: 330)
-                .accessibilityLabel(item.artworkDescription)
-                .accessibilityIdentifier("tutorial.artwork.\(item.id)")
+            Group {
+                if DynoLanguage.isEnglish && item.id == 2 {
+                    VStack(alignment: .leading, spacing: 24) {
+                        Label("10 points", systemImage: "star.fill")
+                        Label("10 seconds", systemImage: "stopwatch.fill")
+                    }
+                    .font(.system(size: 34, weight: .semibold))
+                    .minimumScaleFactor(0.75)
+                } else {
+                    Image(item.artwork).resizable().renderingMode(.original).scaledToFit()
+                }
+            }
+            .frame(width: 360, height: 330)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.artworkDescription)
+            .accessibilityIdentifier("tutorial.artwork.\(item.id)")
 
             // The original SVG contains outlined lettering. Repeat its reward
             // information as scalable text only at accessibility text sizes.
             if typeSize.isAccessibilitySize && item.id == 2 {
-                Text("별 +10점 · 시계 +10초")
+                Text(DynoLanguage.localized("별 +10점 · 시계 +10초"))
                     .font(.body)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

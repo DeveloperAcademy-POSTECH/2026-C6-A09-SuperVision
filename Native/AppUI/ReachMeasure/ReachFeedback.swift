@@ -59,7 +59,7 @@ import AVFoundation
         guard lastResult != attemptID else { return }
         lastResult = attemptID
         let utterance = AVSpeechUtterance(string: ReachGuidanceCopy.completion)
-        utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+        utterance.voice = AVSpeechSynthesisVoice(language: DynoLanguage.isEnglish ? "en-US" : "ko-KR")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
         synthesizer.speak(utterance)
     }

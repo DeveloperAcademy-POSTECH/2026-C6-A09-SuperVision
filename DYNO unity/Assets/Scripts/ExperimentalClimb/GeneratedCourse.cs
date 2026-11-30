@@ -20,7 +20,7 @@ namespace SuperVision.ExperimentalClimb {
         public bool upper = true;
         public float Goal=>upper?upperGoal:lowerGoal;
         public int Sections=>upper?6:3;
-        public void Validate(){if(float.IsNaN(Goal)||float.IsInfinity(Goal)||Goal<3||Goal>20)throw new ArgumentException("코스 길이 설정을 확인해 주세요.");}
+        public void Validate(){if(float.IsNaN(Goal)||float.IsInfinity(Goal)||Goal<3||Goal>20)throw new ArgumentException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("코스 길이 설정을 확인해 주세요.", "Check the course length."));}
     }
     public sealed partial class PersonalizedCourse {
         public bool Generated {get;private set;}
@@ -58,10 +58,10 @@ namespace SuperVision.ExperimentalClimb {
         readonly List<Window[]> generatedWindows=new List<Window[]>();
         public PersonalizedCourse(Result input,int seed,GeneratedCourseSettings settings, System.Threading.CancellationToken cancellation = default) {
             settings.Validate();
-            if(input?.schemaVersion==2)throw new InvalidOperationException("현재 새 측정은 환측 한쪽만 기록합니다. 양손 코스에는 기존 양손 자료 또는 명시적으로 선택한 더미가 필요합니다.");
+            if(input?.schemaVersion==2)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("현재 새 측정은 환측 한쪽만 기록합니다. 양손 코스에는 기존 양손 자료 또는 명시적으로 선택한 더미가 필요합니다.", "New measurements record one side. Choose saved two-hand data or the test profile."));
             if(input==null||input.frame==null||input.workflowStatus!="completed"||input.arms==null||input.arms.Length!=2||
                input.GetArm("left")==null||input.GetArm("right")==null||input.arms.Any(a=>a.workflowStatus!="completed"||a.assumedRegion?.status!="partialCandidate"||a.assumedRegion.frameID!=input.frame.id))
-                throw new InvalidOperationException("양손의 지원되는 측정 자료가 부족합니다. 더미로 자동 대체하지 않습니다. 측정을 재확인해 주세요.");
+                throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("양손의 지원되는 측정 자료가 부족합니다. 더미로 자동 대체하지 않습니다. 측정을 재확인해 주세요.", "There isn’t enough data for both hands. Check the measurement."));
             ReachWorkspaceReader.ValidateFrame(input.frame);
             Input=input;Seed=seed;EndHeight=-.4f;Generated=true;random=new System.Random(seed);
             for(int h=0;h<2;h++)queries[h]=new AssumedReachRegionReader.PreparedQueries(input.GetArm(h==0?"left":"right").assumedRegion);
@@ -108,7 +108,7 @@ namespace SuperVision.ExperimentalClimb {
                             if(w==null||reference<w.Low-.001f||reference>w.High+.001f||w.High-reference<.09f)continue;
                             if(length>best){best=length;bestRay=distance;bHand=h;target=b;}
                         }
-                        if(bHand<0)throw new InvalidOperationException("A 고정점에서 해당 방향의 지원 경로가 부족합니다.");
+                        if(bHand<0)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("A 고정점에서 해당 방향의 지원 경로가 부족합니다.", "Not enough reach data for this direction from hold A."));
                         int bId=AddGenerated(target,"B",block,bHand);
                         var pair=new ChallengePair{A=a,B=bId,Preparation=a,RecommendedHand=bHand,ReferenceHeight=reference,
                             Direction=ReachDirection.AuthoredVector,PreparationEnd=start,Target=target-Vector3.up*reference,MinimumExtra=.06f,
@@ -120,21 +120,21 @@ namespace SuperVision.ExperimentalClimb {
                         for(int row=0;row<recoveryCount;row++) {
                             float expected=recoveryStart+remaining*(row+1)/recoveryCount;
                             var point=new Vector3(Mathf.Lerp(target.x,bHand==0?-.14f:.14f,(row+1f)/recoveryCount*.5f),expected+EndHeight,Mathf.Lerp(target.z,.43f,(row+1f)/recoveryCount*.5f));
-                            var window=WindowAt(bHand,point);if(window==null)throw new InvalidOperationException("회복 지원 열 없음");
+                            var window=WindowAt(bHand,point);if(window==null)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("회복 지원 열 없음", "No supported recovery row was found."));
                             point.y=expected+window.End;
                             var local=point-Vector3.up*(row==0?recoveryStart:PullLimitFor(recover));
-                            if(Vector3.Distance(origin,local)>.40f||!PathSupported(bHand,origin,local))throw new InvalidOperationException("B 이후 회복 연결 경로 부족");
+                            if(Vector3.Distance(origin,local)>.40f||!PathSupported(bHand,origin,local))throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("B 이후 회복 연결 경로 부족", "No supported recovery path from hold B."));
                             starts.Add(origin);recover=AddGenerated(point,"recovery",block+1,bHand);recoveryIds.Add(recover);
                             origin=point-Vector3.up*PullLimitFor(recover);
                         }
                         pair.Recovery=recoveryIds.ToArray();pair.RecoveryStarts=starts.ToArray();
                         pairs.Add(pair);
                         // Validate the entire partial course, all B checkpoints, both supported hands.
-                        if(!SolveGenerated(pairs,recover,null,out var route))throw new InvalidOperationException("일반 구간 / 필수 B / 회복 연결 없음");
+                        if(!SolveGenerated(pairs,recover,null,out var route))throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("일반 구간 / 필수 B / 회복 연결 없음", "No route through the required holds was found."));
                         connected=true;
                     }catch(InvalidOperationException e){failure=e;}
                 }
-                if(!connected)throw new InvalidOperationException("이 자료로 코스를 연결하지 못했습니다. 구간 "+(block+1)+" · "+failure?.Message);
+                if(!connected)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("이 자료로 코스를 연결하지 못했습니다. 구간 ", "This data couldn’t connect the course. Section ")+(block+1)+" · "+failure?.Message);
             }
             Pairs=pairs.ToArray();
             int final=Count-1;
@@ -142,7 +142,7 @@ namespace SuperVision.ExperimentalClimb {
             positions[final]+=Vector3.up*(settings.Goal-PullLimitFor(final));
             generatedWindows[final]=new[]{WindowAt(0,positions[final]),WindowAt(1,positions[final])};
             GoalHeight=settings.Goal;
-            if(!SolveGenerated(pairs,final,null,out var primary))throw new InvalidOperationException("마지막 일반 홀드까지 연결할 수 없습니다.");
+            if(!SolveGenerated(pairs,final,null,out var primary))throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("마지막 일반 홀드까지 연결할 수 없습니다.", "The final hold couldn’t be connected."));
             PrimaryRoute.AddRange(primary);
             List<CourseStep> alternate=null;
             foreach(var step in primary.Where(s=>Roles[s.Hold]=="normal"||Roles[s.Hold]=="option"))
@@ -176,10 +176,10 @@ namespace SuperVision.ExperimentalClimb {
         }
         int AddGenerated(Vector3 position,string role,int required,int preferred=-1) {
             if(positions.Any(p=>Vector3.Distance(p,position)<.125f||(Mathf.Abs(p.x-position.x)<.13f&&Mathf.Abs(p.y-position.y)<.10f)))
-                throw new InvalidOperationException("장착 면 겹침 "+role+" "+position);
+                throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("장착 면 겹침 ", "Overlapping mounting surfaces: ")+role+" "+position);
             var w=new[]{WindowAt(0,position),WindowAt(1,position)};
             int hand=preferred>=0?preferred:w[0]!=null&&(w[1]==null||w[0].High>w[1].High)?0:1;
-            if(w[hand]==null)throw new InvalidOperationException("지원되는 홀드 열 없음");
+            if(w[hand]==null)throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("지원되는 홀드 열 없음", "No supported row of holds was found."));
             int id=Count;positions.Add(position);Roles.Add(role);generatedWindows.Add(w);
             LocalEndHeights.Add(w[hand].End);RequiredChallenges.Add(required);RecommendedHands.Add(hand);
             ArrivalHeights.Add(Mathf.Max(0,w[hand].Low));LocalTargets.Add(position-Vector3.up*Mathf.Max(0,w[hand].Low));Evidence.Add("registeredSupportedPath");return id;
@@ -259,7 +259,7 @@ namespace SuperVision.ExperimentalClimb {
                 RuntimeSupportLimited=true;
                 runtimePullCaps[hold]=Mathf.Min(fixedCap,Mathf.Max(bodyHeight,supported-BoundaryReserve));
                 RealPalmCapped?.Invoke(hold,hand,bodyHeight,runtimePullCaps[hold],realPalm);
-                PersonalizedExperiment.Status("실제 손의 측정 지원 경계에서 당김을 멈췄습니다. 연결이 닿지 않으면 측정을 재확인해 주세요.");
+                PersonalizedExperiment.Status(SuperVision.CourseStart.DynoInterfaceLanguage.Text("실제 손의 측정 지원 경계에서 당김을 멈췄습니다. 연결이 닿지 않으면 측정을 재확인해 주세요.", "Pulling stopped at your measured reach limit. If the next hold is out of reach, check your measurement."));
             }
         }
         void FinalizeGenerated() {
@@ -288,12 +288,12 @@ namespace SuperVision.ExperimentalClimb {
                     plan.MaximumAuditedGain=Mathf.Max(plan.MaximumAuditedGain,correction[2]);plan.AuditedAmplifiedSteps=Mathf.Max(plan.AuditedAmplifiedSteps,(int)correction[3]);
                     if(status==1)continue;
                     if(status!=2||!plan.ApplyMappingLimit((int)correction[0],correction[1]))
-                        throw new InvalidOperationException("실제/증폭 손의 지원 경로를 연결할 수 없습니다. 코스 시작을 보류하고 측정을 재확인해 주세요.");
+                        throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("실제/증폭 손의 지원 경로를 연결할 수 없습니다. 코스 시작을 보류하고 측정을 재확인해 주세요.", "The tracked and amplified hand paths couldn’t be connected. Check your measurement."));
                     adjusted=true;break;
                 }
                 if(!adjusted){plan.MappingCorrections=attempt;return attempt;}
             }
-            throw new InvalidOperationException("지원 경계 조정 후 코스가 연결되지 않습니다. 측정을 재확인해 주세요.");
+            throw new InvalidOperationException(SuperVision.CourseStart.DynoInterfaceLanguage.Text("지원 경계 조정 후 코스가 연결되지 않습니다. 측정을 재확인해 주세요.", "The course couldn’t be connected after adjusting the reach limit. Check your measurement."));
         }
     }
 }

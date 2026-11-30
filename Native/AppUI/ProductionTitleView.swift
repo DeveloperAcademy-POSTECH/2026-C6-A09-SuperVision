@@ -42,7 +42,6 @@ struct ProductionTitleView: View {
     private enum Panel: Equatable {
         case title
         case demoProfiles
-        case measurements
         case tutorial
         case settings
     }
@@ -69,16 +68,11 @@ struct ProductionTitleView: View {
     @AppStorage("DYNO.Personalized.status") private var preparationStatus = ""
     @AppStorage("DYNO.Release.demoHeightProfile") private var savedProfile = DemoCourseProfile.medium.rawValue
 
-    @AppStorage("DYNO.Measurements.lastUsedAttemptID") private var lastUsedAttemptID = ""
-    @State private var measurements: [ReachWorkspaceStore.PlayableMeasurement] = []
-    @State private var selectedMeasurementID: String?
+    @State private var latestMeasurement: ReachWorkspaceStore.PlayableMeasurement?
+    @State private var measurementsLoaded = false
     @State private var loadingMeasurements = false
     @State private var measurementError: String?
-    @State private var confirmingDeletion = false
-    @State private var deletionScope: MeasurementDeletionScope = .selected
-    @State private var deletionTargets: [ReachWorkspaceStore.PlayableMeasurement] = []
-    @State private var deletingMeasurements = false
-    @State private var measurementActionsPresented = false
+    @State private var enteringMeasurement = false
     private let measurementStore = ReachWorkspaceStore()
 
     @State private var panel: Panel = .title
@@ -90,6 +84,7 @@ struct ProductionTitleView: View {
     @State private var launchProgress = ""
     @State private var launchError: String?
     @State private var openingGame = false
+    @State private var loadingGameMeasurement = false
     @AppStorage(DynoLanguage.storageKey) private var language = DynoLanguage.defaultSelection
     @State private var gameSessionPresent = false
     // Keep the title-owned preparation surface through the handoff to Unity.
@@ -97,6 +92,7 @@ struct ProductionTitleView: View {
     @State private var preparationWindowActive = false
     @State private var showSplash: Bool
     @State private var startupAuthorizationFinished = false
+    @ScaledMetric(relativeTo: .title3) private var permissionActionHeight = ProductionTitleLayout.buttonHeight
 
     private let clock = Timer.publish(every: 0.15, on: .main, in: .common).autoconnect()
     private let brandAccent = Color(.sRGB, red: 184.0 / 255.0, green: 1, blue: 0, opacity: 1)
@@ -115,9 +111,9 @@ struct ProductionTitleView: View {
 
     private var preparingGame: Bool { preparationWindowActive && !recovery.suspended }
     private var hiddenForGame: Bool { gameSessionPresent && !preparingGame && !recovery.suspended }
-    private var busy: Bool { authorizing || openingGame }
+    private var busy: Bool { authorizing || openingGame || loadingGameMeasurement || enteringMeasurement }
     private var showsAuthorizationOverlay: Bool {
-        openingGame || preparingGame || (pendingAction != nil && (authorizing || authorizationDelayed))
+        openingGame || preparingGame || loadingGameMeasurement || (pendingAction != nil && (authorizing || authorizationDelayed))
     }
     private var permissionReady: Bool {
         !authorization.requesting && !authorizing && !authorizationDelayed && !authorization.denied
@@ -171,7 +167,7 @@ struct ProductionTitleView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             // Returning from Settings must refresh the system's latest decision
-            // so the disabled controls become available without an extra tap.
+            // so the menu returns without an extra tap.
             guard phase == .active, startupAuthorizationFinished, authorization.denied else { return }
             Task { await requestStartupAuthorization() }
         }
@@ -181,10 +177,10 @@ struct ProductionTitleView: View {
                 Task { await refreshMeasurements() }
             }
         }
-        .modifier(MeasurementDeletionConfirmation(isPresented: $confirmingDeletion,
-                                                 scope: deletionScope, count: deletionTargets.count) {
-            Task { await deleteConfirmedMeasurements() }
-        })
+        .task(id: shouldEnterInitialMeasurement) {
+            guard shouldEnterInitialMeasurement else { return }
+            enterMeasurement()
+        }
         .onReceive(clock) { _ in updateGamePresence() }
         .alert(DynoLanguage.localized("게임을 시작할 수 없어요"), isPresented: Binding(
             get: { launchError != nil },
@@ -219,16 +215,19 @@ struct ProductionTitleView: View {
 
     private var titleSurface: some View {
         Group {
-            if showsAuthorizationOverlay {
+            if authorization.denied {
+                permissionRequiredSurface
+            } else if showsAuthorizationOverlay {
                 authorizationOverlay
+            } else if DYNOAppCapabilities.isAppStore &&
+                        (!measurementsLoaded || latestMeasurement == nil || enteringMeasurement) {
+                measurementEntrySurface
             } else {
                 switch panel {
                 case .title:
                     mainMenu
                 case .demoProfiles:
                     demoProfilePicker
-                case .measurements:
-                    measurementPicker
                 case .tutorial:
                     TitleTutorialView { panel = .title }
                 case .settings:
@@ -236,6 +235,47 @@ struct ProductionTitleView: View {
                 }
             }
         }
+    }
+
+    private var permissionRequiredSurface: some View {
+        VStack(spacing: 40) {
+            VStack(spacing: 12) {
+                Text(DynoLanguage.localized("시작하기 전에 권한을 허용해 주세요"))
+                    .font(.title.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(DynoLanguage.localized("손의 움직임과 주변 공간을 인식하려면\n손 추적과 주변 환경 접근 권한이 필요해요."))
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+
+            TitleDioramaView()
+                .frame(width: DYNOAppCapabilities.isAppStore ? 350 : 250,
+                       height: DYNOAppCapabilities.isAppStore ? 390 : 300)
+
+            Button {
+                AppAudio.shared.playButton()
+                openAppSettings()
+            } label: {
+                Text(DynoLanguage.localized("설정으로 이동"))
+                    .font(.title3.bold())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .frame(width: ProductionTitleLayout.menuWidth,
+                   height: max(ProductionTitleLayout.buttonHeight, permissionActionHeight))
+            .glassBackgroundEffect(in: .capsule)
+            .contentShape(.hoverEffect, Capsule())
+            .accessibilityHint(DynoLanguage.localized("시스템 설정에서 앱의 접근 권한을 변경합니다"))
+        }
+        // The system window bar sits below the content bounds. Keep the bottom
+        // edge at the button instead of adding another 34pt of empty space.
+        .padding(.horizontal, 34)
+        .padding(.top, 34)
+        .frame(width: DYNOAppCapabilities.isAppStore ? ProductionTitleLayout.windowWidth : 760)
     }
 
     private var mainMenu: some View {
@@ -248,15 +288,14 @@ struct ProductionTitleView: View {
                 Group {
                     if DYNOAppCapabilities.isAppStore {
                         ProductionMenuActions(
-                            canLoad: !measurements.isEmpty && !loadingMeasurements,
-                            canStart: permissionReady && !busy,
-                            onNewGame: { AppAudio.shared.playButton(); begin(.measurement) },
-                            onLoad: {
+                            measurementDate: latestMeasurement?.createdAt,
+                            canStart: permissionReady && !busy && !loadingMeasurements,
+                            onPlay: {
+                                guard let latestMeasurement else { return }
                                 AppAudio.shared.playButton()
-                                selectedMeasurementID = nil
-                                panel = .measurements
-                                Task { await refreshMeasurements() }
+                                begin(.saved(latestMeasurement.folder))
                             },
+                            onMeasure: { AppAudio.shared.playButton(); begin(.measurement) },
                             onTutorial: { AppAudio.shared.playButton(); panel = .tutorial },
                             onSettings: { AppAudio.shared.playButton(); panel = .settings }
                         )
@@ -325,67 +364,55 @@ struct ProductionTitleView: View {
         }
     }
 
-    private var measurementPicker: some View {
-        SavedMeasurementPicker(
-            rows: measurements.map { item in
-                SavedMeasurementRow(id: item.id,
-                    title: SavedMeasurementRow.title(for: item.createdAt),
-                    accessibilityDetail: item.createdAt.formatted(.dateTime.hour().minute().locale(Locale(identifier: DynoLanguage.code))) + " · " + item.hand.title,
-                    isRecent: item.id == lastUsedAttemptID)
-            },
-            selection: $selectedMeasurementID,
-            managementActionsPresented: $measurementActionsPresented,
-            isLoading: loadingMeasurements,
-            error: measurementError,
-            onBack: { AppAudio.shared.playButton(); panel = .title },
-            onLoad: {
-                guard let item = measurements.first(where: { $0.id == selectedMeasurementID }) else { return }
-                AppAudio.shared.playButton()
-                begin(.saved(item.folder))
-            },
-            onDelete: { scope in
-                // Freeze the visible targets so refreshes cannot expand a confirmed deletion.
-                deletionTargets = scope == .listed ? measurements : measurements.filter { $0.id == selectedMeasurementID }
-                guard !deletionTargets.isEmpty else { return }
-                deletionScope = scope
-                confirmingDeletion = true
-            },
-            onRetry: { Task { await refreshMeasurements() } }
-        )
-        .disabled(busy || deletingMeasurements)
+    private var shouldEnterInitialMeasurement: Bool {
+        DYNOAppCapabilities.isAppStore && !showSplash && startupAuthorizationFinished &&
+        permissionReady && measurementsLoaded && !loadingMeasurements &&
+        latestMeasurement == nil && measurementError == nil && !enteringMeasurement &&
+        !busy && pendingAction == nil && !gameSessionPresent && !preparingGame &&
+        !recovery.suspended && scenePhase == .active
+    }
+
+    private var measurementEntrySurface: some View {
+        VStack(spacing: 20) {
+            if let measurementError {
+                Text(measurementError)
+                    .font(.title3)
+                    .multilineTextAlignment(.center)
+                Button(DynoLanguage.localized("다시 확인")) { Task { await refreshMeasurements() } }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                ProgressView()
+                    .controlSize(.large)
+                Text(measurementsLoaded ? DynoLanguage.localized("측정을 준비하고 있어요") : DynoLanguage.localized("측정 기록을 확인하고 있어요"))
+                    .font(.title.bold())
+            }
+            if !permissionReady { permissionStatusWindow }
+        }
+        .padding(34)
+        .frame(width: ProductionTitleLayout.windowWidth, height: ProductionTitleLayout.titleHeight)
     }
 
     private func refreshMeasurements() async {
-        guard !loadingMeasurements, !deletingMeasurements else { return }
+        guard !loadingMeasurements else { return }
         loadingMeasurements = true
         defer { loadingMeasurements = false }
         do {
-            measurements = try await measurementStore.playableMeasurements()
+            // The store filters invalid/incomplete/synthetic data and sorts newest first.
+            latestMeasurement = try await measurementStore.playableMeasurements().first
             measurementError = nil
-            if !measurements.contains(where: { $0.id == selectedMeasurementID }) { selectedMeasurementID = nil }
+            measurementsLoaded = true
         } catch {
-            measurements = []
-            selectedMeasurementID = nil
+            latestMeasurement = nil
+            measurementsLoaded = true
+            // A read failure is not an empty store: retry instead of forcing a new measurement.
             measurementError = DynoLanguage.localized("측정 데이터를 읽지 못했어요. 다시 시도해주세요.")
         }
     }
 
-    private func deleteConfirmedMeasurements() async {
-        guard !deletingMeasurements, !deletionTargets.isEmpty else { return }
-        deletingMeasurements = true
-        let outcome = await measurementStore.deleteMeasurements(deletionTargets.map(\.folder))
-        if outcome.deletedIDs.contains(lastUsedAttemptID) { lastUsedAttemptID = "" }
-        if let selectedMeasurementID, outcome.deletedIDs.contains(selectedMeasurementID) {
-            self.selectedMeasurementID = nil
-        }
-        deletionTargets = []
-        deletingMeasurements = false
-        await refreshMeasurements()
-        if outcome.failedCount > 0 {
-            measurementError = outcome.deletedIDs.isEmpty
-                ? DynoLanguage.localized("측정 데이터를 삭제하지 못했어요. 다시 시도해주세요.")
-                : DynoLanguage.localized("일부 측정 기록을 삭제하지 못했어요. 다시 시도해주세요.")
-        }
+    private func enterMeasurement() {
+        guard !enteringMeasurement else { return }
+        enteringMeasurement = true
+        ReachMeasurementWindowRoute.shared.beginNewMeasurement()
     }
 
     // Shown on return after the player left a game (Digital Crown, Home). The paused
@@ -681,7 +708,8 @@ struct ProductionTitleView: View {
             } else {
                 GamePreparationPanel(
                     message: openingGame ? (launchProgress.isEmpty ? DynoLanguage.localized("게임 공간을 열고 있어요") : launchProgress) :
-                        (preparingGame ? (preparationStatus.isEmpty ? DynoLanguage.localized("클라이밍 환경을 준비하고 있어요.") : DynoLanguage.status(preparationStatus)) : DynoLanguage.localized("권한을 확인하고 있어요")),
+                        (preparingGame ? (preparationStatus.isEmpty ? DynoLanguage.localized("클라이밍 환경을 준비하고 있어요.") : DynoLanguage.status(preparationStatus)) :
+                            (loadingGameMeasurement ? DynoLanguage.localized("측정 데이터를 불러오고 있어요") : DynoLanguage.localized("권한을 확인하고 있어요"))),
                     detail: openingGame || preparingGame ? DynoLanguage.localized("한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다.") : nil
                 )
                 .glassBackgroundEffect()
@@ -731,6 +759,7 @@ struct ProductionTitleView: View {
         guard !busy else { return }
         launchError = nil
         pendingAction = action
+        authorizing = true
         Task { await requestAuthorization(retry: false) }
     }
 
@@ -785,8 +814,10 @@ struct ProductionTitleView: View {
         guard !authorization.denied else { return }
         switch action {
         case .measurement:
-            ReachMeasurementWindowRoute.shared.resumesMeasurement = true
+            enterMeasurement()
         case .saved(let folder):
+            loadingGameMeasurement = true
+            defer { loadingGameMeasurement = false }
             do {
                 let result = try await measurementStore.loadPlayableMeasurement(folder)
                 await launchCourse(result: result)

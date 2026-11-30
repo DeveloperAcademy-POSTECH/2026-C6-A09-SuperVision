@@ -9,6 +9,13 @@ import Observation
 @MainActor @Observable final class ReachMeasurementWindowRoute {
     static let shared = ReachMeasurementWindowRoute()
     var resumesMeasurement = false
+
+    func beginNewMeasurement() {
+        // A title action starts a fresh attempt, rather than reopening an old result
+        // or failure. reset preserves pending/failed saves for the recovery UI.
+        ReachUnityCoordinator.shared.measurement.reset(prepareNewEntry: false)
+        resumesMeasurement = true
+    }
 }
 
 @MainActor struct ReachUnityRootView: View {

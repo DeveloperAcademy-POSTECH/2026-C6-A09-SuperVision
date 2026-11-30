@@ -392,6 +392,23 @@
         }
       }
     },
+    "(%1$@ 측정 사용중)": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(%1$@ 측정 사용중)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(Using %1$@ data)"
+          }
+        }
+      }
+    },
     ", 최근 사용": {
       "extractionState": "manual",
       "localizations": {
@@ -626,6 +643,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sweep as far as feels comfortable, then return to the blue start area."
+          }
+        }
+      }
+    },
+    "가동범위를 다시 측정합니다. 완료 전까지 기존 측정을 유지합니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가동범위를 다시 측정합니다. 완료 전까지 기존 측정을 유지합니다"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure your range of motion again. Your previous measurement stays in use until the new one is complete."
           }
         }
       }
@@ -3401,6 +3435,23 @@
         }
       }
     },
+    "설정으로 이동": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정으로 이동"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        }
+      }
+    },
     "설정하기": {
       "extractionState": "manual",
       "localizations": {
@@ -4166,6 +4217,23 @@
         }
       }
     },
+    "손의 움직임과 주변 공간을 인식하려면\n손 추적과 주변 환경 접근 권한이 필요해요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "손의 움직임과 주변 공간을 인식하려면\n손 추적과 주변 환경 접근 권한이 필요해요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To recognize your hand movements and surroundings,\nallow Hand Tracking and World Sensing."
+          }
+        }
+      }
+    },
     "손의 원본 관측 갱신을 기다리고 있어요": {
       "extractionState": "manual",
       "localizations": {
@@ -4387,6 +4455,23 @@
         }
       }
     },
+    "시스템 설정에서 앱의 접근 권한을 변경합니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 앱의 접근 권한을 변경합니다"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the app’s permissions in system Settings"
+          }
+        }
+      }
+    },
     "시작": {
       "extractionState": "manual",
       "localizations": {
@@ -4451,6 +4536,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start"
+          }
+        }
+      }
+    },
+    "시작하기 전에 권한을 허용해 주세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작하기 전에 권한을 허용해 주세요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow access before you begin"
           }
         }
       }
@@ -6631,6 +6733,23 @@
         }
       }
     },
+    "최근 유효한 측정으로 게임을 시작합니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 유효한 측정으로 게임을 시작합니다"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a game using your latest valid measurement"
+          }
+        }
+      }
+    },
     "최종 측정 데이터 저장 완료": {
       "extractionState": "manual",
       "localizations": {
@@ -6903,6 +7022,23 @@
         }
       }
     },
+    "측정 기록을 확인하고 있어요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정 기록을 확인하고 있어요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking saved measurements"
+          }
+        }
+      }
+    },
     "측정 다시하기": {
       "extractionState": "manual",
       "localizations": {
@@ -6933,6 +7069,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manage Measurements"
+          }
+        }
+      }
+    },
+    "측정 데이터를 불러오고 있어요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정 데이터를 불러오고 있어요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading your measurement"
           }
         }
       }
@@ -7103,6 +7256,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Measurement ended"
+          }
+        }
+      }
+    },
+    "측정을 준비하고 있어요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정을 준비하고 있어요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing your measurement"
           }
         }
       }

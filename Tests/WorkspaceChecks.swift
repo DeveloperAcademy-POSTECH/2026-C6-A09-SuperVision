@@ -132,6 +132,28 @@ import simd
             try await history.save(checkpoint, mode: .checkpoint)
             let filtered = try await history.playableMeasurements()
             precondition(filtered.count == 1)
+
+            // Repeated games use the newest valid result, including after relaunch.
+            // A newer interrupted or synthetic attempt must not replace it.
+            let baseDate = ISO8601DateFormatter().date(from: playableRaw.createdAt)!
+            var newer = playableRaw
+            newer.attemptID = UUID().uuidString
+            newer.createdAt = ISO8601DateFormatter().string(from: baseDate.addingTimeInterval(60))
+            try await history.save(newer, mode: .final)
+            checkpoint.createdAt = ISO8601DateFormatter().string(from: baseDate.addingTimeInterval(120))
+            synthetic.createdAt = checkpoint.createdAt
+            try await history.save(checkpoint, mode: .checkpoint)
+            try await history.save(synthetic, mode: .final)
+            let reopened = ReachWorkspaceStore(root: folder.appendingPathComponent("history-" + side.rawValue))
+            let latestEntries = try await reopened.playableMeasurements()
+            precondition(latestEntries.map(\.id) == [newer.attemptID, playableRaw.attemptID])
+            for _ in 0..<2 {
+                let reused = try await reopened.loadPlayableMeasurement(latestEntries[0].folder)
+                precondition(reused.attemptID == newer.attemptID)
+            }
+            try await history.deleteMeasurement(latestEntries[0].folder)
+            let fallback = try await history.playableMeasurements()
+            precondition(fallback.first?.id == playableRaw.attemptID)
             do {
                 try await history.deleteMeasurement(folder)
                 preconditionFailure("Deleting outside the history root must fail")

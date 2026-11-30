@@ -1,6 +1,7 @@
 // UI-only QA target: all services below are isolated from the user's app data.
 import SwiftUI
 import Combine
+import Observation
 
 @MainActor final class AppAudio {
     static let shared = AppAudio()
@@ -46,11 +47,24 @@ struct DevelopmentLaunchRecovery: ViewModifier {
         return true
     }
 }
-@MainActor final class ReachMeasurementWindowRoute {
+@MainActor enum PreviewEvents {
+    private static var events: [String] = []
+    static func record(_ event: String) {
+        events.append(event)
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("qa-flow-events.json")
+        try? JSONEncoder().encode(events).write(to: url, options: .atomic)
+    }
+}
+@MainActor @Observable final class ReachMeasurementWindowRoute {
     static let shared = ReachMeasurementWindowRoute()
     var resumesMeasurement = false
+    func beginNewMeasurement() {
+        PreviewEvents.record("measurement")
+        resumesMeasurement = true
+    }
 }
-struct ReachWorkspaceResult {}
+struct ReachWorkspaceResult { var attemptID: String }
 enum PreviewHand { case left; var title: String { "왼손" } }
 actor ReachWorkspaceStore {
     struct PlayableMeasurement: Identifiable {
@@ -59,28 +73,49 @@ actor ReachWorkspaceStore {
         let createdAt: Date
         let hand: PreviewHand
     }
-    func playableMeasurements() throws -> [PlayableMeasurement] {
-        ProcessInfo.processInfo.arguments.contains("--empty") ? [] : [
-            .init(folder: URL(fileURLWithPath: "/preview/one"), createdAt: Date(), hand: .left)
+    func playableMeasurements() async throws -> [PlayableMeasurement] {
+        let args = ProcessInfo.processInfo.arguments
+        await PreviewEvents.record("lookup")
+        if args.contains("--slow-store") { try await Task.sleep(for: .seconds(2)) }
+        if args.contains("--store-error") { throw CocoaError(.fileReadNoPermission) }
+        return args.contains("--empty") ? [] : [
+            .init(folder: URL(fileURLWithPath: "/preview/one"),
+                  createdAt: ISO8601DateFormatter().date(from: "2026-11-28T05:00:00Z")!, hand: .left),
+            .init(folder: URL(fileURLWithPath: "/preview/two"),
+                  createdAt: ISO8601DateFormatter().date(from: "2026-11-20T05:00:00Z")!, hand: .left)
         ]
     }
-    struct DeletionResult { var deletedIDs: Set<String> = []; var failedCount = 0 }
-    func deleteMeasurements(_ folders: [URL]) -> DeletionResult { .init() }
-    func loadPlayableMeasurement(_ folder: URL) throws -> ReachWorkspaceResult { .init() }
+    func loadPlayableMeasurement(_ folder: URL) async throws -> ReachWorkspaceResult {
+        await PreviewEvents.record("load:" + folder.lastPathComponent)
+        if ProcessInfo.processInfo.arguments.contains("--invalid-at-launch") { throw CocoaError(.fileReadCorruptFile) }
+        return .init(attemptID: folder.lastPathComponent)
+    }
 }
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, openSpace: OpenImmersiveSpaceAction,
                                 dismissSpace: DismissImmersiveSpaceAction,
-                                progress: (String) -> Void) async -> String? { "UI preview only" }
+                                progress: (String) -> Void) async -> String? {
+    PreviewEvents.record("game:" + (result?.attemptID ?? "none"))
+    return "UI preview only"
+}
 
 struct PreviewRoot: View {
     @State private var selection: String? = ProcessInfo.processInfo.arguments.contains("--selected") ? "one" : nil
     @State private var deleting = false
     @State private var deletionScope: MeasurementDeletionScope = .selected
     @State private var managementActionsPresented = false
+    @State private var measurementRoute = ReachMeasurementWindowRoute.shared
     private let args = ProcessInfo.processInfo.arguments
     var body: some View {
         Group {
-            if args.contains("--picker") {
+            if measurementRoute.resumesMeasurement {
+                VStack(spacing: 16) {
+                    Text("측정 플로우 진입 확인").font(.title.bold())
+                    Text("QA 화면 · 실제 손 추적은 실행하지 않습니다").font(.body)
+                }
+                .padding(34)
+                .frame(width: 830, height: 720)
+                .glassBackgroundEffect()
+            } else if args.contains("--picker") {
                 SavedMeasurementPicker(rows: [
                     .init(id: "one", title: SavedMeasurementRow.title(for: Date(timeIntervalSince1970: 1794893400)), accessibilityDetail: "오후 2:30 · 왼손", isRecent: true),
                     .init(id: "two", title: SavedMeasurementRow.title(for: Date(timeIntervalSince1970: 1794878100)), accessibilityDetail: "오전 10:15 · 왼손", isRecent: false)
@@ -127,6 +162,17 @@ struct PreviewRoot: View {
     }
 }
 @main struct AppStoreTitlePreview: App {
+    init() {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--english") {
+            UserDefaults.standard.set("en", forKey: DynoLanguage.storageKey)
+        } else if args.contains("--korean") {
+            UserDefaults.standard.set("ko", forKey: DynoLanguage.storageKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: DynoLanguage.storageKey)
+        }
+    }
+
     var body: some Scene {
         WindowGroup { PreviewRoot() }
             .windowStyle(.plain)

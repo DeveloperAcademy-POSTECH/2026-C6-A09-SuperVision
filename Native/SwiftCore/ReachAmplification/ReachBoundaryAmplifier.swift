@@ -194,15 +194,19 @@ public struct ReachBoundaryAmplifier: Sendable {
     public private(set) var matchesCeilingHeight = false
 
     /// Unaffected palm height for a two-hand hold (nil = none) and whether the paretic glove is
-    /// lifted to it. Turning the lift off hands the offset to the usual fade, so the glove
-    /// returns to the real hand as it moves instead of dropping.
+    /// lifted to it. Turning the lift off, or removing the limit, hands the glove's current offset
+    /// to the usual fade, so the glove returns to the real hand as it moves instead of dropping
+    /// or jumping. Only changing the height goes through the rate limit as before.
     public mutating func setTwoHandHeight(_ height: Float?, matches: Bool) {
-        let lifted = virtualCeilingY != nil && matchesCeilingHeight
+        let limited = virtualCeilingY != nil
+        let lifted = limited && matchesCeilingHeight
         virtualCeilingY = height
         matchesCeilingHeight = height != nil && matches
-        guard lifted, !matchesCeilingHeight, heldOffset == nil, let last = lastOutput, simd_length(last.offset) > 1e-6 else { return }
+        // The glove shown last was shaped by the limit. While resting, a fade the limit was holding
+        // back would otherwise reappear in one frame once the limit is gone (#280).
+        guard limited, height == nil || (lifted && !matchesCeilingHeight), heldOffset == nil, let last = lastOutput else { return }
         if case .reaching = stage { return }
-        release = Release(offset: last.offset, remaining: simd_length(last.offset), lastReal: nil)
+        release = simd_length(last.offset) > 1e-6 ? Release(offset: last.offset, remaining: simd_length(last.offset), lastReal: nil) : nil
     }
 
     /// The virtual hand grabbed a hold. The reach ends and the current offset stays FIXED

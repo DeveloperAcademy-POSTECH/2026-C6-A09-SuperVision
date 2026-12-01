@@ -46,6 +46,10 @@ namespace SuperVision.ReachAmplification
         float appliedMaxGain = -1;
         // Two-hand holds (tutorial jump hold, summit bar): either hand this close to the bar.
         const float TwoHandRange = .30f, TwoHandLevelRange = .15f, TwoHandTargetRadius = .03f;
+        // Neither hand is on an ordinary hold and the unaffected hand is this close to the bar: both
+        // hands are going for it together, so the paretic glove may not pass the unaffected hand (#280).
+        // Unvalidated engineering value.
+        const float TwoHandTogetherRange = .60f;
         /// The bar a hand is going for, or null. While set, the bar replaces the ordinary holds as
         /// the paretic target. The height limit is separate: see `UpdateTwoHandLimit`.
         public SummitTopOut TwoHandBar { get; private set; }
@@ -63,7 +67,7 @@ namespace SuperVision.ReachAmplification
         readonly System.Collections.Generic.List<Vector3> pickupCentres = new System.Collections.Generic.List<Vector3>();
         float nextHoldSync;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-        int lastHeld = -1;
+        bool lastHeld;
 #endif
         bool paused = true;
         bool developmentDisabled;
@@ -201,7 +205,7 @@ namespace SuperVision.ReachAmplification
             if(value){AmplifiedPlaySeconds=0;if(Active)ApplyGainRamp();}
             run?.Motor?.Suspend();run?.AvailableSummit?.Suspend();
 #if UNITY_VISIONOS && !UNITY_EDITOR
-            RC_ReachAmpReset();lastHeld=-1;
+            RC_ReachAmpReset();lastHeld=false;
 #endif
             nextHoldSync=0;return true;
         }
@@ -235,7 +239,7 @@ namespace SuperVision.ReachAmplification
 #if UNITY_VISIONOS && !UNITY_EDITOR
                     RC_ReachAmpReset();
                     RC_ReachAmpSetVerticalLimit(0, 0);
-                    lastHeld = -1;
+                    lastHeld = false;
 #endif
                     TwoHandBar = null;
                 }
@@ -249,15 +253,14 @@ namespace SuperVision.ReachAmplification
             if (!nowPaused) AmplifiedPlaySeconds += Mathf.Min(Time.unscaledDeltaTime, .1f);
 #if UNITY_VISIONOS && !UNITY_EDITOR
             // Pause/countdown/completion: drop the offset at once (no motion is rewarded then).
-            if (nowPaused && !paused) { RC_ReachAmpReset(); lastHeld = -1; }
+            if (nowPaused && !paused) { RC_ReachAmpReset(); lastHeld = false; }
             UpdateTwoHandLimit(nowPaused);
             if (!nowPaused)
             {
                 // Grabbed (with the amplified contact): freeze the offset. Released: let it fade.
-                var grips = run.Summit != null ? run.Summit.Grips : run.Motor?.Grips;
-                int held = grips != null ? grips.Held(PareticHand) : -1;
-                if (held >= 0 && lastHeld < 0) RC_ReachAmpSetHolding(1);
-                else if (held < 0 && lastHeld >= 0) RC_ReachAmpSetHolding(0);
+                bool held = PareticHolds();
+                if (held && !lastHeld) RC_ReachAmpSetHolding(1);
+                else if (!held && lastHeld) RC_ReachAmpSetHolding(0);
                 lastHeld = held;
                 if (Time.unscaledTime >= nextHoldSync)
                 {
@@ -281,6 +284,21 @@ namespace SuperVision.ReachAmplification
         }
         // Paretic contact without the amplification offset, in the run's game frame.
         Vector3 RealPareticContact() => run.LatestHand(PareticHand).contact - run.transform.InverseTransformVector(WorldOffset);
+
+        // Each grip has its own provider: ordinary holds (Motor), the long holds (tutorial jump hold,
+        // summit edge) and a cross hold's two-hand action. The offset must stay frozen while ANY of
+        // them holds the paretic glove. Watching only the ordinary holds left the glove unfrozen on
+        // a long hold, so it slid and jumped while the hands pulled or charged a jump (#280).
+        bool PareticHolds()
+        {
+            int hand = PareticHand;
+            if (run.Summit != null) return run.Summit.Grips.Held(hand) >= 0;
+            if (run.Motor != null && run.Motor.Grips.Held(hand) >= 0) return true;
+            if (run.Motor != null && run.InTutorial && run.Tutorial.Grips.Held(hand) >= 0) return true;
+            if (run.AvailableSummit != null && run.AvailableSummit.Grips.Held(hand) >= 0) return true;
+            return run.TryGetComponent<CrossHoldJumps>(out var cross) && cross.ActiveAction != null &&
+                cross.ActiveAction.Grips.Held(hand) >= 0;
+        }
 #if UNITY_VISIONOS && !UNITY_EDITOR
         void UpdateTwoHandLimit(bool nowPaused)
         {
@@ -291,24 +309,31 @@ namespace SuperVision.ReachAmplification
                 int healthy = 1 - PareticHand;
                 var unaffected = run.LatestHand(healthy); var paretic = run.LatestHand(PareticHand);
                 Vector3 a = bar.Point(0), b = bar.Point(1);
-                bool unaffectedHolds = bar.Grips.Held(healthy) >= 0;
+                bool unaffectedHolds = bar.Grips.Held(healthy) >= 0, pareticHolds = bar.Grips.Held(PareticHand) >= 0;
                 float unaffectedDistance = unaffected.tracked ? SegmentDistance(unaffected.contact, a, b, out _) : float.PositiveInfinity;
-                bool near = unaffectedHolds || bar.Grips.Held(PareticHand) >= 0 || unaffectedDistance <= TwoHandRange ||
-                    (paretic.tracked && SegmentDistance(RealPareticContact(), a, b, out _) <= TwoHandRange);
-                if (!near) bar = null;
-                // Level the gloves only once the unaffected hand is itself at the bar. While it is
-                // still low (holding a lower hold, or the paretic hand goes first) its height would
-                // cap the paretic glove far below the bar and the glove could not come up.
-                else if ((unaffectedHolds || unaffectedDistance <= TwoHandLevelRange) && unaffected.tracked && unaffected.measurementPalmKnown)
+                float pareticDistance = paretic.tracked ? SegmentDistance(RealPareticContact(), a, b, out _) : float.PositiveInfinity;
+                bool near = unaffectedHolds || pareticHolds || unaffectedDistance <= TwoHandRange || pareticDistance <= TwoHandRange;
+                // Level the gloves once the unaffected hand is itself at the bar. While it is still
+                // low on a lower hold its height would cap the paretic glove far below the bar, so the
+                // paretic hand may go first, amplified as usual.
+                bool unaffectedAtBar = unaffectedHolds || unaffectedDistance <= TwoHandLevelRange;
+                // Both hands off the ordinary holds with the unaffected hand coming up to the bar: they
+                // are reaching for it together. Waiting for the unaffected hand to arrive let the
+                // amplified paretic glove race ahead of it to the bar (#280).
+                var ordinary = run.Summit == null ? run.Motor?.Grips : null;
+                bool together = ordinary != null && ordinary.Held(healthy) < 0 && ordinary.Held(PareticHand) < 0 &&
+                    unaffectedDistance <= TwoHandTogetherRange;
+                if ((unaffectedAtBar || together) && unaffected.tracked && unaffected.measurementPalmKnown)
                 {
-                    // The paretic hand has come up to the bar too: show it at the unaffected hand's
-                    // height so both reach the hold level. Otherwise only keep it from passing it.
-                    bool pareticAtBar = bar.Grips.Held(PareticHand) >= 0 ||
-                        (paretic.tracked && SegmentDistance(RealPareticContact(), a, b, out _) <= TwoHandRange);
-                    level = pareticAtBar ? 2 : 1;
+                    // Both hands at the bar: show the paretic glove at the unaffected hand's height so
+                    // both reach the hold level. Otherwise only keep it from passing the unaffected hand.
+                    bool pareticAtBar = pareticHolds || pareticDistance <= TwoHandRange;
+                    level = unaffectedAtBar && pareticAtBar ? 2 : 1;
                     // Same palm definition as the paretic input: wrist–middle knuckle midpoint.
                     limit = ToMeasurement(run.transform.TransformPoint(unaffected.measurementPalm)).y;
                 }
+                // The bar becomes the paretic target only when a hand is close to it.
+                if (!near) bar = null;
             }
             RC_ReachAmpSetVerticalLimit(limit, level);
             if (bar != TwoHandBar) { TwoHandBar = bar; nextHoldSync = 0; }

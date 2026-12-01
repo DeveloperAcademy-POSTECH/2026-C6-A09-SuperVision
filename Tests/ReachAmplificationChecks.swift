@@ -402,6 +402,64 @@ struct ReachAmplificationChecks {
                 check(simd_length(back.last!.offset) < 0.005, "two-hand lift off: the glove returns to the real hand")
             }
 
+            // Both hands extended for a long hold (#280): the unaffected palm rises with the paretic
+            // one and its height is sent every frame. Without the limit the amplified glove leads it;
+            // with it the glove never passes the unaffected palm and never jumps.
+            do {
+                let unaffectedTop = goal.y - 0.03
+                func unaffectedY(_ u: Float) -> Float { palm.y + (unaffectedTop - palm.y) * u * u * (3 - 2 * u) }
+                func bothHands(limited: Bool) -> (outputs: [ReachBoundaryAmplifier.Output], ceilings: [Float]) {
+                    var amp = ReachBoundaryAmplifier(model: uniform)
+                    amp.setHolds(wall)
+                    var t = 0.0
+                    var outputs = rest(&amp, at: palm, start: &t, seconds: 0.5)
+                    var ceilings = [Float](repeating: palm.y, count: outputs.count)
+                    letGo(&amp)
+                    for i in 1...90 {
+                        let u = Float(i) / 90, s = u * u * (3 - 2 * u)
+                        if limited { amp.setTwoHandHeight(unaffectedY(u), matches: false) }
+                        t += 1.0 / 90
+                        outputs.append(amp.update(hand: palm + (goal - palm) * s, time: t))
+                        ceilings.append(unaffectedY(u))
+                    }
+                    return (outputs, ceilings)
+                }
+                let free = bothHands(limited: false)
+                let lead = zip(free.outputs, free.ceilings).map { $0.virtualHand.y - $1 }.max()!
+                check(lead > 0.03, "both hands extended, no limit: the paretic glove leads the unaffected palm (\(lead * 100) cm)")
+                let together = bothHands(limited: true)
+                check(together.outputs.contains { $0.phase == .reaching }, "both hands extended: the paretic reach still departs")
+                check(zip(together.outputs, together.ceilings).allSatisfy { $0.virtualHand.y <= max($0.realHand.y, $1) + 1e-4 },
+                      "both hands extended: the paretic glove never passes the unaffected palm")
+                checkContinuity(together.outputs, rate: 0.8, "both hands extended")
+            }
+
+            // Removing the two-hand limit while the glove fades never moves the glove by itself (#280).
+            do {
+                var fade = ReachBoundaryAmplifier(model: uniform)
+                fade.setHolds(wall)
+                time = 0
+                _ = rest(&fade, at: palm, start: &time, seconds: 0.5)
+                letGo(&fade)
+                let reached = move(&fade, from: palm, to: goal, start: &time, seconds: 1.0)
+                fade.beginHold(); fade.endHold()
+                let lifted = reached.last!.offset.y
+                check(lifted > 0.03, "limit removal setup: the glove lets go with an upward offset")
+                fade.setTwoHandHeight(goal.y - 0.2, matches: false)
+                let side = goal + SIMD3<Float>(lifted, 0, 0)
+                var path = move(&fade, from: goal, to: side, start: &time, seconds: 0.5)
+                path += rest(&fade, at: side, start: &time, seconds: 0.2)
+                fade.setTwoHandHeight(nil, matches: false)
+                let after = rest(&fade, at: side, start: &time, seconds: 0.2)
+                check(simd_distance(after.first!.virtualHand, path.last!.virtualHand) < 1e-3,
+                      "limit removed while still: no jump (\(simd_distance(after.first!.virtualHand, path.last!.virtualHand) * 100) cm)")
+                // Back toward the body: closer to no hold, so no new reach starts while it fades.
+                path += after + move(&fade, from: side, to: side + SIMD3<Float>(0, 0, 0.2), start: &time, seconds: 1.0)
+                check(path.allSatisfy { $0.phase != .reaching }, "limit removal: no new reach during the check")
+                checkContinuity(path, rate: 1.0, "limit removed during the fade")
+                check(simd_length(path.last!.offset) < 0.005, "limit removed: the glove returns to the real hand")
+            }
+
             // Pulling the hand back toward the body comes closer to no hold: no reach.
             var back = ReachBoundaryAmplifier(model: uniform)
             back.setHolds(wall)

@@ -239,7 +239,7 @@ import ReachGuidanceNative
       result.sweepComparison = ReachSweepComparison(guideRevision: comparison.guideRevision,
                                                     left: .init(upwardsMeters: leftUp, outwardsMeters: leftOut),
                                                     right: .init(upwardsMeters: rightUp, outwardsMeters: rightOut))
-      result.affectedSide = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
+      result.affectedSide = result.automaticAffectedHand.map(ReachAffectedSide.init)
       return result
     }
     func loadGameBoundary(_ result: ReachWorkspaceResult) throws -> Int32 {
@@ -254,10 +254,21 @@ import ReachGuidanceNative
           "an exact seven-centimeter upward deficit by itself installs the left boundary")
     check(try loadGameBoundary(withReach(0.78, 0.45, 0.80, 0.40)) == 1,
           "an exact five-centimeter outward deficit by itself installs the right boundary")
-    check(try loadGameBoundary(withReach(0.75, 0.45, 0.82, 0.40)) == -1,
-          "conflicting qualifying directions clear the previous model")
-    check(try loadGameBoundary(withReach(0.75, 0.40, 0.819, 0.449)) == -1,
-          "differences below both cutoffs leave the game at one-to-one tracking")
+    // #280: the side is always chosen automatically; small or conflicting differences no longer
+    // leave the game without an amplified arm.
+    check(try loadGameBoundary(withReach(0.72, 0.45, 0.82, 0.40)) == 0,
+          "conflicting qualifying directions pick the arm with the larger scaled deficit (left)")
+    check(try loadGameBoundary(withReach(0.82, 0.40, 0.72, 0.45)) == 1,
+          "conflicting qualifying directions pick the arm with the larger scaled deficit (right)")
+    check(try loadGameBoundary(withReach(0.75, 0.40, 0.819, 0.449)) == 0,
+          "differences below both cutoffs still pick the shorter arm (left)")
+    check(try loadGameBoundary(withReach(0.80, 0.43, 0.78, 0.42)) == 1,
+          "differences below both cutoffs still pick the shorter arm (right)")
+    let tied = withReach(0.80, 0.42, 0.80, 0.42)
+    check(tied.sweepComparison?.assumedAffectedHand == nil && tied.automaticAffectedHand == .left &&
+          ReachSweepComparison.shorterBoundaryHand(left: tied.arm(.left)!.boundaryModel!, right: tied.arm(.right)!.boundaryModel!) == .left,
+          "an exact sweep tie falls back to the boundary models (the narrower left sweep)")
+    check(try loadGameBoundary(tied) == 0, "a sweep tie still installs the boundary of the arm the models choose")
     var missingBoundary = saved
     missingBoundary.arms[missingBoundary.arms.firstIndex(where: { $0.hand == .left })!].boundaryModel = nil
     let installedWithoutCandidateBoundary = try loadGameBoundary(missingBoundary)
@@ -267,15 +278,29 @@ import ReachGuidanceNative
     oldSnapshot.sweepComparison = ReachSweepComparison(guideRevision: "bilateral-continuous-outward-5deg-v1",
                                                        left: comparison.left, right: comparison.right)
     let previousGeometry = try ReachWorkspaceIO.decodeResult(ReachWorkspaceIO.encoder().encode(oldSnapshot))
-    check(previousGeometry.gameSelection()?.amplification == nil,
-          "saved comparisons from the taller guide still load for placement")
+    check(previousGeometry.sweepComparison?.assumedAffectedHand == nil && previousGeometry.automaticAffectedHand == .left &&
+          previousGeometry.gameSelection()?.amplification?.hand == "left",
+          "saved comparisons from the taller guide fall back to the boundary models")
     oldSnapshot.sweepComparison = nil
-    check(oldSnapshot.gameSelection()?.amplification == nil, "bilateral data without the comparison cannot activate amplification")
+    check(oldSnapshot.automaticAffectedHand == .left && oldSnapshot.gameSelection()?.amplification?.hand == "left",
+          "bilateral data without the comparison chooses the side from the boundary models")
+    var fewShared = oldSnapshot
+    for index in fewShared.arms.indices {
+      guard var model = fewShared.arms[index].boundaryModel else { continue }
+      // Keep only upward bins on the left and only downward bins on the right: no shared direction.
+      model.bins = model.bins.filter { fewShared.arms[index].hand == .left ? $0.elevationIndex > 0 : $0.elevationIndex < 0 }
+      fewShared.arms[index].boundaryModel = model
+    }
+    check(fewShared.automaticAffectedHand == nil && fewShared.gameSelection()?.amplification == nil,
+          "without a comparison or shared boundary directions no arm is amplified")
     let playable = try await store.playableMeasurements()
     check(playable.count == 1 && playable[0].isBilateral, "bilateral result is available to the saved game flow")
-    for (scale, expectedSide) in [(Float(0.60), ReachAffectedSide.right as ReachAffectedSide?), (0.83, nil)] {
+    // #280: a clear deficit picks its arm; nearly equal sweeps still pick one automatically;
+    // only a result that cannot be compared (here a synthetic one) stores JSON null.
+    for (scale, clearSide, synthetic) in [(Float(0.60), ReachAffectedSide.right as ReachAffectedSide?, false), (0.83, nil, false), (0.83, nil, true)] {
       var input = raw
       input.attemptID = UUID().uuidString
+      input.isSynthetic = synthetic
       let rightIndex = input.arms.firstIndex { $0.hand == .right }!
       for row in input.arms[rightIndex].observations.indices {
         guard var position = input.arms[rightIndex].observations[row].position,
@@ -285,6 +310,8 @@ import ReachGuidanceNative
         input.arms[rightIndex].observations[row].position = position
       }
       let receipt = try await store.save(input, mode: .final)
+      let expectedSide = synthetic ? nil : clearSide ?? receipt.result?.affectedSide
+      check(synthetic || expectedSide != nil, "a completed bilateral measurement always gets an automatic side")
       let attempt = database.appendingPathComponent(input.attemptID)
       let folder = attempt.appendingPathComponent(receipt.revision)
       let rawFile = folder.appendingPathComponent("raw.json")

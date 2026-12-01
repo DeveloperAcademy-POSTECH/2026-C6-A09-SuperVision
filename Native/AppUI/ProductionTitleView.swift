@@ -239,16 +239,11 @@ struct ProductionTitleView: View {
 
     private var permissionRequiredSurface: some View {
         VStack(spacing: 40) {
-            VStack(spacing: 12) {
-                Text(DynoLanguage.localized("시작하기 전에 권한을 허용해 주세요"))
-                    .font(.title.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Text(DynoLanguage.localized("손의 움직임과 주변 공간을 인식하려면\n손 추적과 주변 환경 접근 권한이 필요해요."))
-                    .font(.title)
-                    .foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(DynoLanguage.localized("시작하려면 손 추적과 주변 환경 접근 권한이 필요해요."))
+                .font(.title.bold())
+                .accessibilityAddTraits(.isHeader)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
             TitleDioramaView()
                 .frame(width: DYNOAppCapabilities.isAppStore ? 350 : 250,

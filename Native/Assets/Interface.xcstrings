@@ -4217,23 +4217,6 @@
         }
       }
     },
-    "손의 움직임과 주변 공간을 인식하려면\n손 추적과 주변 환경 접근 권한이 필요해요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "손의 움직임과 주변 공간을 인식하려면\n손 추적과 주변 환경 접근 권한이 필요해요."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "To recognize your hand movements and surroundings,\nallow Hand Tracking and World Sensing."
-          }
-        }
-      }
-    },
     "손의 원본 관측 갱신을 기다리고 있어요": {
       "extractionState": "manual",
       "localizations": {
@@ -4540,19 +4523,19 @@
         }
       }
     },
-    "시작하기 전에 권한을 허용해 주세요": {
+    "시작하려면 손 추적과 주변 환경 접근 권한이 필요해요.": {
       "extractionState": "manual",
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시작하기 전에 권한을 허용해 주세요"
+            "value": "시작하려면 손 추적과 주변 환경 접근 권한이 필요해요."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow access before you begin"
+            "value": "Hand Tracking and World Sensing access is required to get started."
           }
         }
       }

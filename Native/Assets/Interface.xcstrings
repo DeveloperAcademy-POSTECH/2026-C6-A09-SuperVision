@@ -4535,7 +4535,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand Tracking and World Sensing access is required to get started."
+            "value": "Hand Tracking and World Sensing\naccess is required to get started."
           }
         }
       }

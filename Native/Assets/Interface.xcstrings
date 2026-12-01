@@ -307,6 +307,23 @@
         }
       }
     },
+    "%1$@초 뒤 측정 시작": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@초 뒤 측정 시작"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurement starts in %1$@ s"
+          }
+        }
+      }
+    },
     "%1$@초 후 동작을 시작해요": {
       "extractionState": "manual",
       "localizations": {
@@ -660,6 +677,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select a range-of-motion record."
+          }
+        }
+      }
+    },
+    "가운데 아래에서 시작해 팔을 앞으로 들어 올리고, 측정하는 팔 쪽으로 원을 그리며 돌아오세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가운데 아래에서 시작해 팔을 앞으로 들어 올리고, 측정하는 팔 쪽으로 원을 그리며 돌아오세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start low in the center. Raise your arm forward, then sweep out to the side of the arm being measured and return to the start."
           }
         }
       }
@@ -1599,6 +1633,23 @@
         }
       }
     },
+    "공을 따라 무리하지 않는 범위에서\n손을 움직여 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공을 따라 무리하지 않는 범위에서\n손을 움직여 주세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow the ball with your hand as far as is comfortable."
+          }
+        }
+      }
+    },
     "공을 따라 무지개를 그리듯 손을 움직여 주세요.": {
       "extractionState": "manual",
       "localizations": {
@@ -1714,6 +1765,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Follow the ball to measure how far your left arm can reach."
+          }
+        }
+      }
+    },
+    "공을 향해 오른손을 뻗으세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공을 향해 오른손을 뻗으세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reach toward the ball with your right hand."
+          }
+        }
+      }
+    },
+    "공을 향해 왼손을 뻗으세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공을 향해 왼손을 뻗으세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reach toward the ball with your left hand."
           }
         }
       }
@@ -2394,6 +2479,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close"
+          }
+        }
+      }
+    },
+    "대기": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting"
           }
         }
       }
@@ -4727,6 +4829,125 @@
         }
       }
     },
+    "양 팔을 앞으로 뻗어주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양 팔을 앞으로 뻗어주세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reach both arms forward."
+          }
+        }
+      }
+    },
+    "양손": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양손"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both hands"
+          }
+        }
+      }
+    },
+    "양손이 움직인 자리": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양손이 움직인 자리"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where both hands moved"
+          }
+        }
+      }
+    },
+    "양팔 인식 상태": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양팔 인식 상태"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arm tracking status"
+          }
+        }
+      }
+    },
+    "양팔 인식 완료": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양팔 인식 완료"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both arms detected"
+          }
+        }
+      }
+    },
+    "양팔 측정이 완료됐어요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양팔 측정이 완료됐어요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurement complete for both arms"
+          }
+        }
+      }
+    },
+    "양팔을 앞으로 뻗어주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양팔을 앞으로 뻗어주세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reach both arms forward."
+          }
+        }
+      }
+    },
     "어느 손이든 시계를 보듯 손목을 바라보면,\n남은 시간을 확인할 수 있어요.": {
       "extractionState": "manual",
       "localizations": {
@@ -4880,6 +5101,40 @@
         }
       }
     },
+    "오른손을 다시 보여주세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오른손을 다시 보여주세요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring your right hand back into view"
+          }
+        }
+      }
+    },
+    "오른손이 올라간 높이": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오른손이 올라간 높이"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right hand reach height"
+          }
+        }
+      }
+    },
     "완등 보너스": {
       "extractionState": "manual",
       "localizations": {
@@ -4982,6 +5237,23 @@
         }
       }
     },
+    "완료된 측정 결과를 확인할 수 없어요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료된 측정 결과를 확인할 수 없어요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The completed measurement could not be verified."
+          }
+        }
+      }
+    },
     "완료한 동작까지 저장됐어요": {
       "extractionState": "manual",
       "localizations": {
@@ -5046,6 +5318,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Left hand"
+          }
+        }
+      }
+    },
+    "왼손: %1$@, 오른손: %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼손: %1$@, 오른손: %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left hand: %1$@, right hand: %2$@"
+          }
+        }
+      }
+    },
+    "왼손을 다시 보여주세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼손을 다시 보여주세요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring your left hand back into view"
+          }
+        }
+      }
+    },
+    "왼손이 올라간 높이": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼손이 올라간 높이"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left hand reach height"
+          }
+        }
+      }
+    },
+    "왼팔 측정 완료": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼팔 측정 완료"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left arm measurement complete"
+          }
+        }
+      }
+    },
+    "왼팔 측정 완료 · 오른팔을 준비하세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왼팔 측정 완료 · 오른팔을 준비하세요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left arm complete · Get your right arm ready"
           }
         }
       }
@@ -5662,6 +6019,23 @@
         }
       }
     },
+    "인식됨": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인식됨"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected"
+          }
+        }
+      }
+    },
     "일부 결과 · 조회 전용": {
       "extractionState": "manual",
       "localizations": {
@@ -6032,6 +6406,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trace an arc in front of you from low to high."
+          }
+        }
+      }
+    },
+    "정확한 측정을 위해\n한 번 더 진행하겠습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정확한 측정을 위해\n한 번 더 진행하겠습니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let’s measure this arm again to get an accurate result."
           }
         }
       }
@@ -7022,6 +7413,23 @@
         }
       }
     },
+    "측정 완료": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정 완료"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurement complete"
+          }
+        }
+      }
+    },
     "측정 준비 상태를 확인하고 있어요": {
       "extractionState": "manual",
       "localizations": {
@@ -7069,6 +7477,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Measurement recorded · Saving…"
+          }
+        }
+      }
+    },
+    "측정을 마쳤습니다. 팔의 가동범위를 확인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정을 마쳤습니다. 팔의 가동범위를 확인해 주세요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurement complete. You can now review your arm movement range."
           }
         }
       }
@@ -7141,6 +7566,23 @@
         }
       }
     },
+    "측정하는 손을 다시 보여주세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정하는 손을 다시 보여주세요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring the hand being measured back into view"
+          }
+        }
+      }
+    },
     "측정하는 팔 쪽 옆의 편한 높이에서 시작해요. 반대쪽까지 꼭 도달할 필요는 없어요.": {
       "extractionState": "manual",
       "localizations": {
@@ -7171,6 +7613,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go to Measurement"
+          }
+        }
+      }
+    },
+    "측정한 손이 움직인 자리": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정한 손이 움직인 자리"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where the measured hand moved"
           }
         }
       }
@@ -7906,6 +8365,23 @@
         }
       }
     },
+    "한쪽 공간 연속 측정": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한쪽 공간 연속 측정"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Single-arm continuous sweep"
+          }
+        }
+      }
+    },
     "현재 공간에 기준 좌표계를 다시 등록해야 합니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -7974,6 +8450,23 @@
         }
       }
     },
+    "현재 팔을 다시 측정해요": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 팔을 다시 측정해요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring this arm again"
+          }
+        }
+      }
+    },
     "홀드 성공": {
       "extractionState": "manual",
       "localizations": {
@@ -7987,6 +8480,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Holds Reached"
+          }
+        }
+      }
+    },
+    "홀드를 배치하기 위해\n팔을 뻗을 수 있는 범위를 측정하겠습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홀드를 배치하기 위해\n팔을 뻗을 수 있는 범위를 측정하겠습니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We’ll measure how far you can reach to place the climbing holds."
           }
         }
       }

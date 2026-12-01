@@ -3,8 +3,6 @@ import UnityFramework
 import QuartzCore
 
 struct ContentView: View {
-    // The Unity host waits for its display acknowledgement; standalone QA owns its own window.
-    var waitsForUnityPresentation = false
     var onReturnToTitle: (() -> Void)? = nil
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
@@ -13,27 +11,35 @@ struct ContentView: View {
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @State private var review = ReachPathReview.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var introductionSecondsRemaining = 5
+    @State private var startedEntryID: UUID?
+    @State private var purposeCountdownEntryID: UUID?
+    @State private var purposeCountdown = ReachIntroductionCountdown()
     @State private var openingGame = false
     @State private var gameLaunchProgress: String?
     @State private var gameLaunchError: String?
-    private let recognizedColor = Color(red: 244/255, green: 1, blue: 217/255)
-    @State private var showsTrackingDetails = false
 
-    // Capture both hands before showing the affected-side selection.
+    private var showsMeasurementPurpose: Bool {
+        (session.phase == .welcome || session.phase == .setup) && startedEntryID != measurement.entryRequestID
+    }
+
+    private var showsBilateralCheck: Bool {
+        measurement.protocolStage == .recognitionComplete && measurement.bilateralReachCaptured
+    }
+
     private var showsOnboarding: Bool {
         session.phase == .welcome || session.phase == .setup ||
         (measurement.protocolStage != .affected && session.active)
     }
 
-    private var showsAffectedIntroduction: Bool {
-        measurement.protocolStage == .affected && session.active && session.routeIndex == 0 &&
-        (!session.spatialGuidanceRequested || (waitsForUnityPresentation && !session.mainWindowHidden))
+    private var showsSpatialGuidance: Bool {
+        session.active && session.spatialGuidanceRequested
     }
 
     private var showsAffectedResult: Bool {
-        session.phase == .completed && measurement.record?.measurementProtocol == .affectedThreePlaneV1 &&
-            (session.report?.completed == true || measurement.result?.workflowStatus == "completed")
+        guard session.phase == .completed, let record = measurement.record,
+              record.measurementProtocol?.isMeasuredGameProtocol == true else { return false }
+        if record.measurementProtocol == .bilateralContinuousV1 { return record.requiredArmsCompleted }
+        return session.report?.completed == true || measurement.result?.workflowStatus == "completed"
     }
 
     var body: some View {
@@ -42,19 +48,20 @@ struct ContentView: View {
                 results
             } else if showsOnboarding {
                 Group {
-                    if measurement.protocolStage == .choosingAffectedSide {
-                        affectedSideSelection
+                    if showsMeasurementPurpose {
+                        measurementPurpose
+                            .frame(width: 750, height: 660)
+                            .id(measurement.entryRequestID)
                     } else if measurement.protocolStage != .affected && session.active {
-                        bothHandsRecognition
+                        bothHandsRecognition.frame(width: 750, height: 660)
                     } else {
-                        setup
+                        setup.frame(width: 750, height: 660)
                     }
                 }
-                .frame(width: 830, height: 720)
-            } else if showsAffectedIntroduction {
-                affectedIntroduction.frame(width: 820, height: 720)
+            } else if showsSpatialGuidance {
+                Color.clear.frame(width: 750, height: 660)
             } else if session.active {
-                movementWindow(size: CGSize(width: 500, height: 250))
+                movementWindow
                     .frame(width: 500, height: 250)
             } else {
                 measurementWindow
@@ -68,159 +75,148 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .background(Color.clear)
         .glassBackgroundEffect()
-        .opacity(session.active && (waitsForUnityPresentation ? session.mainWindowHidden : session.spatialGuidanceRequested) ? 0 : 1)
+        .opacity(showsSpatialGuidance ? 0 : 1)
+        .allowsHitTesting(!showsSpatialGuidance)
+        .accessibilityHidden(showsSpatialGuidance)
         .task(id: measurement.entryRequestID) {
             #if DEBUG
             // Explicit opt-in for repeatable simulator QA; never enabled by default.
             if ProcessInfo.processInfo.arguments.contains("--demo"), session.phase == .welcome {
                 try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
                 await start(demo: true)
             }
             #endif
-            if session.phase == .welcome || session.phase == .setup {
-                await start(demo: false)
-            }
         }
     }
 
     private var measurementWindow: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                if showsMovementMedia {
-                    movementWindow(size: geometry.size)
-                } else {
-                    VStack(spacing: 24) {
-                        if session.isDemo {
-                            Text(DynoLanguage.localized("시뮬레이션 · 실제 환자 측정이 아닙니다")).font(.caption).foregroundStyle(ReachTheme.amber)
-                        }
-                        switch session.phase {
-                        case .welcome, .setup: setup
-                        case .completed:
-                            if measurement.record?.measurementProtocol == .unaffectedForwardKinematicsV1 { unaffectedSummary } else { results }
-                        case .failed: failure
-                        default: liveControls(mediaHeight: min(330, max(190, geometry.size.height * 0.43)))
-                        }
-                    }
-                    .padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 20)
-                    .frame(maxWidth: 820).frame(maxWidth: .infinity)
+        ScrollView {
+            VStack(spacing: 24) {
+                if session.isDemo {
+                    Text(DynoLanguage.localized("시뮬레이션 · 실제 환자 측정이 아닙니다")).font(.caption).foregroundStyle(ReachTheme.amber)
+                }
+                switch session.phase {
+                case .welcome, .setup: setup
+                case .completed:
+                    if measurement.record?.measurementProtocol == .unaffectedForwardKinematicsV1 { unaffectedSummary } else { results }
+                case .failed: failure
+                default: EmptyView()
+                }
+            }
+            .padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 20)
+            .frame(maxWidth: 820).frame(maxWidth: .infinity)
+        }
+    }
+
+    private var measurementPurpose: some View {
+        VStack(spacing: 0) {
+            Text(DynoLanguage.localized("홀드를 배치하기 위해\n팔을 뻗을 수 있는 범위를 측정하겠습니다."))
+                .font(.system(size: 28, weight: .bold))
+                .multilineTextAlignment(.center)
+                .frame(height: 82)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Image("ReachMeasurementPurpose")
+                .resizable().scaledToFit().frame(width: 400, height: 342.119)
+                .accessibilityHidden(true)
+            Spacer()
+            HStack(spacing: 8) {
+                ProgressView().accessibilityHidden(true)
+                Text(DynoLanguage.formatted("%1$@초 뒤 측정 시작", String(purposeCountdown.secondsRemaining)))
+            }
+            .font(.body)
+            .accessibilityIdentifier("reach.measurement-countdown")
+        }
+        .padding(.horizontal, 40).padding(.vertical, 36)
+        .accessibilityIdentifier("reach.measurement-purpose")
+        .task(id: scenePhase) {
+            let entryID = measurement.entryRequestID
+            if purposeCountdownEntryID != entryID {
+                purposeCountdownEntryID = entryID
+                purposeCountdown = ReachIntroductionCountdown()
+            }
+            guard scenePhase == .active else { return }
+            let clock = ContinuousClock()
+            var previous = clock.now
+            while !Task.isCancelled && showsMeasurementPurpose && measurement.entryRequestID == entryID {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard !Task.isCancelled, showsMeasurementPurpose, measurement.entryRequestID == entryID else { return }
+                let now = clock.now
+                let duration = (now - previous).components
+                previous = now
+                let seconds = Double(duration.seconds) + Double(duration.attoseconds) / 1e18
+                if purposeCountdown.advance(seconds: seconds, active: true, ready: true) {
+                    // Changing the entry view cancels its countdown task.
+                    Task { await start(demo: false) }
+                    return
                 }
             }
         }
     }
 
     private var bothHandsRecognition: some View {
-        VStack(spacing: 0) {
-            if measurement.protocolStage == .recognitionComplete {
-                Spacer()
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 29))
-                Text(DynoLanguage.localized("인식 완료")).font(.system(size: 34, weight: .bold)).padding(.top, 20)
-                Spacer()
+        Group {
+            if showsBilateralCheck {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 50))
+                    .foregroundStyle(Color("ReachGuideLime"))
+                    .accessibilityLabel(DynoLanguage.localized("양팔 인식 완료"))
+                    .accessibilityIdentifier("reach.both-hands-complete")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task(id: scenePhase) {
+                        guard scenePhase == .active, let id = measurement.record?.attemptID else { return }
+                        ReachRecognitionSound.shared.playOnce(id: id)
+                        do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                        guard !Task.isCancelled, scenePhase == .active, showsBilateralCheck, measurement.record?.attemptID == id else { return }
+                        measurement.startContinuousMeasurement()
+                    }
+            } else if measurement.protocolStage == .recognitionComplete {
+                if case .failed = measurement.storageState {
+                    storageStatus
+                }
             } else {
-                Text(DynoLanguage.localized("앉아서 양팔을 앞으로 뻗어주세요."))
-                    .font(.system(size: 34, weight: .bold))
-                    .multilineTextAlignment(.center).frame(height: 96)
-                HStack(spacing: 96) {
-                    recognitionHand(.left, asset: "ReachRecognizeLeft")
-                    recognitionHand(.right, asset: "ReachRecognizeRight")
-                }.padding(.top, 100)
-                Spacer(minLength: 0)
+                VStack(spacing: 0) {
+                    Text(DynoLanguage.localized("양 팔을 앞으로 뻗어주세요."))
+                        .font(.system(size: 24, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .frame(height: 82)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    recognitionHands
+                    Spacer()
+                }
+                .padding(.horizontal, 40).padding(.vertical, 36)
             }
         }
-        .padding(.horizontal, 30).padding(.top, 40).padding(.bottom, 30)
         .accessibilityIdentifier("reach.both-hands")
-        .task(id: measurement.protocolStage) {
-            guard measurement.protocolStage == .recognitionComplete else { return }
-            try? await Task.sleep(for: .milliseconds(650))
-            guard !Task.isCancelled, measurement.protocolStage == .recognitionComplete else { return }
-            if let id = measurement.forwardReach?.id, !ReachRecognitionSound.shared.playOnce(id: id) {
-                try? await Task.sleep(for: .milliseconds(150))
-                if !Task.isCancelled && measurement.protocolStage == .recognitionComplete {
-                    ReachRecognitionSound.shared.playOnce(id: id)
-                }
-            }
-        }
     }
 
-    private func recognitionHand(_ hand: AffectedHand, asset: String) -> some View {
-        Image(measurement.protocolStage == .recognitionComplete || measurement.handIsValid(hand) ? asset + "Active" : asset).resizable().scaledToFit().frame(width: 250, height: 290)
-            .scaleEffect(x: hand == .right ? -1 : 1, y: 1)
-            .accessibilityLabel("\(hand.title), \(measurement.handIsValid(hand) ? DynoLanguage.localized("measurement.hand.detected") : DynoLanguage.localized("인식 대기"))")
-            .accessibilityIdentifier("reach.hand-" + hand.rawValue)
-    }
-
-    private var affectedSideSelection: some View {
-        VStack(spacing: 0) {
-            Text(DynoLanguage.localized("마비측을 선택해주세요."))
-                .font(.system(size: 28, weight: .bold))
-                .multilineTextAlignment(.center).frame(height: 82)
-            Spacer(minLength: 0)
-            HStack(spacing: 30) {
-                ForEach(AffectedHand.allCases) { hand in
-                    Button {
-                        measurement.selectedAffectedHand = hand
-                    } label: {
-                        VStack(spacing: 35.762) {
-                            VStack(spacing: 0) {
-                                HStack {
-                                    Spacer()
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 29)).foregroundStyle(recognizedColor)
-                                        .opacity(measurement.selectedAffectedHand == hand ? 1 : 0)
-                                }.frame(height: 29)
-                                Text(hand == .left ? DynoLanguage.localized("왼손") : DynoLanguage.localized("오른손"))
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(measurement.selectedAffectedHand == hand ? recognizedColor : .white.opacity(0.7)).frame(height: 29)
+    private var recognitionHands: some View {
+        let left = measurement.handIsValid(.left)
+        let right = measurement.handIsValid(.right)
+        return Image("ReachBilateralHandsWaiting")
+            .resizable().scaledToFit().frame(width: 518.333, height: 282.982)
+            .overlay {
+                if left || right {
+                    Image("ReachBilateralHandsActive").resizable().scaledToFit()
+                        .mask(alignment: left ? .leading : .trailing) {
+                            GeometryReader { geometry in
+                                Rectangle()
+                                    .frame(width: geometry.size.width * (left && right ? 1 : 0.5))
+                                    .frame(maxWidth: .infinity, alignment: left ? .leading : .trailing)
                             }
-                            Image(measurement.selectedAffectedHand == hand ? "ReachSelectHandActive" : "ReachSelectHand").resizable().scaledToFit()
-                                .frame(width: 190.080, height: 221.363)
-                                .offset(x: 6.77, y: -0.33)
-                                .frame(width: 238.411, height: 272.989)
-                                .scaleEffect(x: hand == .right ? -1 : 1, y: 1)
-                                .accessibilityHidden(true)
                         }
-                        .padding(20)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.roundedRectangle(radius: 28))
-                    .frame(width: 360, height: 410)
-                    .overlay {
-                        if measurement.selectedAffectedHand == hand {
-                            RoundedRectangle(cornerRadius: 28)
-                                .strokeBorder(recognizedColor, lineWidth: 2)
-                                .background(recognizedColor.opacity(0.1), in: .rect(cornerRadius: 28))
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .accessibilityLabel(hand == .left ? DynoLanguage.localized("왼손") : DynoLanguage.localized("오른손"))
-                    .accessibilityIdentifier("reach.select-" + hand.rawValue)
-                    .accessibilityAddTraits(measurement.selectedAffectedHand == hand ? [.isSelected] : [])
                 }
             }
-            Spacer(minLength: 0)
-            if let error = session.errorMessage {
-                Text(error).font(.callout).foregroundStyle(ReachTheme.amber)
-            }
-            if case .failed = measurement.storageState { storageStatus }
-            Button { measurement.confirmAffectedSelection() } label: {
-                Text(DynoLanguage.localized("확인")).font(.system(size: 24, weight: .bold))
-                    .frame(maxWidth: .infinity).frame(height: 72)
-                    .foregroundStyle(measurement.selectedAffectedHand == nil ? .white.opacity(0.35) : ReachTheme.ink)
-                    .background(.white.opacity(measurement.selectedAffectedHand == nil ? 0.04 : 0.12), in: .capsule)
-                    .contentShape(.capsule)
-            }
-                .buttonStyle(.plain).hoverEffect()
-                .disabled(measurement.selectedAffectedHand == nil || session.isOpening || measurement.hasUnsavedData)
-                .accessibilityIdentifier("reach.confirm-side")
-        }
-        .padding(40)
-        .accessibilityIdentifier("reach.affected-side")
+            .accessibilityLabel(DynoLanguage.localized("양팔 인식 상태"))
+            .accessibilityValue(DynoLanguage.formatted("왼손: %1$@, 오른손: %2$@",
+                DynoLanguage.localized(left ? "인식됨" : "대기"), DynoLanguage.localized(right ? "인식됨" : "대기")))
     }
 
     private var setup: some View {
         VStack(spacing: 24) {
-            Text(DynoLanguage.localized("마비측 팔을 앞으로 뻗어주세요.")).font(.system(size:28,weight:.bold))
+            Text(DynoLanguage.localized("양팔을 앞으로 뻗어주세요.")).font(.system(size:28,weight:.bold))
             if measurement.hasUnsavedData {
                 if measurement.canRetrySave {
                     Text(measurement.storageMessage).font(.callout)
@@ -241,142 +237,36 @@ struct ContentView: View {
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 
-    private var needsHandRecovery: Bool {
-        !session.isUserPaused && session.showHandRecovery &&
-        [.checking, .calibrating, .spaceChecking, .movementPreview, .measuring].contains(session.phase)
-    }
-    private var actionTitle: String {
-        if session.isUserPaused { return DynoLanguage.localized("잠시 쉬어도 괜찮아요") }
-        if needsHandRecovery { return DynoLanguage.localized("손을 다시 확인하고 있어요") }
-        switch session.phase {
-        case .positioning: return DynoLanguage.localized("편하게 앉아 정면을 봐주세요.")
-        case .checking: return DynoLanguage.formatted("%1$@을 측정하겠습니다.\n손을 몸 앞에 보여주세요.", DynoLanguage.isEnglish ? session.hand.title.lowercased() : session.hand.title)
-        case .spaceChecking: return DynoLanguage.localized("팔을 움직일 공간을 확인해요.")
-        case .calibrating: return DynoLanguage.localized("동작을 확인하고 출발점을 정해주세요.")
-        case .movementPreview: return session.preparationNeedsReturn ? DynoLanguage.localized("파란 출발 영역으로 돌아와주세요.") : DynoLanguage.formatted("%1$@초 후 측정을 시작해요.", "\(session.preparationRemaining)")
-        default: return session.currentRoute.title
-        }
-    }
-    private var actionInstruction: String {
-        if session.isUserPaused { return DynoLanguage.localized("‘계속하기’를 누르면 같은 동작을 이어갑니다.") }
-        if needsHandRecovery { return DynoLanguage.localized("손목을 가린 소매나 반대 손을 치워주세요. 다시 인식된 위치부터 기록합니다.") }
-        switch session.phase {
-        case .positioning: return DynoLanguage.localized("앞을 본 상태에서 ‘여기서 시작’을 눌러 기준을 고정해요.")
-        case .checking: return DynoLanguage.localized("손가락은 편하게 두고 손목이 보이도록 해주세요.")
-        case .spaceChecking: return DynoLanguage.localized("주변을 천천히 둘러보고 책상과 팔이 지날 공간을 확인해주세요.")
-        case .movementPreview: return session.preparationNeedsReturn ? DynoLanguage.localized("지금 위치가 더 편하면 출발점을 다시 정할 수 있어요.") : DynoLanguage.localized("손을 완전히 고정할 필요는 없어요. 준비가 더 필요하면 쉬어도 됩니다.")
-        default:
-            switch session.currentRoute {
-            case .horizontalSweep: return DynoLanguage.localized("몸 앞에서 좌우로 크게 움직인 뒤, 같은 길로 출발 영역에 돌아와주세요.")
-            case .frontalArc: return DynoLanguage.localized("위로 가능한 만큼 큰 호를 그린 뒤, 같은 길로 돌아와주세요.")
-            default: return DynoLanguage.localized("편한 낮은 위치에서 팔을 앞으로 올린 뒤 같은 출발 영역으로 내려주세요.")
-            }
-        }
-    }
-
-    private var showsMovementMedia: Bool {
-        [.calibrating, .movementPreview, .measuring].contains(session.phase)
-    }
-    private var movementInstruction: String {
-        if session.usesHeadFixedROM {
-            return session.phase == .measuring
-                ? ReachGuidanceCopy.displayMovement(session.currentRoute)
-                : ReachGuidanceCopy.displayPreparation
-        }
-        if session.usesBallGuidance {
-            return session.phase == .measuring ? DynoLanguage.localized("공을 눈으로 따라가세요.") : (session.routeIndex > 0 ? DynoLanguage.localized("한 번 더 공을 향해 팔을 뻗어주세요") : DynoLanguage.localized("공을 향해 팔을 뻗어주세요"))
-        }
-        switch session.currentRoute {
-        case .horizontalSweep: return DynoLanguage.localized("팔을 몸 앞에서 좌우로 크게 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요.")
-        case .frontalArc: return DynoLanguage.localized("팔을 위로 가능한 만큼 큰 호로 움직인 뒤,\n같은 길로 출발 영역에 돌아와주세요.")
-        default: return DynoLanguage.localized("편한 낮은 위치에서 팔을 앞으로 올린 뒤,\n같은 출발 영역으로 내려주세요.")
-        }
-    }
-    // Figma 690:1477. This replaces the detailed sensor/environment screen,
-    // while the underlying checks continue unchanged. Media readiness is deferred.
-    private var affectedIntroduction: some View {
-        VStack(spacing: 0) {
-            Text(measurement.affectedHand == .left ? DynoLanguage.localized("공을 따라 움직이며\n왼팔의 움직임 범위를 측정할 차례입니다.") : DynoLanguage.localized("공을 따라 움직이며\n오른팔의 움직임 범위를 측정할 차례입니다."))
-                .font(.system(size: 28, weight: .bold))
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 84)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 50) {
-                Image("ReachIntroductionBall").resizable().scaledToFit()
-                    .frame(width: 70, height: 70)
-                Image("ReachIntroductionHand").resizable().scaledToFit()
-                    .frame(width: 173, height: 202)
-                    .scaleEffect(x: measurement.affectedHand == .right ? -1 : 1, y: 1)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityIdentifier("reach.introduction-illustration")
-            Text(introductionSecondsRemaining > 0 ? DynoLanguage.formatted("%1$@초 후 안내를 시작해요", "\(introductionSecondsRemaining)") : DynoLanguage.localized("측정 준비 상태를 확인하고 있어요"))
-                .font(.system(size: 20, weight: .semibold))
-                .frame(maxWidth: .infinity).frame(height: 72)
-                .accessibilityIdentifier("reach.measurement-countdown")
-        }
-        .padding(.horizontal, 30).padding(.top, 40).padding(.bottom, 30)
-        .accessibilityIdentifier("reach.affected-introduction")
-        .task(id: measurement.record?.attemptID) {
-            var countdown = ReachIntroductionCountdown()
-            introductionSecondsRemaining = countdown.secondsRemaining
-            while !Task.isCancelled && showsAffectedIntroduction {
-                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-                guard !Task.isCancelled, showsAffectedIntroduction else { return }
-                let start = countdown.advance(seconds: 0.1,
-                    active: scenePhase == .active && session.spaceIsOpen && !session.isUserPaused,
-                    ready: session.canRequestSpatialGuidance)
-                introductionSecondsRemaining = countdown.secondsRemaining
-                if start { session.requestSpatialGuidance(); return }
-            }
-        }
-    }
-
     private var displayedMovementInstruction: String {
         if session.isUserPaused { return DynoLanguage.localized("일시정지") }
-        if session.isObservingBallStart || (session.usesHeadFixedROM && [.checking, .spaceChecking].contains(session.phase)) {
-            return session.routeIndex == 0 ? ReachGuidanceCopy.displayOpening : ReachGuidanceCopy.displayNextPosition
+        if session.isAnnouncingSweepRetry { return ReachGuidanceCopy.sweepRetry }
+        if session.showsMovementCompletionCheck || session.showsStartRecognitionCheck { return "✓" }
+        if session.isAnnouncingMovement {
+            return session.pendingMovementTrackingHint ?? ReachGuidanceCopy.moveWithinComfort
         }
-        if session.isShowingDemonstration { return DynoLanguage.localized("공을 눈으로 따라가세요.") }
-        if session.showsStartRecognitionCheck || session.showsMovementCompletionCheck { return "✓" }
-        if session.isAnnouncingMovement { return session.pendingMovementTrackingHint ?? ReachGuidanceCopy.displayMovement(session.currentRoute) }
-        if session.isGuidingReturn { return session.showsReturnReminder ? ReachGuidanceCopy.displayReturnReminder : ReachGuidanceCopy.displayMovement(session.currentRoute) }
+        if session.isGuidingReturn && session.showsReturnReminder { return ReachGuidanceCopy.returnReminder }
         if session.phase == .calibrating, let hint = session.visiblePreparationHint { return hint }
-        if needsHandRecovery { return DynoLanguage.localized("환측 손을 다시 보여주세요") }
-        return movementInstruction
+        if session.showHandRecovery { return DynoLanguage.localized("측정하는 손을 다시 보여주세요") }
+        if session.phase == .measuring { return session.isSweepGuideMoving ? ReachGuidanceCopy.moveWithinComfort : "" }
+        return ReachGuidanceCopy.placeHand(session.hand)
     }
-    private func movementWindow(size: CGSize) -> some View {
+
+    private var movementWindow: some View {
         ZStack(alignment: .top) {
-            let checked = session.showsStartRecognitionCheck || session.showsMovementCompletionCheck
-            let fill = checked ? 1 : session.phase == .measuring ? session.progressForSpatialBackdrop : 0
-            if fill > 0 {
-                let front = CGFloat(fill) * 1.28 - 0.14
-                Color("ReachGuideLime").opacity(0.30)
-                    .mask {
-                        if fill >= 1 { Color.white }
-                        else {
-                            LinearGradient(colors: [.white, .clear],
-                                           startPoint: UnitPoint(x: 0.5, y: 1 - front + 0.14),
-                                           endPoint: UnitPoint(x: 0.5, y: 1 - front - 0.14))
-                        }
-                    }
-                    .accessibilityHidden(true)
-            }
-            HStack(spacing: 0) {
-                Text("\(session.routeIndex + 1)").foregroundStyle(Color("ReachGuideLime"))
-                Text("/3").foregroundStyle(ReachTheme.muted)
-            }.font(.system(size: 17, weight: .semibold)).padding(.horizontal, 16).padding(.vertical, 6)
-                .background(.white.opacity(0.16), in: .capsule).padding(20)
-                .accessibilityIdentifier("reach.ball-progress")
+            let checked = session.showsMovementCompletionCheck || session.showsStartRecognitionCheck
+            ReachPanelProgressFill(progress: session.progressForSpatialBackdrop)
+            Text(session.hand.title)
+                .font(.system(size: 17, weight: .semibold))
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .background(.black.opacity(0.25), in: .capsule)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                .accessibilityIdentifier("reach.measured-hand")
             Group {
                 if checked {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 52, weight: .semibold)).foregroundStyle(.white)
-                        .accessibilityLabel(DynoLanguage.localized("인식 완료"))
-                } else {
+                        .font(.system(size: 36)).foregroundStyle(.white).offset(y: 12)
+                        .accessibilityLabel(session.showsMovementCompletionCheck ? DynoLanguage.localized("측정 완료") : DynoLanguage.localized("인식 완료"))
+                } else if !displayedMovementInstruction.isEmpty {
                     Text(displayedMovementInstruction)
                         .font(.system(size: 24, weight: .semibold)).multilineTextAlignment(.center)
                 }
@@ -385,47 +275,9 @@ struct ContentView: View {
         }
         .frame(width: 500, height: 250).clipShape(.rect(cornerRadius: 36))
     }
-    private var trackingDetails: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(DynoLanguage.localized("인식 상태 자세히")).font(.headline)
-            Text(session.trackingDetail)
-            Text(DynoLanguage.formatted("머리–손 %1$@ cm · 기록 %2$@개", "\(Int(session.currentDistance * 100))", "\(session.samples.count)"))
-            Text(DynoLanguage.localized("창 아래 막대로 안내창을 옮길 수 있어요. 자리를 옮겼다면 다시 측정해주세요."))
-        }.font(.callout).foregroundStyle(ReachTheme.muted).padding(24).frame(width: 380)
-    }
-
-    private func liveControls(mediaHeight: CGFloat) -> some View {
-        VStack(spacing: 22) {
-            ReachWindowProgress(hand: session.hand, routeIndex: session.routeIndex)
-            ReachWindowHeading(title: actionTitle, subtitle: actionInstruction)
-            if session.phase == .checking || session.phase == .positioning {
-                Image("ReachPalmCheck").resizable().scaledToFit().frame(height: min(210, mediaHeight))
-                    .accessibilityLabel(DynoLanguage.localized("편하게 손을 보여주세요"))
-            }
-            if session.phase == .spaceChecking { EnvironmentFeedback().environment(session) }
-            stateIndicator
-            DisclosureGroup(DynoLanguage.localized("인식 상태 자세히"), isExpanded: $showsTrackingDetails) { trackingDetails }
-                .onChange(of: showsTrackingDetails) { _, expanded in ReachDeviceDiagnostics.event("tracking-details expanded=\(expanded)") }
-        }
-    }
-    private var stateIndicator: some View {
-        VStack(spacing: 10) {
-            if session.phase == .checking {
-                ProgressView(value: session.checkProgress).tint(ReachTheme.ink).frame(maxWidth: 260)
-            }
-            HStack(spacing: 10) {
-                if session.isUserPaused { Image(systemName: "pause.circle.fill") }
-                else if needsHandRecovery { Image(systemName: "hand.raised") }
-                else if session.phase == .measuring { ProgressView().controlSize(.small) }
-                Text(session.isUserPaused ? DynoLanguage.localized("휴식 중 · 기록 멈춤") : (needsHandRecovery ? DynoLanguage.localized("손 확인 중 · 현재 동작 유지") : (session.phase == .measuring ? DynoLanguage.localized("측정 중") : DynoLanguage.localized("준비 중"))))
-                    .font(.system(size: 22, weight: .bold))
-            }.foregroundStyle(session.isUserPaused || needsHandRecovery ? ReachTheme.amber : ReachTheme.ink)
-        }.frame(maxWidth: .infinity).accessibilityIdentifier("reach.state")
-    }
-
     private var storageStatus: some View {
         VStack(spacing: 8) {
-            if measurement.storageState == .saving { ProgressView(measurement.protocolStage == .recognitionComplete ? DynoLanguage.localized("건측 공간 추정·저장 중…") : DynoLanguage.localized("파일 저장 중…")).font(.callout) }
+            if measurement.storageState == .saving { ProgressView(DynoLanguage.localized("파일 저장 중…")).font(.callout) }
             if case .failed = measurement.storageState {
                 Text(DynoLanguage.localized("파일을 저장하지 못했어요. 측정 데이터는 유지하고 있습니다."))
                     .font(.callout).foregroundStyle(ReachTheme.amber).multilineTextAlignment(.center)
@@ -441,11 +293,8 @@ struct ContentView: View {
         }.accessibilityIdentifier("reach.storage")
     }
     private var footer: some View {
-        VStack(spacing: showsMovementMedia ? 8 : 12) {
-            if showsMovementMedia {
-                if case .failed = measurement.storageState { storageStatus }
-                else { storageStatus.font(.caption).controlSize(.mini).frame(height: 18).lineLimit(1) }
-            } else { storageStatus }
+        VStack(spacing: 12) {
+            storageStatus
             switch session.phase {
             case .welcome, .setup:
                 EmptyView()
@@ -471,7 +320,7 @@ struct ContentView: View {
             default:
                 EmptyView()
             }
-        }.padding(.horizontal, 20).padding(.top, showsMovementMedia ? 8 : 14).padding(.bottom, showsMovementMedia ? 12 : 24)
+        }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
             .frame(maxWidth: .infinity)
             .background(ReachTheme.paper).background(.regularMaterial)
     }
@@ -479,11 +328,11 @@ struct ContentView: View {
         VStack(spacing:22) {
             ReachWindowHeading(title:DynoLanguage.localized("건측 리치 기록"),subtitle:DynoLanguage.localized("인식 시점의 측정값과 모델 기반 추정을 구분해 저장해요."))
             if let pose = measurement.record?.forwardReach {
-                Text(DynoLanguage.formatted("%1$@ · 머리 기준 전방 거리 %2$@ cm", "\(pose.hand.title)", "\(Int(pose.forwardDistance*100))"))
+                Text(DynoLanguage.formatted("%1$@ · 머리 기준 전방 거리 %2$@ cm", pose.hand.title, String(Int(pose.forwardDistance * 100))))
                 Text(DynoLanguage.localized("이 거리는 실제 팔 길이가 아니며, 팔꿈치의 완전한 신전은 확인하지 않았어요.")).font(.callout).foregroundStyle(ReachTheme.muted)
             } else { Text(DynoLanguage.localized("유효한 양손 인식 자세를 기록하기 전에 종료됐어요.")) }
-            if let model = measurement.unaffectedResult?.modeledReach {
-                Text(DynoLanguage.formatted("모델 기반 추정 · %1$@개 자세 샘플", "\(model.points.count)"))
+            if let model = measurement.result?.modeledReach {
+                Text(DynoLanguage.formatted("모델 기반 추정 · %1$@개 자세 샘플", String(model.points.count)))
                 Text(DynoLanguage.localized("추정 어깨 위치·분절 비율·관절 범위에 의존하며, 실제 측정 공간이나 임상 검증 결과가 아닙니다.")).font(.callout).foregroundStyle(ReachTheme.muted)
             }
             Text(DynoLanguage.localized("환측 측정은 진행하지 않았어요. 새 측정에서는 양손을 다시 인식합니다.")).font(.callout)
@@ -573,6 +422,7 @@ struct ContentView: View {
         // A recreated window must not restart an active measurement, but a fresh
         // entry may need to close the previous immersive space before opening again.
         guard session.phase == .welcome || session.phase == .setup else { return }
+        startedEntryID = measurement.entryRequestID
         session.isOpening = true
         defer { session.isOpening = false }
         if session.spaceIsOpen {
@@ -587,17 +437,7 @@ struct ContentView: View {
         }
         guard !Task.isCancelled else { return }
         ReachDeviceDiagnostics.event("start tapped demo=\(demo)")
-        session.usesBallGuidance = true
-        session.usesHandPlacementPreparation = true
-        session.observesBallStartBeforePlacement = true
-        session.startHoldBeforeFixingSeconds = ReachSession.guidedHoldSeconds
-        session.usesHeadFixedROM = true
-        session.checkFeedbackSeconds = 0.9
-        session.usesSpatialCheckFeedback = true
-        measurement.bothHandsRecognitionHoldSeconds = ReachMeasurementCoordinator.recognitionHoldSeconds
-        session.demonstratesEachMovement = false
-        session.usesBodyReferencedGuidance = true
-        measurement.beginBilateralRecognitionThenSelection(demo:demo)
+        measurement.beginContinuousBilateralRecognition(demo: demo)
         measurement.needsRunnerRestart = true
         ReachMeasurementImmersion.setMeasuring(true)
         let recovery = DevelopmentSessionRecovery.shared

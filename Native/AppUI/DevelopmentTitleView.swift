@@ -367,18 +367,23 @@ private struct GameSpaceReadiness {
 #else
     let bundledMeasurement = false
 #endif
-    let right = result?.affectedSide != .left
-    if let result {
+    let selection = result?.gameSelection()
+    let right = selection?.arm.hand != .left
+    if var result {
         guard result.workflowStatus == "completed", result.isSynthetic == bundledMeasurement,
-              result.measurementProtocol == .affectedThreePlaneV1, let frame = result.frame,
-              let arm = result.arm(right ? .right : .left), arm.workflowStatus == "completed",
-              arm.workspace?.frameID == frame.id else { return DynoLanguage.localized("완료된 마비측 측정 결과를 확인할 수 없어요.") }
+              result.measurementProtocol?.isMeasuredGameProtocol == true, let frame = result.frame,
+              let selection, selection.arm.workflowStatus == "completed",
+              selection.arm.workspace?.frameID == frame.id else { return DynoLanguage.localized("완료된 측정 결과를 확인할 수 없어요.") }
+        // The game payload selects one arm for the existing climbing controls.
+        // The saved record still contains both arms and its original metadata.
+        result.affectedSide = right ? .right : .left
         do {
-            try MeasuredClimbInput.select(hand: right ? "right" : "left", frameID: frame.id, boundary: arm.boundaryModel, workspace: try JSONEncoder().encode(result))
+            try MeasuredClimbInput.select(hand: selection.arm.hand.rawValue, frameID: frame.id,
+                                          boundary: selection.amplification, workspace: try JSONEncoder().encode(result))
         } catch { return DynoLanguage.localized("측정 결과를 게임으로 전달하지 못했어요.") }
     }
 
-    GameResultMovement.initial = result?.arm(right ? .right : .left)?.workspace?.points.map {
+    GameResultMovement.initial = selection?.arm.workspace?.points.map {
         GameResultPoint(x: Double($0.position.x), y: Double($0.position.y), z: Double($0.position.z))
     } ?? []
 

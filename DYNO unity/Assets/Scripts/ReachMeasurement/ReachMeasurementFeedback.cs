@@ -5,7 +5,7 @@ using UnityEngine;
 #endif
 
 // Presentation-event deduplication only; it never decides whether a measurement is complete.
-// Baseline a late subscriber silently. Thereafter each authoritative milestone sounds once.
+// Baseline old milestones silently. A fresh retry can announce its new attempt immediately.
 public sealed class ReachFeedbackGate {
     string stream,attempt;
     long sequence;
@@ -16,13 +16,13 @@ public sealed class ReachFeedbackGate {
         if(stream!=publication||attempt!=run) {
             stream=publication;attempt=run;sequence=packet;seen.Clear();
             if(!string.IsNullOrEmpty(id))seen.Add(id);
-            return false;
+            return kind=="sweepRetry" && !string.IsNullOrEmpty(id) && visible && now-generatedAt<=.5;
         }
         if(packet<=sequence)return false;
         sequence=packet;
         if(string.IsNullOrEmpty(id)||!seen.Add(id))return false;
         // Old-but-still-displayable packets may restore visuals without replaying sound.
-        return visible&&now-generatedAt<=.5&&(kind=="startRecognized"||kind=="movementCompleted"||kind=="recognition");
+        return visible&&now-generatedAt<=.5&&(kind=="startRecognized"||kind=="movementCompleted"||kind=="recognition"||kind=="sweepRetry");
     }
 }
 

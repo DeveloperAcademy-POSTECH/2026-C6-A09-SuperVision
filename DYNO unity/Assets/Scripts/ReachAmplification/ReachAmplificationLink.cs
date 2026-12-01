@@ -111,9 +111,8 @@ namespace SuperVision.ReachAmplification
             }
             else
                 loaded = workspaceJSON == null ? RC_ReachAmpLoadLatest(-1) : RC_PersonalizedInstallAmplification(workspaceJSON);
-            Active = loaded == 1;
-            PareticHand = measuredHand >= 0 ? measuredHand : (Active ? RC_ReachAmpModelHand() : -1);
-            Active = Active && PareticHand >= 0;
+            PareticHand = loaded == 1 ? (measuredHand >= 0 ? measuredHand : RC_ReachAmpModelHand()) : -1;
+            Active = PareticHand >= 0;
             AmplifiedPlaySeconds = 0;
             if (Active) { ApplyGainRamp(); RC_ReachAmpReset(); }
 #endif

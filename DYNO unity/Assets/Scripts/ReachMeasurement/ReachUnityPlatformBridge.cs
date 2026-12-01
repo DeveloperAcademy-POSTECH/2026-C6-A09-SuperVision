@@ -412,7 +412,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             frame.demo && demoInitialized ? demoAnchor : Matrix4x4.identity,
             headCamera != null ? headCamera.transform : null, Time.unscaledTimeAsDouble);
         if(target.activeSelf && headCamera!=null) {
-            // The model's ivory focus mark faces the viewer along its local +Z axis.
+            // Keep the guide model oriented toward the viewer.
             var toViewer=headCamera.transform.position-target.transform.position;
             if(toViewer.sqrMagnitude>1e-6f) target.transform.rotation=Quaternion.LookRotation(toViewer,headCamera.transform.up);
         }

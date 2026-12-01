@@ -103,10 +103,9 @@ public static class ReachUnityParityChecks
                 "Measurement uses the imported guidance ball mesh");
             var guideRenderer=guideMesh.GetComponent<MeshRenderer>();
             var guideMaterials=guideRenderer.sharedMaterials;
-            Require(guideMesh.sharedMesh.subMeshCount==2 && guideMaterials.Length==2 &&
-                Array.TrueForAll(guideMaterials, material => material.shader.name=="Universal Render Pipeline/Lit") &&
-                guideMaterials[0].name.Contains("SoftCoral") && guideMaterials[1].name.Contains("WarmIvory"),
-                "Both original guidance ball materials use URP Lit");
+            Require(guideMesh.sharedMesh.subMeshCount==1 && guideMaterials.Length==1 &&
+                guideMaterials[0].shader.name=="Universal Render Pipeline/Lit" && guideMaterials[0].name=="M_Ball_G",
+                "The green guidance ball uses its single imported URP Lit material");
             var guideSize=guideRenderer.localBounds.size;
             float diameter=Mathf.Max(guideSize.x,guideSize.y,guideSize.z)*Mathf.Abs(guideMesh.transform.lossyScale.x);
             Require(Mathf.Abs(diameter-.12f)<.001f && guide.GetComponentInChildren<Collider>()==null,

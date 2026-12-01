@@ -410,12 +410,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter);
         pathPreview?.Present(frame.hasGuidanceBall ? frame.pathPreview : null,
             frame.demo && demoInitialized ? demoAnchor : Matrix4x4.identity,
-            headCamera != null ? headCamera.transform : null, Time.unscaledTimeAsDouble);
-        if(target.activeSelf && headCamera!=null) {
-            // Keep the guide model oriented toward the viewer.
-            var toViewer=headCamera.transform.position-target.transform.position;
-            if(toViewer.sqrMagnitude>1e-6f) target.transform.rotation=Quaternion.LookRotation(toViewer,headCamera.transform.up);
-        }
+            headCamera != null ? headCamera.transform : null, frame.guidanceProgress);
         Place(palm,frame.palm,false,.016f);
         Place(start,frame.start,false,.024f); Place(region,frame.start,frame.showStartMarker && frame.radius>0 && currentProgress!=null && currentProgress.visible,2*frame.radius);
         // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.

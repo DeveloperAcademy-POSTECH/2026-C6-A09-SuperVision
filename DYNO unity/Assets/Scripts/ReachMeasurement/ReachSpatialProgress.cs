@@ -56,11 +56,6 @@ public sealed class ReachSpatialProgress : IDisposable {
     readonly ReachSpatialProgressStyle style; readonly Transform parent;
     readonly ReachMeasurementFeedback feedback=new ReachMeasurementFeedback();
     GameObject root,check; RectTransform rect; Text instruction,stage;
-    GameObject retrySparkles;
-    Mesh retrySparkleMesh;
-    Material retrySparkleMaterial;
-    string retrySparkleAttempt;
-    double retrySparkleStart;
     RawImage motionFill; Texture2D gradientTexture;
     Image background; Font font; Sprite rounded,borderSprite; Texture2D corners,borderTexture;
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -154,54 +149,6 @@ public sealed class ReachSpatialProgress : IDisposable {
         }
         feedback.Present(data,ballWorld,style.feedbackSound,style.feedbackVolume);
         feedback.Move(ballWorld);
-        PresentRetrySparkles(data, ballWorld, ball != null);
-    }
-    void PresentRetrySparkles(ReachSpatialProgressState data, Vector3 ballWorld, bool hasBall) {
-        if (!hasBall || data.state != "sweepRetry") {
-            if (retrySparkles != null) retrySparkles.SetActive(false);
-            return;
-        }
-        var now = Time.realtimeSinceStartupAsDouble;
-        if (retrySparkleAttempt != data.attempt) {
-            retrySparkleAttempt = data.attempt;
-            retrySparkleStart = now;
-        }
-        float progress = (float)((now - retrySparkleStart) / .42);
-        if (progress >= 1) {
-            if (retrySparkles != null) retrySparkles.SetActive(false);
-            return;
-        }
-        if (retrySparkles == null) {
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            if (shader == null) return;
-            retrySparkles = new GameObject("Reach retry sparkles");
-            retrySparkles.transform.SetParent(parent, false);
-            retrySparkleMaterial = new Material(shader) { color = Color.white };
-            retrySparkleMesh = new Mesh { name = "Reach retry sparkle shapes" };
-            var vertices = new Vector3[18];
-            var triangles = new int[48];
-            for (int star = 0; star < 2; star++) {
-                int center = star * 9;
-                vertices[center] = star == 0 ? new Vector3(.068f, .044f, 0) : new Vector3(-.061f, .035f, 0);
-                for (int vertex = 0; vertex < 8; vertex++) {
-                    float angle = Mathf.PI * vertex / 4;
-                    float radius = (vertex % 2 == 0 ? .018f : .005f) * (star == 0 ? 1 : .65f);
-                    vertices[center + 1 + vertex] = vertices[center] + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0) * radius;
-                    int triangle = (star * 8 + vertex) * 3;
-                    triangles[triangle] = center;
-                    triangles[triangle + 1] = center + 1 + (vertex + 1) % 8;
-                    triangles[triangle + 2] = center + 1 + vertex;
-                }
-            }
-            retrySparkleMesh.vertices = vertices;
-            retrySparkleMesh.triangles = triangles;
-            retrySparkles.AddComponent<MeshFilter>().sharedMesh = retrySparkleMesh;
-            retrySparkles.AddComponent<MeshRenderer>().sharedMaterial = retrySparkleMaterial;
-        }
-        retrySparkles.SetActive(true);
-        var effect = retrySparkles.transform;
-        effect.SetPositionAndRotation(ballWorld - rect.forward * .05f, rect.rotation);
-        effect.localScale = Vector3.one * Mathf.Lerp(.72f, 1.15f, Mathf.Sin(Mathf.PI * progress));
     }
     void Place(ReachUnityPlatformBridge.Point position,Vector3 offset,ReachSpatialProgressState data,Matrix4x4 anchor) {
         Vector3 right=Direction(data.right,Vector3.right),up=Direction(data.up,Vector3.up),forward=Direction(data.forward,Vector3.forward);
@@ -300,12 +247,9 @@ public sealed class ReachSpatialProgress : IDisposable {
     }
     public void Hide() {
         if (root != null) root.SetActive(false);
-        if (retrySparkles != null) retrySparkles.SetActive(false);
     }
     public void Dispose() {
         feedback.Dispose();
-        Release(retrySparkles); Release(retrySparkleMesh); Release(retrySparkleMaterial);
-        retrySparkles = null;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         Release(instructionTexture);
         displayedRevision = 0;

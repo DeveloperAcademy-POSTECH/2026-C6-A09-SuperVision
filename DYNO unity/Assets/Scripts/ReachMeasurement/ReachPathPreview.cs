@@ -2,14 +2,14 @@ using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Positions come from Swift's movement guide. The animation is display-only.
+// Positions and ball progress come from the same Swift movement guide.
 internal sealed class ReachPathPreview : IDisposable
 {
     const int MaxArrows = 32;
-    const float LoopSeconds = 4f;
+    const int HighlightedArrows = 3;
     static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    static readonly Color IdleColor = new Color(.55f, .85f, .57f, .42f);
-    static readonly Color HighlightColor = new Color(.82f, 1f, .73f, 1f);
+    static readonly Color IdleColor = new Color(.43f, .49f, .46f, .16f);
+    static readonly Color HighlightColor = new Color(.78f, 1f, .68f, 1f);
 
     readonly Transform parent;
     readonly Material template;
@@ -18,7 +18,6 @@ internal sealed class ReachPathPreview : IDisposable
     GameObject root;
     Mesh mesh;
     Material material;
-    double shownAt;
 
     public Material Material => material;
 
@@ -28,7 +27,7 @@ internal sealed class ReachPathPreview : IDisposable
         this.template = template;
     }
 
-    public void Present(ReachUnityPlatformBridge.Point[] path, Matrix4x4 anchor, Transform viewer, double now)
+    public void Present(ReachUnityPlatformBridge.Point[] path, Matrix4x4 anchor, Transform viewer, double ballProgress)
     {
         if (path == null || path.Length < 3 || path.Length > MaxArrows + 2 || viewer == null)
         {
@@ -37,14 +36,11 @@ internal sealed class ReachPathPreview : IDisposable
         }
 
         EnsureRoot();
-        if (!root.activeSelf)
-        {
-            shownAt = now;
-            root.SetActive(true);
-        }
+        root.SetActive(true);
 
-        float head = Mathf.Repeat((float)(now - shownAt) / LoopSeconds, 1f);
         int count = path.Length - 2;
+        // Samples include both endpoints. The first arrow corresponds to sample 1.
+        int firstAhead = Mathf.FloorToInt(Mathf.Clamp01((float)ballProgress) * (path.Length - 1));
         for (int i = 0; i < count; i++)
         {
             var arrow = arrows[i] ?? (arrows[i] = CreateArrow(i));
@@ -64,9 +60,9 @@ internal sealed class ReachPathPreview : IDisposable
 
             // Local +Y points along the screen projection of the 3D path.
             arrow.transform.SetPositionAndRotation(center, Quaternion.LookRotation(awayFromViewer, screenDirection));
-            float offset = Mathf.Repeat(head - (float)i / count, 1f);
-            float highlight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(offset / .24f));
-            properties.SetColor(BaseColor, Color.Lerp(IdleColor, HighlightColor, highlight));
+            bool ahead = i >= firstAhead && i < firstAhead + HighlightedArrows;
+            arrow.transform.localScale = Vector3.one * (ahead ? 1.2f : 1f);
+            properties.SetColor(BaseColor, ahead ? HighlightColor : IdleColor);
             arrow.SetPropertyBlock(properties);
         }
         for (int i = count; i < arrows.Length && arrows[i] != null; i++) arrows[i].enabled = false;

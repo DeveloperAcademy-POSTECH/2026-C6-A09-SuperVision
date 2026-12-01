@@ -36,8 +36,6 @@ ShaderVariantCollection:
         passType: 13
       - keywords: INSTANCING_ON _ALPHATEST_ON _NORMALMAP
         passType: 13
-      - keywords: INSTANCING_ON _EMISSION
-        passType: 13
       - keywords: INSTANCING_ON _NORMALMAP
         passType: 13
       - keywords: _ALPHAPREMULTIPLY_ON _NORMALMAP _SURFACE_TYPE_TRANSPARENT
@@ -45,8 +43,6 @@ ShaderVariantCollection:
       - keywords: _ALPHATEST_ON _ENVIRONMENTREFLECTIONS_OFF _NORMALMAP
         passType: 13
       - keywords: _ALPHATEST_ON _NORMALMAP
-        passType: 13
-      - keywords: _EMISSION
         passType: 13
       - keywords: _NORMALMAP
         passType: 13

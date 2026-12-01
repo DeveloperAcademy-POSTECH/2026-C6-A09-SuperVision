@@ -20,21 +20,22 @@ enum ProductionTitleLayout {
 /// Shared by the production launcher and its isolated visual preview.
 struct ProductionMenuActions: View {
     @ScaledMetric(relativeTo: .title3) private var actionHeight = ProductionTitleLayout.buttonHeight
-    let canLoad: Bool
+    let measurementDate: Date?
     let canStart: Bool
-    let onNewGame: () -> Void
-    let onLoad: () -> Void
+    let onPlay: () -> Void
+    let onMeasure: () -> Void
     let onTutorial: () -> Void
     let onSettings: () -> Void
 
     var body: some View {
         VStack(spacing: ProductionTitleLayout.menuSpacing) {
-            action(DynoLanguage.localized("새 게임"), symbol: "play.fill", perform: onNewGame)
+            action(DynoLanguage.localized("게임하기"), symbol: "play.fill", perform: onPlay)
+                .disabled(!canStart || measurementDate == nil)
+                .accessibilityHint(DynoLanguage.localized("최근 유효한 측정으로 게임을 시작합니다"))
+            action(DynoLanguage.localized("측정하기"), detail: measurementDate.map(Self.measurementDetail),
+                   symbol: "square.and.pencil", perform: onMeasure)
                 .disabled(!canStart)
-                .accessibilityHint(DynoLanguage.localized("가동범위를 새로 측정합니다"))
-            action(DynoLanguage.localized("불러오기"), symbol: "long.text.page.and.pencil.fill", perform: onLoad)
-                .disabled(!canStart || !canLoad)
-                .accessibilityHint(DynoLanguage.localized("저장된 측정 기록을 선택해 게임을 시작합니다"))
+                .accessibilityHint(DynoLanguage.localized("가동범위를 다시 측정합니다. 완료 전까지 기존 측정을 유지합니다"))
             HStack(spacing: ProductionTitleLayout.menuSpacing) {
                 Spacer()
                 icon(DynoLanguage.localized("튜토리얼"), symbol: "questionmark.circle.fill", perform: onTutorial)
@@ -43,15 +44,25 @@ struct ProductionMenuActions: View {
         }
     }
 
-    private func action(_ title: String, symbol: String, perform: @escaping () -> Void) -> some View {
+    private static func measurementDetail(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: DynoLanguage.code)
+        formatter.dateFormat = DynoLanguage.isEnglish ? "MMM d" : "MM.dd"
+        return DynoLanguage.formatted("(%1$@ 측정 사용중)", formatter.string(from: date))
+    }
+
+    private func action(_ title: String, detail: String? = nil, symbol: String,
+                        perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             HStack(spacing: ProductionTitleLayout.symbolTextSpacing) {
                 Image(systemName: symbol)
                     .accessibilityHidden(true)
-                Text(title)
+                Text("\(Text(title).bold())\(detail.map { " " + $0 } ?? "")")
+                    .multilineTextAlignment(.leading)
             }
-                .font(.title3.bold())
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .font(.title3)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)

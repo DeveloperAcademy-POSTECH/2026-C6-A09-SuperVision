@@ -301,6 +301,103 @@ import ReachGuidanceNative
     let playable = try await store.playableMeasurements()
     check(playable.count == 1 && playable[0].isBilateral, "bilateral result is available to the saved game flow")
 
+    // App Store reuse checks use the completed v4 bilateral attempt above.
+    // Keep this store isolated from the game-boundary comparison fixtures below.
+    let historyRoot = database.deletingLastPathComponent().appendingPathComponent("history")
+    let history = ReachWorkspaceStore(root: historyRoot)
+    let emptyHistory = try await history.playableMeasurements()
+    check(emptyHistory.isEmpty, "a new installation has no playable measurement")
+    var insufficient = raw
+    insufficient.attemptID = UUID().uuidString
+    for index in insufficient.arms.indices { insufficient.arms[index].observations = [] }
+    try await history.save(insufficient, mode: .final)
+    let insufficientHistory = try await history.playableMeasurements()
+    check(insufficientHistory.isEmpty, "completed records without usable boundaries cannot launch")
+    try await history.deleteMeasurement(historyRoot.appendingPathComponent(insufficient.attemptID))
+    let playableRaw = raw
+    try await history.save(playableRaw, mode: .final)
+    let entries = try await history.playableMeasurements()
+    check(entries.count == 1 && entries[0].id == raw.attemptID && entries[0].isBilateral,
+          "a completed bilateral measurement becomes the menu's saved result")
+    let loadedPlayable = try await history.loadPlayableMeasurement(entries[0].folder)
+    check(loadedPlayable.attemptID == raw.attemptID, "the selected bilateral result loads for play")
+    var synthetic = playableRaw
+    synthetic.attemptID = UUID().uuidString
+    synthetic.isSynthetic = true
+    try await history.save(synthetic, mode: .final)
+    var checkpoint = raw
+    checkpoint.attemptID = UUID().uuidString
+    checkpoint.workflowStatus = "interrupted"
+    let unfinishedHand = checkpoint.arms.firstIndex { $0.hand == .right }!
+    checkpoint.arms[unfinishedHand].workflowStatus = "notStarted"
+    checkpoint.arms[unfinishedHand].observations = []
+    checkpoint.arms[unfinishedHand].events = []
+    checkpoint.arms[unfinishedHand].report = nil
+    try await history.save(checkpoint, mode: .checkpoint)
+    let filtered = try await history.playableMeasurements()
+    precondition(filtered.count == 1)
+
+    // Repeated games use the newest valid result, including after relaunch.
+    // A newer interrupted or synthetic attempt must not replace it.
+    let baseDate = ISO8601DateFormatter().date(from: playableRaw.createdAt)!
+    var newer = playableRaw
+    newer.attemptID = UUID().uuidString
+    newer.createdAt = ISO8601DateFormatter().string(from: baseDate.addingTimeInterval(60))
+    try await history.save(newer, mode: .final)
+    checkpoint.createdAt = ISO8601DateFormatter().string(from: baseDate.addingTimeInterval(120))
+    synthetic.createdAt = checkpoint.createdAt
+    try await history.save(checkpoint, mode: .checkpoint)
+    try await history.save(synthetic, mode: .final)
+    let reopened = ReachWorkspaceStore(root: historyRoot)
+    let latestEntries = try await reopened.playableMeasurements()
+    precondition(latestEntries.map(\.id) == [newer.attemptID, playableRaw.attemptID])
+    for _ in 0..<2 {
+        let reused = try await reopened.loadPlayableMeasurement(latestEntries[0].folder)
+        precondition(reused.attemptID == newer.attemptID)
+    }
+    try await history.deleteMeasurement(latestEntries[0].folder)
+    let fallback = try await history.playableMeasurements()
+    precondition(fallback.first?.id == playableRaw.attemptID)
+    do {
+        try await history.deleteMeasurement(database)
+        preconditionFailure("Deleting outside the history root must fail")
+    } catch {}
+    try await history.deleteMeasurement(entries[0].folder)
+    let afterDelete = try await history.playableMeasurements()
+    precondition(afterDelete.isEmpty)
+    do {
+        _ = try await history.loadPlayableMeasurement(entries[0].folder)
+        preconditionFailure("Deleted records must not launch from cached selection")
+    } catch {}
+
+    // Bulk deletion is limited to the confirmed visible attempts. Hidden
+    // checkpoints/demo records and later arrivals must survive.
+    try await history.save(playableRaw, mode: .final)
+    var another = playableRaw
+    another.attemptID = UUID().uuidString
+    try await history.save(another, mode: .final)
+    let confirmed = try await history.playableMeasurements()
+    precondition(confirmed.count == 2)
+    var later = playableRaw
+    later.attemptID = UUID().uuidString
+    try await history.save(later, mode: .final)
+    let bulk = await history.deleteMeasurements(confirmed.map(\.folder))
+    precondition(bulk.failedCount == 0 && bulk.deletedIDs == Set(confirmed.map(\.id)))
+    let survivors = try await history.playableMeasurements()
+    precondition(survivors.count == 1 && survivors[0].id == later.attemptID)
+    let remainingEntries = try await history.listEntries()
+    precondition(Set(remainingEntries.map { $0.folder.lastPathComponent }) == [synthetic.attemptID, checkpoint.attemptID, later.attemptID])
+    for entry in confirmed {
+        precondition(!FileManager.default.fileExists(atPath: entry.folder.path), "All revisions of deleted attempts must be removed")
+    }
+    let partial = await history.deleteMeasurements([survivors[0].folder, database])
+    precondition(partial.failedCount == 1 && partial.deletedIDs == [later.attemptID])
+    precondition(FileManager.default.fileExists(atPath: database.path), "Out-of-root deletion must be rejected")
+    let nowEmpty = try await history.playableMeasurements()
+    precondition(nowEmpty.isEmpty)
+
+    print("PASS latest bilateral result survives relaunch, repeated play, incomplete/synthetic attempts and targeted deletion")
+
     func markWrist(_ observation: inout ReachRawObservation) {
       observation.jointMethod = "wrist"
       observation.tracking.positionSource = "wrist"

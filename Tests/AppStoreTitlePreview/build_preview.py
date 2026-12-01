@@ -24,6 +24,26 @@ title = (repo / 'Native/AppUI/ProductionTitleView.swift').read_text().replace(
     '_showSplash = State(initialValue: DynoSplashPresentation.claim())',
     '_showSplash = State(initialValue: DynoSplashPresentation.claim())\n'
     '        if ProcessInfo.processInfo.arguments.contains("--settings") { _panel = State(initialValue: .settings) }')
+# Exercise real title routing/actions with fake I/O; these hooks never enter the product.
+title = title.replace('                    mainMenu\n',
+    '                    mainMenu.onAppear { PreviewEvents.record("menu") }\n')
+title = title.replace('        .onReceive(clock)', r'''        .task {
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("--play") || args.contains("--remeasure") else { return }
+            for _ in 0..<100 {
+                if permissionReady && measurementsLoaded && !loadingMeasurements && latestMeasurement != nil { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if args.contains("--remeasure") { begin(.measurement) }
+            else if let latestMeasurement {
+                begin(.saved(latestMeasurement.folder))
+                if args.contains("--repeat-play") {
+                    try? await Task.sleep(for: .seconds(1))
+                    begin(.saved(latestMeasurement.folder))
+                }
+            }
+        }
+        .onReceive(clock)''')
 (out / 'ProductionTitleView.swift').write_text(title)
 files.append(out / 'ProductionTitleView.swift')
 gameplay = (repo / 'Native/AppUI/GameplayViews.swift').read_text()

@@ -293,14 +293,28 @@ namespace SuperVision.CourseStart
                 // At .95 the normal path would enable every renderer at once.
                 // Enable exactly the same renderers in bounded batches instead.
                 setEnvironmentReveal(.95f);
+                // The first draw with a material can still create a Metal pipeline
+                // even when its shader library was compiled at build time.
+                var seenMaterials = new HashSet<Material>();
+                var sharedMaterials = new List<Material>();
                 int submitted = 0;
                 foreach (var renderer in sceneryRenderers)
                 {
                     if (renderer == null) continue;
                     renderer.enabled = CanShow(renderer);
-                    if (++submitted % rendererBatchSize == 0) yield return null;
+                    if (!renderer.enabled) continue;
+                    renderer.GetSharedMaterials(sharedMaterials);
+                    bool firstUse = false;
+                    foreach (var material in sharedMaterials)
+                        firstUse |= material != null && seenMaterials.Add(material);
+                    submitted++;
+                    if (firstUse || submitted >= rendererBatchSize)
+                    {
+                        submitted = 0;
+                        yield return null;
+                    }
                 }
-                if (submitted % rendererBatchSize != 0) yield return null;
+                if (submitted > 0) yield return null;
 
                 // Allocate and submit the grass progressively. This keeps the first
                 // DrawMeshInstanced calls behind the veil and caps each frame's work.

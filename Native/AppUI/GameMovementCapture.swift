@@ -63,8 +63,10 @@ import UnityFramework
         guard next == 3 else { return }
         if session == nil {
             let hand: AffectedHand
-            if let selected { hand = selected.measuredHand }
-            else {
+            if let selected {
+                guard let measuredHand = selected.gameArm?.hand ?? selected.measuredHand else { return }
+                hand = measuredHand
+            } else {
                 guard let index = d.object(forKey: "DYNO.Development.movementHand") as? Int,
                       index == 0 || index == 1 else { return }
                 hand = index == 0 ? .left : .right

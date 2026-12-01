@@ -1,22 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-struct EnvironmentFeedback: View {
-    @Environment(ReachSession.self) private var session
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !session.blockedRoutes.isEmpty {
-                Label(DynoLanguage.localized("손 주변 물건을 치워주세요"), systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(ReachTheme.amber)
-            } else {
-                ProgressView(value: session.scanProgress).tint(ReachTheme.accent)
-                Text(session.environmentHasObservation ? DynoLanguage.localized("주변 공간 확인 중") : DynoLanguage.localized("바닥과 주변을 천천히 둘러보세요"))
-            }
-        }
-    }
-}
-
-// Window confirmation for the initial bilateral capture. Per-plane cues remain spatial.
+// Window confirmation for the initial bilateral capture. In-sweep cues remain spatial.
 @MainActor final class ReachRecognitionSound {
     static let shared = ReachRecognitionSound()
     private var recent: [String] = []
@@ -74,7 +59,7 @@ struct EnvironmentFeedback: View {
         guard lastResult != attemptID else { return }
         lastResult = attemptID
         let utterance = AVSpeechUtterance(string: ReachGuidanceCopy.completion)
-        utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+        utterance.voice = AVSpeechSynthesisVoice(language: DynoLanguage.isEnglish ? "en-US" : "ko-KR")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
         synthesizer.speak(utterance)
     }

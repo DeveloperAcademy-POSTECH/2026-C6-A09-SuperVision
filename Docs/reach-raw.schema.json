@@ -5,7 +5,8 @@
       "enum": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     "sessionID": {
@@ -19,7 +20,8 @@
     "affectedSide": {
       "enum": [
         "left",
-        "right"
+        "right",
+        null
       ]
     },
     "createdAt": {
@@ -133,7 +135,7 @@
                   ]
                 },
                 "jointMethod": {
-                  "enum": ["wrist-middleFingerKnuckle midpoint", "wrist", "middleFingerKnuckle"]
+                  "enum": ["wrist-middleFingerKnuckle midpoint", "wrist", "middleFingerKnuckle", "trackedPalmCenter", "wristReferencedPalm"]
                 },
                 "tracking": {
                   "type": "object",
@@ -188,8 +190,9 @@
                         }
                       ]
                     },
-                    "positionSource": { "enum": ["wrist", "middleFingerKnuckle", null] },
-                    "positionEstimated": { "type": ["boolean", "null"] }
+                    "positionSource": { "enum": ["wrist", "middleFingerKnuckle", "trackedPalmCenter", "wristReferencedPalm", null] },
+                    "positionEstimated": { "type": ["boolean", "null"] },
+                    "trackedKnuckleCount": { "type": ["integer", "null"], "minimum": 0, "maximum": 3 }
                   },
                   "additionalProperties": false
                 },
@@ -364,7 +367,8 @@
     "measurementProtocol": {
       "enum": [
         "affected-three-plane-v1",
-        "unaffected-forward-kinematics-v1"
+        "unaffected-forward-kinematics-v1",
+        "bilateral-continuous-v1"
       ]
     },
     "forwardReach": {
@@ -634,6 +638,23 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": { "const": 4 }
+        }
+      },
+      "then": {
+        "properties": {
+          "measurementProtocol": { "const": "bilateral-continuous-v1" }
+        }
+      },
+      "else": {
+        "properties": {
+          "affectedSide": { "enum": ["left", "right"] }
+        }
+      }
+    },
     {
       "if": {
         "properties": {

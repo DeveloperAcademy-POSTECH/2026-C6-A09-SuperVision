@@ -330,7 +330,7 @@ struct ProductionTitleView: View {
             rows: measurements.map { item in
                 SavedMeasurementRow(id: item.id,
                     title: SavedMeasurementRow.title(for: item.createdAt),
-                    accessibilityDetail: item.createdAt.formatted(.dateTime.hour().minute().locale(Locale(identifier: DynoLanguage.code))) + " · " + item.hand.title,
+                    accessibilityDetail: item.createdAt.formatted(.dateTime.hour().minute().locale(Locale(identifier: DynoLanguage.code))) + " · " + item.handLabel,
                     isRecent: item.id == lastUsedAttemptID)
             },
             selection: $selectedMeasurementID,

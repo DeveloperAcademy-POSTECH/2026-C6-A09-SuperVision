@@ -41,7 +41,8 @@
       "enum": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     "sessionID": {
@@ -55,7 +56,8 @@
     "affectedSide": {
       "enum": [
         "left",
-        "right"
+        "right",
+        null
       ]
     },
     "createdAt": {
@@ -472,11 +474,22 @@
     "measurementProtocol": {
       "enum": [
         "affected-three-plane-v1",
-        "unaffected-forward-kinematics-v1"
+        "unaffected-forward-kinematics-v1",
+        "bilateral-continuous-v1"
       ]
     },
     "modeledReach": {
       "$ref": "#/$defs/modeledReach"
+    },
+    "sweepComparison": {
+      "type": "object",
+      "properties": {
+        "guideRevision": { "type": "string", "minLength": 1 },
+        "left": { "$ref": "#/$defs/directionalReach" },
+        "right": { "$ref": "#/$defs/directionalReach" }
+      },
+      "required": ["guideRevision", "left", "right"],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -496,6 +509,15 @@
   "$id": "urn:supervision:reach-workspace:1",
   "title": "ReachWorkspaceResult v1",
   "$defs": {
+    "directionalReach": {
+      "type": "object",
+      "properties": {
+        "upwardsMeters": { "type": "number", "minimum": 0 },
+        "outwardsMeters": { "type": "number", "minimum": 0 }
+      },
+      "required": ["upwardsMeters", "outwardsMeters"],
+      "additionalProperties": false
+    },
     "position": {
       "type": "object",
       "properties": {
@@ -1223,6 +1245,25 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": { "const": 4 }
+        }
+      },
+      "then": {
+        "properties": {
+          "measurementProtocol": { "const": "bilateral-continuous-v1" }
+        },
+        "not": { "required": ["reachRange"] }
+      },
+      "else": {
+        "properties": {
+          "affectedSide": { "enum": ["left", "right"] }
+        },
+        "not": { "required": ["sweepComparison"] }
+      }
+    },
     {
       "if": {
         "properties": {

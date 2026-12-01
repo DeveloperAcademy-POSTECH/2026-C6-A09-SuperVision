@@ -17,26 +17,20 @@ enum PreviewConfiguration {
 
 @MainActor struct NativeReachPanel: View {
     let snapshot: ReachSpatialProgressSnapshot?
-    private var isChecked: Bool { ["startRecognized","movementCompleted","completed"].contains(snapshot?.state ?? "") }
-    private var fill: CGFloat { isChecked ? 1 : CGFloat(min(1,max(0,snapshot?.motionProgress ?? 0))) }
+    private var isChecked: Bool { snapshot?.showsPanelCheck == true }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            VStack(spacing:0) {
-                Spacer(minLength:0)
-                ZStack(alignment:.top) {
-                    Color("ReachGuideLime").opacity(0.22)
-                    Image("ReachBallGlow").resizable().frame(width:500,height:91).opacity(0.2)
-                }.frame(width:500,height:250*fill).clipped()
-            }.frame(width:500,height:250).clipShape(.rect(cornerRadius:36))
-            HStack(spacing: 0) {
-                Text("\((snapshot?.stage ?? 0)+1)").foregroundStyle(Color("ReachGuideLime"))
-                Text("/3").foregroundStyle(.white.opacity(0.5))
+            ReachPanelProgressFill(progress: snapshot?.panelFill ?? 0)
+                .frame(width: 500, height: 250)
+                .clipShape(.rect(cornerRadius: 36))
+            if let hand = snapshot?.handLabel, !hand.isEmpty {
+                Text(hand)
+                    .font(.system(size: 17, weight: .semibold))
+                    .padding(.horizontal, 16).padding(.vertical, 6)
+                    .background(.gray.opacity(0.6), in: .capsule).padding(20)
             }
-            .font(.system(size: 17, weight: .semibold)).padding(.horizontal, 16).padding(.vertical, 6)
-            .background(.gray.opacity(0.6), in: .capsule).padding(20)
-            .opacity(isChecked ? 0 : 1)
             if isChecked {
-                Image(systemName:"checkmark.circle.fill").font(.system(size:32,weight:.bold))
+                Image(systemName:"checkmark.circle.fill").font(.system(size:36)).offset(y: 12)
                     .frame(width:500,height:250).foregroundStyle(.white.opacity(0.96))
             } else { Text(snapshot?.instruction ?? "")
                 .font(.system(size: 24, weight: .semibold)).multilineTextAlignment(.center)
@@ -79,7 +73,7 @@ enum PreviewConfiguration {
         packet=frame
         guard let frame else {ball.isEnabled=false;startMarker.isEnabled=false;trail.isEnabled=false;panel?.isEnabled=false;return}
         let visible=frame.spatialProgress?.visible == true
-        ball.isEnabled=visible && frame.hasGuidanceBall
+        ball.isEnabled=frame.hasGuidanceBall
         startMarker.isEnabled=visible && frame.showStartMarker && frame.start != nil
         if let start=frame.start {startMarker.position=Self.point(start)}
         if let p=frame.guidanceBall {ball.position=Self.point(p)} // Native -z is forward: no Unity z reflection.
@@ -140,7 +134,7 @@ enum PreviewConfiguration {
                     driver.nativeWindowHidden=true;dismissWindow(id:"reach-preview")
                 }
                 if seenSpace && !driver.session.spaceIsOpen {
-                    if driver.nativeWindowHidden {driver.nativeWindowHidden=false;if driver.session.phase != .completed || !driver.measurement.savedRecordCommitVerified {openWindow(id:"reach-preview")}}
+                    if driver.nativeWindowHidden {driver.nativeWindowHidden=false;openWindow(id:"reach-preview")}
                     await dismissSpace();return
                 }
                 driver.nativeSpatialDiagnostics=["dashCount":Double(scene.dashCount),"panelWidthMetres":Double(scene.panelWidth),"ballVisible":scene.ball.isEnabled ? 1:0]
@@ -149,7 +143,7 @@ enum PreviewConfiguration {
         }
         .onDisappear {
             if driver.session.spaceIsOpen && driver.session.active {driver.session.spaceClosed()}
-            if driver.nativeWindowHidden {driver.nativeWindowHidden=false;if driver.session.phase != .completed || !driver.measurement.savedRecordCommitVerified {openWindow(id:"reach-preview")}}
+            if driver.nativeWindowHidden {driver.nativeWindowHidden=false;openWindow(id:"reach-preview")}
         }
     }
 }

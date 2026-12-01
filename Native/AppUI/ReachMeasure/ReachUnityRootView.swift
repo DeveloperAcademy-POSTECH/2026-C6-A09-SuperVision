@@ -18,7 +18,7 @@ import Observation
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        ContentView(waitsForUnityPresentation: true, onReturnToTitle: onReturnToTitle).environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
+        ContentView(onReturnToTitle: onReturnToTitle).environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
             .onAppear {
                 coordinator.activate(dismiss: { await dismissSpace() },
                     hideWindow: { dismissWindow(id: "rehab-settings") },
@@ -64,7 +64,7 @@ import Observation
         if session.mainWindowHidden && session.active { hideWindow() }
         guard lifecycle == nil else { return }
         session.narrationFinished = { [weak self] cue in
-            guard let self, let frame = session.frameID, spokenAttempt == frame else { return false }
+            guard let self, let attempt = session.presentationAttemptID, spokenAttempt == attempt else { return false }
             return completedCue >= cue
         }
         lifecycle = Task {
@@ -139,10 +139,10 @@ import Observation
                     runner = nil; sawSystemSpace = false; systemSpaceDisconnectedSince = nil
                     if !session.isOpening { ReachMeasurementImmersion.setMeasuring(false) }
                 }
-                // Publish first, then retain the introduction until Unity has prepared
+                // Dismiss the transparent control window once Unity has presented
                 // this attempt's ball and instruction image with valid spatial tracking.
                 publishDisplay()
-                if session.usesBallGuidance && measurement.protocolStage == .affected && session.spatialGuidanceRequested && session.active && !session.mainWindowHidden && ReachUnityTransport.presentationIsReady(presentationID) {
+                if measurement.protocolStage == .affected && session.spatialGuidanceRequested && session.active && !session.mainWindowHidden && ReachUnityTransport.presentationIsReady(presentationID) {
                     ReachMeasurementWindowRoute.shared.resumesMeasurement = true
                     session.mainWindowHidden = true
                     self.hideWindow?()
@@ -190,11 +190,15 @@ import Observation
             return
         }
         publishedReview = nil
-        var packet = ReachVisualizationState.shared.frame(session: session, includeSpatialProgress:measurement.protocolStage == .affected && !measurement.isViewingSavedRecord)
+        var packet = ReachVisualizationState.shared.frame(
+            session: session,
+            includeSpatialProgress: measurement.protocolStage == .affected && !measurement.isViewingSavedRecord,
+            previewFirstBall: measurement.protocolStage == .recognitionComplete && measurement.bilateralReachCaptured
+        )
         if session.spatialGuidanceRequested && session.active && session.spaceIsOpen {
-            if presentationID == 0 || presentationAttempt != session.frameID {
+            if presentationID == 0 || presentationAttempt != session.presentationAttemptID {
                 presentationID = ReachUnityTransport.beginPresentation()
-                presentationAttempt = session.frameID
+                presentationAttempt = session.presentationAttemptID
             }
             packet.presentationID = presentationID
         } else {

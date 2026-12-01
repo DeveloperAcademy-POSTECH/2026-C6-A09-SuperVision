@@ -6,7 +6,7 @@ using UnityEngine.UI;
 [Serializable] public sealed class ReachSpatialProgressState {
     public bool visible; public string stream=""; public long sequence; public double generatedAt;
     public string attempt="", state="preparing", instruction="", status="", tracking="unknown";
-    public string narration=""; public bool remindsReturn;
+    public string narration="", handLabel=""; public bool remindsReturn, continuousSweep;
     public string feedbackID="", feedbackKind="";
     public long panelRevision;
     public float motionProgress; // Current hold or guided movement progress, supplied by Swift.
@@ -56,7 +56,12 @@ public sealed class ReachSpatialProgress : IDisposable {
     readonly ReachSpatialProgressStyle style; readonly Transform parent;
     readonly ReachMeasurementFeedback feedback=new ReachMeasurementFeedback();
     GameObject root,check; RectTransform rect; Text instruction,stage;
-    RawImage motionFill; Texture2D featherTexture;
+    GameObject retrySparkles;
+    Mesh retrySparkleMesh;
+    Material retrySparkleMaterial;
+    string retrySparkleAttempt;
+    double retrySparkleStart;
+    RawImage motionFill; Texture2D gradientTexture;
     Image background; Font font; Sprite rounded,borderSprite; Texture2D corners,borderTexture;
 #if UNITY_VISIONOS && !UNITY_EDITOR
     [System.Runtime.InteropServices.DllImport("__Internal")]
@@ -87,19 +92,32 @@ public sealed class ReachSpatialProgress : IDisposable {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         ShowInstructionImage(data.panelRevision);
 #else
-        bool checkedState=data.state=="startRecognized"||data.state=="movementCompleted"||data.state=="completed";
+        bool recognized = data.state == "startRecognized";
+        bool completed = data.state == "movementCompleted" || data.state == "completed";
+        bool checkedState = recognized || completed;
         instruction.gameObject.SetActive(!checkedState);check.SetActive(checkedState);
+        var checkRect = (RectTransform)check.transform;
+        checkRect.sizeDelta = Vector2.one * 36;
+        checkRect.anchoredPosition = new Vector2(0, -12);
         stage.transform.parent.gameObject.SetActive(true);
         bool moving=data.state=="measuring" || data.state=="returning" || data.state=="trackingLost";
-        float fill=checkedState ? 1f : moving ? data.motionProgress : 0f;
-        const float feather=.14f;
-        float front=Mathf.Lerp(-feather,1+feather,fill);
-        motionFill.uvRect=new Rect(0,(feather-front)/(2*feather),1,1/(2*feather));
-        motionFill.color=style.progressTint;
+        float fill = completed ? 1f : moving ? data.motionProgress : 0f;
+        var fillRect = motionFill.rectTransform;
+        float height = 250 * fill;
+        fillRect.sizeDelta = new Vector2(500, height);
+        fillRect.anchoredPosition = new Vector2(0, (height - 250) / 2);
+        motionFill.texture = gradientTexture;
+        motionFill.uvRect = new Rect(0, 0, 1, checkedState ? .95f : 1);
+        motionFill.color = Color.white;
         motionFill.gameObject.SetActive(fill>0);
         instruction.text=data.instruction;instruction.fontSize=style.instructionSize*3;
+        bool retrying = data.state == "sweepRetry";
+        instruction.lineSpacing = retrying ? 1.25f : 1;
+        instruction.rectTransform.anchoredPosition = retrying ? new Vector2(0, -10) : Vector2.zero;
         instruction.resizeTextForBestFit=true;instruction.resizeTextMinSize=60;instruction.resizeTextMaxSize=Mathf.Max(20,style.instructionSize)*3;
-        stage.text="<color=#B8FF00>"+(data.stage+1)+"</color><color=#FFFFFF80>/3</color>";
+        var badge = (RectTransform)stage.transform.parent;
+        badge.anchoredPosition = new Vector2(-190, 87);
+        stage.text = data.handLabel;
 #endif
     }
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -122,23 +140,68 @@ public sealed class ReachSpatialProgress : IDisposable {
         root.SetActive(true);
         Place(ball??data.anchor,ball!=null?new Vector3(0,style.ballInstructionLift,0):Vector3.zero,data,anchor);
         var ballWorld=anchor.MultiplyPoint3x4(Point(ball??data.anchor));
-        if(ball!=null && viewer!=null) {
-            // Keep the panel facing the viewer, with its top edge level under headset roll.
-            var away=ballWorld-viewer.position;
-            if(away.sqrMagnitude>.0001f) {
-                var normal=away.normalized;
-                var up=Vector3.ProjectOnPlane(Vector3.up,normal);
-                if(up.sqrMagnitude<.0001f) {
-                    // Directly overhead or underfoot, gravity alone cannot determine roll.
-                    var referenceRight=anchor.MultiplyVector(Direction(data.right,Vector3.right));
-                    up=Vector3.Cross(normal,referenceRight);
-                }
-                if(up.sqrMagnitude>.0001f) rect.rotation=Quaternion.LookRotation(normal,up);
-                rect.position=ballWorld+rect.up*style.ballInstructionLift;
+        if (ball != null) {
+            // Follow the ball vertically, but face the viewer in yaw only.
+            // Looking down at a low ball must not pitch or roll its card.
+            rect.position = ballWorld + Vector3.up * style.ballInstructionLift;
+            if (viewer != null) {
+                var forward = Vector3.ProjectOnPlane(ballWorld - viewer.position, Vector3.up);
+                if (forward.sqrMagnitude < .0001f)
+                    forward = Vector3.ProjectOnPlane(rect.forward, Vector3.up);
+                if (forward.sqrMagnitude < .0001f) forward = Vector3.forward;
+                rect.rotation = Quaternion.LookRotation(forward, Vector3.up);
             }
         }
         feedback.Present(data,ballWorld,style.feedbackSound,style.feedbackVolume);
         feedback.Move(ballWorld);
+        PresentRetrySparkles(data, ballWorld, ball != null);
+    }
+    void PresentRetrySparkles(ReachSpatialProgressState data, Vector3 ballWorld, bool hasBall) {
+        if (!hasBall || data.state != "sweepRetry") {
+            if (retrySparkles != null) retrySparkles.SetActive(false);
+            return;
+        }
+        var now = Time.realtimeSinceStartupAsDouble;
+        if (retrySparkleAttempt != data.attempt) {
+            retrySparkleAttempt = data.attempt;
+            retrySparkleStart = now;
+        }
+        float progress = (float)((now - retrySparkleStart) / .42);
+        if (progress >= 1) {
+            if (retrySparkles != null) retrySparkles.SetActive(false);
+            return;
+        }
+        if (retrySparkles == null) {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            if (shader == null) return;
+            retrySparkles = new GameObject("Reach retry sparkles");
+            retrySparkles.transform.SetParent(parent, false);
+            retrySparkleMaterial = new Material(shader) { color = Color.white };
+            retrySparkleMesh = new Mesh { name = "Reach retry sparkle shapes" };
+            var vertices = new Vector3[18];
+            var triangles = new int[48];
+            for (int star = 0; star < 2; star++) {
+                int center = star * 9;
+                vertices[center] = star == 0 ? new Vector3(.068f, .044f, 0) : new Vector3(-.061f, .035f, 0);
+                for (int vertex = 0; vertex < 8; vertex++) {
+                    float angle = Mathf.PI * vertex / 4;
+                    float radius = (vertex % 2 == 0 ? .018f : .005f) * (star == 0 ? 1 : .65f);
+                    vertices[center + 1 + vertex] = vertices[center] + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0) * radius;
+                    int triangle = (star * 8 + vertex) * 3;
+                    triangles[triangle] = center;
+                    triangles[triangle + 1] = center + 1 + (vertex + 1) % 8;
+                    triangles[triangle + 2] = center + 1 + vertex;
+                }
+            }
+            retrySparkleMesh.vertices = vertices;
+            retrySparkleMesh.triangles = triangles;
+            retrySparkles.AddComponent<MeshFilter>().sharedMesh = retrySparkleMesh;
+            retrySparkles.AddComponent<MeshRenderer>().sharedMaterial = retrySparkleMaterial;
+        }
+        retrySparkles.SetActive(true);
+        var effect = retrySparkles.transform;
+        effect.SetPositionAndRotation(ballWorld - rect.forward * .05f, rect.rotation);
+        effect.localScale = Vector3.one * Mathf.Lerp(.72f, 1.15f, Mathf.Sin(Mathf.PI * progress));
     }
     void Place(ReachUnityPlatformBridge.Point position,Vector3 offset,ReachSpatialProgressState data,Matrix4x4 anchor) {
         Vector3 right=Direction(data.right,Vector3.right),up=Direction(data.up,Vector3.up),forward=Direction(data.forward,Vector3.forward);
@@ -211,18 +274,20 @@ public sealed class ReachSpatialProgress : IDisposable {
         var fillRect=Node("Panel progress fill",clip.transform,new Vector2(500,250),Vector2.zero);
         // Sampling beyond the ramp clamps to either solid tint or clear. Shifting its UV
         // origin sweeps just one soft edge through the panel, without a moving overlay.
-        featherTexture=new Texture2D(1,128,TextureFormat.RGBA32,false);
-        featherTexture.wrapMode=TextureWrapMode.Clamp;
-        for(int y=0;y<featherTexture.height;y++) {
-            float t=(float)y/(featherTexture.height-1);
-            featherTexture.SetPixel(0,y,new Color(1,1,1,1-Mathf.SmoothStep(0,1,t)));
+        gradientTexture = new Texture2D(1, 128, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        var pale = new Color(247/255f, 1, 225/255f, .20f);
+        for (int y = 0; y < gradientTexture.height; y++) {
+            float t = (float)y / (gradientTexture.height - 1);
+            var color = Color.Lerp(pale, style.progressTint, Mathf.Clamp01(t / .95f));
+            color.a *= 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.95f, 1, t));
+            gradientTexture.SetPixel(0, y, color);
         }
-        featherTexture.Apply(false,true);
-        motionFill=fillRect.gameObject.AddComponent<RawImage>();motionFill.texture=featherTexture;
+        gradientTexture.Apply(false, true);
+        motionFill=fillRect.gameObject.AddComponent<RawImage>();motionFill.texture=gradientTexture;
         motionFill.color=style.progressTint;motionFill.raycastTarget=false;
         var border=Box("Figma glass border",rect,new Vector2(500,250),Vector2.zero,new Color(1,1,1,.4f));border.sprite=borderSprite;
-        var badge=Box("Figma stage badge",rect,new Vector2(64,37),new Vector2(0,86.5f),new Color(106/255f,106/255f,106/255f,.8f));
-        stage=Label("Current stage",badge.transform,new Vector2(64,37),Vector2.zero,17);stage.supportRichText=true;
+        var badge=Box("Figma hand badge",rect,new Vector2(64,37),new Vector2(0,86.5f),new Color(106/255f,106/255f,106/255f,.8f));
+        stage=Label("Current hand",badge.transform,new Vector2(64,37),Vector2.zero,17);stage.supportRichText=true;
         stage.fontSize=51;stage.rectTransform.sizeDelta*=3;stage.rectTransform.localScale=Vector3.one/3;
         instruction=Label("Primary instruction",rect,new Vector2(1380,360),Vector2.zero,style.instructionSize*3);
         instruction.rectTransform.localScale=Vector3.one/3;
@@ -233,14 +298,19 @@ public sealed class ReachSpatialProgress : IDisposable {
         checkImage.raycastTarget=false;check.SetActive(false);
 #endif
     }
-    public void Hide() {if(root!=null)root.SetActive(false);}
+    public void Hide() {
+        if (root != null) root.SetActive(false);
+        if (retrySparkles != null) retrySparkles.SetActive(false);
+    }
     public void Dispose() {
         feedback.Dispose();
+        Release(retrySparkles); Release(retrySparkleMesh); Release(retrySparkleMaterial);
+        retrySparkles = null;
 #if UNITY_VISIONOS && !UNITY_EDITOR
         Release(instructionTexture);
         displayedRevision = 0;
 #endif
-        Release(root);Release(featherTexture);Release(rounded);Release(corners);Release(borderSprite);Release(borderTexture);root=null;rect=null;check=null;motionFill=null;
+        Release(root);Release(gradientTexture);Release(rounded);Release(corners);Release(borderSprite);Release(borderTexture);root=null;rect=null;check=null;motionFill=null;
     }
     static void Release(UnityEngine.Object obj) { if(obj==null)return;if(Application.isPlaying)UnityEngine.Object.Destroy(obj);else UnityEngine.Object.DestroyImmediate(obj); }
 }

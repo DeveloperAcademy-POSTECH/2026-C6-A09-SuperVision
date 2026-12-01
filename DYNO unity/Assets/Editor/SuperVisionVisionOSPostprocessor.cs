@@ -118,6 +118,8 @@ public static class SuperVisionVisionOSPostprocessor
         if (!File.Exists(pbxPath))
             throw new FileNotFoundException("Missing project.pbxproj", pbxPath);
 
+        RequireCurrentMeasurementInterop(exportRoot);
+
         // Scope mixed immersion and environment permission to the measurement export.
         // The climbing profile retains its original rendering mode and permissions.
         var profile = BuildProfile.GetActiveBuildProfile();
@@ -195,6 +197,10 @@ public static class SuperVisionVisionOSPostprocessor
         }
 
         RemoveRetiredMeasurementSources(project, exportRoot);
+        const string probePlugin = "Libraries/Plugins/Native/RehabBridgeProbePlugin.swift";
+        if (project.ContainsFileByProjectPath(probePlugin))
+            File.Copy(Path.Combine(Application.dataPath, "Plugins/Native/RehabBridgeProbePlugin.swift"),
+                Path.Combine(exportRoot, probePlugin), true);
 
         var sources = new List<SwiftSource>();
         AddSources(project, appFolder, "SuperVision/AppUI", appTarget, sources);
@@ -281,21 +287,6 @@ public static class SuperVisionVisionOSPostprocessor
         }
         if (measurementOnly)
         {
-            string videoSource = Path.Combine(repoRoot, "Native/Assets/ReachInstructionVideos");
-            string[] requiredVideos = { "horizontal-left", "horizontal-right", "frontal-left", "frontal-right", "sagittal-left", "sagittal-right" };
-            const string videoPath = "SuperVision/ReachInstructionVideos";
-            Directory.CreateDirectory(Path.Combine(exportRoot, videoPath));
-            foreach (string name in requiredVideos)
-            {
-                string file = Path.Combine(videoSource, name + ".mp4");
-                if (!File.Exists(file)) throw new FileNotFoundException("Missing movement instruction video", file);
-                File.Copy(file, Path.Combine(exportRoot, videoPath, name + ".mp4"), true);
-            }
-            if (!project.ContainsFileByProjectPath(videoPath))
-            {
-                string guid = project.AddFolderReference(videoPath, videoPath, PBXSourceTree.Source);
-                project.AddFileToBuild(appTarget, guid);
-            }
             SyncAssetCatalog(project, exportRoot,
                 Path.Combine(repoRoot, "Native/Assets/ReachMeasure.xcassets"),
                 "SuperVision/ReachMeasure.xcassets", appTarget);
@@ -332,13 +323,31 @@ public static class SuperVisionVisionOSPostprocessor
             "; WindowGroups are present; output=" + exportRoot);
     }
 
-    // Exact previously managed result viewers only. Incremental exports otherwise retain
+    // An older player can still reference the retired native measurement API from IL2CPP.
+    // Reject a Swift-only update before removing the Swift implementation from that export.
+    internal static void RequireCurrentMeasurementInterop(string exportRoot)
+    {
+        string cppRoot = Path.Combine(exportRoot, "Il2CppOutputProject/Source/il2cppOutput");
+        if (Directory.Exists(cppRoot) &&
+            Directory.EnumerateFiles(cppRoot, "Assembly-CSharp*.cpp").Any(file =>
+                File.ReadLines(file).Any(line => line.Contains("DEFAULT_CALL RC_MeasurementSetActive("))))
+            throw new InvalidOperationException(
+                "This export's IL2CPP code still uses the removed measurement plugin. Re-export from Unity into a new folder before building in Xcode.");
+    }
+
+    // Exact previously managed sources and resources. Incremental exports otherwise retain
     // deleted Swift sources and their PBXSourcesBuildPhase entries from the previous build.
     internal static void RemoveRetiredMeasurementSources(PBXProject project, string exportRoot)
     {
-        foreach (string name in new[] { "ReachRegionView.swift", "TrackingGapSummary.swift" })
+        foreach (string path in new[] {
+            "SuperVision/AppUI/ReachMeasure/ReachRegionView.swift",
+            "SuperVision/AppUI/ReachMeasure/TrackingGapSummary.swift",
+            "SuperVision/AppUI/ReachMeasure/MovementInstructionVideo.swift",
+            "SuperVision/AppUI/ReachMeasure/MovementSketch.swift",
+            "Libraries/Plugins/Native/ReachMeasurementPlugin.swift",
+            "SuperVision/ReachInstructionVideos"
+        })
         {
-            string path = "SuperVision/AppUI/ReachMeasure/" + name;
             string guid = project.FindFileGuidByProjectPath(path);
             if (!string.IsNullOrEmpty(guid))
             {

@@ -45,12 +45,12 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [Min(.0001f)] public float trailThickness=.005f;
     [Range(1,90)] public float trailRefreshHz=20;
     [Header("Directional guide ball (not a contact target)")]
-    public Color guidanceBallColor=new Color(1f,.12f,.10f,1f);
+    [SerializeField] GameObject target;
     [Min(.01f)] public float guidanceBallDiameter=.12f;
     public Color trailColor=new Color(1f,1f,1f,.94f);
     double nextTrailUpdate; string shownTrailKey;
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
-    GameObject target,palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
+    GameObject palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
     ReachObservedTrail observedTrail;
     ReachResultWorldView resultView;
 #if UNITY_VISIONOS && !UNITY_EDITOR
@@ -89,6 +89,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     public ReachSpatialProgressStyle progressStyle=new ReachSpatialProgressStyle();
     ReachSpatialProgress spatialProgress;
     readonly ReachSpatialProgressInbox progressInbox=new ReachSpatialProgressInbox();
+    [SerializeField] Material markerTemplate;
     Material markerMaterial,transparentMaterial; int route=-1;
     IntPtr diagnosticStatePointer,diagnosticReadPointer; int diagnosticNativeState=-2,diagnosticReadResult=-2;
     bool previousBackground,demoInitialized,reportedPlaneSnapshot; Matrix4x4 demoAnchor;
@@ -101,20 +102,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
     [DllImport("__Internal")] static extern int RC_ReachCopyPlaneExtent(IntPtr provider,ulong idLow,ulong idHigh,[Out] float[] matrix,out float width,out float height);
     [DllImport("__Internal")] static extern int RC_ReachCopyRender([Out] byte[] bytes,int capacity);
-    [DllImport("__Internal")] static extern void RC_MeasurementSetActive(int active);
     [DllImport("__Internal")] static extern void RC_OpenRehabSettings();
 #endif
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void Install() {
-#if UNITY_VISIONOS && !UNITY_EDITOR
-        var old=UnityEngine.Object.FindFirstObjectByType<ReachMeasurementPreview>();
-        if(old!=null && old.GetComponent<ReachUnityPlatformBridge>()==null) old.gameObject.AddComponent<ReachUnityPlatformBridge>();
-        else if(old==null) RC_MeasurementSetActive(0);
-#endif
-    }
     void Awake() {
-        var old=GetComponent<ReachMeasurementPreview>();
-        if(old!=null) { markerMaterial=old.markerMaterial; old.enabled=false; if(old.source!=null) old.source.enabled=false; }
         // Sample visualization is independent of XRHandSubsystem and native providers.
         HideSampleHandVisualization(gameObject.scene);
         previousBackground=Application.runInBackground;
@@ -131,11 +121,12 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(headCamera!=null) { headCamera.clearFlags=CameraClearFlags.SolidColor; headCamera.backgroundColor=Color.clear; }
         if(headCamera!=null) trackingSpace=headCamera.transform.parent;
         VisionOS.AuthorizationChanged+=AuthorizationChanged;
-        var shader=markerMaterial!=null ? markerMaterial.shader : Shader.Find("Universal Render Pipeline/Unlit");
+        var shader=markerTemplate!=null ? markerTemplate.shader : Shader.Find("Universal Render Pipeline/Unlit");
         if(shader==null) { Debug.LogError("[ReachUnity] Missing unlit material"); enabled=false; return; }
+        if(target==null) { Debug.LogError("[ReachUnity] Missing guidance ball in the measurement scene"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
         observedTrail=new ReachObservedTrail(transform,markerMaterial);
-        target=Dot("Automatic guidance ball (not measured hand)",guidanceBallDiameter,guidanceBallColor,Shader.Find("Universal Render Pipeline/Lit"));
+        target.SetActive(false);
         palm=Dot("Observed palm (blue, measured)",0.016f,new Color(.12f,.5f,1f));
         start=Dot("Movement start",0.024f,Color.blue);
         region=Dot("Saved palm start position",.09f,new Color(1f,1f,1f,.5f));
@@ -146,7 +137,6 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         transparentMaterial.SetFloat("_DstBlend",(float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         transparentMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); transparentMaterial.renderQueue=3000;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-        RC_MeasurementSetActive(1);
         loader=XRGeneralSettings.Instance?.Manager?.activeLoader as VisionOSLoader;
         course=FindFirstObjectByType<SuperVision.CourseStart.DevelopmentCourseController>();
         originalHandsRunning=loader!=null && loader.handSubsystem!=null && loader.handSubsystem.running;
@@ -367,11 +357,10 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             planes=surfaces,handPermission=handPermission,worldPermission=worldPermission,
             error=!string.IsNullOrEmpty(nativeError) ? nativeError : ARSession.state==ARSessionState.Unsupported ? SuperVision.CourseStart.DynoInterfaceLanguage.Text("이 기기에서 공간 추적을 사용할 수 없어요", "Surroundings tracking is unavailable on this device.") : "" };
     }
-    GameObject Dot(string title,float diameter,Color color,Shader litShader=null) {
+    GameObject Dot(string title,float diameter,Color color) {
         var obj=GameObject.CreatePrimitive(PrimitiveType.Sphere); obj.name=title; obj.transform.SetParent(transform,false);
         obj.transform.localScale=Vector3.one*diameter; Destroy(obj.GetComponent<Collider>());
-        var mat=litShader!=null ? new Material(litShader) : new Material(markerMaterial);
-        if(litShader!=null) mat.SetFloat("_Smoothness",.8f);
+        var mat=new Material(markerMaterial);
         mat.color=color; obj.GetComponent<Renderer>().sharedMaterial=mat;
         obj.SetActive(false); return obj;
     }
@@ -415,7 +404,13 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         }
         // Keep sensor packets and reference transforms intact; this is visibility only.
         // The translucent marker is the captured palm position, independent of the moving guide.
-        Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter); Place(palm,frame.palm,false,.016f);
+        Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter);
+        if(target.activeSelf && headCamera!=null) {
+            // The model's ivory focus mark faces the viewer along its local +Z axis.
+            var toViewer=headCamera.transform.position-target.transform.position;
+            if(toViewer.sqrMagnitude>1e-6f) target.transform.rotation=Quaternion.LookRotation(toViewer,headCamera.transform.up);
+        }
+        Place(palm,frame.palm,false,.016f);
         Place(start,frame.start,false,.024f); Place(region,frame.start,frame.showStartMarker && frame.radius>0 && currentProgress!=null && currentProgress.visible,2*frame.radius);
         // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.
         if(shownTrailKey!=frame.trailKey) { observedTrail?.Dispose(); nextTrailUpdate=0; shownTrailKey=frame.trailKey; }
@@ -465,7 +460,8 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
 #endif
         if(hands!=null) hands.updatedHands-=OnHands;
         VisionOS.AuthorizationChanged-=AuthorizationChanged;
-        foreach(var renderer in GetComponentsInChildren<Renderer>(true)) Destroy(renderer.sharedMaterial);
+        foreach(var renderer in GetComponentsInChildren<Renderer>(true))
+            if(target==null || !renderer.transform.IsChildOf(target.transform)) Destroy(renderer.sharedMaterial);
         if(markerMaterial!=null) Destroy(markerMaterial);
     }
 }

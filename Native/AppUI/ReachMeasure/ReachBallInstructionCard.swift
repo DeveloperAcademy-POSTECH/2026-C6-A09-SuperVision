@@ -1,59 +1,81 @@
 import SwiftUI
 import UnityFramework
 
+/// The highlight follows the guide upward. The soft leading edge hardens
+/// into a full-panel gradient only when measurement is confirmed.
+struct ReachPanelProgressFill: View {
+    let progress: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            let height = proxy.size.height * CGFloat(progress)
+            if height > 0 {
+                LinearGradient(
+                    colors: [Color("ReachGuideLime").opacity(0.30), Color(red: 247/255, green: 1, blue: 225/255).opacity(0.20)],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .mask {
+                    if progress >= 1 {
+                        Rectangle()
+                    } else {
+                        LinearGradient(stops: [.init(color: .clear, location: 0),
+                                               .init(color: .black, location: min(1, 8 / height)),
+                                               .init(color: .black, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                }
+                .frame(height: height)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// The Metal immersive space draws this SwiftUI card on a surface above the guide ball.
 private struct ReachBallInstructionCard: View, Equatable {
     let instruction: String
-    let stage: Int
+    let handLabel: String
     let confirmed: Bool
     let fillPercent: Int
+    let retryingSweep: Bool
 
     init(_ state: ReachSpatialProgressSnapshot) {
         instruction = state.instruction
-        stage = state.stage + 1
-        confirmed = ["startRecognized", "movementCompleted", "completed"].contains(state.state)
-        let moving = ["measuring", "returning", "trackingLost"].contains(state.state)
-        let progress = moving && state.motionProgress.isFinite ? min(1, max(0, state.motionProgress)) : 0
-        fillPercent = confirmed ? 100 : Int((progress * 100).rounded())
+        handLabel = state.handLabel
+        confirmed = state.showsPanelCheck
+        fillPercent = Int((state.panelFill * 100).rounded())
+        retryingSweep = state.state == "sweepRetry"
     }
 
-    private let lime = Color(red: 184 / 255, green: 1, blue: 0)
     var body: some View {
         ZStack {
             Color(white: 0.40).opacity(0.75)
-            GeometryReader { proxy in
-                let height = proxy.size.height * CGFloat(fillPercent) / 100
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    lime.opacity(0.30).frame(height: height)
-                }
-            }
+            ReachPanelProgressFill(progress: Double(fillPercent) / 100)
             if confirmed {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 52)).foregroundStyle(lime)
-            } else {
+                    .font(.system(size: 36)).foregroundStyle(.white)
+                    .offset(y: 12)
+            } else if !instruction.isEmpty {
                 Text(verbatim: instruction)
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(size: 24, weight: .bold))
                     .multilineTextAlignment(.center)
+                    .lineSpacing(retryingSweep ? 7 : 0)
                     .lineLimit(5).minimumScaleFactor(0.75)
                     .padding(.horizontal, 24)
-                    .padding(.top, 34)
+                    .offset(y: retryingSweep ? 10 : (DynoLanguage.isEnglish ? 12 : 0))
             }
-            VStack {
-                HStack(spacing: 2) {
-                    Text(verbatim: String(stage)).foregroundStyle(lime)
-                    Text(verbatim: "/3").foregroundStyle(.white.opacity(0.8))
-                }
-                .font(.system(size: 20, weight: .semibold))
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background(.black.opacity(0.35), in: Capsule())
-                Spacer()
-            }.padding(.top, 15)
+            Text(verbatim: handLabel)
+                .font(.system(size: 17, weight: .bold))
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .background(.black.opacity(0.25), in: Capsule())
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .foregroundStyle(.white)
         .frame(width: 500, height: 250)
-        .clipShape(RoundedRectangle(cornerRadius: 32))
-        .overlay { RoundedRectangle(cornerRadius: 32).strokeBorder(.white.opacity(0.4)) }
+        .clipShape(RoundedRectangle(cornerRadius: 36))
+        .overlay { RoundedRectangle(cornerRadius: 36).strokeBorder(.white.opacity(0.4)) }
     }
 }
 

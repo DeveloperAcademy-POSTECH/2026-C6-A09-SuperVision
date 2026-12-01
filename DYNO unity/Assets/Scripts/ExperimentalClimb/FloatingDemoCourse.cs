@@ -143,7 +143,7 @@ namespace SuperVision.ExperimentalClimb
         // Deepest an item may sit behind the grip plane. The amplified glove passes the measured
         // boundary by at most (Gmax − 1) × the reach, so this share of the measured front-to-back
         // hand range is as deep as the paretic hand can still take it.
-        public const float PickupDepthFraction = .4f, PickupMaximumDepth = .30f, PickupMinimumDepth = .04f, PickupUnmeasuredDepth = .12f;
+        public const float PickupDepthFraction = .3f, PickupMaximumDepth = .30f, PickupMinimumDepth = .04f, PickupUnmeasuredDepth = .12f;
         public const float PickupEntryForward = .06f;
         // Clocks in the whole climb: two on the lower islands, one on the upper. Other gaps hold stars.
         public int PickupClocks => FinalIsland ? 1 : 2;

@@ -157,6 +157,8 @@ struct ReachAmplificationChecks {
         check((try? tampered.validate()) == nil, "validation rejects invalid bins")
 
         // MARK: Amplifier scenarios on a uniform 0.5 m boundary
+        let gmax = ReachBoundaryAmplifier.Configuration().maxGain
+        check(gmax == 1.3, "default Gmax is 1.3 (#280; the paper used 1.4)")
         let uniform = try ReachBoundaryModel.build(hand: "right", frameID: "frame", center: c, centerSource: "test",
                                                    samples: arcSamples(center: c, horizontal: 0.5, frontal: 0.5, sagittal: 0.5))
         let rest0 = c + SIMD3<Float>(0, -0.15, -0.15)          // hand resting below/in front of the shoulder
@@ -183,7 +185,7 @@ struct ReachAmplificationChecks {
             check(touched, "boundary hold is touched")
             check(touchedRealProgress < 0.9 * R && touchedRealProgress > 0.6 * R, "glove reaches the boundary hold before the real hand")
             let reaching = outputs.filter { $0.phase == .reaching }
-            check(!reaching.isEmpty && near(reaching.first!.gain, 1.4, 1e-4), "G = Gmax from departure (paper's constant G)")
+            check(!reaching.isEmpty && near(reaching.first!.gain, gmax, 1e-4), "G = Gmax from departure (paper's constant G)")
             check(simd_length(reaching.first!.offset) < 0.003, "no jump at departure")
             checkContinuity(outputs, rate: 0.8, "boundary hold")
             outputs = move(&amp, from: rest0 + forward * (0.9 * R), to: rest0, start: &time, seconds: 1.0)
@@ -253,7 +255,7 @@ struct ReachAmplificationChecks {
             outputs += move(&amp, from: rest0, to: rest0 + forward * (0.9 * R), start: &time, seconds: 1.0)
             check(amp.currentTargets.count == 1 && amp.currentTargets[0].holdIndex == nil, "boundary target without holds")
             check(near(simd_distance(amp.currentTargets[0].position, rest0), R, 0.03), "boundary target lies on the measured boundary")
-            check(outputs.last!.gain > 1.3 && simd_dot(outputs.last!.offset, forward) > 0.03, "amplified toward the boundary without holds")
+            check(outputs.last!.gain > gmax - 0.01 && simd_dot(outputs.last!.offset, forward) > 0.03, "amplified toward the boundary without holds")
             checkContinuity(outputs, rate: 0.8, "no holds")
             var off = ReachBoundaryAmplifier(model: uniform)
             off.configuration.useBoundaryTargetWithoutHolds = false
@@ -296,7 +298,7 @@ struct ReachAmplificationChecks {
             check(simd_distance(startPoint, rest0) < 0.02, "start point is where the hand rested")
             for output in path[departure...] {
                 let progress = simd_dot(output.realHand - startPoint, simd_normalize(targetPoint - startPoint))
-                let g = ReachPaperAmplifier.reachGain(progress: progress, reach: reach, maxGain: 1.4)
+                let g = ReachPaperAmplifier.reachGain(progress: progress, reach: reach, maxGain: gmax)
                 let expected = ReachPaperAmplifier.amplify(start: startPoint, hand: output.realHand, target: targetPoint, gain: g)
                 check(simd_distance(output.virtualHand, expected) < 0.002, "single-target output matches equations (1)–(4) with constant G")
             }
@@ -323,7 +325,7 @@ struct ReachAmplificationChecks {
             outputs += move(&amp, from: palm, to: goal, start: &time, seconds: 1.0)
             check(outputs.contains { $0.phase == .reaching }, "mid-wall reach up departs")
             check(amp.currentTargets.contains { $0.holdIndex == next && $0.isAmplifiable }, "next hold beyond the boundary is amplifiable")
-            check(outputs.map(\.gain).max()! > 1.3 && outputs.map { simd_length($0.offset) }.max()! > 0.03, "mid-wall reach is amplified")
+            check(outputs.map(\.gain).max()! > gmax - 0.01 && outputs.map { simd_length($0.offset) }.max()! > 0.03, "mid-wall reach is amplified")
             checkContinuity(outputs, rate: 0.8, "mid-wall reach")
 
             // Two-hand hold: the unaffected palm's height is a ceiling for the virtual palm.
@@ -499,7 +501,7 @@ struct ReachAmplificationChecks {
             }
             /// Starts inside the boundary with no jump, 1:1 until then.
             func checkStartsInside(_ amp: ReachBoundaryAmplifier, _ outputs: [ReachBoundaryAmplifier.Output], _ label: String,
-                                   hold: Int = next, minimumGain: Float = 1.3, start: SIMD3<Float>? = nil, targets: [ReachBoundaryAmplifier.Target]? = nil) {
+                                   hold: Int = next, minimumGain: Float = 1.25, start: SIMD3<Float>? = nil, targets: [ReachBoundaryAmplifier.Target]? = nil) {
                 guard let departure = outputs.firstIndex(where: { $0.phase == .reaching }), let s = start ?? amp.currentStart else {
                     check(false, "\(label): reach departs"); return
                 }
@@ -519,7 +521,7 @@ struct ReachAmplificationChecks {
             anywhere.setHolds(wall)
             var time = 0.0
             let unlimited = raise(&anywhere, time: &time)
-            let unlimitedEarly = unlimited.firstIndex { $0.gain > 1.3 }!
+            let unlimitedEarly = unlimited.firstIndex { $0.gain > gmax - 0.01 }!
             check(simd_distance(unlimited[unlimitedEarly].realHand, lap) < 0.1, "without the start rule G reaches Gmax within 10 cm of the lap")
 
             var amp = ReachBoundaryAmplifier(model: uniform)
@@ -616,6 +618,119 @@ struct ReachAmplificationChecks {
             }
         }
 
+        // (i) Empty space (#280). After a departure, a movement not aimed at any hold is not amplified,
+        //     so stretching the arm into empty space never shows the glove away from the real hand.
+        do {
+            let up50 = simd_normalize(SIMD3<Float>(0, sin(50 * Float.pi / 180), -cos(50 * Float.pi / 180)))
+            let reachUp = uniform.rayDistance(from: rest0, direction: up50)!.distance
+            let hold = ReachBoundaryAmplifier.Hold(center: rest0 + up50 * (reachUp + 0.1 + holdRadius), radius: holdRadius)
+            let stretched = rest0 + forward * (0.9 * R)
+            func stretchForward(_ amp: inout ReachBoundaryAmplifier, time: inout Double) -> [ReachBoundaryAmplifier.Output] {
+                amp.setHolds([hold])
+                var outputs = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+                letGo(&amp)
+                outputs += move(&amp, from: rest0, to: stretched, start: &time, seconds: 1.0)
+                return outputs
+            }
+            var before = ReachBoundaryAmplifier(model: uniform)
+            before.configuration.aimFullDegrees = 180; before.configuration.aimNoneDegrees = 180   // no aim rule
+            var time = 0.0
+            let old = stretchForward(&before, time: &time)
+            let oldOffset = old.map { simd_length($0.offset) }.max()!
+            check(old.contains { $0.phase == .reaching } && oldOffset > 0.03, "empty space without the aim rule: the glove leaves the hand (\(oldOffset * 100) cm)")
+            var amp = ReachBoundaryAmplifier(model: uniform)
+            time = 0
+            var air = stretchForward(&amp, time: &time)
+            check(air.contains { $0.phase == .reaching }, "empty space: the movement still departs")
+            check(air.allSatisfy { simd_length($0.offset) < 1e-4 && $0.gain < 1.0001 },
+                  "empty space: the glove stays on the real hand (max \(air.map { simd_length($0.offset) }.max()! * 100) cm)")
+            // Turning toward the hold brings the amplification back without a jump.
+            air += move(&amp, from: stretched, to: hold.center - up50 * holdRadius, start: &time, seconds: 1.0)
+            check(air.map { simd_length($0.offset) }.max()! > 0.02, "turning toward the hold: amplified again")
+            checkContinuity(air, rate: 0.8, "empty space, then toward the hold")
+        }
+        // (j) Past a hold without grabbing it (#280): the glove stops at the hold instead of running on
+        //     1.3 × into empty space, then comes back onto the real hand.
+        do {
+            let hold = rest0 + forward * (R + holdRadius)
+            let past = rest0 + forward * (R + 2 * holdRadius + 0.15)
+            func passHold(_ amp: inout ReachBoundaryAmplifier) -> [ReachBoundaryAmplifier.Output] {
+                amp.setHolds([.init(center: hold, radius: holdRadius)])
+                var time = 0.0
+                var outputs = rest(&amp, at: rest0, start: &time, seconds: 0.5)
+                letGo(&amp)
+                outputs += move(&amp, from: rest0, to: past, start: &time, seconds: 1.2)
+                return outputs + rest(&amp, at: past, start: &time, seconds: 0.3)
+            }
+            var before = ReachBoundaryAmplifier(model: uniform)
+            before.configuration.overshootAllowance = 100
+            let old = passHold(&before)
+            check(simd_dot(old.last!.offset, forward) > 0.1, "past a hold without the stop: the glove runs on (\(simd_dot(old.last!.offset, forward) * 100) cm)")
+            var amp = ReachBoundaryAmplifier(model: uniform)
+            let outputs = passHold(&amp)
+            let stop = R + holdRadius + amp.configuration.overshootAllowance
+            // The offset shrinks at most 0.8 × the hand's step, so the glove may drift past by ~2 cm.
+            let passed = outputs.map { simd_dot($0.virtualHand - rest0, forward) - max(stop, simd_dot($0.realHand - rest0, forward)) }.max()!
+            print("past a hold: the glove passes the stop point by at most \(passed * 100) cm")
+            check(passed < 0.03, "past a hold: the glove stops at the hold (\(passed * 100) cm past)")
+            check(simd_length(outputs.last!.offset) < 0.005, "past a hold: the glove is back on the real hand (\(simd_length(outputs.last!.offset) * 100) cm)")
+            checkContinuity(outputs, rate: 0.8, "past a hold")
+        }
+        // (k) Tracking (#280). The first samples after the hand comes back into view can be off, and a
+        //     reach starting from one ran the glove ahead: no reach starts for 0.25 s after the hand is
+        //     tracked again. A jump between two tracked updates is handled like a loss.
+        do {
+            let bogus = wallPalm + SIMD3<Float>(0, -0.12, 0.05)
+            func comeBack(_ amp: inout ReachBoundaryAmplifier) -> (outputs: [ReachBoundaryAmplifier.Output], start: SIMD3<Float>?) {
+                amp.setHolds(wall)
+                var time = 0.0
+                _ = rest(&amp, at: wallPalm, start: &time, seconds: 0.5)
+                time += 1; amp.handNotTracked(time: time)
+                // Three off samples where the hand re-enters the view, then the real path up to the next hold.
+                var outputs: [ReachBoundaryAmplifier.Output] = []
+                for _ in 0..<3 { time += 1.0 / 90; outputs.append(amp.update(hand: bogus, time: time)) }
+                var start: SIMD3<Float>?
+                outputs += move(&amp, from: wallPalm, to: wallGoal, start: &time, seconds: 1.0) { a, _ in if start == nil { start = a.currentStart } }
+                return (outputs, start)
+            }
+            var before = ReachBoundaryAmplifier(model: uniform)
+            before.configuration.reacquireSettleTime = 0
+            let old = comeBack(&before)
+            check(old.start.map { simd_distance($0, bogus) < 1e-4 } == true, "back into view without settling: the reach starts from the off sample")
+            var amp = ReachBoundaryAmplifier(model: uniform)
+            let (outputs, start) = comeBack(&amp)
+            let settleFrames = Int(amp.configuration.reacquireSettleTime * 90)
+            check(outputs.prefix(settleFrames).allSatisfy { $0.phase != .reaching && simd_length($0.offset) < 1e-6 }, "back into view: no reach while the tracking settles")
+            guard let departure = outputs.firstIndex(where: { $0.phase == .reaching }), let start else { check(false, "back into view: the reach departs after settling"); return }
+            print("back into view: reach starts \(simd_distance(start, bogus) * 100) cm from the off sample, frame \(departure)")
+            check(simd_distance(start, bogus) > 0.06, "back into view: the start point is on the real path, not the off sample")
+            let step = simd_distance(outputs[departure - 1].realHand, outputs[departure].realHand)
+            check(simd_length(outputs[departure].offset) <= 0.8 * step + 1e-4, "back into view: no jump at departure")
+            check(outputs.map { simd_length($0.offset) }.max()! > 0.03, "back into view: the reach is amplified")
+            checkContinuity(Array(outputs[3...]), rate: 0.8, "back into view")
+
+            // A short loss mid-reach keeps the reach; a jump drops the offset at once and settles again.
+            var jump = ReachBoundaryAmplifier(model: uniform)
+            jump.setHolds(wall)
+            var time = 0.0
+            _ = rest(&jump, at: wallPalm, start: &time, seconds: 0.5)
+            letGo(&jump)
+            let quarter = wallPalm + (wallGoal - wallPalm) * 0.3, halfway = wallPalm + (wallGoal - wallPalm) * 0.5
+            var path = move(&jump, from: wallPalm, to: quarter, start: &time, seconds: 0.4)
+            jump.handNotTracked(time: time + 0.05)
+            time += 0.1
+            path += move(&jump, from: quarter, to: halfway, start: &time, seconds: 0.3)
+            check(path.last!.phase == .reaching && simd_length(path.last!.offset) > 0.03, "short loss mid-reach: still reaching with an offset")
+            checkContinuity(path, rate: 0.8, "short loss mid-reach")
+            time += 1.0 / 90
+            let jumped = jump.update(hand: halfway + SIMD3<Float>(0.3, 0, 0), time: time)
+            check(simd_length(jumped.offset) < 1e-6 && jumped.phase != .reaching, "tracking jump: the offset is dropped, not amplified")
+            let after = move(&jump, from: halfway, to: wallGoal, start: &time, seconds: 0.6)
+            check(simd_length(after[0].offset) < 1e-6, "back from the jump: the glove is on the real hand")
+            check(after.prefix(settleFrames).allSatisfy { $0.phase != .reaching && simd_length($0.offset) < 1e-6 }, "after a jump: no reach while the tracking settles")
+            checkContinuity(after, rate: 0.8, "after a jump")
+        }
+
         // MARK: Real measurement pipeline (synthetic fixture raw.json)
         let raw = try ReachWorkspaceIO.decodeRaw(Data(contentsOf: repo.appendingPathComponent("Docs/ReachWorkspaceExamples/assumed/raw.json")))
         let result = try ReachWorkspaceBuilder.build(raw)
@@ -692,7 +807,7 @@ struct ReachAmplificationChecks {
         var out = [Float](repeating: 0, count: 4)
         let center = affected!.center.vector
         check(rcReachAmpBoundaryRayDistance(center.x, center.y, center.z, 0, 0, -1, &out) == 1 && out[0] > 0.1, "RC_ReachAmpBoundaryRayDistance forward")
-        rcReachAmpConfigure(1.4, 0, 0.01, 0.03)
+        rcReachAmpConfigure(gmax, 0, 0.01, 0.03)
         check([Float]().withUnsafeBufferPointer { b in [Float]().withUnsafeBufferPointer { r in rcReachAmpSetHolds(b.baseAddress, r.baseAddress, 0) } } == 1, "RC_ReachAmpSetHolds clears holds")
         var phases = Set<Int32>()
         let handStart = center + SIMD3<Float>(0, -0.15, -0.1)

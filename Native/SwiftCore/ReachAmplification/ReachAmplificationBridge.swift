@@ -147,7 +147,7 @@ public func rcReachAmpLoadWorkspaceJSON(_ json: UnsafePointer<CChar>?, _ hand: I
     return ReachAmplificationRuntime.install(model)
 }
 
-/// maxGain: the paper's constant G during a reach (1.4). onsetFraction: G stays 1 until the hand has
+/// maxGain: the constant G during a reach (paper 1.4, DYNO 1.3). onsetFraction: G stays 1 until the hand has
 /// moved this fraction of R toward the target (0 = paper).
 /// marginBase/marginExtra (m): boundary-hold tolerance, base + extra × (1 − confidence).
 @_cdecl("RC_ReachAmpConfigure")

@@ -22,7 +22,8 @@ namespace SuperVision.ReachAmplification
     // Unity Editor: no Swift, so this stays inactive and the glove is shown 1:1.
     public sealed class ReachAmplificationLink : MonoBehaviour, IGlovePoseMapping
     {
-        public float maxGain = 1.4f;
+        // The paper used 1.4; DYNO uses 1.3 (#280). Same default as the Swift amplifier.
+        public float maxGain = 1.3f;
         // Rubio Ballester et al. 2015 introduced the amplification progressively over a block of
         // trials so patients stay unaware of it. Here Gmax rises continuously from 1 to maxGain over
         // this many seconds of unpaused play, then stays at maxGain; 0 applies maxGain at once.

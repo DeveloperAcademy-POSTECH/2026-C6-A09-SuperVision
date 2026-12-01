@@ -23,6 +23,7 @@ struct UnityDisplayFrame: Encodable {
     var target: ReachDisplayPoint?; var palm: ReachDisplayPoint?; var start: ReachDisplayPoint?
     var radius: Float=0
     var trail: [ReachDisplayPoint]=[]; var guides: [ReachDisplayPoint]=[]
+    var pathPreview: [ReachDisplayPoint]=[]
     var hasGuidanceBall=false; var guidanceBall: ReachDisplayPoint?; var guidanceProgress=0.0; var guidanceState="waiting"
     var spatialProgress: ReachSpatialProgressSnapshot?
     var route=0; var demo=false
@@ -32,6 +33,15 @@ struct UnityDisplayFrame: Encodable {
 @MainActor final class ReachVisualizationState {
     static let shared = ReachVisualizationState()
     static let maximumPoints=1024
+    private static let guidePaths = {
+        let segmentCount = 26
+        return Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map { hand in
+            let positions = (0...segmentCount).map { index in
+                ReachContinuousSweep.position(progress: Double(index) / Double(segmentCount), hand: hand)
+            }
+            return (hand, positions)
+        })
+    }()
     var spatialPlacement=ReachSpatialPlacement()
     fileprivate let spatialStream=UUID().uuidString
     private var spatialSequence=0
@@ -62,6 +72,13 @@ struct UnityDisplayFrame: Encodable {
             result.guidanceBall = ReachDisplayPoint(session.worldPosition(ReachContinuousSweep.start))
         }
         result.radius=ReachSession.startMarkerRadius; result.demo=session.isDemo
+        if result.hasGuidanceBall, result.spatialProgress?.visible == true,
+           !session.isUserPaused, !session.isAnnouncingSweepRetry,
+           !session.showsMovementCompletionCheck, session.ballGuidance.state != .finished {
+            result.pathPreview = (Self.guidePaths[session.hand] ?? []).map { position in
+                return ReachDisplayPoint(session.worldPosition(position))
+            }
+        }
         guard measuring else { key=""; count = -1; points=[]; segments=[]; return result }
         let observations=session.rawObservations
         let currentKey="\(session.hand.rawValue)/\(session.currentRoute.rawValue)/\(session.presentationAttemptID ?? "")"

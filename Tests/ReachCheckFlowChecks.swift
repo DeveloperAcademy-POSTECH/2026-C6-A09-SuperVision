@@ -113,7 +113,17 @@ import ReachGuidanceNative
       let home = session.worldPosition(center)
       check(session.spatialGuidanceRequested && session.ballPosition == home && session.hand == hand,
             "each hand appears at low center in the same open space")
-      let preparing = ReachVisualizationState.shared.frame(session: session).spatialProgress
+      let preparingFrame = ReachVisualizationState.shared.frame(session: session)
+      let preparing = preparingFrame.spatialProgress
+      let preview = preparingFrame.pathPreview
+      let followsBallPath = preview.count > 2 && preview.enumerated().allSatisfy { index, point in
+        let progress = Double(index) / Double(preview.count - 1)
+        return point == ReachDisplayPoint(session.worldPosition(ReachContinuousSweep.position(progress: progress, hand: hand)))
+      }
+      check(followsBallPath && preview.first == preparingFrame.guidanceBall && preview.last == preview.first && !preparingFrame.showTrail,
+            "the stationary ball previews the current hand's exact closed path without an observed trail")
+      check(ReachVisualizationState.shared.frame(session: session, includeSpatialProgress: false).pathPreview.isEmpty,
+            "a hidden spatial instruction also hides the path preview")
       let handInstruction = hand == .left ? "공을 향해 왼손을 뻗으세요." : "공을 향해 오른손을 뻗으세요."
       check(preparing?.instruction == handInstruction && preparing?.narration == handInstruction && preparing?.showsPanelCheck == false,
             "screen and voice name the current hand before recognition")
@@ -133,7 +143,9 @@ import ReachGuidanceNative
             ready?.feedbackKind == "recognition" && ready?.feedbackID.isEmpty == false,
             "holding for a full second displays the check with the recognition sound before movement")
       for _ in 0..<60 { tick(home) }
-      let announcing = ReachVisualizationState.shared.frame(session: session).spatialProgress
+      let announcingFrame = ReachVisualizationState.shared.frame(session: session)
+      let announcing = announcingFrame.spatialProgress
+      check(announcingFrame.pathPreview == preview, "the arrows stay visible during the movement cue")
       check(announcing?.state == "movementInstruction" && announcing?.instruction == ReachGuidanceCopy.moveWithinComfort &&
             announcing?.narration == ReachGuidanceCopy.moveWithinComfort && announcing?.panelFill == 0 &&
             session.ballPosition == home && session.rawObservations.isEmpty,
@@ -141,9 +153,12 @@ import ReachGuidanceNative
       completedMovementAttempt = session.presentationAttemptID
       tick(home)
       check(session.phase == .measuring, "the finished comfort cue releases the guide and recording")
+      check(ReachVisualizationState.shared.frame(session: session).pathPreview == preview, "the arrows stay visible when the ball departs")
       for _ in 0..<35 { tick(home) }
       let movingFrame = ReachVisualizationState.shared.frame(session: session)
       let moving = movingFrame.spatialProgress
+      check(movingFrame.pathPreview == preview && movingFrame.showTrail && !movingFrame.trail.isEmpty,
+            "the guide arrows and the observed hand trail coexist during measurement")
       check(moving?.instruction == ReachGuidanceCopy.moveWithinComfort && moving?.narration.isEmpty == true &&
             moving?.showsPanelCheck == false && (moving?.panelFill ?? 0) > 0,
             "the guide moves and fills the panel while the comfort instruction remains visible")
@@ -151,6 +166,14 @@ import ReachGuidanceNative
       if hand == .left {
         try exportPanel("measuring", movingFrame)
       }
+      for _ in 0..<360 where !session.isGuidingReturn { tick(home) }
+      check(session.isGuidingReturn && session.ballGuidance.state != .finished &&
+            ReachVisualizationState.shared.frame(session: session).pathPreview == preview,
+            "the arrows stay visible while the ball is returning")
+      for _ in 0..<360 where session.ballGuidance.state != .finished { tick(home) }
+      let guideFinished = ReachVisualizationState.shared.frame(session: session)
+      check(session.phase == .measuring && guideFinished.guidanceState == "finished" && guideFinished.pathPreview.isEmpty && guideFinished.showTrail,
+            "the arrows disappear when the ball guide ends, while hand tracking can continue")
       do {
         let originalAttempt = session.presentationAttemptID
         let recordID = measurement.record?.attemptID
@@ -175,7 +198,7 @@ import ReachGuidanceNative
         check(retry.spatialProgress?.state == "sweepRetry" && retry.spatialProgress?.handLabel == hand.title &&
               retry.spatialProgress?.instruction == ReachGuidanceCopy.sweepRetry &&
               retry.spatialProgress?.narration == ReachGuidanceCopy.sweepRetry && retry.spatialProgress?.feedbackKind == "sweepRetry" &&
-              retry.hasGuidanceBall && !retry.showTrail && session.ballPosition == home,
+              retry.hasGuidanceBall && retry.pathPreview.isEmpty && !retry.showTrail && session.ballPosition == home,
               "an unbridgeable jump or loss clears the broken trail and shows the current hand's retry panel")
         let preservedArm = measurement.record?.arms.first(where: { $0.hand != hand })
         let sameOtherArm = try ReachWorkspaceIO.encoder().encode(otherArm) == ReachWorkspaceIO.encoder().encode(preservedArm)
@@ -188,6 +211,8 @@ import ReachGuidanceNative
         completedRetryAttempt = session.presentationAttemptID
         tick(home)
         check(!session.isAnnouncingSweepRetry && session.phase == .calibrating, "retry returns to the same hand's placement cue")
+        check(ReachVisualizationState.shared.frame(session: session).pathPreview == preview,
+              "the same hand's path reappears when retry returns to preparation")
         completedPreparationAttempt = session.presentationAttemptID
         for _ in 0..<65 { tick(home) }
         check(session.isAnnouncingMovement && session.rawObservations.isEmpty, "the retry goes through a fresh hold, check, and movement cue")
@@ -202,8 +227,8 @@ import ReachGuidanceNative
         tick(session.worldPosition(measured))
       }
       check(session.showsMovementCompletionCheck, "one real return finishes the arm")
-      let finished = ReachVisualizationState.shared.frame(session: session).spatialProgress
-      check(finished?.panelFill == 1 && finished?.showsPanelCheck == true,
+      let finished = ReachVisualizationState.shared.frame(session: session)
+      check(finished.spatialProgress?.panelFill == 1 && finished.spatialProgress?.showsPanelCheck == true && finished.pathPreview.isEmpty,
             "a confirmed return fills the complete panel and shows a check")
       for _ in 0..<40 where session.phase != .completed { tick(home) }
       check(session.report?.routes.map(\.route) == [.continuousSweep], "per-arm report contains only one motion")

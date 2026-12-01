@@ -113,6 +113,31 @@ public static class ReachUnityParityChecks
                 "Guidance ball keeps its 12 cm visual diameter without adding a collider");
             Require(Vector3.Dot(guide.forward,(camera.transform.position-guide.position).normalized)>.9999f,
                 "Guidance ball faces the viewer");
+            var previewStart = new Vector3(.2f,1.1f,.4f);
+            var previewPoint = new Vector3(.26f,1.18f,.49f);
+            var previewEnd = new Vector3(.35f,1.25f,.51f);
+            packet.pathPreview = new[] { new ReachUnityPlatformBridge.Point(previewStart),
+                new ReachUnityPlatformBridge.Point(previewPoint), new ReachUnityPlatformBridge.Point(previewEnd), point };
+            bridge.Render(packet);
+            var path = bridge.transform.Find("Reach path preview");
+            Require(path != null && path.gameObject.activeSelf && path.childCount == 2,
+                "Two interior samples show chevrons while the ball waits");
+            var arrow = path.GetChild(0);
+            var tangent = Vector3.ProjectOnPlane(previewEnd - previewStart, previewPoint - camera.transform.position).normalized;
+            Require(Vector3.Distance(arrow.position, previewPoint) < .00001f && Vector3.Dot(arrow.up, tangent) > .9999f,
+                "The chevron uses the existing world position and faces along the projected path");
+            packet.showTrail = true;
+            packet.trailKey = "parity/left/path";
+            packet.trail = new[] { point, new ReachUnityPlatformBridge.Point(previewPoint) };
+            packet.trailSegments = new[] { 0, 0 };
+            bridge.Render(packet);
+            Require(path.gameObject.activeSelf && GameObject.Find("Reach observed hand trail") != null,
+                "The guide arrows and the observed trail are both visible during measurement");
+            packet.pathPreview = null;
+            bridge.Render(packet);
+            Require(!path.gameObject.activeSelf && GameObject.Find("Reach observed hand trail") != null,
+                "Ending the guide hides the arrows while leaving the observed trail visible");
+            packet.showTrail = false;
             packet.guidanceBall=new ReachUnityPlatformBridge.Point(new Vector3(.4f,1.1f,.55f));
             bridge.Render(packet);
             Require(Vector3.Distance(guide.position,new Vector3(.4f,1.1f,.55f))<.00001f &&

@@ -3,7 +3,7 @@ using System;
 // Unity's presentation loop calls this before playing the spatial feedback for a frame.
 // Acknowledgements travel with the attempt ID so a retake cannot inherit an old cue.
 public sealed class ReachGuidanceNarration {
-    readonly Action<string> speak;
+    readonly Action<string, string> speak;
     readonly Action stop;
     readonly Func<bool> finished;
     public string Attempt { get; private set; }
@@ -14,7 +14,7 @@ public sealed class ReachGuidanceNarration {
     string recognition;
     double nextSpeechAt;
 
-    public ReachGuidanceNarration(Action<string> speak, Action stop, Func<bool> finished) {
+    public ReachGuidanceNarration(Action<string, string> speak, Action stop, Func<bool> finished) {
         this.speak = speak; this.stop = stop; this.finished = finished;
     }
     public void Suspend() {
@@ -56,7 +56,7 @@ public sealed class ReachGuidanceNarration {
         }
         if (string.IsNullOrEmpty(state.narration) || now < nextSpeechAt) return;
         if (state.state == "returning" && state.remindsReturn) {
-            if (remindedStage != state.stage) { speak(state.narration); remindedStage = state.stage; speakingReminder = true; }
+            if (remindedStage != state.stage) { speak(state.narrationClip, state.narration); remindedStage = state.stage; speakingReminder = true; }
             return;
         }
         int cue;
@@ -66,6 +66,6 @@ public sealed class ReachGuidanceNarration {
             case "movementInstruction": cue = preparing + 1; break;
             default: return;
         }
-        if (activeCue < 0 && cue > CompletedCue) { speak(state.narration); activeCue = cue; }
+        if (activeCue < 0 && cue > CompletedCue) { speak(state.narrationClip, state.narration); activeCue = cue; }
     }
 }

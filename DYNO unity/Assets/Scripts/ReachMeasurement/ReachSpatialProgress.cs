@@ -6,7 +6,7 @@ using UnityEngine.UI;
 [Serializable] public sealed class ReachSpatialProgressState {
     public bool visible; public string stream=""; public long sequence; public double generatedAt;
     public string attempt="", state="preparing", instruction="", status="", tracking="unknown";
-    public string narration="", handLabel=""; public bool remindsReturn, continuousSweep;
+    public string narration="", narrationClip="", handLabel=""; public bool remindsReturn, continuousSweep;
     public string feedbackID="", feedbackKind="";
     public long panelRevision;
     public float motionProgress; // Current hold or guided movement progress, supplied by Swift.

@@ -1,6 +1,17 @@
 import Foundation
 import simd
 
+enum ReachNarrationClip: String, Encodable {
+    case purpose
+    case bothHands = "both-hands"
+    case leftHand = "left-hand"
+    case rightHand = "right-hand"
+    case movement
+    case retry
+    case returnToStart = "return-to-start"
+    case completion
+}
+
 enum ReachGuidanceCopy {
     static var completion: String { DynoLanguage.localized("측정을 마쳤습니다. 팔의 가동범위를 확인해 주세요.") }
 
@@ -116,6 +127,7 @@ struct ReachSpatialProgressSnapshot: Encodable {
     var motionProgress: Float = 0
     var handLabel = ""
     var narration: String = ""
+    var narrationClip: ReachNarrationClip? = nil
     var remindsReturn = false
     var feedbackID: String = ""
     var feedbackKind: String = ""
@@ -176,17 +188,28 @@ extension ReachVisualizationState {
         let bars = done.map { Float($0 ? 1 : 0) }
         let position = s.worldPosition(spatialPlacement.anchor(start: ReachContinuousSweep.start))
         let narration: String
+        let narrationClip: ReachNarrationClip?
         switch state {
-        case "sweepRetry": narration = ReachGuidanceCopy.sweepRetry
-        case "preparing": narration = ReachGuidanceCopy.placeHand(s.hand)
-        case "movementInstruction": narration = ReachGuidanceCopy.moveWithinComfort
-        case "returning" where s.showsReturnReminder: narration = ReachGuidanceCopy.returnReminder
-        default: narration = ""
+        case "sweepRetry":
+            narration = ReachGuidanceCopy.sweepRetry
+            narrationClip = .retry
+        case "preparing":
+            narration = ReachGuidanceCopy.placeHand(s.hand)
+            narrationClip = s.hand == .left ? .leftHand : .rightHand
+        case "movementInstruction":
+            narration = ReachGuidanceCopy.moveWithinComfort
+            narrationClip = .movement
+        case "returning" where s.showsReturnReminder:
+            narration = ReachGuidanceCopy.returnReminder
+            narrationClip = .returnToStart
+        default:
+            narration = ""
+            narrationClip = nil
         }
         return .init(visible:visible,stream:spatialStream,sequence:sequence,generatedAt:generatedAt,attempt:s.presentationAttemptID ?? "pending",state:state,
             instruction:instruction,status:status,tracking:tracking,stage:0,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
             right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:Float(s.progressForSpatialBackdrop),
-            handLabel:s.hand.title,narration:narration,
+            handLabel:s.hand.title,narration:narration,narrationClip:narrationClip,
             remindsReturn:s.showsReturnReminder,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind,continuousSweep:true)
     }
 }

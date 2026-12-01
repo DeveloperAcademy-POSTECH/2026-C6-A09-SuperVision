@@ -115,7 +115,8 @@ import ReachGuidanceNative
             "each hand appears at low center in the same open space")
       let preparing = ReachVisualizationState.shared.frame(session: session).spatialProgress
       let handInstruction = hand == .left ? "공을 향해 왼손을 뻗으세요." : "공을 향해 오른손을 뻗으세요."
-      check(preparing?.instruction == handInstruction && preparing?.narration == handInstruction && preparing?.showsPanelCheck == false,
+      check(preparing?.instruction == handInstruction && preparing?.narration == handInstruction &&
+            preparing?.narrationClip == (hand == .left ? .leftHand : .rightHand) && preparing?.showsPanelCheck == false,
             "screen and voice name the current hand before recognition")
       for _ in 0..<60 { tick(home) }
       check(session.phase == .calibrating && session.movementStartWorld == nil && session.rawObservations.isEmpty,
@@ -135,7 +136,7 @@ import ReachGuidanceNative
       for _ in 0..<60 { tick(home) }
       let announcing = ReachVisualizationState.shared.frame(session: session).spatialProgress
       check(announcing?.state == "movementInstruction" && announcing?.instruction == ReachGuidanceCopy.moveWithinComfort &&
-            announcing?.narration == ReachGuidanceCopy.moveWithinComfort && announcing?.panelFill == 0 &&
+            announcing?.narration == ReachGuidanceCopy.moveWithinComfort && announcing?.narrationClip == .movement && announcing?.panelFill == 0 &&
             session.ballPosition == home && session.rawObservations.isEmpty,
             "the comfort cue plays while the ball stays at its start and recording is idle")
       completedMovementAttempt = session.presentationAttemptID
@@ -144,13 +145,17 @@ import ReachGuidanceNative
       for _ in 0..<35 { tick(home) }
       let movingFrame = ReachVisualizationState.shared.frame(session: session)
       let moving = movingFrame.spatialProgress
-      check(moving?.instruction == ReachGuidanceCopy.moveWithinComfort && moving?.narration.isEmpty == true &&
+      check(moving?.instruction == ReachGuidanceCopy.moveWithinComfort && moving?.narration.isEmpty == true && moving?.narrationClip == nil &&
             moving?.showsPanelCheck == false && (moving?.panelFill ?? 0) > 0,
             "the guide moves and fills the panel while the comfort instruction remains visible")
       check(!session.showsMovementCompletionCheck, "stationary hand cannot complete a sweep")
       if hand == .left {
         try exportPanel("measuring", movingFrame)
       }
+      for _ in 0..<500 where !session.showsReturnReminder { tick(home) }
+      let returning = ReachVisualizationState.shared.frame(session: session).spatialProgress
+      check(returning?.narrationClip == .returnToStart && returning?.narration == ReachGuidanceCopy.returnReminder,
+            "the start-position recording is selected only when the return reminder is due")
       do {
         let originalAttempt = session.presentationAttemptID
         let recordID = measurement.record?.attemptID
@@ -174,7 +179,8 @@ import ReachGuidanceNative
         let retry = ReachVisualizationState.shared.frame(session: session)
         check(retry.spatialProgress?.state == "sweepRetry" && retry.spatialProgress?.handLabel == hand.title &&
               retry.spatialProgress?.instruction == ReachGuidanceCopy.sweepRetry &&
-              retry.spatialProgress?.narration == ReachGuidanceCopy.sweepRetry && retry.spatialProgress?.feedbackKind == "sweepRetry" &&
+              retry.spatialProgress?.narration == ReachGuidanceCopy.sweepRetry && retry.spatialProgress?.narrationClip == .retry &&
+              retry.spatialProgress?.feedbackKind == "sweepRetry" &&
               retry.hasGuidanceBall && !retry.showTrail && session.ballPosition == home,
               "an unbridgeable jump or loss clears the broken trail and shows the current hand's retry panel")
         let preservedArm = measurement.record?.arms.first(where: { $0.hand != hand })

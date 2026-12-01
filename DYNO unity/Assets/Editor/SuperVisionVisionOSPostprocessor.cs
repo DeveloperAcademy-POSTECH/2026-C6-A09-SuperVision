@@ -136,10 +136,10 @@ public static class SuperVisionVisionOSPostprocessor
             if (!containsBridge || !containsNativeAccess) throw new InvalidOperationException(
                 "This export does not contain the full ReachMeasure Unity adapter. Export the updated Unity measurement Scene again; copying Swift files alone cannot update IL2CPP code.");
             if (!Directory.EnumerateFiles(cppRoot, "Assembly-CSharp*.cpp")
-                    .Any(file => File.ReadAllText(file).Contains("RC_ReachSpeak")) ||
+                    .Any(file => File.ReadAllText(file).Contains("RC_ReachSpeakClip")) ||
                 !File.Exists(Path.Combine(exportRoot, "Libraries/Plugins/Native/ReachGuidanceFlow.mm")))
                 throw new InvalidOperationException(
-                    "This export predates Unity reach guidance. Build the measurement scene from Unity before syncing Swift.");
+                    "This export predates recorded reach narration. Re-export the measurement scene from Unity before syncing Swift.");
             bool containsCourse = Directory.EnumerateFiles(cppRoot, "*.cpp")
                 .Any(file => File.ReadAllText(file).Contains("DevelopmentCourseController"));
             if (!containsCourse) throw new InvalidOperationException(

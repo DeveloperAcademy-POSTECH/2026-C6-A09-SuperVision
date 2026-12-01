@@ -259,11 +259,13 @@ import ReachGuidanceNative
       arm.observations.allSatisfy { $0.hand == arm.hand && $0.route == .continuousSweep && $0.frameID == sharedFrame }
     }, "committed v4 snapshot retains pose-frame provenance and hand isolation")
     guard let saved = snapshot.result, let comparison = saved.sweepComparison else { preconditionFailure("missing directional comparison") }
+    check(comparison.landmark == .trackedPalmCenter && snapshot.raw.arms.allSatisfy { $0.report?.movementStartLandmark == .trackedPalmCenter },
+          "the held start and comparison landmark both round-trip in the saved pair")
     func withReach(_ leftUp: Float, _ leftOut: Float, _ rightUp: Float, _ rightOut: Float) -> ReachWorkspaceResult {
       var result = saved
       result.sweepComparison = ReachSweepComparison(guideRevision: comparison.guideRevision,
                                                     left: .init(upwardsMeters: leftUp, outwardsMeters: leftOut),
-                                                    right: .init(upwardsMeters: rightUp, outwardsMeters: rightOut))
+                                                    right: .init(upwardsMeters: rightUp, outwardsMeters: rightOut), landmark: comparison.landmark)
       result.affectedSide = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
       return result
     }
@@ -290,7 +292,7 @@ import ReachGuidanceNative
           "a missing candidate boundary uses the other arm for placement only")
     var oldSnapshot = saved
     oldSnapshot.sweepComparison = ReachSweepComparison(guideRevision: "bilateral-continuous-outward-5deg-v1",
-                                                       left: comparison.left, right: comparison.right)
+                                                       left: comparison.left, right: comparison.right, landmark: comparison.landmark)
     let previousGeometry = try ReachWorkspaceIO.decodeResult(ReachWorkspaceIO.encoder().encode(oldSnapshot))
     check(previousGeometry.gameSelection()?.amplification == nil,
           "saved comparisons from the taller guide still load for placement")
@@ -298,6 +300,54 @@ import ReachGuidanceNative
     check(oldSnapshot.gameSelection()?.amplification == nil, "bilateral data without the comparison cannot activate amplification")
     let playable = try await store.playableMeasurements()
     check(playable.count == 1 && playable[0].isBilateral, "bilateral result is available to the saved game flow")
+
+    func markWrist(_ observation: inout ReachRawObservation) {
+      observation.jointMethod = "wrist"
+      observation.tracking.positionSource = "wrist"
+      observation.tracking.trackedKnuckleCount = 0
+      observation.tracking.middleFingerKnuckleTracked = false
+    }
+    var wristRecord = raw
+    for arm in wristRecord.arms.indices {
+      wristRecord.arms[arm].report?.movementStartLandmark = .wrist
+      for row in wristRecord.arms[arm].observations.indices where wristRecord.arms[arm].observations[row].isObservedPalmPoint {
+        markWrist(&wristRecord.arms[arm].observations[row])
+      }
+    }
+    let wrists = try ReachWorkspaceBuilder.build(wristRecord)
+    check(wrists.sweepComparison?.landmark == .wrist && wrists.affectedSide == .left,
+          "both arms can qualify when both starts and all direct coordinates are wrists")
+
+    let rightArm = raw.arms.firstIndex { $0.hand == .right }!
+    var mixedArms = raw
+    mixedArms.arms[rightArm] = wristRecord.arms[rightArm]
+    mixedArms.attemptID = UUID().uuidString
+    let mixedReceipt = try await store.save(mixedArms, mode: .final)
+    let mixedAttempt = database.appendingPathComponent(mixedArms.attemptID)
+    let mixed = try await store.loadSnapshot(mixedAttempt)
+    check(mixed.raw.affectedSide == nil && mixed.result?.sweepComparison == nil && mixed.result?.gameSelection()?.amplification == nil &&
+          mixed.result?.arms.allSatisfy { $0.workspace?.points.isEmpty == false } == true,
+          "a palm arm and a wrist arm both save their workspaces without producing an amplification candidate")
+    let mixedFolder = mixedAttempt.appendingPathComponent(mixedReceipt.revision)
+    for file in ["raw.json", "workspace.json"] {
+      let data = try Data(contentsOf: mixedFolder.appendingPathComponent(file))
+      let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+      check(json["affectedSide"] is NSNull, "the mixed-landmark record persists explicit null in \(file)")
+    }
+
+    var switched = raw
+    let points = switched.arms[rightArm].observations
+    let peakRow = points.indices.filter { points[$0].isObservedPalmPoint }.max {
+      points[$0].position!.y < points[$1].position!.y
+    }!
+    markWrist(&switched.arms[rightArm].observations[peakRow])
+    check(try ReachWorkspaceBuilder.build(switched).sweepComparison == nil,
+          "switching from palm at the start to a wrist near the peak blocks comparison")
+    var unknownStart = raw
+    unknownStart.arms[rightArm].report?.movementStartLandmark = nil
+    check(try ReachWorkspaceBuilder.build(unknownStart).sweepComparison == nil,
+          "a legacy arm without start-landmark evidence cannot be reclassified")
+
     for (scale, expectedSide) in [(Float(0.60), ReachAffectedSide.right as ReachAffectedSide?), (0.83, nil)] {
       var input = raw
       input.attemptID = UUID().uuidString
@@ -338,7 +388,20 @@ import ReachGuidanceNative
           .write(to: folder.appendingPathComponent("state.json"))
         let old = try await store.loadSnapshot(attempt)
         check(old.commitVerified && old.raw.affectedSide == expectedSide && old.result?.affectedSide == expectedSide,
-              "older v4 files resolve their default left value from the saved comparison when read")
+              "a default left value resolves from a saved comparison with known landmarks")
+        previousRaw.arms[rightArm].report?.movementStartLandmark = nil
+        previousResult.sweepComparison?.landmark = nil
+        let legacyRaw = try ReachWorkspaceIO.encoder().encode(previousRaw)
+        let legacyResult = try ReachWorkspaceIO.encoder().encode(previousResult)
+        try legacyRaw.write(to: rawFile)
+        try legacyResult.write(to: resultFile)
+        try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "mode": "final", "rawSHA256": hash(legacyRaw),
+                                                     "workspaceSHA256": hash(legacyResult)])
+          .write(to: folder.appendingPathComponent("state.json"))
+        let legacy = try await store.loadSnapshot(attempt)
+        check(legacy.commitVerified && legacy.raw.affectedSide == nil && legacy.result?.affectedSide == nil &&
+              legacy.result?.gameSelection() != nil && legacy.result?.gameSelection()?.amplification == nil,
+              "older v4 results without landmark provenance still load for placement without using the saved side")
       } else if let export = ProcessInfo.processInfo.environment["REACH_BILATERAL_QA_EXPORT"] {
         let files = URL(fileURLWithPath: export)
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)

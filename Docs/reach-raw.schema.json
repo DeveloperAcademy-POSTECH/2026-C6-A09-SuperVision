@@ -326,6 +326,7 @@
                   "completed": {
                     "type": "boolean"
                   },
+                  "movementStartLandmark": { "enum": ["trackedPalmCenter", "wrist"] },
                   "samples": {
                     "type": "array",
                     "items": {

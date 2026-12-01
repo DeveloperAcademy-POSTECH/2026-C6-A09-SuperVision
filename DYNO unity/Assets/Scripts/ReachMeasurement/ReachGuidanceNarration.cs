@@ -31,12 +31,15 @@ public sealed class ReachGuidanceNarration {
             Suspend();
             return;
         }
-        if (Attempt != state.attempt) { Clear(); Attempt = state.attempt; }
+        if (Attempt != state.attempt) {
+            Clear(); Attempt = state.attempt;
+            if (state.state == "sweepRetry") nextSpeechAt = now + 0.30;
+        }
         if (state.state == "paused") {
             Suspend();
             return;
         }
-        int preparing = 2 * state.stage + 1;
+        const int preparing = 1;
         if (state.feedbackKind == "recognition" && !string.IsNullOrEmpty(state.feedbackID) && recognition != state.feedbackID) {
             stop(); activeCue = -1;
             recognition = state.feedbackID;
@@ -58,7 +61,7 @@ public sealed class ReachGuidanceNarration {
         }
         int cue;
         switch (state.state) {
-            case "observingStart": cue = 0; break;
+            case "sweepRetry": cue = 0; break;
             case "preparing": cue = preparing; break;
             case "movementInstruction": cue = preparing + 1; break;
             default: return;

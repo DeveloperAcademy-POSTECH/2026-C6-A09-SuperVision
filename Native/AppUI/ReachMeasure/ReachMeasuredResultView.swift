@@ -32,19 +32,23 @@ struct ReachMeasuredResultView: View {
     let onContinue: () -> Void
     @State private var review = ReachPathReview.shared
 
-    private let labels = [DynoLanguage.localized("좌우 이동 폭"), DynoLanguage.localized("옆으로 올린 높이"), DynoLanguage.localized("앞으로 올린 높이")]
+    private var bilateral: Bool { result.measurementProtocol == .bilateralContinuousV1 }
+    private var labels: [String] {
+        bilateral ? [DynoLanguage.localized("왼손이 올라간 높이"), DynoLanguage.localized("오른손이 올라간 높이")] : [DynoLanguage.localized("좌우 이동 폭"), DynoLanguage.localized("옆으로 올린 높이"), DynoLanguage.localized("앞으로 올린 높이")]
+    }
     private let colors = [Color(red: 0.55, green: 0.91, blue: 0.95),
                           Color(red: 1, green: 0.57, blue: 0.54),
                           Color(red: 0.77, green: 0.65, blue: 0.99)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(DynoLanguage.localized(result.affectedSide == .left ? "이번에 왼손이 움직인 자리" : "이번에 오른손이 움직인 자리"))
+            Text(DynoLanguage.localized(bilateral ? "양손이 움직인 자리" :
+                (result.measuredHand.map { $0 == .left ? DynoLanguage.localized("이번에 왼손이 움직인 자리") : DynoLanguage.localized("이번에 오른손이 움직인 자리") } ?? DynoLanguage.localized("측정한 손이 움직인 자리"))))
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 4) {
                 ForEach(labels.indices, id: \.self) { index in
-                    let cm = review.result?.paths[index].centimeters
+                    let cm = review.result.flatMap { $0.paths.indices.contains(index) ? $0.paths[index].centimeters : nil }
                     Button {
                         review.selection = index
                     } label: {

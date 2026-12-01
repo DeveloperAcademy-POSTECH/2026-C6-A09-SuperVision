@@ -1,6 +1,8 @@
-// Unity chooses and interrupts cues. This adapter only speaks the requested Korean text.
+// Unity chooses and interrupts cues. Use the same interface language for speech.
 #import <AVFoundation/AVFoundation.h>
 #import <QuartzCore/QuartzCore.h>
+
+extern "C" int32_t RC_DynoInterfaceUsesEnglish(void);
 
 @interface RCReachSpeaker : NSObject <AVSpeechSynthesizerDelegate>
 @property(nonatomic,strong) AVSpeechSynthesizer *synth;
@@ -39,7 +41,7 @@ extern "C" void RC_ReachSpeak(const char *text) {
     AVSpeechUtterance *utterance = [AVSpeechUtterance speechUtteranceWithString:line];
     voice.current = utterance;
     voice.fallbackAt = CACurrentMediaTime() + MAX(2., line.length * 0.14);
-    utterance.voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"ko-KR"];
+    utterance.voice = [AVSpeechSynthesisVoice voiceWithLanguage:RC_DynoInterfaceUsesEnglish() ? @"en-US" : @"ko-KR"];
     utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9f;
     if (utterance.voice) [voice.synth speakUtterance:utterance];
 }

@@ -72,6 +72,7 @@ actor ReachWorkspaceStore {
         let folder: URL
         let createdAt: Date
         let hand: PreviewHand
+        var handLabel: String { hand.title }
     }
     func playableMeasurements() async throws -> [PlayableMeasurement] {
         let args = ProcessInfo.processInfo.arguments

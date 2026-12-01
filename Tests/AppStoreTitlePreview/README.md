@@ -22,7 +22,8 @@ menu. A permission denial keeps the permission screen visible. A storage read
 error shows Retry and is never treated as an empty store.
 
 With saved data, “게임하기” reuses the most recent committed, non-synthetic,
-completed affected-side result with a usable boundary. It is revalidated before
+completed measurement with a usable game boundary, including the bilateral continuous
+measurement flow. It is revalidated before
 every launch. “측정하기 (MM.dd 측정 사용중)” shows that same record's date and starts
 a fresh measurement. A new valid completed result takes over automatically;
 interrupted, insufficient, or synthetic results leave the previous valid one in
@@ -52,6 +53,7 @@ between the button and the system window bar.
 
 ```sh
 python3 Tests/check_reach_workspace.py
+python3 Tests/check_reach_check_flow.py
 python3 Tests/check_app_store_mode.py
 python3 Tests/check_app_store_configuration.py --export '/path/to/Unity export'
 python3 Tests/AppStoreTitlePreview/build_preview.py --diorama '/path/to/Unity export/SuperVision/Resources/TitleDiorama.json'
@@ -59,7 +61,8 @@ python3 Tests/AppStoreTitlePreview/capture_preview.py --app '/path/printed/by/bu
 python3 Tests/AppStoreTitlePreview/check_flow.py --app '/path/printed/by/build/AppStoreTitlePreview.app' --device '<simulator UUID>'
 ```
 
-The first check covers empty, insufficient, valid, synthetic and checkpoint
+The workspace check covers storage integrity and legacy data compatibility.
+The continuous-flow check completes a real bilateral coordinator attempt and covers empty, insufficient, valid, synthetic and checkpoint
 records, latest-valid ordering after relaunch, repeated reuse, interrupted remeasurement,
 valid loading, targeted deletion, deletion outside the root, and stale selection after deletion. The mode check compiles the real SwiftCore bridge with
 and without the flag. The configuration check uses Unity's actual PBXProject

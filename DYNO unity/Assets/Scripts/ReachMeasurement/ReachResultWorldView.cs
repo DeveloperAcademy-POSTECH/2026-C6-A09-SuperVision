@@ -61,7 +61,7 @@ public sealed class ReachResultWorldView : IDisposable
     public void Show(Data result, int selected, Matrix4x4 demoAnchor, Transform viewer)
     {
         if (result.worldFromMeasurement == null || result.worldFromMeasurement.Length != 16 ||
-            result.paths == null || result.paths.Length != 3 || string.IsNullOrEmpty(result.key)) { Clear(); return; }
+            result.paths == null || result.paths.Length < 2 || result.paths.Length > trails.Length || string.IsNullOrEmpty(result.key)) { Clear(); return; }
         if (key != result.key) {
             Clear();
             key = result.key;
@@ -69,7 +69,7 @@ public sealed class ReachResultWorldView : IDisposable
             root = new GameObject("Measured palm paths");
             root.transform.SetPositionAndRotation(demoAnchor.MultiplyPoint3x4(Column(m,12)),
                 Quaternion.LookRotation(demoAnchor.MultiplyVector(-Column(m,8)), demoAnchor.MultiplyVector(Column(m,4))));
-            for (int i = 0; i < trails.Length; i++) BuildTrail(result.paths[i], i);
+            for (int i = 0; i < result.paths.Length; i++) BuildTrail(result.paths[i], i);
         }
         if (selection != selected) {
             selection = selected;
@@ -80,8 +80,8 @@ public sealed class ReachResultWorldView : IDisposable
             }
             if (ruler != null) ruler.SetActive(false);
             Release(ruler); ruler = null; label = null; firstRing = null;
-            if (selected >= 0 && selected < trails.Length && result.paths[selected]?.hasDimension == true)
-                BuildRuler(result.paths[selected], selected);
+            if (selected >= 0 && selected < result.paths.Length && result.paths[selected]?.hasDimension == true)
+                BuildRuler(result.paths[selected], selected, result.paths.Length == 3 && selected == 0);
         }
         if (viewer != null) { Face(label, viewer); Face(firstRing, viewer); }
     }
@@ -104,13 +104,12 @@ public sealed class ReachResultWorldView : IDisposable
         }
     }
 
-    void BuildRuler(Path path, int index)
+    void BuildRuler(Path path, int index, bool horizontal)
     {
         ruler = Child("Selected measurement", root.transform);
         var a = Local(path.firstMark); var b = Local(path.secondMark);
         var mid = (a + b) * .5f;
         float depth = Mathf.Min(a.z,b.z) - .025f;
-        bool horizontal = index == 0;
         var rail = horizontal ? new Vector3(mid.x, Mathf.Min(a.y,b.y)-.055f, depth)
                               : new Vector3(mid.x-.035f, mid.y, depth);
         var lo = horizontal ? new Vector3(a.x,rail.y,rail.z) : new Vector3(rail.x,a.y,rail.z);

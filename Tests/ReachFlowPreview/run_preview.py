@@ -30,16 +30,15 @@ def main():
                     shutil.copy2(documents/file,out/file)
                 run('io',a.device,'screenshot',str(out/'final-result.png'))
                 print(json.dumps(result,ensure_ascii=False),flush=True)
-                assert result['schemaVersion']==2 and result['measurementProtocol']=='affected-three-plane-v1'
-                assert result['unaffectedSaved'] and result['unaffectedPoints']>0 and result['unaffectedAttempt']!=result['affectedAttempt']
-                assert result['leftRoutes']==0 and result['rightRoutes']==3
-                assert result['saved'] and result['requests']==3 and result['workspaceBuilds']==2
-                assert result['automaticReasons']==['automaticRoundTrip']*3
+                assert result['schemaVersion']==4 and result['measurementProtocol']=='bilateral-continuous-v1'
+                assert result['leftRoutes']==1 and result['rightRoutes']==1
+                assert result['saved'] and result['requests']==2 and result['workspaceBuilds']==1
+                assert result['automaticReasons']==['automaticRoundTrip']*2
                 return
             time.sleep(1)
         if (documents/'preview-trace.json').exists():shutil.copy2(documents/'preview-trace.json',out/'preview-trace.json')
         run('io',a.device,'screenshot',str(out/'timeout.png'))
-        raise RuntimeError('No three-automatic final within 180s; inspect actual screenshot/trace')
+        raise RuntimeError('No final measurement within 180s; inspect the simulator screenshot and trace')
     finally:
         if recorder:
             recorder.send_signal(signal.SIGINT)

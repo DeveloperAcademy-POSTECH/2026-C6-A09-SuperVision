@@ -17,18 +17,26 @@ struct ReachPalmPathResult: Encodable {
     let paths: [Path]
 
     init?(record: ReachRawRecord, result: ReachWorkspaceResult) {
-        guard record.measurementProtocol == .affectedThreePlaneV1, record.measurementProtocol == result.measurementProtocol,
+        guard record.measurementProtocol?.isMeasuredGameProtocol == true, record.measurementProtocol == result.measurementProtocol,
               record.attemptID == result.attemptID, record.sessionID == result.sessionID,
               record.affectedSide == result.affectedSide, record.workflowStatus == "completed", result.workflowStatus == "completed",
               let frame = record.frame, (try? frame.validate()) != nil, result.frame?.id == frame.id, result.frame?.worldEpochID == frame.worldEpochID,
-              result.frame?.canonicalWorldFromMeasurement == frame.canonicalWorldFromMeasurement,
-              let saved = result.affectedArm?.workspace, saved.frameID == frame.id,
-              let arm = record.arms.first(where: { $0.hand == result.measuredHand && $0.workflowStatus == "completed" }) else { return nil }
-        let acceptedIDs = Set(saved.points.map(\.observationID))
+              result.frame?.canonicalWorldFromMeasurement == frame.canonicalWorldFromMeasurement else { return nil }
         key = record.attemptID + "/" + result.generatedAt
         worldFromMeasurement = frame.canonicalWorldFromMeasurement
-        paths = ReachRoute.allCases.map { route in
+        let bilateral = record.measurementProtocol == .bilateralContinuousV1
+        let entries: [(AffectedHand, ReachRoute)]
+        if bilateral {
+            entries = AffectedHand.allCases.map { ($0, .continuousSweep) }
+        } else {
+            guard let hand = result.measuredHand else { return nil }
+            entries = ReachRoute.allCases.map { (hand, $0) }
+        }
+        paths = entries.map { hand, route in
             var path = Path()
+            guard let saved = result.arm(hand)?.workspace, saved.frameID == frame.id,
+                  let arm = record.arms.first(where: { $0.hand == hand && $0.workflowStatus == "completed" }) else { return path }
+            let acceptedIDs = Set(saved.points.map(\.observationID))
             let rows = arm.observations.filter { $0.route == route && $0.frameID == frame.id }
             var start: Position3D?, left: Position3D?, right: Position3D?, top: Position3D?
             ReachPalmPath.forEachPoint(in: rows, hand: arm.hand, route: route, events: arm.events,

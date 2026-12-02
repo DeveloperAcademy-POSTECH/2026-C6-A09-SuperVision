@@ -6,9 +6,9 @@ using UnityEngine.Rendering;
 internal sealed class ReachPathPreview : IDisposable
 {
     const int MaxArrows = 32;
-    const int HighlightedArrows = 3;
+    const int HighlightedArrows = 6;
     static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    static readonly Color IdleColor = new Color(.43f, .49f, .46f, .16f);
+    static readonly Color IdleColor = new Color(.43f, .49f, .46f, .35f);
     static readonly Color HighlightColor = new Color(.78f, 1f, .68f, 1f);
 
     readonly Transform parent;

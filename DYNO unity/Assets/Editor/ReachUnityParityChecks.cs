@@ -24,7 +24,7 @@ public static class ReachUnityParityChecks
             arrow.GetComponent<MeshRenderer>().GetPropertyBlock(properties);
             bool active = i >= firstAhead && i < firstAhead + highlighted;
             var tint = properties.GetColor("_BaseColor");
-            Require(active ? tint.a > .9f && arrow.localScale.x > 1f : tint.a <= .2f && arrow.localScale.x == 1f,
+            Require(active ? tint.a > .9f && arrow.localScale.x > 1f : Mathf.Abs(tint.a - .35f) < .001f && arrow.localScale.x == 1f,
                 "Only upcoming chevrons stand out at the ball's current progress");
         }
     }
@@ -133,12 +133,15 @@ public static class ReachUnityParityChecks
                 new ReachUnityPlatformBridge.Point(new Vector3(.43f,1.27f,.55f)),
                 new ReachUnityPlatformBridge.Point(new Vector3(.50f,1.20f,.60f)),
                 new ReachUnityPlatformBridge.Point(new Vector3(.54f,1.12f,.63f)),
-                new ReachUnityPlatformBridge.Point(new Vector3(.57f,1.05f,.67f)) };
+                new ReachUnityPlatformBridge.Point(new Vector3(.57f,1.05f,.67f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.60f,1.00f,.69f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.63f,.98f,.71f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.66f,.95f,.74f)) };
             bridge.Render(packet);
             var path = bridge.transform.Find("Reach path preview");
-            Require(path != null && path.gameObject.activeSelf && path.childCount == 5,
+            Require(path != null && path.gameObject.activeSelf && path.childCount == 8,
                 "All interior samples show chevrons while the ball waits");
-            RequireArrowHighlight(path, 0, 3);
+            RequireArrowHighlight(path, 0, 6);
             var arrow = path.GetChild(0);
             var tangent = Vector3.ProjectOnPlane(previewEnd - previewStart, previewPoint - camera.transform.position).normalized;
             Require(Vector3.Distance(arrow.position, previewPoint) < .00001f && Vector3.Dot(arrow.up, tangent) > .9999f,
@@ -146,12 +149,12 @@ public static class ReachUnityParityChecks
             packet.guidanceProgress = .34;
             packet.guidanceBall = new ReachUnityPlatformBridge.Point(Vector3.Lerp(previewEnd, new Vector3(.43f,1.27f,.55f), .04f));
             bridge.Render(packet);
-            RequireArrowHighlight(path, 2, 3);
+            RequireArrowHighlight(path, 3, 5);
             bridge.Render(packet);
-            RequireArrowHighlight(path, 2, 3);
+            RequireArrowHighlight(path, 3, 5);
             packet.guidanceProgress = .7;
             bridge.Render(packet);
-            RequireArrowHighlight(path, 4, 1);
+            RequireArrowHighlight(path, 6, 2);
             packet.showTrail = true;
             packet.trailKey = "parity/left/path";
             packet.trail = new[] { point, new ReachUnityPlatformBridge.Point(previewPoint) };

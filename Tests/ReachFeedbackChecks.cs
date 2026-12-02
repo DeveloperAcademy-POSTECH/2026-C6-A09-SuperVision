@@ -93,7 +93,7 @@ public static class ReachFeedbackChecks {
         audio = "";
         frame.attempt = "retry"; frame.state = "sweepRetry"; frame.narration = "retry"; frame.narrationClip = "retry";
         sweep.Present(frame, 40); sweep.Present(frame, 40.2);
-        Check(audio == "stop ", "retry waits for the spatial effect before starting speech");
+        Check(audio == "stop ", "retry waits for the confirmation sound before starting speech");
         sweep.Present(frame, 40.31);
         Check(audio == "stop retry " && sweep.CompletedCue == -1, "retry narration starts while the replacement attempt is waiting");
         finished = true; sweep.Present(frame, 41.5);

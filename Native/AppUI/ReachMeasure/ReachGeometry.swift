@@ -232,6 +232,10 @@ struct Position3D: Codable, Equatable {
     init(_ v: SIMD3<Float>) { x = v.x; y = v.y; z = v.z }
     var vector: SIMD3<Float> { [x, y, z] }
 }
+enum ReachMeasurementLandmark: String, Codable {
+    case trackedPalmCenter, wrist
+}
+
 struct HandTrackingState: Codable, Equatable {
     var providerRunning: Bool? = nil
     var handTracked: Bool? = nil
@@ -242,9 +246,14 @@ struct HandTrackingState: Codable, Equatable {
     var positionSource: String? = nil
     var positionEstimated: Bool? = nil
     var trackedKnuckleCount: Int? = nil
-    var isDirectGuidancePoint: Bool {
-        let wristOnly = positionSource == "wrist" && trackedKnuckleCount == 0
-        return (positionSource == "trackedPalmCenter" || wristOnly) && hasKnownMeasurementPosition
+    var isDirectGuidancePoint: Bool { directGuidanceLandmark != nil }
+    var directGuidanceLandmark: ReachMeasurementLandmark? {
+        guard hasKnownMeasurementPosition else { return nil }
+        switch positionSource {
+        case "trackedPalmCenter": return .trackedPalmCenter
+        case "wrist" where trackedKnuckleCount == 0: return .wrist
+        default: return nil
+        }
     }
     var hasKnownMeasurementPosition: Bool {
         guard positionEstimated != true else { return false }
@@ -365,6 +374,7 @@ struct ReachReport: Codable {
     var coordinateSystem = "meters; position, target and headPosition are relative to explicitly captured initial head with frozen horizontal yaw axes; +x right, +y gravity-up, -z forward; initialHandWorld is metadata only, never the coordinate origin; world reconstruction uses baselineWorld == baselineHeadWorld"
     var baselineHeadWorld: Position3D? = nil
     var initialHandWorld: Position3D? = nil
+    var movementStartLandmark: ReachMeasurementLandmark? = nil
     var trackingFrames: [TrackingFrame]? = nil
     var trackingGaps: [TrackingGap]? = nil
     var trackingQualityPolicy: String? = nil

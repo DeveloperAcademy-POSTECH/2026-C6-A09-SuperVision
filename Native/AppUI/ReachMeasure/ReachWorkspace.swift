@@ -346,8 +346,9 @@ struct ReachSweepComparison: Codable {
             upwardsMeters.isFinite && upwardsMeters >= 0 && outwardsMeters.isFinite && outwardsMeters >= 0
         }
 
-        init?(arm: ReachRawArm, workspace: ReachWorkspace?) {
+        init?(arm: ReachRawArm, workspace: ReachWorkspace?, landmark: ReachMeasurementLandmark) {
             guard let report = arm.report, report.completed, report.guidePolicy == ReachContinuousSweep.guidePolicy,
+                  report.movementStartLandmark == landmark,
                   report.routes.count == 1, report.routes.first?.endReason == .automaticRoundTrip,
                   let workspace, workspace.hand == arm.hand else { return nil }
             // A dropout near a directional peak can resemble a smaller reach.
@@ -362,7 +363,10 @@ struct ReachSweepComparison: Codable {
                 $0.isObservedPalmPoint && $0.tracking.isDirectGuidancePoint &&
                 $0.frameID == workspace.frameID && $0.route == .continuousSweep
             }
-            guard let start = directRows.first?.boundaryContext?.startPosition.vector else { return nil }
+            // A landmark change near an extremum can bias the peak in either direction.
+            // Keep recording the mixed trajectory, but withhold the game comparison.
+            guard let start = directRows.first?.boundaryContext?.startPosition.vector,
+                  directRows.allSatisfy({ $0.tracking.directGuidanceLandmark == landmark }) else { return nil }
             let directIDs = Set(directRows.map(\.id))
             let directPoints = Dictionary(uniqueKeysWithValues: workspace.points
                 .filter { directIDs.contains($0.observationID) }.map { ($0.observationID, $0.position.vector) })
@@ -387,6 +391,7 @@ struct ReachSweepComparison: Codable {
     let guideRevision: String
     let left: DirectionalReach
     let right: DirectionalReach
+    var landmark: ReachMeasurementLandmark? = nil
 
     var isValid: Bool {
         !guideRevision.isEmpty && left.isValid && right.isValid
@@ -394,7 +399,7 @@ struct ReachSweepComparison: Codable {
 
     /// Provisional side based on fixed reach differences.
     var assumedAffectedHand: AffectedHand? {
-        guard isValid, guideRevision == ReachContinuousSweep.calibrationRevision else { return nil }
+        guard isValid, landmark != nil, guideRevision == ReachContinuousSweep.calibrationRevision else { return nil }
         let upwards = Self.shorterHand(left: left.upwardsMeters, right: right.upwardsMeters, minimumMeters: 0.07)
         let outwards = Self.shorterHand(left: left.outwardsMeters, right: right.outwardsMeters, minimumMeters: 0.05)
         if let upwards, let outwards, upwards != outwards { return nil }
@@ -564,10 +569,11 @@ enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
            raw.requiredArmsCompleted, !raw.isSynthetic,
            let left = raw.arms.first(where: { $0.hand == .left }),
            let right = raw.arms.first(where: { $0.hand == .right }),
-           let leftReach = ReachSweepComparison.DirectionalReach(arm: left, workspace: result.arm(.left)?.workspace),
-           let rightReach = ReachSweepComparison.DirectionalReach(arm: right, workspace: result.arm(.right)?.workspace) {
+           let landmark = left.report?.movementStartLandmark,
+           let leftReach = ReachSweepComparison.DirectionalReach(arm: left, workspace: result.arm(.left)?.workspace, landmark: landmark),
+           let rightReach = ReachSweepComparison.DirectionalReach(arm: right, workspace: result.arm(.right)?.workspace, landmark: landmark) {
             result.sweepComparison = ReachSweepComparison(guideRevision: ReachContinuousSweep.calibrationRevision,
-                                                        left: leftReach, right: rightReach)
+                                                        left: leftReach, right: rightReach, landmark: landmark)
             result.affectedSide = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
         }
         result.reachRange = result.derivedReachRange

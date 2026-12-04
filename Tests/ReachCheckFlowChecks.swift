@@ -269,6 +269,42 @@ import ReachGuidanceNative
           ReachSweepComparison.shorterBoundaryHand(left: tied.arm(.left)!.boundaryModel!, right: tied.arm(.right)!.boundaryModel!) == .left,
           "an exact sweep tie falls back to the boundary models (the narrower left sweep)")
     check(try loadGameBoundary(tied) == 0, "a sweep tie still installs the boundary of the arm the models choose")
+    // #280: equal arms are a tie every time. Before, rounding noise (and, for the boundary models,
+    // the dictionary order of a given app launch) picked left, right or no arm for the same record.
+    check(withReach(0.73, 0.45, 0.80, 0.40).sweepComparison?.assumedAffectedHand == nil,
+          "conflicting deficits that cancel out are a tie, not a pick by rounding")
+    check(withReach(0.80, 0.42, 0.8005, 0.42).sweepComparison?.assumedAffectedHand == nil,
+          "a sweep difference under 1 mm is a tie")
+    check(withReach(0.80, 0.42, 0.803, 0.42).sweepComparison?.assumedAffectedHand == .left,
+          "a sweep difference of 3 mm still picks the shorter arm")
+    guard let rightModel = saved.arm(.right)?.boundaryModel else { preconditionFailure("missing right boundary") }
+    let halfTurn = Int((180 / rightModel.parameters.binDegrees).rounded())
+    /// The right model mirrored onto the left arm. Each observed radius moves to the next observed
+    /// direction (same total, different radius per direction), then shifts by `shift` metres.
+    func mirroredLeft(shift: Float, reversed: Bool = false) -> ReachBoundaryModel {
+      var model = rightModel
+      model.hand = "left"
+      let observed = model.bins.indices.filter { model.bins[$0].status == "observed" }
+      let radii = observed.map { model.bins[$0].radius }
+      for (n, index) in observed.enumerated() {
+        var azimuth = -model.bins[index].azimuthIndex
+        if azimuth >= halfTurn { azimuth -= 2 * halfTurn }
+        model.bins[index].azimuthIndex = azimuth
+        model.bins[index].radius = radii[(n + 1) % radii.count] + shift
+      }
+      if reversed { model.bins.reverse() }
+      return model
+    }
+    check(Set(rightModel.bins.filter { $0.status == "observed" }.map(\.radius)).count > 1,
+          "boundary tie setup: the observed radii differ between directions")
+    check(ReachSweepComparison.shorterBoundaryHand(left: mirroredLeft(shift: 0), right: rightModel) == nil &&
+          ReachSweepComparison.shorterBoundaryHand(left: mirroredLeft(shift: 0, reversed: true), right: rightModel) == nil,
+          "equal boundary totals are a tie in any bin order")
+    check(ReachSweepComparison.shorterBoundaryHand(left: mirroredLeft(shift: -0.0005), right: rightModel) == nil,
+          "a boundary difference under 1 mm per direction is a tie")
+    check(ReachSweepComparison.shorterBoundaryHand(left: mirroredLeft(shift: -0.002), right: rightModel) == .left &&
+          ReachSweepComparison.shorterBoundaryHand(left: mirroredLeft(shift: 0.002), right: rightModel) == .right,
+          "a boundary difference of 2 mm per direction picks the shorter arm")
     var missingBoundary = saved
     missingBoundary.arms[missingBoundary.arms.firstIndex(where: { $0.hand == .left })!].boundaryModel = nil
     let installedWithoutCandidateBoundary = try loadGameBoundary(missingBoundary)
@@ -295,9 +331,10 @@ import ReachGuidanceNative
           "without a comparison or shared boundary directions no arm is amplified")
     let playable = try await store.playableMeasurements()
     check(playable.count == 1 && playable[0].isBilateral, "bilateral result is available to the saved game flow")
-    // #280: a clear deficit picks its arm; nearly equal sweeps still pick one automatically;
-    // only a result that cannot be compared (here a synthetic one) stores JSON null.
-    for (scale, clearSide, synthetic) in [(Float(0.60), ReachAffectedSide.right as ReachAffectedSide?, false), (0.83, nil, false), (0.83, nil, true)] {
+    // #280: a clear deficit (0.60) and a small but real one (0.82, about 1 cm) pick the shorter arm.
+    // Equal arms (0.83, the left sweep's own scale) are a tie, and so is a result that cannot be
+    // compared (synthetic): both store JSON null. Before, equal arms got whichever arm rounding chose.
+    for (scale, side, synthetic) in [(Float(0.60), ReachAffectedSide.right as ReachAffectedSide?, false), (0.82, .right, false), (0.83, nil, false), (0.83, nil, true)] {
       var input = raw
       input.attemptID = UUID().uuidString
       input.isSynthetic = synthetic
@@ -310,8 +347,9 @@ import ReachGuidanceNative
         input.arms[rightIndex].observations[row].position = position
       }
       let receipt = try await store.save(input, mode: .final)
-      let expectedSide = synthetic ? nil : clearSide ?? receipt.result?.affectedSide
-      check(synthetic || expectedSide != nil, "a completed bilateral measurement always gets an automatic side")
+      let expectedSide = side
+      check(receipt.result?.affectedSide == expectedSide,
+            "the saved side follows the measured difference (scale \(scale), synthetic \(synthetic))")
       let attempt = database.appendingPathComponent(input.attemptID)
       let folder = attempt.appendingPathComponent(receipt.revision)
       let rawFile = folder.appendingPathComponent("raw.json")

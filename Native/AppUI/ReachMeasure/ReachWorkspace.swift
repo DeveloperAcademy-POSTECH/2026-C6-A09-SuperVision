@@ -394,21 +394,27 @@ struct ReachSweepComparison: Codable {
 
     static let upwardsCutoffMeters: Float = 0.07
     static let outwardsCutoffMeters: Float = 0.05
+    /// Differences smaller than this (m) are a tie, not a shorter arm. Float rounding alone moves a
+    /// difference by about 1e-7 m, so without it two equal arms were split by rounding noise (#280).
+    /// Unvalidated engineering value, far below any reach difference tracking can resolve.
+    static let tieMeters: Float = 0.001
 
     /// Affected side chosen automatically from the two sweeps (#280).
     /// 1. A clear deficit (upward ≥ 7 cm or outward ≥ 5 cm), with no clear deficit on the other
     ///    arm, picks that shorter arm.
     /// 2. Otherwise (smaller differences, or the two directions point at different arms) the arm
     ///    with the smaller combined reach is picked. Each direction's difference is scaled by its
-    ///    cutoff, so 7 cm upward weighs as much as 5 cm outward. Only an exact tie picks no arm.
+    ///    cutoff, so 7 cm upward weighs as much as 5 cm outward. A combined difference worth less than
+    ///    `tieMeters` of outward reach is a tie and picks no arm (the boundary models decide then).
     var assumedAffectedHand: AffectedHand? {
         guard isValid, guideRevision == ReachContinuousSweep.calibrationRevision else { return nil }
         let upwards = Self.shorterHand(left: left.upwardsMeters, right: right.upwardsMeters, minimumMeters: Self.upwardsCutoffMeters)
         let outwards = Self.shorterHand(left: left.outwardsMeters, right: right.outwardsMeters, minimumMeters: Self.outwardsCutoffMeters)
         if upwards == nil || outwards == nil || upwards == outwards, let clear = upwards ?? outwards { return clear }
-        let leftDeficit = (right.upwardsMeters - left.upwardsMeters) / Self.upwardsCutoffMeters +
-            (right.outwardsMeters - left.outwardsMeters) / Self.outwardsCutoffMeters
-        return leftDeficit > 0 ? .left : leftDeficit < 0 ? .right : nil
+        let leftDeficit = (Double(right.upwardsMeters) - Double(left.upwardsMeters)) / Double(Self.upwardsCutoffMeters) +
+            (Double(right.outwardsMeters) - Double(left.outwardsMeters)) / Double(Self.outwardsCutoffMeters)
+        guard abs(leftDeficit) * Double(Self.outwardsCutoffMeters) >= Double(Self.tieMeters) else { return nil }
+        return leftDeficit > 0 ? .left : .right
     }
 
     private static func shorterHand(left: Float, right: Float, minimumMeters: Float) -> AffectedHand? {
@@ -422,7 +428,8 @@ struct ReachSweepComparison: Codable {
     /// link limit, or a sweep from an older guide): the arm whose directional boundary is smaller.
     /// Only directions observed on BOTH arms count, with the left arm mirrored across the body
     /// midline, so a direction one arm never visited cannot decide. Needs as many shared directions
-    /// as a usable model needs observed ones; otherwise no arm.
+    /// as a usable model needs observed ones; otherwise no arm. The same models always give the same
+    /// answer, and a mean difference under `tieMeters` per direction is a tie (no arm).
     static func shorterBoundaryHand(left: ReachBoundaryModel, right: ReachBoundaryModel) -> AffectedHand? {
         guard left.isUsable, right.isUsable, left.hand == "left", right.hand == "right", left.frameID == right.frameID,
               left.parameters.binDegrees == right.parameters.binDegrees else { return nil }
@@ -437,10 +444,15 @@ struct ReachSweepComparison: Codable {
             return radii
         }
         let leftRadii = observed(left, mirrored: true), rightRadii = observed(right, mirrored: false)
-        let shared = leftRadii.keys.filter { rightRadii[$0] != nil }
+        // Dictionary order changes with every app launch, and Float sums depend on their order, so
+        // the same record could pick left, right or no arm when the totals were equal (#280).
+        // Sum in a fixed (azimuth, elevation) order instead.
+        let shared = leftRadii.keys.filter { rightRadii[$0] != nil }.sorted { $0.lexicographicallyPrecedes($1) }
         guard shared.count >= max(left.parameters.minimumObservedBins, right.parameters.minimumObservedBins) else { return nil }
-        let leftDeficit = shared.reduce(Float(0)) { $0 + rightRadii[$1]! - leftRadii[$1]! }
-        return leftDeficit > 0 ? .left : leftDeficit < 0 ? .right : nil
+        let leftDeficit = shared.reduce(0.0) { $0 + Double(rightRadii[$1]!) - Double(leftRadii[$1]!) }
+        // A mean difference under `tieMeters` per shared direction is a tie: no arm.
+        guard abs(leftDeficit) / Double(shared.count) >= Double(ReachSweepComparison.tieMeters) else { return nil }
+        return leftDeficit > 0 ? .left : .right
     }
 }
 

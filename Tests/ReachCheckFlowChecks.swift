@@ -125,7 +125,8 @@ import ReachGuidanceNative
       check(ReachVisualizationState.shared.frame(session: session, includeSpatialProgress: false).pathPreview.isEmpty,
             "a hidden spatial instruction also hides the path preview")
       let handInstruction = hand == .left ? "공을 향해 왼손을 뻗으세요." : "공을 향해 오른손을 뻗으세요."
-      check(preparing?.instruction == handInstruction && preparing?.narration == handInstruction && preparing?.showsPanelCheck == false,
+      check(preparing?.instruction == handInstruction && preparing?.narration == handInstruction &&
+            preparing?.narrationClip == (hand == .left ? .leftHand : .rightHand) && preparing?.showsPanelCheck == false,
             "screen and voice name the current hand before recognition")
       for _ in 0..<60 { tick(home) }
       check(session.phase == .calibrating && session.movementStartWorld == nil && session.rawObservations.isEmpty,
@@ -147,7 +148,7 @@ import ReachGuidanceNative
       let announcing = announcingFrame.spatialProgress
       check(announcingFrame.pathPreview == preview, "the arrows stay visible during the movement cue")
       check(announcing?.state == "movementInstruction" && announcing?.instruction == ReachGuidanceCopy.moveWithinComfort &&
-            announcing?.narration == ReachGuidanceCopy.moveWithinComfort && announcing?.panelFill == 0 &&
+            announcing?.narration == ReachGuidanceCopy.moveWithinComfort && announcing?.narrationClip == .movement && announcing?.panelFill == 0 &&
             session.ballPosition == home && session.rawObservations.isEmpty,
             "the comfort cue plays while the ball stays at its start and recording is idle")
       completedMovementAttempt = session.presentationAttemptID
@@ -159,7 +160,7 @@ import ReachGuidanceNative
       let moving = movingFrame.spatialProgress
       check(movingFrame.pathPreview == preview && movingFrame.showTrail && !movingFrame.trail.isEmpty,
             "the guide arrows and the observed hand trail coexist during measurement")
-      check(moving?.instruction == ReachGuidanceCopy.moveWithinComfort && moving?.narration.isEmpty == true &&
+      check(moving?.instruction == ReachGuidanceCopy.moveWithinComfort && moving?.narration.isEmpty == true && moving?.narrationClip == nil &&
             moving?.showsPanelCheck == false && (moving?.panelFill ?? 0) > 0,
             "the guide moves and fills the panel while the comfort instruction remains visible")
       check(!session.showsMovementCompletionCheck, "stationary hand cannot complete a sweep")
@@ -174,6 +175,10 @@ import ReachGuidanceNative
       let guideFinished = ReachVisualizationState.shared.frame(session: session)
       check(session.phase == .measuring && guideFinished.guidanceState == "finished" && guideFinished.pathPreview.isEmpty && guideFinished.showTrail,
             "the arrows disappear when the ball guide ends, while hand tracking can continue")
+      for _ in 0..<500 where !session.showsReturnReminder { tick(home) }
+      let returning = ReachVisualizationState.shared.frame(session: session).spatialProgress
+      check(returning?.narrationClip == .returnToStart && returning?.narration == ReachGuidanceCopy.returnReminder,
+            "the start-position recording is selected only when the return reminder is due")
       do {
         let originalAttempt = session.presentationAttemptID
         let recordID = measurement.record?.attemptID
@@ -197,7 +202,8 @@ import ReachGuidanceNative
         let retry = ReachVisualizationState.shared.frame(session: session)
         check(retry.spatialProgress?.state == "sweepRetry" && retry.spatialProgress?.handLabel == hand.title &&
               retry.spatialProgress?.instruction == ReachGuidanceCopy.sweepRetry &&
-              retry.spatialProgress?.narration == ReachGuidanceCopy.sweepRetry && retry.spatialProgress?.feedbackKind == "sweepRetry" &&
+              retry.spatialProgress?.narration == ReachGuidanceCopy.sweepRetry && retry.spatialProgress?.narrationClip == .retry &&
+              retry.spatialProgress?.feedbackKind == "sweepRetry" &&
               retry.hasGuidanceBall && retry.pathPreview.isEmpty && !retry.showTrail && session.ballPosition == home,
               "an unbridgeable jump or loss clears the broken trail and shows the current hand's retry panel")
         let preservedArm = measurement.record?.arms.first(where: { $0.hand != hand })

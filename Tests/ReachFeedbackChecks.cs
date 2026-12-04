@@ -1,7 +1,7 @@
 using System;
 // Only the wire fields consumed by the Unity narration controller are needed on the host.
 public sealed class ReachSpatialProgressState {
-    public string attempt, state, narration, feedbackID, feedbackKind;
+    public string attempt, state, narration, narrationClip, feedbackID, feedbackKind;
     public bool visible, remindsReturn;
     public int stage;
 }
@@ -40,7 +40,7 @@ public static class ReachFeedbackChecks {
         Check(stages.Observe("stream","plane",5,100,"p/end","movementCompleted",true,100),"return check plays completion cue");
         string audio = "";
         bool finished = false;
-        var voice = new ReachGuidanceNarration(line => audio += line + " ", () => audio += "stop ", () => finished);
+        var voice = new ReachGuidanceNarration((_, line) => audio += line + " ", () => audio += "stop ", () => finished);
         var frame = new ReachSpatialProgressState { attempt = "first", visible = true, stage = 0, state = "preparing", narration = "prepare" };
         voice.Present(frame, 1); voice.Present(frame, 1.1);
         var checks = new ReachFeedbackGate();
@@ -66,14 +66,15 @@ public static class ReachFeedbackChecks {
 
         audio = "";
         finished = false;
-        var sweep = new ReachGuidanceNarration(line => audio += line + " ", () => audio += "stop ", () => finished);
-        frame = new ReachSpatialProgressState { attempt = "left", visible = true, state = "preparing", narration = "reach" };
+        var clips = new System.Collections.Generic.List<string>();
+        var sweep = new ReachGuidanceNarration((clip, line) => { clips.Add(clip); audio += line + " "; }, () => audio += "stop ", () => finished);
+        frame = new ReachSpatialProgressState { attempt = "left", visible = true, state = "preparing", narration = "reach", narrationClip = "left-hand" };
         sweep.Present(frame, 30); sweep.Present(frame, 31);
         Check(audio == "reach " && sweep.CompletedCue == -1, "continuous placement waits for the spoken cue to finish");
         finished = true; sweep.Present(frame, 32);
         Check(sweep.CompletedCue == 1, "completed placement cue releases continuous hold observation");
         frame.feedbackID = "left/hold"; frame.feedbackKind = "recognition";
-        frame.state = "movementInstruction"; frame.narration = "comfort";
+        frame.state = "movementInstruction"; frame.narration = "comfort"; frame.narrationClip = "movement";
         finished = false;
         sweep.Present(frame, 33); sweep.Present(frame, 34);
         Check(audio == "reach stop comfort " && sweep.CompletedCue == 1, "continuous movement cue plays during the pre-travel instruction");
@@ -83,20 +84,22 @@ public static class ReachFeedbackChecks {
         frame.state = "measuring"; frame.narration = ""; sweep.Present(frame, 37);
         frame.state = "returning"; sweep.Present(frame, 38);
         Check(audio == "reach stop comfort ", "continuous movement cue does not replay during travel");
-        frame.attempt = "right"; frame.feedbackID = frame.feedbackKind = ""; frame.state = "preparing"; frame.narration = "reach";
+        frame.attempt = "right"; frame.feedbackID = frame.feedbackKind = ""; frame.state = "preparing"; frame.narration = "reach"; frame.narrationClip = "right-hand";
         finished = false; sweep.Present(frame, 39);
         Check(sweep.CompletedCue == -1 && audio.EndsWith("comfort reach "), "the other arm starts with a new placement cue");
         var retryGate = new ReachFeedbackGate();
         Check(retryGate.Observe("s", "retry", 1, 40, "retry/once", "sweepRetry", true, 40), "a retry sounds at the first fresh frame for its new attempt");
         Check(!retryGate.Observe("s", "retry", 2, 40.1, "retry/once", "sweepRetry", true, 40.1), "a repeated retry frame cannot play the spatial cue twice");
         audio = "";
-        frame.attempt = "retry"; frame.state = "sweepRetry"; frame.narration = "retry";
+        frame.attempt = "retry"; frame.state = "sweepRetry"; frame.narration = "retry"; frame.narrationClip = "retry";
         sweep.Present(frame, 40); sweep.Present(frame, 40.2);
         Check(audio == "stop ", "retry waits for the confirmation sound before starting speech");
         sweep.Present(frame, 40.31);
         Check(audio == "stop retry " && sweep.CompletedCue == -1, "retry narration starts while the replacement attempt is waiting");
         finished = true; sweep.Present(frame, 41.5);
         Check(sweep.CompletedCue == 0, "retry and placement use separate acknowledgements");
+        Check(string.Join(",", clips) == "left-hand,movement,right-hand,retry",
+            "the playback controller forwards stable clip IDs independently of fallback text");
         Console.WriteLine("FEEDBACK CHECKS: "+count);
     }
 }

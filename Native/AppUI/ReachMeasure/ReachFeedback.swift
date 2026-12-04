@@ -49,15 +49,57 @@ import AVFoundation
     }
 }
 
-// Results are presented in the native explanation window. In-game speech is driven by Unity.
+// Window narration plays here. Unity plays the clips for the immersive measurement.
 @MainActor final class ReachGuidanceVoice {
     static let shared = ReachGuidanceVoice()
     private let synthesizer = AVSpeechSynthesizer()
     private var lastResult: String?
+    private var windowPlayer: AVAudioPlayer?
+    private var windowCue: (clip: ReachNarrationClip, id: String)?
+    private var isWindowCuePaused = false
+
+    @discardableResult
+    func playWindowCue(_ clip: ReachNarrationClip, id: String) -> Bool {
+        guard !DynoLanguage.isEnglish else { return false }
+        if windowCue?.clip == clip && windowCue?.id == id {
+            if isWindowCuePaused {
+                isWindowCuePaused = false
+                return windowPlayer?.play() == true
+            }
+            return windowPlayer != nil
+        }
+        windowPlayer?.stop()
+        windowPlayer = nil
+        windowCue = (clip, id)
+        isWindowCuePaused = false
+        guard let url = Bundle.main.url(forResource: clip.rawValue, withExtension: "mp3", subdirectory: "AppAudio/ReachNarration"),
+              let player = try? AVAudioPlayer(contentsOf: url), player.play() else { return false }
+        windowPlayer = player
+        return true
+    }
+
+    func isPlayingWindowCue(_ clip: ReachNarrationClip) -> Bool {
+        windowCue?.clip == clip && windowPlayer?.isPlaying == true
+    }
+
+    func pauseWindowCue(_ clip: ReachNarrationClip) {
+        guard isPlayingWindowCue(clip) else { return }
+        windowPlayer?.pause()
+        isWindowCuePaused = true
+    }
+
+    func stopWindowCue(_ clip: ReachNarrationClip) {
+        guard windowCue?.clip == clip else { return }
+        windowPlayer?.stop()
+        windowPlayer = nil
+        windowCue = nil
+        isWindowCuePaused = false
+    }
 
     func resultPresented(attemptID: String) {
         guard lastResult != attemptID else { return }
         lastResult = attemptID
+        guard !playWindowCue(.completion, id: attemptID) else { return }
         let utterance = AVSpeechUtterance(string: ReachGuidanceCopy.completion)
         utterance.voice = AVSpeechSynthesisVoice(language: DynoLanguage.isEnglish ? "en-US" : "ko-KR")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9

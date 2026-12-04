@@ -56,10 +56,11 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     ReachPathPreview pathPreview;
     ReachResultWorldView resultView;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-    [DllImport("__Internal")] static extern void RC_ReachSpeak([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+    [DllImport("__Internal")] static extern void RC_ReachSpeakClip(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string clip, [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
     [DllImport("__Internal")] static extern void RC_ReachStopSpeech();
     [DllImport("__Internal")] static extern int RC_ReachSpeechFinished();
-    readonly ReachGuidanceNarration narration = new ReachGuidanceNarration(RC_ReachSpeak, RC_ReachStopSpeech, () => RC_ReachSpeechFinished() != 0);
+    readonly ReachGuidanceNarration narration = new ReachGuidanceNarration(RC_ReachSpeakClip, RC_ReachStopSpeech, () => RC_ReachSpeechFinished() != 0);
     [DllImport("__Internal")] static extern void RC_ReachPresentationReady(long id);
     bool presentationPaused;
     long acknowledgedPresentation;
@@ -442,6 +443,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         presentationPaused = paused;
         if(paused) {
             pathPreview?.Hide();
+            narration.Suspend();
             RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
         }
 #endif

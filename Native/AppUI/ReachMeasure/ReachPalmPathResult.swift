@@ -15,6 +15,7 @@ struct ReachPalmPathResult: Encodable {
     let key: String
     let worldFromMeasurement: [Float]
     let paths: [Path]
+    let showsHandTrailsOnly: Bool
 
     init?(record: ReachRawRecord, result: ReachWorkspaceResult) {
         guard record.measurementProtocol?.isMeasuredGameProtocol == true, record.measurementProtocol == result.measurementProtocol,
@@ -25,6 +26,7 @@ struct ReachPalmPathResult: Encodable {
         key = record.attemptID + "/" + result.generatedAt
         worldFromMeasurement = frame.canonicalWorldFromMeasurement
         let bilateral = record.measurementProtocol == .bilateralContinuousV1
+        showsHandTrailsOnly = bilateral
         let entries: [(AffectedHand, ReachRoute)]
         if bilateral {
             entries = AffectedHand.allCases.map { ($0, .continuousSweep) }
@@ -41,10 +43,11 @@ struct ReachPalmPathResult: Encodable {
             var start: Position3D?, left: Position3D?, right: Position3D?, top: Position3D?
             ReachPalmPath.forEachPoint(in: rows, hand: arm.hand, route: route, events: arm.events,
                 accepted: { acceptedIDs.contains($0.id) || $0.isWristReferencedPathPoint }) { row, point, stroke in
-                    if start == nil, let fixed = row.boundaryContext?.startPosition, fixed.vector.allFinite { start = fixed }
                     let sample = Position3D(point)
                     path.points.append(sample)
                     path.strokes.append(stroke)
+                    guard !bilateral else { return }
+                    if start == nil, let fixed = row.boundaryContext?.startPosition, fixed.vector.allFinite { start = fixed }
                     if point.x < (left?.x ?? .infinity) { left = sample }
                     if point.x > (right?.x ?? -.infinity) { right = sample }
                     if point.y > (top?.y ?? -.infinity) { top = sample }

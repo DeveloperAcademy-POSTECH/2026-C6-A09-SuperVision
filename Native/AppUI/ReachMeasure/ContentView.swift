@@ -42,9 +42,17 @@ struct ContentView: View {
         return session.report?.completed == true || measurement.result?.workflowStatus == "completed"
     }
 
+    private var hidesCompletedMeasurement: Bool {
+        guard measurement.isCompletingLiveBilateralMeasurement, measurement.automaticGameLaunchError == nil else { return false }
+        if case .failed = measurement.storageState { return false }
+        return true
+    }
+
     var body: some View {
         Group {
-            if showsAffectedResult {
+            if hidesCompletedMeasurement {
+                EmptyView()
+            } else if showsAffectedResult {
                 results
             } else if showsOnboarding {
                 Group {
@@ -74,7 +82,7 @@ struct ContentView: View {
         .foregroundStyle(ReachTheme.ink)
         .preferredColorScheme(.dark)
         .background(Color.clear)
-        .glassBackgroundEffect()
+        .glassBackgroundEffect(displayMode: hidesCompletedMeasurement ? .never : .always)
         .opacity(showsSpatialGuidance ? 0 : 1)
         .allowsHitTesting(!showsSpatialGuidance)
         .accessibilityHidden(showsSpatialGuidance)
@@ -360,8 +368,20 @@ struct ContentView: View {
         }.multilineTextAlignment(.center)
     }
     @ViewBuilder private var results: some View {
-        if let raw = measurement.record, measurement.savedRecordCommitVerified,
-           let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
+        if measurement.isCompletingLiveBilateralMeasurement, let error = measurement.automaticGameLaunchError {
+            VStack(spacing: 16) {
+                ReachWindowHeading(title: DynoLanguage.localized("게임을 시작하지 못했어요"), subtitle: error)
+                Button(DynoLanguage.localized("타이틀로 돌아가기")) {
+                    measurement.reset()
+                    onReturnToTitle?()
+                }
+                .buttonStyle(ReachPrimaryButton())
+            }
+            .padding(24)
+        } else if measurement.isCompletingLiveBilateralMeasurement {
+            storageStatus.padding(24)
+        } else if let raw = measurement.record, measurement.savedRecordCommitVerified,
+                  let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
             let hasGame = DYNOAppCapabilities.supportsMeasuredGame && !raw.isSynthetic
             let actionState = resultActionState(hasGame: hasGame)
             ReachMeasuredResultView(record: raw, result: result,
@@ -371,7 +391,7 @@ struct ContentView: View {
                                     onRetrySave: measurement.canRetrySave ? {
                                         Task { _ = await measurement.retrySave() }
                                     } : nil) {
-                guard actionState.canContinue else { return }
+                guard !openingGame, actionState.canContinue else { return }
                 openingGame = true
                 gameLaunchError = nil; gameLaunchProgress = nil
                 Task { @MainActor in
@@ -398,10 +418,10 @@ struct ContentView: View {
             }
             .onAppear {
                 if !measurement.isViewingSavedRecord {
-                    ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID)
+                    ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID, startsGame: false)
                 }
             }
-            .onDisappear { ReachGuidanceVoice.shared.stopWindowCue(.completion) }
+            .onDisappear { ReachGuidanceVoice.shared.stopResultCue() }
             .id(result.attemptID)
         } else if measurement.isViewingSavedRecord {
             Text(DynoLanguage.localized("이 기록에는 저장이 확인된 최종 결과가 없어요.")).font(.headline)

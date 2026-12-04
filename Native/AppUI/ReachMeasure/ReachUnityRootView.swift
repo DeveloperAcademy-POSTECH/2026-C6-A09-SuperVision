@@ -21,6 +21,7 @@ import Observation
 @MainActor struct ReachUnityRootView: View {
     var onReturnToTitle: (() -> Void)? = nil
     private let coordinator = ReachUnityCoordinator.shared
+    @Environment(\.openImmersiveSpace) private var openSpace
     @Environment(\.dismissImmersiveSpace) private var dismissSpace
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
@@ -34,6 +35,9 @@ import Observation
                         // window.  This no longer depends on a development-launcher
                         // plist switch, so Release resumes the same measured flow.
                         openWindow(id: "rehab-settings", value: "rehab-settings")
+                    }, openGame: { result, didDismiss in
+                        await openClimbingGame(result: result, openSpace: openSpace,
+                                               dismissSpace: dismissSpace, didDismiss: didDismiss)
                     })
             }
             .safeAreaInset(edge: .top) {
@@ -56,6 +60,8 @@ import Observation
     private var dismiss: (() async -> Void)?
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
+    private var openGame: ((ReachWorkspaceResult, @escaping () -> Void) async -> String?)?
+    private var handoffAttempt: String?
     private var spokenAttempt: String?
     private var completedCue = -1
     private var terminalHandled = false
@@ -64,11 +70,13 @@ import Observation
     private var presentationAttempt: String?
     private var sawSystemSpace = false
     private var systemSpaceDisconnectedSince: CFTimeInterval?
-    func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void) {
+    func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void,
+                  openGame: @escaping (ReachWorkspaceResult, @escaping () -> Void) async -> String?) {
         self.dismiss = dismiss
         self.hideWindow = hideWindow; self.showWindow = showWindow
+        self.openGame = openGame
         if !session.spaceIsOpen { ReachMeasurementImmersion.setMeasuring(false) }
-        if session.mainWindowHidden && session.active { hideWindow() }
+        if session.mainWindowHidden { hideWindow() }
         guard lifecycle == nil else { return }
         session.narrationFinished = { [weak self] cue in
             guard let self, let attempt = session.presentationAttemptID, spokenAttempt == attempt else { return false }
@@ -127,13 +135,7 @@ import Observation
                                savedFrame.worldEpochID == measurement.currentWorldEpochID {
                                 ReachPathReview.shared.prepare(record: raw, result: result, inOriginalSpace: true)
                             }
-                            // A failure is already exposed to the UI; retain the snapshot for retry.
-                            if session.mainWindowHidden {
-                                ReachMeasurementWindowRoute.shared.resumesMeasurement = true
-                                session.mainWindowHidden = false
-                                self.showWindow?()
-                            }
-                            if !ReachPathReview.shared.inOriginalSpace {
+                            if !ReachPathReview.shared.inOriginalSpace && measurement.completedBilateralResult == nil {
                                 await self.dismiss?(); session.spaceIsOpen = false
                             }
                         }
@@ -149,7 +151,13 @@ import Observation
                 // Dismiss the transparent control window once Unity has presented
                 // this attempt's ball and instruction image with valid spatial tracking.
                 publishDisplay()
-                if measurement.protocolStage == .affected && session.spatialGuidanceRequested && session.active && !session.mainWindowHidden && ReachUnityTransport.presentationIsReady(presentationID) {
+                if let result = measurement.completedBilateralResult, measurement.automaticGameLaunchError == nil {
+                    if !session.mainWindowHidden {
+                        session.mainWindowHidden = true
+                        self.hideWindow?()
+                    }
+                    beginResultHandoff(result)
+                } else if measurement.protocolStage == .affected && session.spatialGuidanceRequested && session.active && !session.mainWindowHidden && ReachUnityTransport.presentationIsReady(presentationID) {
                     ReachMeasurementWindowRoute.shared.resumesMeasurement = true
                     session.mainWindowHidden = true
                     self.hideWindow?()
@@ -163,6 +171,66 @@ import Observation
             }
         }
     }
+    private func beginResultHandoff(_ result: ReachWorkspaceResult) {
+        guard handoffAttempt != result.attemptID, let openGame else { return }
+        handoffAttempt = result.attemptID
+        let requiresSpace = session.spaceIsOpen
+        let startsGame = DYNOAppCapabilities.supportsMeasuredGame && !result.isSynthetic
+        Task {
+            let clock = ContinuousClock()
+            var elapsed: Duration = .zero
+            var previousActiveTick: ContinuousClock.Instant?
+            defer { ReachGuidanceVoice.shared.stopResultCue() }
+            while elapsed < .seconds(10) {
+                guard measurement.completedBilateralResult?.attemptID == result.attemptID else { return }
+                if UIApplication.shared.applicationState == .active {
+                    if requiresSpace && !session.spaceIsOpen {
+                        finishResultHandoff()
+                        showWindow?()
+                        return
+                    }
+                    let now = clock.now
+                    if let previousActiveTick {
+                        elapsed += previousActiveTick.duration(to: now)
+                    } else {
+                        ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID, startsGame: startsGame)
+                    }
+                    previousActiveTick = now
+                } else {
+                    previousActiveTick = nil
+                }
+                if elapsed < .seconds(10) {
+                    do { try await clock.sleep(for: .milliseconds(50)) } catch { return }
+                }
+            }
+
+            if startsGame {
+                if let error = await openGame(result, { self.closeMeasurementPresentation() }) {
+                    if session.spaceIsOpen { await dismiss?() }
+                    closeMeasurementPresentation()
+                    measurement.automaticGameLaunchError = error
+                    return
+                }
+            } else {
+                if session.spaceIsOpen { await dismiss?() }
+                closeMeasurementPresentation()
+            }
+            finishResultHandoff()
+        }
+    }
+
+    private func closeMeasurementPresentation() {
+        ReachPathReview.shared.leaveSpace()
+        session.spaceIsOpen = false
+        publishDisplay()
+    }
+
+    private func finishResultHandoff() {
+        session.mainWindowHidden = false
+        measurement.reset(prepareNewEntry: false)
+        ReachMeasurementWindowRoute.shared.resumesMeasurement = false
+    }
+
     private struct ReviewFrame: Encodable {
         let hasResultReview = true
         let resultReview: ReachPalmPathResult

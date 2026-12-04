@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SuperVision.Climbing;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -21,6 +22,7 @@ public sealed class ReachResultWorldView : IDisposable
         public string key;
         public float[] worldFromMeasurement;
         public Path[] paths;
+        public bool showsHandTrailsOnly;
     }
     static readonly Color[] Palette = {
         new Color(.55f,.91f,.95f), new Color(1f,.57f,.54f), new Color(.77f,.65f,.99f)
@@ -69,9 +71,12 @@ public sealed class ReachResultWorldView : IDisposable
             root = new GameObject("Measured palm paths");
             root.transform.SetPositionAndRotation(demoAnchor.MultiplyPoint3x4(Column(m,12)),
                 Quaternion.LookRotation(demoAnchor.MultiplyVector(-Column(m,8)), demoAnchor.MultiplyVector(Column(m,4))));
-            for (int i = 0; i < result.paths.Length; i++) BuildTrail(result.paths[i], i);
+            for (int i = 0; i < result.paths.Length; i++) {
+                inks[i].color = result.showsHandTrailsOnly ? CourseHandColors.ForHand(i) : Palette[i];
+                BuildTrail(result.paths[i], i, result.showsHandTrailsOnly ? .009f : .005f);
+            }
         }
-        if (selection != selected) {
+        if (!result.showsHandTrailsOnly && selection != selected) {
             selection = selected;
             for (int i = 0; i < trails.Length; i++) {
                 float width = i == selected ? .011f : .0045f;
@@ -86,7 +91,7 @@ public sealed class ReachResultWorldView : IDisposable
         if (viewer != null) { Face(label, viewer); Face(firstRing, viewer); }
     }
 
-    void BuildTrail(Path path, int index)
+    void BuildTrail(Path path, int index, float width)
     {
         if (path?.points == null || path.strokes == null || path.points.Length != path.strokes.Length) return;
         int first = 0;
@@ -95,10 +100,10 @@ public sealed class ReachResultWorldView : IDisposable
             if (end - first >= 2) {
                 var points = new Vector3[end-first];
                 for (int i = first; i < end; i++) points[i-first] = Local(path.points[i]);
-                trails[index].Add(Line("Palm trajectory " + index, root.transform, points, inks[index], .005f));
+                trails[index].Add(Line("Palm trajectory " + index, root.transform, points, inks[index], width));
             } else {
                 // A lone acquired sample is a dot, never a bridge over a tracking gap.
-                Dot("Palm sample", root.transform, Local(path.points[first]), .005f, inks[index]);
+                Dot("Palm sample", root.transform, Local(path.points[first]), width, inks[index]);
             }
             first = end;
         }

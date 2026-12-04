@@ -36,6 +36,7 @@ final class ReachMeasurementCoordinator {
     // Saved records are read-only history; never use them as a live measurement.
     private(set) var isViewingSavedRecord = false
     private(set) var savedRecordCommitVerified = true
+    var automaticGameLaunchError: String?
     var needsRunnerRestart = false
     var savedAttempts: [ReachWorkspaceStore.Listing] = []
     private let store: ReachWorkspaceStore
@@ -51,6 +52,17 @@ final class ReachMeasurementCoordinator {
     var currentWorldEpochID: String { worldEpochID }
     var canRetrySave: Bool { !failed.isEmpty && worker == nil }
     var hasUnsavedData: Bool { worker != nil || !pending.isEmpty || !failed.isEmpty }
+
+    var isCompletingLiveBilateralMeasurement: Bool {
+        session.phase == .completed && !isViewingSavedRecord &&
+            record?.measurementProtocol == .bilateralContinuousV1 && record?.requiredArmsCompleted == true
+    }
+
+    var completedBilateralResult: ReachWorkspaceResult? {
+        guard isCompletingLiveBilateralMeasurement, savedRecordCommitVerified, !hasUnsavedData,
+              let result, result.workflowStatus == "completed", result.attemptID == record?.attemptID else { return nil }
+        return result
+    }
 
     init(session: ReachSession, store: ReachWorkspaceStore = .init()) {
         self.session = session; self.store = store
@@ -81,7 +93,7 @@ final class ReachMeasurementCoordinator {
             arms: AffectedHand.allCases.map {
                 .init(hand: $0, workflowStatus: "notStarted", observations: [], events: [], report: nil)
             })
-        result = nil; selectedResultHand = .left; storageState = .idle; storageMessage = ""
+        result = nil; automaticGameLaunchError = nil; selectedResultHand = .left; storageState = .idle; storageMessage = ""
         isViewingSavedRecord = false; savedRecordCommitVerified = true
         pendingBilateralFrame = nil; recognizedHands = [:]; resetRecognitionHold()
         protocolStage = .recognizingBothHands
@@ -325,7 +337,7 @@ final class ReachMeasurementCoordinator {
     func reset(prepareNewEntry: Bool = true) {
         guard !hasUnsavedData else { storageMessage = DynoLanguage.localized("저장 중이거나 실패한 데이터가 있어요. 저장을 완료한 뒤 처음으로 돌아가주세요."); return }
         protocolStage = .affected; session.waitingForBothHands = false; pendingBilateralFrame = nil; recognizedHands = [:]
-        record = nil; result = nil; isViewingSavedRecord = false; savedRecordCommitVerified = true
+        record = nil; result = nil; automaticGameLaunchError = nil; isViewingSavedRecord = false; savedRecordCommitVerified = true
         storageState = .idle; storageMessage = ""; session.reset()
         if prepareNewEntry { entryRequestID = UUID() }
     }

@@ -248,18 +248,27 @@ import ReachGuidanceNative
         let checkpoint = try await store.loadSnapshot(folder)
         check(checkpoint.mode == .checkpoint && checkpoint.raw.affectedSide == nil,
               "the left-arm checkpoint has no provisional side before the right arm finishes")
+        check(measurement.completedBilateralResult == nil, "a single saved arm cannot start the windowless handoff")
       }
     }
     guard let raw = measurement.record, let result = measurement.result else { preconditionFailure("missing bilateral result") }
     try exportPanel("completed", ReachVisualizationState.shared.frame(session: session))
     check(raw.requiredArmsCompleted && result.schemaVersion == 4 && measurement.movementSaveRequestCount == 2,
           "two arm completions commit one bilateral result")
+    check(measurement.completedBilateralResult?.attemptID == raw.attemptID,
+          "the committed live result is eligible for the windowless handoff")
+    let viewing = ReachMeasurementCoordinator(session: ReachSession(), store: store)
+    await viewing.load(database.appendingPathComponent(raw.attemptID))
+    check(viewing.isViewingSavedRecord && viewing.result?.attemptID == raw.attemptID && viewing.completedBilateralResult == nil,
+          "opening the same record from history cannot schedule the live handoff")
     check(raw.affectedSide == .left && result.affectedSide == .left,
           "final save publishes the computed side to the live raw record and workspace together")
     let paths = ReachPalmPathResult(record: raw, result: result)
-    check(paths?.paths.count == 2 && paths?.paths.allSatisfy { ($0.centimeters ?? 0) > 70 } == true &&
+    check(paths?.showsHandTrailsOnly == true && paths?.paths.count == 2 &&
+          paths?.paths.allSatisfy { !$0.hasDimension && $0.centimeters == nil && $0.firstMark == nil &&
+              $0.secondMark == nil && $0.points.count > 50 && $0.points.count == $0.strokes.count } == true &&
           result.arms.allSatisfy { ($0.workspace?.points.count ?? 0) > 50 },
-          "each hand has its own measured trail and height")
+          "each hand keeps its own observed strokes without result rulers or height labels")
     let snapshot = try await store.loadSnapshot(database.appendingPathComponent(raw.attemptID))
     check(snapshot.commitVerified && snapshot.raw.arms.allSatisfy { arm in
       arm.observations.allSatisfy { $0.hand == arm.hand && $0.route == .continuousSweep && $0.frameID == sharedFrame }

@@ -34,7 +34,7 @@ struct ReachMeasuredResultView: View {
 
     private var bilateral: Bool { result.measurementProtocol == .bilateralContinuousV1 }
     private var labels: [String] {
-        bilateral ? [DynoLanguage.localized("왼손이 올라간 높이"), DynoLanguage.localized("오른손이 올라간 높이")] : [DynoLanguage.localized("좌우 이동 폭"), DynoLanguage.localized("옆으로 올린 높이"), DynoLanguage.localized("앞으로 올린 높이")]
+        [DynoLanguage.localized("좌우 이동 폭"), DynoLanguage.localized("옆으로 올린 높이"), DynoLanguage.localized("앞으로 올린 높이")]
     }
     private let colors = [Color(red: 0.55, green: 0.91, blue: 0.95),
                           Color(red: 1, green: 0.57, blue: 0.54),
@@ -42,38 +42,7 @@ struct ReachMeasuredResultView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(DynoLanguage.localized(bilateral ? "양손이 움직인 자리" :
-                (result.measuredHand.map { $0 == .left ? DynoLanguage.localized("이번에 왼손이 움직인 자리") : DynoLanguage.localized("이번에 오른손이 움직인 자리") } ?? DynoLanguage.localized("측정한 손이 움직인 자리"))))
-                .font(.title2.bold())
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 4) {
-                ForEach(labels.indices, id: \.self) { index in
-                    let cm = review.result.flatMap { $0.paths.indices.contains(index) ? $0.paths[index].centimeters : nil }
-                    Button {
-                        review.selection = index
-                    } label: {
-                        HStack(spacing: 12) {
-                            Circle().fill(colors[index]).frame(width: 13, height: 13).accessibilityHidden(true)
-                            Text(labels[index])
-                            Spacer(minLength: 8)
-                            Text(cm.map { "\($0) cm" } ?? DynoLanguage.localized("기록 없음")).monospacedDigit().bold()
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 60)
-                        .background(.white.opacity(review.selection == index ? 0.21 : 0), in: .capsule)
-                        .contentShape(.interaction, Capsule())
-                        .contentShape(.hoverEffect, Capsule())
-                    }
-                    .buttonStyle(.plain).hoverEffect(.highlight).disabled(cm == nil)
-                    .accessibilityLabel(labels[index])
-                    .accessibilityValue(cm.map { DynoLanguage.formatted("%1$@센티미터", "\($0)") } ?? DynoLanguage.localized("기록 없음"))
-                    .accessibilityAddTraits(review.selection == index ? .isSelected : [])
-                }
-            }
-            if !review.inOriginalSpace && !review.wasRenderedInOriginalSpace {
-                Text(DynoLanguage.localized("공간 좌표를 다시 확인할 수 없어 가동범위 수치만 표시합니다."))
-                    .font(.footnote)
-            }
+            if !bilateral { legacyMeasurements }
             Button(action: onContinue) {
                 HStack(spacing: 8) {
                     if actionState.loadingMessage != nil { ProgressView().controlSize(.small) }
@@ -124,6 +93,43 @@ struct ReachMeasuredResultView: View {
         .onAppear {
             if review.result?.key != record.attemptID + "/" + result.generatedAt {
                 review.prepare(record: record, result: result, inOriginalSpace: false)
+            }
+        }
+    }
+    private var legacyMeasurements: some View {
+        Group {
+            Text(result.measuredHand.map {
+                DynoLanguage.localized($0 == .left ? "이번에 왼손이 움직인 자리" : "이번에 오른손이 움직인 자리")
+            } ?? DynoLanguage.localized("측정한 손이 움직인 자리"))
+                .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 4) {
+                ForEach(labels.indices, id: \.self) { index in
+                    let cm = review.result.flatMap { $0.paths.indices.contains(index) ? $0.paths[index].centimeters : nil }
+                    Button {
+                        review.selection = index
+                    } label: {
+                        HStack(spacing: 12) {
+                            Circle().fill(colors[index]).frame(width: 13, height: 13).accessibilityHidden(true)
+                            Text(labels[index])
+                            Spacer(minLength: 8)
+                            Text(cm.map { "\($0) cm" } ?? DynoLanguage.localized("기록 없음")).monospacedDigit().bold()
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 60)
+                        .background(.white.opacity(review.selection == index ? 0.21 : 0), in: .capsule)
+                        .contentShape(.interaction, Capsule())
+                        .contentShape(.hoverEffect, Capsule())
+                    }
+                    .buttonStyle(.plain).hoverEffect(.highlight).disabled(cm == nil)
+                    .accessibilityLabel(labels[index])
+                    .accessibilityValue(cm.map { DynoLanguage.formatted("%1$@센티미터", "\($0)") } ?? DynoLanguage.localized("기록 없음"))
+                    .accessibilityAddTraits(review.selection == index ? .isSelected : [])
+                }
+            }
+            if !review.inOriginalSpace && !review.wasRenderedInOriginalSpace {
+                Text(DynoLanguage.localized("공간 좌표를 다시 확인할 수 없어 가동범위 수치만 표시합니다."))
+                    .font(.footnote)
             }
         }
     }

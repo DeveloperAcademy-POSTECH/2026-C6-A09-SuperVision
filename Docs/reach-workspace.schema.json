@@ -485,6 +485,7 @@
       "type": "object",
       "properties": {
         "guideRevision": { "type": "string", "minLength": 1 },
+        "landmark": { "enum": ["trackedPalmCenter", "wrist"] },
         "left": { "$ref": "#/$defs/directionalReach" },
         "right": { "$ref": "#/$defs/directionalReach" }
       },

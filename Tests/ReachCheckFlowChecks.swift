@@ -113,7 +113,17 @@ import ReachGuidanceNative
       let home = session.worldPosition(center)
       check(session.spatialGuidanceRequested && session.ballPosition == home && session.hand == hand,
             "each hand appears at low center in the same open space")
-      let preparing = ReachVisualizationState.shared.frame(session: session).spatialProgress
+      let preparingFrame = ReachVisualizationState.shared.frame(session: session)
+      let preparing = preparingFrame.spatialProgress
+      let preview = preparingFrame.pathPreview
+      let followsBallPath = preview.count > 2 && preview.enumerated().allSatisfy { index, point in
+        let progress = Double(index) / Double(preview.count - 1)
+        return point == ReachDisplayPoint(session.worldPosition(ReachContinuousSweep.position(progress: progress, hand: hand)))
+      }
+      check(followsBallPath && preview.first == preparingFrame.guidanceBall && preview.last == preview.first && !preparingFrame.showTrail,
+            "the stationary ball previews the current hand's exact closed path without an observed trail")
+      check(ReachVisualizationState.shared.frame(session: session, includeSpatialProgress: false).pathPreview.isEmpty,
+            "a hidden spatial instruction also hides the path preview")
       let handInstruction = hand == .left ? "공을 향해 왼손을 뻗으세요." : "공을 향해 오른손을 뻗으세요."
       check(preparing?.instruction == handInstruction && preparing?.narration == handInstruction && preparing?.showsPanelCheck == false,
             "screen and voice name the current hand before recognition")
@@ -133,7 +143,9 @@ import ReachGuidanceNative
             ready?.feedbackKind == "recognition" && ready?.feedbackID.isEmpty == false,
             "holding for a full second displays the check with the recognition sound before movement")
       for _ in 0..<60 { tick(home) }
-      let announcing = ReachVisualizationState.shared.frame(session: session).spatialProgress
+      let announcingFrame = ReachVisualizationState.shared.frame(session: session)
+      let announcing = announcingFrame.spatialProgress
+      check(announcingFrame.pathPreview == preview, "the arrows stay visible during the movement cue")
       check(announcing?.state == "movementInstruction" && announcing?.instruction == ReachGuidanceCopy.moveWithinComfort &&
             announcing?.narration == ReachGuidanceCopy.moveWithinComfort && announcing?.panelFill == 0 &&
             session.ballPosition == home && session.rawObservations.isEmpty,
@@ -141,9 +153,12 @@ import ReachGuidanceNative
       completedMovementAttempt = session.presentationAttemptID
       tick(home)
       check(session.phase == .measuring, "the finished comfort cue releases the guide and recording")
+      check(ReachVisualizationState.shared.frame(session: session).pathPreview == preview, "the arrows stay visible when the ball departs")
       for _ in 0..<35 { tick(home) }
       let movingFrame = ReachVisualizationState.shared.frame(session: session)
       let moving = movingFrame.spatialProgress
+      check(movingFrame.pathPreview == preview && movingFrame.showTrail && !movingFrame.trail.isEmpty,
+            "the guide arrows and the observed hand trail coexist during measurement")
       check(moving?.instruction == ReachGuidanceCopy.moveWithinComfort && moving?.narration.isEmpty == true &&
             moving?.showsPanelCheck == false && (moving?.panelFill ?? 0) > 0,
             "the guide moves and fills the panel while the comfort instruction remains visible")
@@ -151,6 +166,14 @@ import ReachGuidanceNative
       if hand == .left {
         try exportPanel("measuring", movingFrame)
       }
+      for _ in 0..<360 where !session.isGuidingReturn { tick(home) }
+      check(session.isGuidingReturn && session.ballGuidance.state != .finished &&
+            ReachVisualizationState.shared.frame(session: session).pathPreview == preview,
+            "the arrows stay visible while the ball is returning")
+      for _ in 0..<360 where session.ballGuidance.state != .finished { tick(home) }
+      let guideFinished = ReachVisualizationState.shared.frame(session: session)
+      check(session.phase == .measuring && guideFinished.guidanceState == "finished" && guideFinished.pathPreview.isEmpty && guideFinished.showTrail,
+            "the arrows disappear when the ball guide ends, while hand tracking can continue")
       do {
         let originalAttempt = session.presentationAttemptID
         let recordID = measurement.record?.attemptID
@@ -175,7 +198,7 @@ import ReachGuidanceNative
         check(retry.spatialProgress?.state == "sweepRetry" && retry.spatialProgress?.handLabel == hand.title &&
               retry.spatialProgress?.instruction == ReachGuidanceCopy.sweepRetry &&
               retry.spatialProgress?.narration == ReachGuidanceCopy.sweepRetry && retry.spatialProgress?.feedbackKind == "sweepRetry" &&
-              retry.hasGuidanceBall && !retry.showTrail && session.ballPosition == home,
+              retry.hasGuidanceBall && retry.pathPreview.isEmpty && !retry.showTrail && session.ballPosition == home,
               "an unbridgeable jump or loss clears the broken trail and shows the current hand's retry panel")
         let preservedArm = measurement.record?.arms.first(where: { $0.hand != hand })
         let sameOtherArm = try ReachWorkspaceIO.encoder().encode(otherArm) == ReachWorkspaceIO.encoder().encode(preservedArm)
@@ -188,6 +211,8 @@ import ReachGuidanceNative
         completedRetryAttempt = session.presentationAttemptID
         tick(home)
         check(!session.isAnnouncingSweepRetry && session.phase == .calibrating, "retry returns to the same hand's placement cue")
+        check(ReachVisualizationState.shared.frame(session: session).pathPreview == preview,
+              "the same hand's path reappears when retry returns to preparation")
         completedPreparationAttempt = session.presentationAttemptID
         for _ in 0..<65 { tick(home) }
         check(session.isAnnouncingMovement && session.rawObservations.isEmpty, "the retry goes through a fresh hold, check, and movement cue")
@@ -202,8 +227,8 @@ import ReachGuidanceNative
         tick(session.worldPosition(measured))
       }
       check(session.showsMovementCompletionCheck, "one real return finishes the arm")
-      let finished = ReachVisualizationState.shared.frame(session: session).spatialProgress
-      check(finished?.panelFill == 1 && finished?.showsPanelCheck == true,
+      let finished = ReachVisualizationState.shared.frame(session: session)
+      check(finished.spatialProgress?.panelFill == 1 && finished.spatialProgress?.showsPanelCheck == true && finished.pathPreview.isEmpty,
             "a confirmed return fills the complete panel and shows a check")
       for _ in 0..<40 where session.phase != .completed { tick(home) }
       check(session.report?.routes.map(\.route) == [.continuousSweep], "per-arm report contains only one motion")
@@ -234,11 +259,13 @@ import ReachGuidanceNative
       arm.observations.allSatisfy { $0.hand == arm.hand && $0.route == .continuousSweep && $0.frameID == sharedFrame }
     }, "committed v4 snapshot retains pose-frame provenance and hand isolation")
     guard let saved = snapshot.result, let comparison = saved.sweepComparison else { preconditionFailure("missing directional comparison") }
+    check(comparison.landmark == .trackedPalmCenter && snapshot.raw.arms.allSatisfy { $0.report?.movementStartLandmark == .trackedPalmCenter },
+          "the held start and comparison landmark both round-trip in the saved pair")
     func withReach(_ leftUp: Float, _ leftOut: Float, _ rightUp: Float, _ rightOut: Float) -> ReachWorkspaceResult {
       var result = saved
       result.sweepComparison = ReachSweepComparison(guideRevision: comparison.guideRevision,
                                                     left: .init(upwardsMeters: leftUp, outwardsMeters: leftOut),
-                                                    right: .init(upwardsMeters: rightUp, outwardsMeters: rightOut))
+                                                    right: .init(upwardsMeters: rightUp, outwardsMeters: rightOut), landmark: comparison.landmark)
       result.affectedSide = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
       return result
     }
@@ -265,7 +292,7 @@ import ReachGuidanceNative
           "a missing candidate boundary uses the other arm for placement only")
     var oldSnapshot = saved
     oldSnapshot.sweepComparison = ReachSweepComparison(guideRevision: "bilateral-continuous-outward-5deg-v1",
-                                                       left: comparison.left, right: comparison.right)
+                                                       left: comparison.left, right: comparison.right, landmark: comparison.landmark)
     let previousGeometry = try ReachWorkspaceIO.decodeResult(ReachWorkspaceIO.encoder().encode(oldSnapshot))
     check(previousGeometry.gameSelection()?.amplification == nil,
           "saved comparisons from the taller guide still load for placement")
@@ -273,6 +300,7 @@ import ReachGuidanceNative
     check(oldSnapshot.gameSelection()?.amplification == nil, "bilateral data without the comparison cannot activate amplification")
     let playable = try await store.playableMeasurements()
     check(playable.count == 1 && playable[0].isBilateral, "bilateral result is available to the saved game flow")
+
     // App Store reuse checks use the completed v4 bilateral attempt above.
     // Keep this store isolated from the game-boundary comparison fixtures below.
     let historyRoot = database.deletingLastPathComponent().appendingPathComponent("history")
@@ -369,6 +397,54 @@ import ReachGuidanceNative
     precondition(nowEmpty.isEmpty)
 
     print("PASS latest bilateral result survives relaunch, repeated play, incomplete/synthetic attempts and targeted deletion")
+
+    func markWrist(_ observation: inout ReachRawObservation) {
+      observation.jointMethod = "wrist"
+      observation.tracking.positionSource = "wrist"
+      observation.tracking.trackedKnuckleCount = 0
+      observation.tracking.middleFingerKnuckleTracked = false
+    }
+    var wristRecord = raw
+    for arm in wristRecord.arms.indices {
+      wristRecord.arms[arm].report?.movementStartLandmark = .wrist
+      for row in wristRecord.arms[arm].observations.indices where wristRecord.arms[arm].observations[row].isObservedPalmPoint {
+        markWrist(&wristRecord.arms[arm].observations[row])
+      }
+    }
+    let wrists = try ReachWorkspaceBuilder.build(wristRecord)
+    check(wrists.sweepComparison?.landmark == .wrist && wrists.affectedSide == .left,
+          "both arms can qualify when both starts and all direct coordinates are wrists")
+
+    let rightArm = raw.arms.firstIndex { $0.hand == .right }!
+    var mixedArms = raw
+    mixedArms.arms[rightArm] = wristRecord.arms[rightArm]
+    mixedArms.attemptID = UUID().uuidString
+    let mixedReceipt = try await store.save(mixedArms, mode: .final)
+    let mixedAttempt = database.appendingPathComponent(mixedArms.attemptID)
+    let mixed = try await store.loadSnapshot(mixedAttempt)
+    check(mixed.raw.affectedSide == nil && mixed.result?.sweepComparison == nil && mixed.result?.gameSelection()?.amplification == nil &&
+          mixed.result?.arms.allSatisfy { $0.workspace?.points.isEmpty == false } == true,
+          "a palm arm and a wrist arm both save their workspaces without producing an amplification candidate")
+    let mixedFolder = mixedAttempt.appendingPathComponent(mixedReceipt.revision)
+    for file in ["raw.json", "workspace.json"] {
+      let data = try Data(contentsOf: mixedFolder.appendingPathComponent(file))
+      let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+      check(json["affectedSide"] is NSNull, "the mixed-landmark record persists explicit null in \(file)")
+    }
+
+    var switched = raw
+    let points = switched.arms[rightArm].observations
+    let peakRow = points.indices.filter { points[$0].isObservedPalmPoint }.max {
+      points[$0].position!.y < points[$1].position!.y
+    }!
+    markWrist(&switched.arms[rightArm].observations[peakRow])
+    check(try ReachWorkspaceBuilder.build(switched).sweepComparison == nil,
+          "switching from palm at the start to a wrist near the peak blocks comparison")
+    var unknownStart = raw
+    unknownStart.arms[rightArm].report?.movementStartLandmark = nil
+    check(try ReachWorkspaceBuilder.build(unknownStart).sweepComparison == nil,
+          "a legacy arm without start-landmark evidence cannot be reclassified")
+
     for (scale, expectedSide) in [(Float(0.60), ReachAffectedSide.right as ReachAffectedSide?), (0.83, nil)] {
       var input = raw
       input.attemptID = UUID().uuidString
@@ -409,7 +485,20 @@ import ReachGuidanceNative
           .write(to: folder.appendingPathComponent("state.json"))
         let old = try await store.loadSnapshot(attempt)
         check(old.commitVerified && old.raw.affectedSide == expectedSide && old.result?.affectedSide == expectedSide,
-              "older v4 files resolve their default left value from the saved comparison when read")
+              "a default left value resolves from a saved comparison with known landmarks")
+        previousRaw.arms[rightArm].report?.movementStartLandmark = nil
+        previousResult.sweepComparison?.landmark = nil
+        let legacyRaw = try ReachWorkspaceIO.encoder().encode(previousRaw)
+        let legacyResult = try ReachWorkspaceIO.encoder().encode(previousResult)
+        try legacyRaw.write(to: rawFile)
+        try legacyResult.write(to: resultFile)
+        try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "mode": "final", "rawSHA256": hash(legacyRaw),
+                                                     "workspaceSHA256": hash(legacyResult)])
+          .write(to: folder.appendingPathComponent("state.json"))
+        let legacy = try await store.loadSnapshot(attempt)
+        check(legacy.commitVerified && legacy.raw.affectedSide == nil && legacy.result?.affectedSide == nil &&
+              legacy.result?.gameSelection() != nil && legacy.result?.gameSelection()?.amplification == nil,
+              "older v4 results without landmark provenance still load for placement without using the saved side")
       } else if let export = ProcessInfo.processInfo.environment["REACH_BILATERAL_QA_EXPORT"] {
         let files = URL(fileURLWithPath: export)
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)

@@ -14,6 +14,20 @@ using SuperVision.CourseStart;
 public static class ReachUnityParityChecks
 {
     const string Key="ReachUnity.ParityChecks";
+
+    static void RequireArrowHighlight(Transform path, int firstAhead, int highlighted)
+    {
+        var properties = new MaterialPropertyBlock();
+        for (int i = 0; i < path.childCount; i++)
+        {
+            var arrow = path.GetChild(i);
+            arrow.GetComponent<MeshRenderer>().GetPropertyBlock(properties);
+            bool active = i >= firstAhead && i < firstAhead + highlighted;
+            var tint = properties.GetColor("_BaseColor");
+            Require(active ? tint.a > .9f && arrow.localScale.x > 1f : Mathf.Abs(tint.a - .35f) < .001f && arrow.localScale.x == 1f,
+                "Only upcoming chevrons stand out at the ball's current progress");
+        }
+    }
     static double entered;
     public static void VerifyBatch() {
         ReachMeasurementSetup.OpenPreview();
@@ -98,31 +112,86 @@ public static class ReachUnityParityChecks
             var guide=bridge.transform.Find("Automatic guidance ball (not measured hand)");
             Require(measuredHand!=null && !measuredHand.gameObject.activeSelf,"Debug palm is hidden");
             Require(guide!=null && guide.gameObject.activeSelf,"Guidance ball shown");
-            var guideMesh=guide.GetComponentInChildren<MeshFilter>();
-            Require(guideMesh!=null && AssetDatabase.GetAssetPath(guideMesh.sharedMesh)=="Assets/Models/ReachGuidanceBall.fbx",
-                "Measurement uses the imported guidance ball mesh");
+            var guideMesh=guide.GetComponent<MeshFilter>();
+            Require(guideMesh!=null && AssetDatabase.GetAssetPath(guideMesh.sharedMesh)=="Assets/Models/ReachGuidanceSphere.asset",
+                "The guidance ball uses a smooth sphere with no etched pattern");
             var guideRenderer=guideMesh.GetComponent<MeshRenderer>();
             var guideMaterials=guideRenderer.sharedMaterials;
-            Require(guideMesh.sharedMesh.subMeshCount==2 && guideMaterials.Length==2 &&
-                Array.TrueForAll(guideMaterials, material => material.shader.name=="Universal Render Pipeline/Lit") &&
-                guideMaterials[0].name.Contains("SoftCoral") && guideMaterials[1].name.Contains("WarmIvory"),
-                "Both original guidance ball materials use URP Lit");
+            Require(guideMesh.sharedMesh.subMeshCount==1 && guideMaterials.Length==1 &&
+                guideMaterials[0].shader.name=="Universal Render Pipeline/Lit" && guideMaterials[0].name=="M_Ball_G" &&
+                guideRenderer.shadowCastingMode==ShadowCastingMode.Off && !guideRenderer.receiveShadows,
+                "The smooth sphere uses the original lit green material without cast or received shadows");
             var guideSize=guideRenderer.localBounds.size;
             float diameter=Mathf.Max(guideSize.x,guideSize.y,guideSize.z)*Mathf.Abs(guideMesh.transform.lossyScale.x);
             Require(Mathf.Abs(diameter-.12f)<.001f && guide.GetComponentInChildren<Collider>()==null,
                 "Guidance ball keeps its 12 cm visual diameter without adding a collider");
-            Require(Vector3.Dot(guide.forward,(camera.transform.position-guide.position).normalized)>.9999f,
-                "Guidance ball faces the viewer");
+            var previewStart = new Vector3(.2f,1.1f,.4f);
+            var previewPoint = new Vector3(.26f,1.18f,.49f);
+            var previewEnd = new Vector3(.35f,1.25f,.51f);
+            packet.pathPreview = new[] { new ReachUnityPlatformBridge.Point(previewStart),
+                new ReachUnityPlatformBridge.Point(previewPoint), new ReachUnityPlatformBridge.Point(previewEnd),
+                new ReachUnityPlatformBridge.Point(new Vector3(.43f,1.27f,.55f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.50f,1.20f,.60f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.54f,1.12f,.63f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.57f,1.05f,.67f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.60f,1.00f,.69f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.63f,.98f,.71f)),
+                new ReachUnityPlatformBridge.Point(new Vector3(.66f,.95f,.74f)) };
+            bridge.Render(packet);
+            var path = bridge.transform.Find("Reach path preview");
+            Require(path != null && path.gameObject.activeSelf && path.childCount == 8,
+                "All interior samples show chevrons while the ball waits");
+            RequireArrowHighlight(path, 0, 6);
+            var arrow = path.GetChild(0);
+            var tangent = Vector3.ProjectOnPlane(previewEnd - previewStart, previewPoint - camera.transform.position).normalized;
+            Require(Vector3.Distance(arrow.position, previewPoint) < .00001f && Vector3.Dot(arrow.up, tangent) > .9999f,
+                "The chevron uses the existing world position and faces along the projected path");
+            packet.guidanceProgress = .34;
+            packet.guidanceBall = new ReachUnityPlatformBridge.Point(Vector3.Lerp(previewEnd, new Vector3(.43f,1.27f,.55f), .04f));
+            bridge.Render(packet);
+            RequireArrowHighlight(path, 3, 5);
+            bridge.Render(packet);
+            RequireArrowHighlight(path, 3, 5);
+            packet.guidanceProgress = .7;
+            bridge.Render(packet);
+            RequireArrowHighlight(path, 6, 2);
+            packet.showTrail = true;
+            packet.trailKey = "parity/left/path";
+            packet.trail = new[] { point, new ReachUnityPlatformBridge.Point(previewPoint) };
+            packet.trailSegments = new[] { 0, 0 };
+            bridge.Render(packet);
+            Require(path.gameObject.activeSelf && GameObject.Find("Reach observed hand trail") != null,
+                "The guide arrows and the observed trail are both visible during measurement");
+            packet.pathPreview = null;
+            bridge.Render(packet);
+            Require(!path.gameObject.activeSelf && GameObject.Find("Reach observed hand trail") != null,
+                "Ending the guide hides the arrows while leaving the observed trail visible");
+            packet.showTrail = false;
             packet.guidanceBall=new ReachUnityPlatformBridge.Point(new Vector3(.4f,1.1f,.55f));
             bridge.Render(packet);
-            Require(Vector3.Distance(guide.position,new Vector3(.4f,1.1f,.55f))<.00001f &&
-                Vector3.Dot(guide.forward,(camera.transform.position-guide.position).normalized)>.9999f,
-                "The model follows the existing guide position while facing the viewer");
+            Require(Vector3.Distance(guide.position,new Vector3(.4f,1.1f,.55f))<.00001f,
+                "The sphere follows the existing guide position");
             Require(Vector3.Distance(start.position,new Vector3(.2f,1.1f,.4f))<.00001f && Vector3.Distance(start.position,guide.position)>.1f,"Saved start is independent of guide motion");
             Require(bridge.transform.Find("Observed trail")==null && bridge.transform.Find("Guide")==null,"Decorative pools not allocated");
             var local=trackingSpace.localToWorldMatrix;
             bridge.Render(packet); bridge.Render(packet);
             Require(trackingSpace.localToWorldMatrix==local && bridge.enabled,"Rendering preserves tracking transform and bridge");
+            progress.sequence++;
+            progress.generatedAt = ReachSpatialProgressInbox.Now;
+            progress.attempt = "right-retry";
+            progress.state = "sweepRetry";
+            progress.handLabel = "오른손";
+            progress.instruction = "정확한 측정을 위해\n한 번 더 진행하겠습니다.";
+            progress.feedbackID = "right-retry/once";
+            progress.feedbackKind = "sweepRetry";
+            packet.guidanceBall = point;
+            packet.showStartMarker = false;
+            bridge.Render(packet);
+            var retryPanel = GameObject.Find("Reach Figma ball instruction");
+            Require(retryPanel != null && guide.gameObject.activeSelf &&
+                Array.Exists(retryPanel.GetComponentsInChildren<UnityEngine.UI.Text>(), label => label.text == progress.instruction) &&
+                bridge.transform.Find("Reach retry sparkles") == null,
+                "A right-arm retry keeps the ball and retry instruction visible without spawning the stars");
             bridge.Render(new ReachUnityPlatformBridge.Display());
             Require(!start.gameObject.activeSelf && !measuredHand.gameObject.activeSelf && !guide.gameObject.activeSelf,"Loss hides visuals");
             var markerMaterial=typeof(ReachUnityPlatformBridge).GetField("markerMaterial",BindingFlags.Instance|BindingFlags.NonPublic);

@@ -192,8 +192,9 @@ final class ReachSession {
         setPreparationHint(nil, at: lastTickTime)
         preparationSource = nil; RC_ReachBreakHold(guidedFlow.pointer)
     }
-    private func fixMovementStart(_ start: SIMD3<Float>) {
+    private func fixMovementStart(_ start: SIMD3<Float>, landmark: ReachMeasurementLandmark) {
         movementStartWorld = start
+        movementStartLandmark = landmark
         if initialHandWorld == nil { initialHandWorld = start }
         routeElapsed = 0
         phase = .movementPreview
@@ -222,6 +223,7 @@ final class ReachSession {
     private var sampleStartForRoute = 0
     private var roundTripDetector = RoundTripDetector()
     private(set) var movementStartWorld: SIMD3<Float>?
+    private var movementStartLandmark: ReachMeasurementLandmark?
     var movementReturnRadius: Float { RC_ReachReturnRadius() }
     private var events: [SessionEvent] = []
     var waitingForBothHands = false
@@ -276,7 +278,7 @@ final class ReachSession {
         rawObservations = []; frameID = nil; segmentID = 0; lastSourceTime = nil; lastGuidedPreparationTime = -.infinity
         sweepPreparationCueAcknowledged = false
         isAnnouncingSweepRetry = false; sweepStroke = .init(); lastSweepPathTime = nil
-        roundTripDetector = RoundTripDetector(); movementStartWorld = nil
+        roundTripDetector = RoundTripDetector(); movementStartWorld = nil; movementStartLandmark = nil
         automaticCompletionDiagnostic = nil; lastAutomaticDiagnosticLog = -Double.infinity
         showHandRecovery = false; missingDisplayTime = 0; recoveryDisplayTime = 0
         isDemo = demo
@@ -397,7 +399,8 @@ final class ReachSession {
             state.positionEstimated = false
             state.trackedKnuckleCount = palm == nil ? 0 : 3
         }
-        let supportedSource = state.isDirectGuidancePoint
+        let landmark = state.directGuidanceLandmark
+        let supportedSource = landmark != nil
         currentTrackingState = state
         let preparationTime = sourceTime ?? tracker.latest?.time ?? now
         let observedPhase = phase
@@ -511,11 +514,11 @@ final class ReachSession {
                 lastGuidedPreparationTime = now
             }
             let valid = source.map { ReachGeometry.isFresh(now: now, timestamp: $0, maximumAge: 0.15) } == true &&
-                supportedSource && palm?.allFinite == true && currentDevice != nil &&
+                palm?.allFinite == true && currentDevice != nil &&
                 state.providerRunning != false && state.handTracked != false && state.skeletonAvailable != false &&
                 state.hasMeasurementPosition &&
                 ReachGeometry.isFresh(now: now, timestamp: preparationTime, maximumAge: configuration.staleSeconds)
-            guard valid, let palm, let device = currentDevice else {
+            guard valid, let landmark, let palm, let device = currentDevice else {
                 setPreparationHint(currentDevice == nil ? DynoLanguage.localized("고개를 들고 공을 바라봐 주세요.") : nil, at: now)
                 preparationSource = nil
                 RC_ReachBreakHold(guidedFlow.pointer)
@@ -542,7 +545,7 @@ final class ReachSession {
                 return
             }
             if RC_ReachObserveHold(guidedFlow.pointer, preparationTime, palm.x, palm.y, palm.z) != 0 {
-                fixMovementStart(palm)
+                fixMovementStart(palm, landmark: landmark)
             }
             return
         }
@@ -815,6 +818,7 @@ final class ReachSession {
         value.trackingQualityPolicy = "active measurement only; frame state is the latest provider/joint flags (null means unknown); time is seconds since session start; gaps span rejected polling intervals and close at their last observed invalid frame, not inferred spatial positions; preparation and deliberate rest excluded; no interpolation of missing hand positions; inference envelopes do not establish missing-space reachability"
         value.baselineHeadWorld = Position3D(baselineHead)
         value.initialHandWorld = initialHandWorld.map(Position3D.init)
+        value.movementStartLandmark = movementStartLandmark
         if includeEstimates {
             value.regionEstimates = ReachRegion.estimate(samples)
             value.spaceEnvelope = ReachEnvelope.estimate(samples)

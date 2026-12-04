@@ -11,6 +11,7 @@ p.add_argument('--app', type=Path, required=True)
 p.add_argument('--device', required=True)
 p.add_argument('--audit', action='store_true', help='Capture pre-game panels and large text layouts')
 p.add_argument('--case', action='append', dest='case_names', help='Capture only these case names')
+p.add_argument('--language', choices=['ko', 'en'], help='Override language in the isolated QA app')
 a = p.parse_args()
 out = Path(__file__).resolve().parents[1] / 'Artifacts/AppStoreTitlePreview'
 out.mkdir(parents=True, exist_ok=True)
@@ -53,9 +54,12 @@ if a.case_names:
     assert selected <= {name for name, _ in cases}, 'Unknown capture case'
     cases = [(name, args) for name, args in cases if name in selected]
 for name, args in cases:
+    if a.language:
+        args = args + ['--english' if a.language == 'en' else '--korean']
+        name += '-' + a.language
     sim('terminate', a.device, bundle, check=False)
     sim('launch', a.device, bundle, *args)
-    time.sleep((16 if name in {'14-title-compact', '16-title-permission-denied'} else 8) if a.audit else 4)
+    time.sleep((16 if name.startswith(('14-title-compact', '16-title-permission-denied')) else 8) if a.audit else 4)
     sim('io', a.device, 'screenshot', str(out / (name + '.png')))
     container = Path(sim('get_app_container', a.device, bundle, 'data').stdout.strip())
     layout = container / 'Documents/qa-layout.json'

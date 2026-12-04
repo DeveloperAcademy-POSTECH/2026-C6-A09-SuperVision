@@ -9,6 +9,7 @@ import Observation
 @MainActor @Observable final class ReachMeasurementWindowRoute {
     static let shared = ReachMeasurementWindowRoute()
     var resumesMeasurement = false
+    var gamePreparationMessage: String?
 
     func beginNewMeasurement() {
         // A title action starts a fresh attempt, rather than reopening an old result
@@ -26,7 +27,8 @@ import Observation
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        ContentView(onReturnToTitle: onReturnToTitle).environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
+        ContentView(onReturnToTitle: onReturnToTitle, onRetryGame: { coordinator.retryGame() })
+            .environment(coordinator.session).environment(coordinator.measurement).preferredColorScheme(.dark)
             .onAppear {
                 coordinator.activate(dismiss: { await dismissSpace() },
                     hideWindow: { dismissWindow(id: "rehab-settings") },
@@ -35,9 +37,10 @@ import Observation
                         // window.  This no longer depends on a development-launcher
                         // plist switch, so Release resumes the same measured flow.
                         openWindow(id: "rehab-settings", value: "rehab-settings")
-                    }, openGame: { result, didDismiss in
+                    }, openGame: { result, didDismiss, beforeOpeningSpace, progress in
                         await openClimbingGame(result: result, openSpace: openSpace,
-                                               dismissSpace: dismissSpace, didDismiss: didDismiss)
+                                               dismissSpace: dismissSpace, didDismiss: didDismiss,
+                                               beforeOpeningSpace: beforeOpeningSpace, progress: progress)
                     })
             }
             .safeAreaInset(edge: .top) {
@@ -60,7 +63,9 @@ import Observation
     private var dismiss: (() async -> Void)?
     private var hideWindow: (() -> Void)?
     private var showWindow: (() -> Void)?
-    private var openGame: ((ReachWorkspaceResult, @escaping () -> Void) async -> String?)?
+    typealias GameEntry = (ReachWorkspaceResult, @escaping () -> Void, @escaping () async -> Bool,
+                           @escaping (String) -> Void) async -> String?
+    private var openGame: GameEntry?
     private var handoffAttempt: String?
     private var spokenAttempt: String?
     private var completedCue = -1
@@ -71,7 +76,7 @@ import Observation
     private var sawSystemSpace = false
     private var systemSpaceDisconnectedSince: CFTimeInterval?
     func activate(dismiss: @escaping () async -> Void, hideWindow: @escaping () -> Void, showWindow: @escaping () -> Void,
-                  openGame: @escaping (ReachWorkspaceResult, @escaping () -> Void) async -> String?) {
+                  openGame: @escaping GameEntry) {
         self.dismiss = dismiss
         self.hideWindow = hideWindow; self.showWindow = showWindow
         self.openGame = openGame
@@ -152,7 +157,7 @@ import Observation
                 // this attempt's ball and instruction image with valid spatial tracking.
                 publishDisplay()
                 if let result = measurement.completedBilateralResult, measurement.automaticGameLaunchError == nil {
-                    if !session.mainWindowHidden {
+                    if ReachMeasurementWindowRoute.shared.gamePreparationMessage == nil && !session.mainWindowHidden {
                         session.mainWindowHidden = true
                         self.hideWindow?()
                     }
@@ -171,44 +176,72 @@ import Observation
             }
         }
     }
-    private func beginResultHandoff(_ result: ReachWorkspaceResult) {
+    func retryGame() {
+        guard measurement.automaticGameLaunchError != nil, let result = measurement.completedBilateralResult else { return }
+        measurement.automaticGameLaunchError = nil
+        handoffAttempt = nil
+        beginResultHandoff(result, announceGame: false)
+    }
+
+    private func beginResultHandoff(_ result: ReachWorkspaceResult, announceGame: Bool = true) {
         guard handoffAttempt != result.attemptID, let openGame else { return }
         handoffAttempt = result.attemptID
         let requiresSpace = session.spaceIsOpen
         let startsGame = DYNOAppCapabilities.supportsMeasuredGame && !result.isSynthetic
+        let reviewDuration: Duration = startsGame ? .zero : .seconds(10)
         Task {
             let clock = ContinuousClock()
             var elapsed: Duration = .zero
             var previousActiveTick: ContinuousClock.Instant?
-            defer { ReachGuidanceVoice.shared.stopResultCue() }
-            while elapsed < .seconds(10) {
+            defer {
+                if !startsGame { ReachGuidanceVoice.shared.stopResultCue() }
+            }
+            while true {
                 guard measurement.completedBilateralResult?.attemptID == result.attemptID else { return }
-                if UIApplication.shared.applicationState == .active {
-                    if requiresSpace && !session.spaceIsOpen {
+                let appActive = UIApplication.shared.applicationState == .active
+                if appActive && requiresSpace && !session.spaceIsOpen {
+                    if startsGame {
+                        measurement.automaticGameLaunchError = DynoLanguage.localized("게임 공간 열기를 취소했어요. 다시 시작할 수 있어요.")
+                    } else {
                         finishResultHandoff()
                         showWindow?()
-                        return
                     }
+                    return
+                }
+                if appActive {
                     let now = clock.now
                     if let previousActiveTick {
                         elapsed += previousActiveTick.duration(to: now)
-                    } else {
+                    } else if !startsGame || announceGame {
                         ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID, startsGame: startsGame)
                     }
-                    previousActiveTick = now
+                    previousActiveTick = clock.now
+                    if elapsed >= reviewDuration { break }
                 } else {
                     previousActiveTick = nil
                 }
-                if elapsed < .seconds(10) {
-                    do { try await clock.sleep(for: .milliseconds(50)) } catch { return }
-                }
+                do { try await clock.sleep(for: .milliseconds(50)) } catch { return }
             }
 
             if startsGame {
-                if let error = await openGame(result, { self.closeMeasurementPresentation() }) {
+                let switchAfter = clock.now.advanced(by: announceGame ? .seconds(3) : .zero)
+                if let error = await openGame(result, { self.closeMeasurementPresentation() }, {
+                    do { try await clock.sleep(until: switchAfter) } catch { return false }
+                    while self.measurement.completedBilateralResult?.attemptID == result.attemptID &&
+                        (!requiresSpace || self.session.spaceIsOpen) {
+                        if UIApplication.shared.applicationState == .active { return !Task.isCancelled }
+                        do { try await clock.sleep(for: .milliseconds(50)) } catch { return false }
+                    }
+                    return false
+                }, { message in
+                    self.showGamePreparation(message, attemptID: result.attemptID)
+                }) {
+                    guard measurement.completedBilateralResult?.attemptID == result.attemptID else { return }
+                    ReachGuidanceVoice.shared.stopResultCue()
                     if session.spaceIsOpen { await dismiss?() }
                     closeMeasurementPresentation()
                     measurement.automaticGameLaunchError = error
+                    ReachMeasurementWindowRoute.shared.gamePreparationMessage = nil
                     return
                 }
             } else {
@@ -219,6 +252,16 @@ import Observation
         }
     }
 
+    private func showGamePreparation(_ message: String, attemptID: String) {
+        guard measurement.completedBilateralResult?.attemptID == attemptID else { return }
+        let route = ReachMeasurementWindowRoute.shared
+        route.gamePreparationMessage = message
+        if session.mainWindowHidden {
+            session.mainWindowHidden = false
+            showWindow?()
+        }
+    }
+
     private func closeMeasurementPresentation() {
         ReachPathReview.shared.leaveSpace()
         session.spaceIsOpen = false
@@ -226,9 +269,14 @@ import Observation
     }
 
     private func finishResultHandoff() {
+        let route = ReachMeasurementWindowRoute.shared
+        if route.gamePreparationMessage != nil {
+            hideWindow?()
+            route.gamePreparationMessage = nil
+        }
         session.mainWindowHidden = false
         measurement.reset(prepareNewEntry: false)
-        ReachMeasurementWindowRoute.shared.resumesMeasurement = false
+        route.resumesMeasurement = false
     }
 
     private struct ReviewFrame: Encodable {

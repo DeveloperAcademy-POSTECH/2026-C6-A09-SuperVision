@@ -9,6 +9,7 @@ using UnityEngine.UI;
     public string narration="", narrationClip="", handLabel=""; public bool remindsReturn, continuousSweep;
     public string feedbackID="", feedbackKind="";
     public long panelRevision;
+    public bool hideInstructionPanel;
     public float motionProgress; // Current hold or guided movement progress, supplied by Swift.
     public int stage; public float[] bars=new float[3]; public bool[] completed=new bool[3];
     public ReachUnityPlatformBridge.Point instructionAnchor, anchor, right, up, forward;
@@ -81,6 +82,7 @@ public sealed class ReachSpatialProgress : IDisposable {
         if(data==null || !data.visible || data.anchor==null || data.instructionAnchor==null) {
             feedback.Present(data,Vector3.zero,false,0);Hide();return;
         }
+        if (data.hideInstructionPanel) { Hide(); return; }
         EnsureView();if(root==null)return;
         root.SetActive(true);
         Place(data.instructionAnchor,style.instructionOffset,data,anchor);
@@ -131,10 +133,14 @@ public sealed class ReachSpatialProgress : IDisposable {
     }
 #endif
     public void PresentAboveBall(ReachSpatialProgressState data, ReachUnityPlatformBridge.Point ball, Matrix4x4 anchor, Transform viewer=null) {
-        if(data==null || !data.visible || root==null) { Hide();return; }
+        if (data == null || !data.visible || data.anchor == null || data.instructionAnchor == null) { Hide(); return; }
+        var ballWorld = anchor.MultiplyPoint3x4(Point(ball ?? data.anchor));
+        // The completion tone is independent of the last arm's hidden instruction panel.
+        feedback.Present(data, ballWorld, style.feedbackSound, style.feedbackVolume);
+        feedback.Move(ballWorld);
+        if (data.hideInstructionPanel || root == null) { Hide(); return; }
         root.SetActive(true);
         Place(ball??data.anchor,ball!=null?new Vector3(0,style.ballInstructionLift,0):Vector3.zero,data,anchor);
-        var ballWorld=anchor.MultiplyPoint3x4(Point(ball??data.anchor));
         if (ball != null) {
             // Follow the ball vertically, but face the viewer in yaw only.
             // Looking down at a low ball must not pitch or roll its card.
@@ -147,8 +153,6 @@ public sealed class ReachSpatialProgress : IDisposable {
                 rect.rotation = Quaternion.LookRotation(forward, Vector3.up);
             }
         }
-        feedback.Present(data,ballWorld,style.feedbackSound,style.feedbackVolume);
-        feedback.Move(ballWorld);
     }
     void Place(ReachUnityPlatformBridge.Point position,Vector3 offset,ReachSpatialProgressState data,Matrix4x4 anchor) {
         Vector3 right=Direction(data.right,Vector3.right),up=Direction(data.up,Vector3.up),forward=Direction(data.forward,Vector3.forward);

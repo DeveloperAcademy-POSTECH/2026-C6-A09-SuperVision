@@ -337,6 +337,7 @@ private struct GameSpaceReadiness {
 // Both title and measurement results enter the same mixed Unity game space.
 @MainActor func openClimbingGame(result: ReachWorkspaceResult?, directCommand: Int = 1, usesBundledMeasurement: Bool = false, openSpace: OpenImmersiveSpaceAction,
                                  dismissSpace: DismissImmersiveSpaceAction, didDismiss: (() -> Void)? = nil,
+                                 beforeOpeningSpace: (() async -> Bool)? = nil,
                                  progress: (String) -> Void = { _ in }) async -> String? {
 #if DYNO_APP_STORE
     guard result != nil, !usesBundledMeasurement else { return DynoLanguage.localized("새 게임에서 측정하거나 저장된 측정 데이터를 선택해주세요.") }
@@ -394,6 +395,10 @@ private struct GameSpaceReadiness {
         reportProgress(DynoLanguage.localized("이전 게임을 정리하고 있어요."))
         await prepareDevelopmentReturnToTitle()
         markEntry("previous-game-cleared")
+    }
+    if let beforeOpeningSpace, !(await beforeOpeningSpace()) {
+        markEntry("space-open-cancelled")
+        return DynoLanguage.localized("게임 공간 열기를 취소했어요. 다시 시작할 수 있어요.")
     }
     reportProgress(result == nil ? DynoLanguage.localized("게임 공간을 열고 있어요.") : DynoLanguage.localized("측정 공간을 정리하고 있어요."))
     await dismissSpace()

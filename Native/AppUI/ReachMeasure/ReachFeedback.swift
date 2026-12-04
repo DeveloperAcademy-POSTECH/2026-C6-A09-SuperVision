@@ -99,7 +99,8 @@ import AVFoundation
     func resultPresented(attemptID: String, startsGame: Bool) {
         guard lastResult != attemptID else { return }
         lastResult = attemptID
-        if !startsGame && playWindowCue(.completion, id: attemptID) { return }
+        let clip: ReachNarrationClip = startsGame ? .gameEntry : .completion
+        if playWindowCue(clip, id: attemptID) { return }
         let message = startsGame ? DynoLanguage.localized("측정을 마쳤습니다. 잠시 후 클라이밍을 시작합니다.") : ReachGuidanceCopy.completion
         let utterance = AVSpeechUtterance(string: message)
         utterance.voice = AVSpeechSynthesisVoice(language: DynoLanguage.isEnglish ? "en-US" : "ko-KR")
@@ -109,6 +110,7 @@ import AVFoundation
 
     func stopResultCue() {
         stopWindowCue(.completion)
+        stopWindowCue(.gameEntry)
         synthesizer.stopSpeaking(at: .immediate)
     }
 }

@@ -235,7 +235,10 @@ import ReachGuidanceNative
       check(session.showsMovementCompletionCheck, "one real return finishes the arm")
       let finished = ReachVisualizationState.shared.frame(session: session)
       check(finished.spatialProgress?.panelFill == 1 && finished.spatialProgress?.showsPanelCheck == true && finished.pathPreview.isEmpty,
-            "a confirmed return fills the complete panel and shows a check")
+            "a confirmed return publishes completion without a path preview")
+      check(finished.spatialProgress?.hideInstructionPanel == (hand == .right) &&
+            finished.spatialProgress?.feedbackKind == "movementCompleted",
+            "only the last arm hides its completion panel, while each arm keeps its completion tone")
       for _ in 0..<40 where session.phase != .completed { tick(home) }
       check(session.report?.routes.map(\.route) == [.continuousSweep], "per-arm report contains only one motion")
       let advances = try await measurement.completeArmOrSession().get()

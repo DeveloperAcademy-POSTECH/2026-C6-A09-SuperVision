@@ -4,6 +4,7 @@ import QuartzCore
 
 struct ContentView: View {
     var onReturnToTitle: (() -> Void)? = nil
+    var onRetryGame: (() -> Void)? = nil
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
     @Environment(\.dismissWindow) private var dismissWindow
@@ -371,6 +372,10 @@ struct ContentView: View {
         if measurement.isCompletingLiveBilateralMeasurement, let error = measurement.automaticGameLaunchError {
             VStack(spacing: 16) {
                 ReachWindowHeading(title: DynoLanguage.localized("게임을 시작하지 못했어요"), subtitle: error)
+                if let onRetryGame {
+                    Button(DynoLanguage.localized("게임 시작하기"), action: onRetryGame)
+                        .buttonStyle(ReachPrimaryButton())
+                }
                 Button(DynoLanguage.localized("타이틀로 돌아가기")) {
                     measurement.reset()
                     onReturnToTitle?()

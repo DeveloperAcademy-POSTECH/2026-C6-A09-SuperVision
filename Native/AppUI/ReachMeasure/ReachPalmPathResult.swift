@@ -15,7 +15,7 @@ struct ReachPalmPathResult: Encodable {
     let key: String
     let worldFromMeasurement: [Float]
     let paths: [Path]
-    let showsHandTrailsOnly: Bool
+    let isBilateral: Bool
 
     init?(record: ReachRawRecord, result: ReachWorkspaceResult) {
         guard record.measurementProtocol?.isMeasuredGameProtocol == true, record.measurementProtocol == result.measurementProtocol,
@@ -26,7 +26,7 @@ struct ReachPalmPathResult: Encodable {
         key = record.attemptID + "/" + result.generatedAt
         worldFromMeasurement = frame.canonicalWorldFromMeasurement
         let bilateral = record.measurementProtocol == .bilateralContinuousV1
-        showsHandTrailsOnly = bilateral
+        isBilateral = bilateral
         let entries: [(AffectedHand, ReachRoute)]
         if bilateral {
             entries = AffectedHand.allCases.map { ($0, .continuousSweep) }
@@ -40,17 +40,25 @@ struct ReachPalmPathResult: Encodable {
                   let arm = record.arms.first(where: { $0.hand == hand && $0.workflowStatus == "completed" }) else { return path }
             let acceptedIDs = Set(saved.points.map(\.observationID))
             let rows = arm.observations.filter { $0.route == route && $0.frameID == frame.id }
+            let startLandmark = arm.report?.movementStartLandmark
             var start: Position3D?, left: Position3D?, right: Position3D?, top: Position3D?
             ReachPalmPath.forEachPoint(in: rows, hand: arm.hand, route: route, events: arm.events,
                 accepted: { acceptedIDs.contains($0.id) || $0.isWristReferencedPathPoint }) { row, point, stroke in
                     let sample = Position3D(point)
                     path.points.append(sample)
                     path.strokes.append(stroke)
-                    guard !bilateral else { return }
+                    if bilateral {
+                        // A wrist fallback can remain visible in the trail, but only a direct
+                        // sample of the same landmark as the start can define its height.
+                        guard let startLandmark, row.tracking.directGuidanceLandmark == startLandmark else { return }
+                    }
                     if start == nil, let fixed = row.boundaryContext?.startPosition, fixed.vector.allFinite { start = fixed }
-                    if point.x < (left?.x ?? .infinity) { left = sample }
-                    if point.x > (right?.x ?? -.infinity) { right = sample }
-                    if point.y > (top?.y ?? -.infinity) { top = sample }
+                    if route == .horizontalSweep {
+                        if point.x < (left?.x ?? .infinity) { left = sample }
+                        if point.x > (right?.x ?? -.infinity) { right = sample }
+                    } else if point.y > (top?.y ?? -.infinity) {
+                        top = sample
+                    }
                 }
             guard !path.points.isEmpty else { return path }
             if route == .horizontalSweep, let left, let right {

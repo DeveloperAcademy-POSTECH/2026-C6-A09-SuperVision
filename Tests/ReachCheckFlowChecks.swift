@@ -267,11 +267,24 @@ import ReachGuidanceNative
     check(raw.affectedSide == .left && result.affectedSide == .left,
           "final save publishes the computed side to the live raw record and workspace together")
     let paths = ReachPalmPathResult(record: raw, result: result)
-    check(paths?.showsHandTrailsOnly == true && paths?.paths.count == 2 &&
-          paths?.paths.allSatisfy { !$0.hasDimension && $0.centimeters == nil && $0.firstMark == nil &&
-              $0.secondMark == nil && $0.points.count > 50 && $0.points.count == $0.strokes.count } == true &&
+    check(paths?.isBilateral == true && paths?.paths.count == 2 &&
+          paths?.paths.allSatisfy { $0.points.count > 50 && $0.points.count == $0.strokes.count } == true &&
           result.arms.allSatisfy { ($0.workspace?.points.count ?? 0) > 50 },
-          "each hand keeps its own observed strokes without result rulers or height labels")
+          "each hand keeps its own observed strokes")
+    for (index, hand) in AffectedHand.allCases.enumerated() {
+      guard let path = paths?.paths[index], let arm = raw.arms.first(where: { $0.hand == hand }),
+            let landmark = arm.report?.movementStartLandmark,
+            let start = path.firstMark, let peak = path.secondMark else { preconditionFailure("missing hand height") }
+      let acceptedIDs = Set(result.arm(hand)?.workspace?.points.map(\.observationID) ?? [])
+      let directRows = arm.observations.filter {
+        acceptedIDs.contains($0.id) && $0.isObservedPalmPoint && $0.tracking.directGuidanceLandmark == landmark
+      }
+      let expectedStart = directRows.first?.boundaryContext?.startPosition
+      let expectedPeak = directRows.compactMap(\.position).map(\.y).max()
+      check(path.hasDimension && start == expectedStart && peak.y == expectedPeak &&
+            path.centimeters == Int(((peak.y - start.y) * 100).rounded()),
+            "display height is the accepted same-landmark rise for \(hand)")
+    }
     let snapshot = try await store.loadSnapshot(database.appendingPathComponent(raw.attemptID))
     check(snapshot.commitVerified && snapshot.raw.arms.allSatisfy { arm in
       arm.observations.allSatisfy { $0.hand == arm.hand && $0.route == .continuousSweep && $0.frameID == sharedFrame }

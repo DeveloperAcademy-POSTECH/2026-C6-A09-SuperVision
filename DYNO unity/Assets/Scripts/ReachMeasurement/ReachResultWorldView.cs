@@ -22,7 +22,7 @@ public sealed class ReachResultWorldView : IDisposable
         public string key;
         public float[] worldFromMeasurement;
         public Path[] paths;
-        public bool showsHandTrailsOnly;
+        public bool isBilateral;
     }
     static readonly Color[] Palette = {
         new Color(.55f,.91f,.95f), new Color(1f,.57f,.54f), new Color(.77f,.65f,.99f)
@@ -32,6 +32,7 @@ public sealed class ReachResultWorldView : IDisposable
     readonly Texture2D badgeTexture;
     readonly Sprite badgeSprite;
     readonly List<LineRenderer>[] trails = { new List<LineRenderer>(), new List<LineRenderer>(), new List<LineRenderer>() };
+    readonly Transform[] handHeightLabels = new Transform[2];
     GameObject root, ruler;
     Transform label, firstRing;
     string key;
@@ -72,11 +73,12 @@ public sealed class ReachResultWorldView : IDisposable
             root.transform.SetPositionAndRotation(demoAnchor.MultiplyPoint3x4(Column(m,12)),
                 Quaternion.LookRotation(demoAnchor.MultiplyVector(-Column(m,8)), demoAnchor.MultiplyVector(Column(m,4))));
             for (int i = 0; i < result.paths.Length; i++) {
-                inks[i].color = result.showsHandTrailsOnly ? CourseHandColors.ForHand(i) : Palette[i];
-                BuildTrail(result.paths[i], i, result.showsHandTrailsOnly ? .009f : .005f);
+                inks[i].color = result.isBilateral ? CourseHandColors.ForHand(i) : Palette[i];
+                BuildTrail(result.paths[i], i, result.isBilateral ? .009f : .005f);
             }
+            if (result.isBilateral) BuildHandHeights(result.paths);
         }
-        if (!result.showsHandTrailsOnly && selection != selected) {
+        if (!result.isBilateral && selection != selected) {
             selection = selected;
             for (int i = 0; i < trails.Length; i++) {
                 float width = i == selected ? .011f : .0045f;
@@ -88,7 +90,11 @@ public sealed class ReachResultWorldView : IDisposable
             if (selected >= 0 && selected < result.paths.Length && result.paths[selected]?.hasDimension == true)
                 BuildRuler(result.paths[selected], selected, result.paths.Length == 3 && selected == 0);
         }
-        if (viewer != null) { Face(label, viewer); Face(firstRing, viewer); }
+        if (viewer != null) {
+            Face(label, viewer);
+            Face(firstRing, viewer);
+            foreach (var heightLabel in handHeightLabels) Face(heightLabel, viewer);
+        }
     }
 
     void BuildTrail(Path path, int index, float width)
@@ -106,6 +112,47 @@ public sealed class ReachResultWorldView : IDisposable
                 Dot("Palm sample", root.transform, Local(path.points[first]), width, inks[index]);
             }
             first = end;
+        }
+    }
+
+    void BuildHandHeights(Path[] paths)
+    {
+        const float depthOffset = .20f;
+        const float sideOffset = .07f;
+        // Unity's local +Z points away from the original viewer. Use one plane
+        // behind both trails, anchored in the measurement frame.
+        float furthest = 0f;
+        foreach (var path in paths) {
+            if (path == null) continue;
+            if (path.points != null)
+                foreach (var point in path.points) furthest = Mathf.Max(furthest, Local(point).z);
+            if (path.hasDimension)
+                furthest = Mathf.Max(furthest, Local(path.firstMark).z, Local(path.secondMark).z);
+        }
+
+        float depth = furthest + depthOffset;
+        for (int i = 0; i < handHeightLabels.Length; i++) {
+            var path = paths[i];
+            if (path?.hasDimension != true) continue;
+            var height = Child("Hand height " + i, root.transform).transform;
+            var start = Local(path.firstMark);
+            var peak = Local(path.secondMark);
+            float outward = i == 0 ? -1f : 1f;
+            float edge = i == 0 ? Mathf.Min(0f, start.x, peak.x) : Mathf.Max(0f, start.x, peak.x);
+            float x = edge + outward * sideOffset;
+            var lo = new Vector3(x, start.y, depth);
+            var hi = new Vector3(x, peak.y, depth);
+            var tick = Vector3.right * .012f;
+            var ink = inks[i];
+            Guide(start, lo, height);
+            Line("Start tick", height, new[] { lo - tick, lo + tick }, ink, .0022f);
+            if (peak.y > start.y) {
+                Line("Height ruler", height, new[] { lo, hi }, ink, .0022f);
+                Line("End tick", height, new[] { hi - tick, hi + tick }, ink, .0022f);
+                Guide(peak, hi, height);
+            }
+            var badgeCenter = (lo + hi) * .5f + Vector3.right * (outward * .065f);
+            handHeightLabels[i] = ValueLabel(height, badgeCenter, path.centimeters);
         }
     }
 
@@ -128,7 +175,7 @@ public sealed class ReachResultWorldView : IDisposable
         } else Line("Axis ruler",ruler.transform,new[]{lo,hi},rulerInk,.0022f);
         Line("Start tick",ruler.transform,new[]{lo-cross,lo+cross},rulerInk,.0022f);
         Line("End tick",ruler.transform,new[]{hi-cross,hi+cross},rulerInk,.0022f);
-        Guide(a,lo); Guide(b,hi);
+        Guide(a,lo,ruler.transform); Guide(b,hi,ruler.transform);
         firstRing = Child("First measuring point",ruler.transform).transform;
         firstRing.localPosition = a;
         var circle = new Vector3[32];
@@ -143,11 +190,11 @@ public sealed class ReachResultWorldView : IDisposable
         label = ValueLabel(ruler.transform, midpoint+badgeOffset-Vector3.forward*.006f, path.centimeters);
     }
 
-    void Guide(Vector3 from, Vector3 to)
+    void Guide(Vector3 from, Vector3 to, Transform parent)
     {
         int steps = Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(from,to)/.019f),1,128);
         for (int i=0; i<steps; i++)
-            Line("Projection",ruler.transform,new[]{Vector3.Lerp(from,to,(float)i/steps),
+            Line("Projection",parent,new[]{Vector3.Lerp(from,to,(float)i/steps),
                  Vector3.Lerp(from,to,(i+.4f)/steps)},rulerInk,.0013f);
     }
 
@@ -201,6 +248,7 @@ public sealed class ReachResultWorldView : IDisposable
         if (root != null) root.SetActive(false);
         Release(root); root = null; ruler = null; label = null; firstRing = null; key = null; selection = -1;
         foreach (var lines in trails) lines.Clear();
+        Array.Clear(handHeightLabels, 0, handHeightLabels.Length);
     }
     public void Dispose()
     {

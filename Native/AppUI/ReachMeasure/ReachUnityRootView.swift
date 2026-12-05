@@ -224,12 +224,19 @@ import Observation
             }
 
             if startsGame {
-                let switchAfter = clock.now.advanced(by: announceGame ? .seconds(3) : .zero)
                 if let error = await openGame(result, { self.closeMeasurementPresentation() }, {
-                    do { try await clock.sleep(until: switchAfter) } catch { return false }
+                    var switchAfter: ContinuousClock.Instant?
                     while self.measurement.completedBilateralResult?.attemptID == result.attemptID &&
                         (!requiresSpace || self.session.spaceIsOpen) {
-                        if UIApplication.shared.applicationState == .active { return !Task.isCancelled }
+                        if UIApplication.shared.applicationState == .active {
+                            if !announceGame { return !Task.isCancelled }
+                            if !ReachGuidanceVoice.shared.isPlayingGameEntryCue(attemptID: result.attemptID) {
+                                let now = clock.now
+                                let deadline = switchAfter ?? now.advanced(by: .seconds(3))
+                                switchAfter = deadline
+                                if now >= deadline { return !Task.isCancelled }
+                            }
+                        }
                         do { try await clock.sleep(for: .milliseconds(50)) } catch { return false }
                     }
                     return false

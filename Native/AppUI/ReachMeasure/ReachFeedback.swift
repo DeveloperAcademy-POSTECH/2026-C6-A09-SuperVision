@@ -108,6 +108,14 @@ import AVFoundation
         synthesizer.speak(utterance)
     }
 
+    func isPlayingGameEntryCue(attemptID: String) -> Bool {
+        guard lastResult == attemptID else { return false }
+        if windowCue?.clip == .gameEntry, windowCue?.id == attemptID, let windowPlayer {
+            return windowPlayer.isPlaying || isWindowCuePaused
+        }
+        return synthesizer.isSpeaking
+    }
+
     func stopResultCue() {
         stopWindowCue(.completion)
         stopWindowCue(.gameEntry)

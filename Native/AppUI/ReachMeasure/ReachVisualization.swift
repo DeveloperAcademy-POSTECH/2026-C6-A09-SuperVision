@@ -1,6 +1,18 @@
 import Foundation
 import simd
 
+enum ReachNarrationClip: String, Encodable {
+    case purpose
+    case bothHands = "both-hands"
+    case leftHand = "left-hand"
+    case rightHand = "right-hand"
+    case movement
+    case retry
+    case returnToStart = "return-to-start"
+    case completion
+    case gameEntry = "game-entry"
+}
+
 enum ReachGuidanceCopy {
     static var completion: String { DynoLanguage.localized("측정을 마쳤습니다. 팔의 가동범위를 확인해 주세요.") }
 
@@ -23,6 +35,7 @@ struct UnityDisplayFrame: Encodable {
     var target: ReachDisplayPoint?; var palm: ReachDisplayPoint?; var start: ReachDisplayPoint?
     var radius: Float=0
     var trail: [ReachDisplayPoint]=[]; var guides: [ReachDisplayPoint]=[]
+    var pathPreview: [ReachDisplayPoint]=[]
     var hasGuidanceBall=false; var guidanceBall: ReachDisplayPoint?; var guidanceProgress=0.0; var guidanceState="waiting"
     var spatialProgress: ReachSpatialProgressSnapshot?
     var route=0; var demo=false
@@ -32,6 +45,15 @@ struct UnityDisplayFrame: Encodable {
 @MainActor final class ReachVisualizationState {
     static let shared = ReachVisualizationState()
     static let maximumPoints=1024
+    private static let guidePaths = {
+        let segmentCount = 26
+        return Dictionary(uniqueKeysWithValues: AffectedHand.allCases.map { hand in
+            let positions = (0...segmentCount).map { index in
+                ReachContinuousSweep.position(progress: Double(index) / Double(segmentCount), hand: hand)
+            }
+            return (hand, positions)
+        })
+    }()
     var spatialPlacement=ReachSpatialPlacement()
     fileprivate let spatialStream=UUID().uuidString
     private var spatialSequence=0
@@ -62,6 +84,13 @@ struct UnityDisplayFrame: Encodable {
             result.guidanceBall = ReachDisplayPoint(session.worldPosition(ReachContinuousSweep.start))
         }
         result.radius=ReachSession.startMarkerRadius; result.demo=session.isDemo
+        if result.hasGuidanceBall, result.spatialProgress?.visible == true,
+           !session.isUserPaused, !session.isAnnouncingSweepRetry,
+           !session.showsMovementCompletionCheck, session.ballGuidance.state != .finished {
+            result.pathPreview = (Self.guidePaths[session.hand] ?? []).map { position in
+                return ReachDisplayPoint(session.worldPosition(position))
+            }
+        }
         guard measuring else { key=""; count = -1; points=[]; segments=[]; return result }
         let observations=session.rawObservations
         let currentKey="\(session.hand.rawValue)/\(session.currentRoute.rawValue)/\(session.presentationAttemptID ?? "")"
@@ -113,9 +142,11 @@ struct ReachSpatialProgressSnapshot: Encodable {
     var up: ReachDisplayPoint
     var forward: ReachDisplayPoint
     var panelRevision: Int64 = 0
+    var hideInstructionPanel = false
     var motionProgress: Float = 0
     var handLabel = ""
     var narration: String = ""
+    var narrationClip: ReachNarrationClip? = nil
     var remindsReturn = false
     var feedbackID: String = ""
     var feedbackKind: String = ""
@@ -176,17 +207,30 @@ extension ReachVisualizationState {
         let bars = done.map { Float($0 ? 1 : 0) }
         let position = s.worldPosition(spatialPlacement.anchor(start: ReachContinuousSweep.start))
         let narration: String
+        let narrationClip: ReachNarrationClip?
         switch state {
-        case "sweepRetry": narration = ReachGuidanceCopy.sweepRetry
-        case "preparing": narration = ReachGuidanceCopy.placeHand(s.hand)
-        case "movementInstruction": narration = ReachGuidanceCopy.moveWithinComfort
-        case "returning" where s.showsReturnReminder: narration = ReachGuidanceCopy.returnReminder
-        default: narration = ""
+        case "sweepRetry":
+            narration = ReachGuidanceCopy.sweepRetry
+            narrationClip = .retry
+        case "preparing":
+            narration = ReachGuidanceCopy.placeHand(s.hand)
+            narrationClip = s.hand == .left ? .leftHand : .rightHand
+        case "movementInstruction":
+            narration = ReachGuidanceCopy.moveWithinComfort
+            narrationClip = .movement
+        case "returning" where s.showsReturnReminder:
+            narration = ReachGuidanceCopy.returnReminder
+            narrationClip = .returnToStart
+        default:
+            narration = ""
+            narrationClip = nil
         }
         return .init(visible:visible,stream:spatialStream,sequence:sequence,generatedAt:generatedAt,attempt:s.presentationAttemptID ?? "pending",state:state,
             instruction:instruction,status:status,tracking:tracking,stage:0,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
-            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:Float(s.progressForSpatialBackdrop),
-            handLabel:s.hand.title,narration:narration,
+            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),
+            hideInstructionPanel: s.hand == .right && (s.showsMovementCompletionCheck || completed),
+            motionProgress:Float(s.progressForSpatialBackdrop),
+            handLabel:s.hand.title,narration:narration,narrationClip:narrationClip,
             remindsReturn:s.showsReturnReminder,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind,continuousSweep:true)
     }
 }

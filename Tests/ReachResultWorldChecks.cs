@@ -77,6 +77,32 @@ public static class ReachResultWorldChecks
                 }
                 string image = Environment.GetEnvironmentVariable("REACH_RESULT_QA_IMAGE");
                 if (!string.IsNullOrEmpty(image)) Capture(GameObject.Find("Measured palm paths").transform, renderer, data, image);
+
+                var bilateral = new ReachResultWorldView.Data {
+                    key = "bilateral-height", worldFromMeasurement = data.worldFromMeasurement,
+                    paths = new[] { data.paths[1], data.paths[2] }, isBilateral = true
+                };
+                renderer.Show(bilateral, 0, Matrix4x4.identity, viewer);
+                var handFrame = GameObject.Find("Measured palm paths").transform;
+                float furthest = bilateral.paths.SelectMany(path => path.points.Concat(new[] { path.firstMark, path.secondMark })).Max(p => -p.z);
+                for (int hand = 0; hand < bilateral.paths.Length; hand++) {
+                    var height = handFrame.Find("Hand height " + hand);
+                    var path = bilateral.paths[hand];
+                    var rail = height.Find("Height ruler").GetComponent<LineRenderer>();
+                    var lo = rail.GetPosition(0); var hi = rail.GetPosition(1);
+                    var badge = height.Find("Measurement value");
+                    Check(lo.z >= furthest + .19f && lo.z == hi.z && hi.z == badge.localPosition.z &&
+                          lo.y == path.firstMark.y && hi.y == path.secondMark.y,
+                          "both result heights preserve measured Y behind both trails");
+                    Check(badge.Find("Centimetres").GetComponent<Text>().text == path.centimeters + " cm",
+                          "the spatial height badge displays the Swift centimetres");
+                    Check(height.GetComponentsInChildren<LineRenderer>().Any(l => l.name == "Projection"),
+                          "dashed guides connect recorded points to the height ruler");
+                    var anchor = badge.position;
+                    viewer.position += new Vector3(.2f,.1f,0);
+                    renderer.Show(bilateral, 1, Matrix4x4.identity, viewer);
+                    Check(badge.position == anchor, "head motion and result selection keep the depth anchor fixed");
+                }
             }
             Check(GameObject.Find("Measured palm paths")==null,"result geometry clears on departure to game");
             Debug.Log("RESULT WORLD CHECKS PASSED");

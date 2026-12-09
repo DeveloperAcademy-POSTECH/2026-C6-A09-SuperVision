@@ -346,8 +346,9 @@ struct ReachSweepComparison: Codable {
             upwardsMeters.isFinite && upwardsMeters >= 0 && outwardsMeters.isFinite && outwardsMeters >= 0
         }
 
-        init?(arm: ReachRawArm, workspace: ReachWorkspace?) {
+        init?(arm: ReachRawArm, workspace: ReachWorkspace?, landmark: ReachMeasurementLandmark) {
             guard let report = arm.report, report.completed, report.guidePolicy == ReachContinuousSweep.guidePolicy,
+                  report.movementStartLandmark == landmark,
                   report.routes.count == 1, report.routes.first?.endReason == .automaticRoundTrip,
                   let workspace, workspace.hand == arm.hand else { return nil }
             // A dropout near a directional peak can resemble a smaller reach.
@@ -362,7 +363,10 @@ struct ReachSweepComparison: Codable {
                 $0.isObservedPalmPoint && $0.tracking.isDirectGuidancePoint &&
                 $0.frameID == workspace.frameID && $0.route == .continuousSweep
             }
-            guard let start = directRows.first?.boundaryContext?.startPosition.vector else { return nil }
+            // A landmark change near an extremum can bias the peak in either direction.
+            // Keep recording the mixed trajectory, but withhold the game comparison.
+            guard let start = directRows.first?.boundaryContext?.startPosition.vector,
+                  directRows.allSatisfy({ $0.tracking.directGuidanceLandmark == landmark }) else { return nil }
             let directIDs = Set(directRows.map(\.id))
             let directPoints = Dictionary(uniqueKeysWithValues: workspace.points
                 .filter { directIDs.contains($0.observationID) }.map { ($0.observationID, $0.position.vector) })
@@ -387,9 +391,14 @@ struct ReachSweepComparison: Codable {
     let guideRevision: String
     let left: DirectionalReach
     let right: DirectionalReach
+    var landmark: ReachMeasurementLandmark? = nil
 
     var isValid: Bool {
         !guideRevision.isEmpty && left.isValid && right.isValid
+    }
+
+    var canCompareForAmplification: Bool {
+        isValid && landmark != nil && guideRevision == ReachContinuousSweep.calibrationRevision
     }
 
     static let upwardsCutoffMeters: Float = 0.07
@@ -407,7 +416,7 @@ struct ReachSweepComparison: Codable {
     ///    cutoff, so 7 cm upward weighs as much as 5 cm outward. A combined difference worth less than
     ///    `tieMeters` of outward reach is a tie and picks no arm (the boundary models decide then).
     var assumedAffectedHand: AffectedHand? {
-        guard isValid, guideRevision == ReachContinuousSweep.calibrationRevision else { return nil }
+        guard canCompareForAmplification else { return nil }
         let upwards = Self.shorterHand(left: left.upwardsMeters, right: right.upwardsMeters, minimumMeters: Self.upwardsCutoffMeters)
         let outwards = Self.shorterHand(left: left.outwardsMeters, right: right.outwardsMeters, minimumMeters: Self.outwardsCutoffMeters)
         if upwards == nil || outwards == nil || upwards == outwards, let clear = upwards ?? outwards { return clear }
@@ -424,8 +433,7 @@ struct ReachSweepComparison: Codable {
         return nil
     }
 
-    /// Fallback when the sweeps cannot be compared (e.g. a tracking gap longer than the workspace
-    /// link limit, or a sweep from an older guide): the arm whose directional boundary is smaller.
+    /// Break a tie between comparable sweeps using the smaller directional boundary.
     /// Only directions observed on BOTH arms count, with the left arm mirrored across the body
     /// midline, so a direction one arm never visited cannot decide. Needs as many shared directions
     /// as a usable model needs observed ones; otherwise no arm. The same models always give the same
@@ -496,12 +504,13 @@ struct ReachWorkspaceResult: Codable {
     var gameArm: ReachWorkspaceArm? { gameSelection()?.arm }
 
     /// Bilateral measurements choose the affected side automatically: the directional sweep
-    /// comparison when it is available, otherwise the two arms' boundary models (#280).
+    /// comparison first, then the boundary models only for a comparable tie (#280).
     /// Completed, non-synthetic results with both arms completed only.
     var automaticAffectedHand: AffectedHand? {
         guard measurementProtocol == .bilateralContinuousV1, workflowStatus == "completed", !isSynthetic,
-              AffectedHand.allCases.allSatisfy({ arm($0)?.workflowStatus == "completed" }) else { return nil }
-        if let hand = sweepComparison?.assumedAffectedHand { return hand }
+              AffectedHand.allCases.allSatisfy({ arm($0)?.workflowStatus == "completed" }),
+              let comparison = sweepComparison, comparison.canCompareForAmplification else { return nil }
+        if let hand = comparison.assumedAffectedHand { return hand }
         guard let left = arm(.left)?.boundaryModel, let right = arm(.right)?.boundaryModel else { return nil }
         return ReachSweepComparison.shorterBoundaryHand(left: left, right: right)
     }
@@ -622,12 +631,11 @@ enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
            raw.requiredArmsCompleted, !raw.isSynthetic,
            let left = raw.arms.first(where: { $0.hand == .left }),
            let right = raw.arms.first(where: { $0.hand == .right }),
-           let leftReach = ReachSweepComparison.DirectionalReach(arm: left, workspace: result.arm(.left)?.workspace),
-           let rightReach = ReachSweepComparison.DirectionalReach(arm: right, workspace: result.arm(.right)?.workspace) {
+           let landmark = left.report?.movementStartLandmark,
+           let leftReach = ReachSweepComparison.DirectionalReach(arm: left, workspace: result.arm(.left)?.workspace, landmark: landmark),
+           let rightReach = ReachSweepComparison.DirectionalReach(arm: right, workspace: result.arm(.right)?.workspace, landmark: landmark) {
             result.sweepComparison = ReachSweepComparison(guideRevision: ReachContinuousSweep.calibrationRevision,
-                                                        left: leftReach, right: rightReach)
-        }
-        if raw.measurementProtocol == .bilateralContinuousV1 {
+                                                        left: leftReach, right: rightReach, landmark: landmark)
             result.affectedSide = result.automaticAffectedHand.map(ReachAffectedSide.init)
         }
         result.reachRange = result.derivedReachRange

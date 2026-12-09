@@ -4,6 +4,7 @@ import QuartzCore
 
 struct ContentView: View {
     var onReturnToTitle: (() -> Void)? = nil
+    var onRetryGame: (() -> Void)? = nil
     @Environment(ReachSession.self) private var session
     @Environment(ReachMeasurementCoordinator.self) private var measurement
     @Environment(\.dismissWindow) private var dismissWindow
@@ -42,9 +43,17 @@ struct ContentView: View {
         return session.report?.completed == true || measurement.result?.workflowStatus == "completed"
     }
 
+    private var hidesCompletedMeasurement: Bool {
+        guard measurement.isCompletingLiveBilateralMeasurement, measurement.automaticGameLaunchError == nil else { return false }
+        if case .failed = measurement.storageState { return false }
+        return true
+    }
+
     var body: some View {
         Group {
-            if showsAffectedResult {
+            if hidesCompletedMeasurement {
+                EmptyView()
+            } else if showsAffectedResult {
                 results
             } else if showsOnboarding {
                 Group {
@@ -74,7 +83,7 @@ struct ContentView: View {
         .foregroundStyle(ReachTheme.ink)
         .preferredColorScheme(.dark)
         .background(Color.clear)
-        .glassBackgroundEffect()
+        .glassBackgroundEffect(displayMode: hidesCompletedMeasurement ? .never : .always)
         .opacity(showsSpatialGuidance ? 0 : 1)
         .allowsHitTesting(!showsSpatialGuidance)
         .accessibilityHidden(showsSpatialGuidance)
@@ -136,7 +145,11 @@ struct ContentView: View {
                 purposeCountdownEntryID = entryID
                 purposeCountdown = ReachIntroductionCountdown()
             }
-            guard scenePhase == .active else { return }
+            guard scenePhase == .active else {
+                ReachGuidanceVoice.shared.pauseWindowCue(.purpose)
+                return
+            }
+            ReachGuidanceVoice.shared.playWindowCue(.purpose, id: entryID.uuidString)
             let clock = ContinuousClock()
             var previous = clock.now
             while !Task.isCancelled && showsMeasurementPurpose && measurement.entryRequestID == entryID {
@@ -153,10 +166,11 @@ struct ContentView: View {
                 }
             }
         }
+        .onDisappear { ReachGuidanceVoice.shared.stopWindowCue(.purpose) }
     }
 
     private var bothHandsRecognition: some View {
-        Group {
+        ZStack {
             if showsBilateralCheck {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 50))
@@ -166,6 +180,13 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .task(id: scenePhase) {
                         guard scenePhase == .active, let id = measurement.record?.attemptID else { return }
+                        let voice = ReachGuidanceVoice.shared
+                        voice.playWindowCue(.bothHands, id: id)
+                        while voice.isPlayingWindowCue(.bothHands) {
+                            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                        }
+                        guard !Task.isCancelled, scenePhase == .active, showsBilateralCheck,
+                              measurement.record?.attemptID == id else { return }
                         ReachRecognitionSound.shared.playOnce(id: id)
                         do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
                         guard !Task.isCancelled, scenePhase == .active, showsBilateralCheck, measurement.record?.attemptID == id else { return }
@@ -190,6 +211,15 @@ struct ContentView: View {
             }
         }
         .accessibilityIdentifier("reach.both-hands")
+        .task(id: scenePhase) {
+            guard scenePhase == .active else {
+                ReachGuidanceVoice.shared.pauseWindowCue(.bothHands)
+                return
+            }
+            guard let id = measurement.record?.attemptID else { return }
+            ReachGuidanceVoice.shared.playWindowCue(.bothHands, id: id)
+        }
+        .onDisappear { ReachGuidanceVoice.shared.stopWindowCue(.bothHands) }
     }
 
     private var recognitionHands: some View {
@@ -339,8 +369,24 @@ struct ContentView: View {
         }.multilineTextAlignment(.center)
     }
     @ViewBuilder private var results: some View {
-        if let raw = measurement.record, measurement.savedRecordCommitVerified,
-           let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
+        if measurement.isCompletingLiveBilateralMeasurement, let error = measurement.automaticGameLaunchError {
+            VStack(spacing: 16) {
+                ReachWindowHeading(title: DynoLanguage.localized("게임을 시작하지 못했어요"), subtitle: error)
+                if let onRetryGame {
+                    Button(DynoLanguage.localized("게임 시작하기"), action: onRetryGame)
+                        .buttonStyle(ReachPrimaryButton())
+                }
+                Button(DynoLanguage.localized("타이틀로 돌아가기")) {
+                    measurement.reset()
+                    onReturnToTitle?()
+                }
+                .buttonStyle(ReachPrimaryButton())
+            }
+            .padding(24)
+        } else if measurement.isCompletingLiveBilateralMeasurement {
+            storageStatus.padding(24)
+        } else if let raw = measurement.record, measurement.savedRecordCommitVerified,
+                  let result = measurement.result, result.workflowStatus == "completed", raw.requiredArmsCompleted {
             let hasGame = DYNOAppCapabilities.supportsMeasuredGame && !raw.isSynthetic
             let actionState = resultActionState(hasGame: hasGame)
             ReachMeasuredResultView(record: raw, result: result,
@@ -350,7 +396,7 @@ struct ContentView: View {
                                     onRetrySave: measurement.canRetrySave ? {
                                         Task { _ = await measurement.retrySave() }
                                     } : nil) {
-                guard actionState.canContinue else { return }
+                guard !openingGame, actionState.canContinue else { return }
                 openingGame = true
                 gameLaunchError = nil; gameLaunchProgress = nil
                 Task { @MainActor in
@@ -377,9 +423,10 @@ struct ContentView: View {
             }
             .onAppear {
                 if !measurement.isViewingSavedRecord {
-                    ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID)
+                    ReachGuidanceVoice.shared.resultPresented(attemptID: result.attemptID, startsGame: false)
                 }
             }
+            .onDisappear { ReachGuidanceVoice.shared.stopResultCue() }
             .id(result.attemptID)
         } else if measurement.isViewingSavedRecord {
             Text(DynoLanguage.localized("이 기록에는 저장이 확인된 최종 결과가 없어요.")).font(.headline)

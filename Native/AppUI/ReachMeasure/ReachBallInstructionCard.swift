@@ -84,7 +84,7 @@ private struct ReachBallInstructionCard: View, Equatable {
     private var revision: Int64 = 0
 
     func revision(for state: ReachSpatialProgressSnapshot) -> Int64 {
-        guard state.visible else { return 0 }
+        guard state.visible, !state.hideInstructionPanel else { return 0 }
         let card = ReachBallInstructionCard(state)
         if card != lastCard {
             let renderer = ImageRenderer(content: card)

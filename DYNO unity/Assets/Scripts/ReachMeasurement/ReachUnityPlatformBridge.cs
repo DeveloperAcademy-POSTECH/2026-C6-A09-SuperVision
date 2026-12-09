@@ -30,6 +30,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         public ReachResultWorldView.Data resultReview;
         public int resultSelection;
         public bool hasTarget,hasPalm,hasStart,hasGuidanceBall,showStartMarker;
+        public Point[] pathPreview;
         public Point guidanceBall; public double guidanceProgress; public string guidanceState;
         public Point target,palm,start; public float radius; public Point[] trail,guides; public int route; public bool demo; public bool showTrail; public int[] trailSegments; public string trailKey;
     }
@@ -52,12 +53,14 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     byte[] displayBytes=new byte[32768]; string lastDisplay=""; Display display;
     GameObject palm,start,region; readonly List<GameObject> trail=new List<GameObject>(),guides=new List<GameObject>();
     ReachObservedTrail observedTrail;
+    ReachPathPreview pathPreview;
     ReachResultWorldView resultView;
 #if UNITY_VISIONOS && !UNITY_EDITOR
-    [DllImport("__Internal")] static extern void RC_ReachSpeak([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+    [DllImport("__Internal")] static extern void RC_ReachSpeakClip(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string clip, [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
     [DllImport("__Internal")] static extern void RC_ReachStopSpeech();
     [DllImport("__Internal")] static extern int RC_ReachSpeechFinished();
-    readonly ReachGuidanceNarration narration = new ReachGuidanceNarration(RC_ReachSpeak, RC_ReachStopSpeech, () => RC_ReachSpeechFinished() != 0);
+    readonly ReachGuidanceNarration narration = new ReachGuidanceNarration(RC_ReachSpeakClip, RC_ReachStopSpeech, () => RC_ReachSpeechFinished() != 0);
     [DllImport("__Internal")] static extern void RC_ReachPresentationReady(long id);
     bool presentationPaused;
     long acknowledgedPresentation;
@@ -126,6 +129,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(target==null) { Debug.LogError("[ReachUnity] Missing guidance ball in the measurement scene"); enabled=false; return; }
         markerMaterial=new Material(shader); markerMaterial.color=Color.white;
         observedTrail=new ReachObservedTrail(transform,markerMaterial);
+        pathPreview=new ReachPathPreview(transform,markerMaterial);
         target.SetActive(false);
         palm=Dot("Observed palm (blue, measured)",0.016f,new Color(.12f,.5f,1f));
         start=Dot("Movement start",0.024f,Color.blue);
@@ -405,11 +409,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         // Keep sensor packets and reference transforms intact; this is visibility only.
         // The translucent marker is the captured palm position, independent of the moving guide.
         Place(target,frame.guidanceBall,frame.hasGuidanceBall,guidanceBallDiameter);
-        if(target.activeSelf && headCamera!=null) {
-            // The model's ivory focus mark faces the viewer along its local +Z axis.
-            var toViewer=headCamera.transform.position-target.transform.position;
-            if(toViewer.sqrMagnitude>1e-6f) target.transform.rotation=Quaternion.LookRotation(toViewer,headCamera.transform.up);
-        }
+        pathPreview?.Present(frame.hasGuidanceBall ? frame.pathPreview : null,
+            frame.demo && demoInitialized ? demoAnchor : Matrix4x4.identity,
+            headCamera != null ? headCamera.transform : null, frame.guidanceProgress);
         Place(palm,frame.palm,false,.016f);
         Place(start,frame.start,false,.024f); Place(region,frame.start,frame.showStartMarker && frame.radius>0 && currentProgress!=null && currentProgress.visible,2*frame.radius);
         // Clear immediately at movement/attempt boundaries, even when throttling geometry updates.
@@ -433,12 +435,17 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         presentationRoutine = null;
         narration.Suspend();
 #endif
+        pathPreview?.Hide();
         spatialProgress?.Hide(); resultView?.Dispose(); resultView=null;
     }
     void OnApplicationPause(bool paused) {
 #if UNITY_VISIONOS && !UNITY_EDITOR
         presentationPaused = paused;
-        if(paused) RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
+        if(paused) {
+            pathPreview?.Hide();
+            narration.Suspend();
+            RC_ReachPublishSensors(JsonUtility.ToJson(Snapshot()));
+        }
 #endif
     }
     void OnDestroy() {
@@ -461,7 +468,9 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(hands!=null) hands.updatedHands-=OnHands;
         VisionOS.AuthorizationChanged-=AuthorizationChanged;
         foreach(var renderer in GetComponentsInChildren<Renderer>(true))
-            if(target==null || !renderer.transform.IsChildOf(target.transform)) Destroy(renderer.sharedMaterial);
+            if ((target == null || !renderer.transform.IsChildOf(target.transform)) && renderer.sharedMaterial != pathPreview?.Material)
+                Destroy(renderer.sharedMaterial);
+        pathPreview?.Dispose();
         if(markerMaterial!=null) Destroy(markerMaterial);
     }
 }

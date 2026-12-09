@@ -4,7 +4,7 @@ Only temporary compiler copies get platform-import, tick visibility/clock and au
 instrumentation. Production files are never rewritten. Synthetic data stays in this
 separate application's Documents/SyntheticPreviewRecords. Not a Unity player build.
 """
-import argparse, hashlib, json, plistlib, subprocess
+import argparse, hashlib, json, plistlib, shutil, subprocess
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -58,6 +58,7 @@ def main():
     for name in ['ReachWelcome','ReachPalmCheck','ReachRecognizeLeft','ReachRecognizeRight','ReachBallGlow']:
         assert any(row.get('Name')==name and row.get('SizeOnDisk',0)>0 for row in compiled_assets),name
     run(['xcrun','xcstringstool','compile',str(repo/'Native/Assets/Interface.xcstrings'),'--output-directory',str(app)])
+    shutil.copytree(repo/'Native/Assets/AppAudio/ReachNarration',app/'AppAudio/ReachNarration')
     run(['codesign','--force','--sign','-',str(app)])
     (output/'source-manifest.json').write_text(json.dumps({'assetsFromWorkingTree':True,'assetSHA256':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['Native/Assets/ReachMeasure.xcassets'] for p in (repo/base).rglob('*') if p.is_file()},'validatedAssetColors':validated_colors,'productionSHA256':hashes,'qaOnly':True,'unityPlayer':False,'nativeSpatial':args.native_spatial,'input':'synthetic, anchored round trip; original completion rules','instrumentation':['strip UnityFramework import','synthetic sensor input through ContentView.start(demo:true)']},indent=2))
     print('QA app:',app)

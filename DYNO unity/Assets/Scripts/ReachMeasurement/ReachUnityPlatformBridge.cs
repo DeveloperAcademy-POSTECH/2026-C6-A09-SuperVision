@@ -15,7 +15,7 @@ using UnityEngine.XR.Management;
 public sealed class ReachUnityPlatformBridge : MonoBehaviour
 {
     [Serializable] public class Point { public float x,y,z; public Point(Vector3 p) { x=p.x; y=p.y; z=-p.z; } }
-    [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public double sourceTime; public int trackedKnuckleCount; public Point trackedPalmCenter,wristReferencedPalmCenter; public bool wristReferencedPalmValid; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
+    [Serializable] public class Hand { public bool tracked,skeletonKnown,skeletonAvailable,wristValid,knuckleValid; public float sourceAge; public double sourceTime; public int trackedKnuckleCount; public Point trackedPalmCenter,wristReferencedPalmCenter,defaultComparisonPalm; public bool wristReferencedPalmValid,defaultComparisonPalmValid; public Point wrist=new Point(Vector3.zero),knuckle=new Point(Vector3.zero); }
     [Serializable] public class Surface { public string id,kind; public float[] matrix; public float width,depth; }
     [Serializable] public class Sensors {
         public string narrationAttempt; public int completedCue;
@@ -100,7 +100,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
     [DllImport("__Internal")] static extern void RC_ReachPublishSensors([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
     [DllImport("__Internal")] static extern int RC_ReachReadControl();
     [DllImport("__Internal")] static extern int RC_DevelopmentSystemSuspended();
-    [DllImport("__Internal")] static extern int RC_ReachReadPalmsWithWristReference(IntPtr provider,[Out] int[] flags,[Out] float[] positions,[Out] double[] sourceTimes,[Out] int[] fallbackValid);
+    [DllImport("__Internal")] static extern int RC_ReachReadPalmsForComparison(IntPtr provider,[Out] int[] flags,[Out] float[] positions,[Out] double[] sourceTimes,[Out] int[] fallbackValid);
     [DllImport("__Internal")] static extern void RC_ReachResetWristReferences();
     [DllImport("__Internal")] static extern int RC_ReachProviderState(IntPtr provider);
     [DllImport("__Internal")] static extern int RC_ReachCopyPlaneExtent(IntPtr provider,ulong idLow,ulong idHigh,[Out] float[] matrix,out float width,out float height);
@@ -290,6 +290,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
         if(result.trackedKnuckleCount>=1 || fallbackValid[hand]!=0) {
             var center=new Point(trackingSpace.TransformPoint(new Vector3(positions[palm],positions[palm+1],-positions[palm+2])));
             if(result.trackedKnuckleCount>=1) result.trackedPalmCenter=center;
+            else if(fallbackValid[hand]==2) { result.defaultComparisonPalm=center; result.defaultComparisonPalmValid=true; }
             else { result.wristReferencedPalmCenter=center; result.wristReferencedPalmValid=true; }
         }
         result.wrist=new Point(trackingSpace.TransformPoint(new Vector3(positions[p],positions[p+1],-positions[p+2])));
@@ -310,7 +311,7 @@ public sealed class ReachUnityPlatformBridge : MonoBehaviour
             diagnosticNativeState=RC_ReachProviderState(diagnosticStatePointer);
             nativeHandsRunning=diagnosticNativeState==1;
             diagnosticReadPointer=ReachVisionOSNativeAccess.HandProvider;
-            diagnosticReadResult=RC_ReachReadPalmsWithWristReference(diagnosticReadPointer,flags,positions,sourceTimes,fallbackValid);
+            diagnosticReadResult=RC_ReachReadPalmsForComparison(diagnosticReadPointer,flags,positions,sourceTimes,fallbackValid);
             if(diagnosticReadResult!=0) {
                 left=NativeHand(flags,positions,sourceTimes,fallbackValid,0);right=NativeHand(flags,positions,sourceTimes,fallbackValid,1);handsAt=Time.realtimeSinceStartupAsDouble;
             } else { left=new Hand();right=new Hand(); }

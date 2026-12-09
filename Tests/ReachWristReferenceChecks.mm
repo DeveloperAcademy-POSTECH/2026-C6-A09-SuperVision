@@ -14,6 +14,12 @@ int main() {
     simd_float3 movedWrist = {0.02f, 0, 0};
     assert(right.update(11,11,true,movedWrist,nullptr,transform,estimate));
     assert(simd_distance(estimate, (simd_float3){1,2.06f,3}) < 0.0001f);
+    simd_float3 pip = movedWrist + (simd_float3){0.1f,0,0}, dip = pip + (simd_float3){0.025f,0,0};
+    assert(defaultReachPalm(movedWrist, pip, dip, transform, estimate));
+    assert(simd_distance(estimate, (simd_float3){1,2.06f,3}) < 0.0001f);
+    assert(!defaultReachPalm(movedWrist, pip, pip + (simd_float3){0,0.025f,0}, transform, estimate));
+    assert(!defaultReachPalm(movedWrist, movedWrist, dip, transform, estimate));
+    assert(!defaultReachPalm(movedWrist, pip, (simd_float3){NAN,0,0}, transform, estimate));
     assert(!left.update(11,11,true,movedWrist,nullptr,transform,estimate));
     assert(!right.update(11.1,11.1,false,wrist,nullptr,transform,estimate));
     assert(!right.update(11.1,11.4,true,wrist,nullptr,transform,estimate));

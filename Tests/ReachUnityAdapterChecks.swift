@@ -26,8 +26,10 @@ import simd
             ["sourceAge":age,"sourceTime":timestamp-Double(age),"trackedKnuckleCount":count,"trackedPalmCenter":["x":0.1,"y":1.24,"z":-0.5],"tracked":tracked,"skeletonKnown":true,"skeletonAvailable":tracked && skeleton,"wristValid":wrist,"knuckleValid":knuckle,
              "wrist":["x":0.1,"y":1.2,"z":-0.5],"knuckle":["x":0.1,"y":1.28,"z":-0.5]]
         }
-        func publish(wrist: Bool = true, knuckle: Bool = true, world: Int = 1, head: Bool = true, skeleton: Bool = true, age: Float = 0, provider: Bool = true, count: Int = 3, reference: [String:Double]? = nil) throws {
+        func publish(wrist: Bool = true, knuckle: Bool = true, world: Int = 1, head: Bool = true, skeleton: Bool = true, age: Float = 0, provider: Bool = true, count: Int = 3, reference: [String:Double]? = nil, defaultPalm: [String:Double]? = nil) throws {
             var right = hand(true,wrist,knuckle,skeleton:skeleton,age:age,count:count,timestamp:CACurrentMediaTime())
+            right["defaultComparisonPalmValid"] = defaultPalm != nil
+            right["defaultComparisonPalm"] = defaultPalm
             if let reference { right["wristReferencedPalmCenter"] = reference; right["wristReferencedPalmValid"] = true }
             let payload: [String:Any] = ["immersiveReady":true,"providerRunning":provider,"headValid":head,"head":matrix,
                 "right":right,"left":hand(false,false,false),"planesRunning":true,
@@ -109,6 +111,17 @@ import simd
             precondition(tracker.trackingState.positionSource == (count == 0 ? "wrist" : "trackedPalmCenter"))
             precondition(tracker.trackingState.isDirectGuidancePoint)
         }
+        let fallback = ["x":0.14, "y":1.2, "z":-0.5]
+        try publish(knuckle:false,count:0,defaultPalm:fallback)
+        tracker.refreshDevice(at:CACurrentMediaTime())
+        precondition(tracker.latest?.correction?.source == .defaultLength && tracker.latest?.palm == wrist)
+        try publish(knuckle:false,count:0,reference:["x":0.1,"y":1.26,"z":-0.5],defaultPalm:fallback)
+        tracker.refreshDevice(at:CACurrentMediaTime())
+        precondition(tracker.latest?.correction?.source == .measured &&
+                     simd_distance(tracker.latest!.correction!.offset.vector,[0,0.06,0]) < 0.00001)
+        try publish(knuckle:false,count:0,defaultPalm:["x":0.9,"y":1.2,"z":-0.5])
+        tracker.refreshDevice(at:CACurrentMediaTime())
+        precondition(tracker.latest?.correction == nil && tracker.latest?.palm == wrist)
         try publish(wrist:false,knuckle:false,count:0)
         tracker.refreshDevice(at:CACurrentMediaTime(),allowWristReference:true)
         precondition(tracker.latest == nil)

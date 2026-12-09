@@ -531,6 +531,64 @@ import ReachGuidanceNative
     markWrist(&switched.arms[rightArm].observations[peakRow])
     check(try ReachWorkspaceBuilder.build(switched).sweepComparison == nil,
           "switching from palm at the start to a wrist near the peak blocks comparison")
+    // Replay the same palm trajectory as a rotating wrist. The start offset
+    // deliberately differs from later offsets, so adding a constant cannot pass.
+    func wristReplay(_ input: ReachRawRecord, hand: AffectedHand, source: ReachPalmCorrection.Source) -> ReachRawRecord {
+      var replay = input
+      replay.attemptID = UUID().uuidString
+      let index = replay.arms.firstIndex { $0.hand == hand }!
+      let length: Float = source == .defaultLength ? 0.04 : 0.065
+      let startOffset = SIMD3<Float>(0, 0, -length)
+      replay.arms[index].report?.movementStartLandmark = .wrist
+      replay.arms[index].report?.startPalmCorrection = .init(offset: Position3D(startOffset), source: source)
+      for i in replay.arms[index].observations.indices {
+        var row = replay.arms[index].observations[i]
+        guard row.isObservedPalmPoint, let palm = row.position, let start = row.boundaryContext?.startPosition else { continue }
+        let angle = Float(i) * 0.012
+        let offset = length * SIMD3<Float>(sin(angle) * hand.sign, cos(angle), 0)
+        markWrist(&row)
+        row.palmCorrection = .init(offset: Position3D(offset), source: source)
+        row.position = Position3D(palm.vector - offset)
+        row.boundaryContext?.startPosition = Position3D(start.vector - startOffset)
+        replay.arms[index].observations[i] = row
+      }
+      return replay
+    }
+    for hand in AffectedHand.allCases {
+      let source: ReachPalmCorrection.Source = hand == .left ? .measured : .defaultLength
+      let replay = wristReplay(raw, hand: hand, source: source)
+      _ = try await store.save(replay, mode: .final)
+      let loaded = try await store.loadSnapshot(database.appendingPathComponent(replay.attemptID))
+      guard let normalized = loaded.result, let values = normalized.sweepComparison else {
+        preconditionFailure("correctable mixed measurements must survive reload")
+      }
+      let actual = hand == .left ? values.left : values.right
+      let expected = hand == .left ? comparison.left : comparison.right
+      check(abs(actual.upwardsMeters - expected.upwardsMeters) < 0.00001 &&
+            abs(actual.outwardsMeters - expected.outwardsMeters) < 0.00001 &&
+            values.landmark == .trackedPalmCenter && normalized.arm(hand)?.boundaryUsesPalmCorrections == true,
+            "rotating wrist on the "+hand.rawValue+" reproduces both palm distances")
+      let gameHand = try loadGameBoundary(normalized)
+      check(loaded.raw.affectedSide == .left && normalized.affectedSide == .left && gameHand == 0,
+            "saved and reloaded "+hand.rawValue+" wrist selects the same game hand")
+      let storedArm = loaded.raw.arms.first { $0.hand == hand }!
+      check(storedArm.report?.movementStartLandmark == .wrist && storedArm.report?.startPalmCorrection?.source == source &&
+            storedArm.observations.contains { $0.jointMethod == "wrist" && $0.palmCorrection?.source == source },
+            "raw wrist positions and correction source survive reload")
+      var noStart = replay
+      let index = noStart.arms.firstIndex { $0.hand == hand }!
+      noStart.arms[index].report?.startPalmCorrection = nil
+      check(try ReachWorkspaceBuilder.build(noStart).sweepComparison == nil, "missing wrist orientation at the held start keeps 1:1")
+    }
+    // Keep the same registered start on both palms, with a different landmark at one peak.
+    let offset = SIMD3<Float>(0, 0.04, 0)
+    switched.arms[rightArm].observations[peakRow].palmCorrection = .init(offset: Position3D(offset), source: .defaultLength)
+    switched.arms[rightArm].observations[peakRow].position = Position3D(points[peakRow].position!.vector - offset)
+    let recoveredPeak = try ReachWorkspaceBuilder.build(switched)
+    check(recoveredPeak.affectedSide == raw.affectedSide &&
+          abs(recoveredPeak.sweepComparison!.right.upwardsMeters - comparison.right.upwardsMeters) < 0.00001,
+          "a landmark switch near the peak is comparable when that frame has a correction")
+
     var unknownStart = raw
     unknownStart.arms[rightArm].report?.movementStartLandmark = nil
     check(try ReachWorkspaceBuilder.build(unknownStart).sweepComparison == nil,
@@ -550,6 +608,26 @@ import ReachGuidanceNative
         position.x = start.x + (position.x - start.x) * scale
         position.y = start.y + (position.y - start.y) * scale
         input.arms[rightIndex].observations[row].position = position
+      }
+      if scale == 0.83 && !isSynthetic {
+        let mixedTie = try ReachWorkspaceBuilder.build(wristReplay(input, hand: .right, source: .defaultLength))
+        guard let values = mixedTie.sweepComparison, let left = mixedTie.arm(.left)?.boundaryModel,
+              let right = mixedTie.arm(.right)?.boundaryModel else { preconditionFailure("missing normalized tie models") }
+        check(values.assumedAffectedHand == nil && mixedTie.automaticAffectedHand == nil &&
+              ReachSweepComparison.shorterBoundaryHand(left: left, right: right) == nil,
+              "equal palm sweeps remain tied after wrist normalization and shared-direction comparison")
+        // Change only forward reach: upward/outward distances stay tied, shared radii differ.
+        var deeper = input
+        for i in deeper.arms[rightIndex].observations.indices {
+          guard let point = deeper.arms[rightIndex].observations[i].position,
+                let start = deeper.arms[rightIndex].observations[i].boundaryContext?.startPosition else { continue }
+          deeper.arms[rightIndex].observations[i].position?.z = start.z + (point.z - start.z) * 1.2
+        }
+        let expected = try ReachWorkspaceBuilder.build(deeper)
+        let corrected = try ReachWorkspaceBuilder.build(wristReplay(deeper, hand: .right, source: .measured))
+        check(corrected.sweepComparison?.assumedAffectedHand == nil && expected.affectedSide != nil &&
+              corrected.affectedSide == expected.affectedSide,
+              "normalized sweep tie selects the all-palm winner from common directional radii")
       }
       let receipt = try await store.save(input, mode: .final)
       let expectedSide = side

@@ -450,6 +450,7 @@
               }
             ]
           },
+          "boundaryUsesPalmCorrections": { "type": "boolean" },
           "boundaryModel": {
             "anyOf": [
               {

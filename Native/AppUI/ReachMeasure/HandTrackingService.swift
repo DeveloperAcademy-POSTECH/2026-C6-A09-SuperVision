@@ -16,6 +16,8 @@ struct UnityHandFrame: Decodable {
     var trackedPalmCenter: UnityVector?
     var wristReferencedPalmValid: Bool?
     var wristReferencedPalmCenter: UnityVector?
+    var defaultComparisonPalmValid: Bool?
+    var defaultComparisonPalm: UnityVector?
     var trackedKnuckleCount: Int?
     var sourceTime: Double?
 }
@@ -35,7 +37,7 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
                                  [m[8],m[9],m[10],m[11]], [m[12],m[13],m[14],m[15]]))
 }
 @MainActor @Observable final class HandTrackingService {
-    struct PalmObservation { var palm: SIMD3<Float>; var time: Double }
+    struct PalmObservation { var palm: SIMD3<Float>; var time: Double; var correction: ReachPalmCorrection? = nil }
     private(set) var hands: [AffectedHand: ReachHandObservation] = [:]
     private(set) var latest: PalmObservation?
     private(set) var trackingState = HandTrackingState()
@@ -87,7 +89,16 @@ func unityMatrix(_ m: [Float]) -> simd_float4x4? {
         trackingState = observation?.tracking ?? HandTrackingState()
         if let observation, observation.isValid(now: time, maximumAge: 0.15),
            let position = observation.position, let timestamp = observation.time {
-            latest = PalmObservation(palm: position, time: timestamp)
+            var correction: ReachPalmCorrection?
+            if trackingState.directGuidanceLandmark == .wrist {
+                let measured = selected.wristReferencedPalmValid == true
+                if measured || selected.defaultComparisonPalmValid == true,
+                   let palm = (measured ? selected.wristReferencedPalmCenter : selected.defaultComparisonPalm)?.value {
+                    let candidate = ReachPalmCorrection(offset: Position3D(palm - position), source: measured ? .measured : .defaultLength)
+                    if candidate.isValid { correction = candidate }
+                }
+            }
+            latest = PalmObservation(palm: position, time: timestamp, correction: correction)
             statusMessage = DynoLanguage.formatted("%1$@ 손 위치를 인식하고 있어요", DynoLanguage.isEnglish ? hand.title.lowercased() : hand.title)
         } else if allowWristReference, frame.immersiveReady, deviceTransform != nil, let timestamp = selected.sourceTime,
                   trackingState.providerRunning == true, trackingState.handTracked == true,

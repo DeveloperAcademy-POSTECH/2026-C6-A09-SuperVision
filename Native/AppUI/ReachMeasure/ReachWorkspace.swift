@@ -106,6 +106,7 @@ struct ReachRawObservation: Codable {
     var inclusion: String // observed or excluded
     var reason: String
     var boundaryContext: ReachBoundaryContext? = nil
+    var palmCorrection: ReachPalmCorrection? = nil
 }
 extension HandTrackingState {
     var isWristReferencedPalm: Bool {
@@ -207,6 +208,12 @@ struct ReachRawArm: Codable { // 원본 기록: raw.json 구조
     var observations: [ReachRawObservation]
     var events: [SessionEvent]
     var report: ReachReport?
+
+    func usesOnly(_ landmark: ReachMeasurementLandmark) -> Bool {
+        report?.movementStartLandmark == landmark && observations.allSatisfy { row in
+            !row.isObservedPalmPoint || !row.tracking.isDirectGuidancePoint || row.tracking.directGuidanceLandmark == landmark
+        }
+    }
 }
 struct ReachRawRecord: Codable { 
     var schemaVersion = 1
@@ -322,6 +329,7 @@ struct ReachWorkspaceArm: Codable {
     var assumedRegion: AssumedReachRegion? = nil
     // Directional boundary for reach amplification. Built only from a usable assumedRegion.
     var boundaryModel: ReachBoundaryModel? = nil
+    var boundaryUsesPalmCorrections: Bool? = nil
 }
 struct ReachRange: Codable, Equatable {
     enum Source: String, Codable { case observedTrajectory, kinematicEstimate }
@@ -346,9 +354,9 @@ struct ReachSweepComparison: Codable {
             upwardsMeters.isFinite && upwardsMeters >= 0 && outwardsMeters.isFinite && outwardsMeters >= 0
         }
 
-        init?(arm: ReachRawArm, workspace: ReachWorkspace?, landmark: ReachMeasurementLandmark) {
+        init?(arm: ReachRawArm, workspace: ReachWorkspace?, landmark: ReachMeasurementLandmark, normalizedToPalm: Bool = false) {
             guard let report = arm.report, report.completed, report.guidePolicy == ReachContinuousSweep.guidePolicy,
-                  report.movementStartLandmark == landmark,
+                  normalizedToPalm || report.movementStartLandmark == landmark,
                   report.routes.count == 1, report.routes.first?.endReason == .automaticRoundTrip,
                   let workspace, workspace.hand == arm.hand else { return nil }
             // A dropout near a directional peak can resemble a smaller reach.
@@ -366,7 +374,7 @@ struct ReachSweepComparison: Codable {
             // A landmark change near an extremum can bias the peak in either direction.
             // Keep recording the mixed trajectory, but withhold the game comparison.
             guard let start = directRows.first?.boundaryContext?.startPosition.vector,
-                  directRows.allSatisfy({ $0.tracking.directGuidanceLandmark == landmark }) else { return nil }
+                  normalizedToPalm || directRows.allSatisfy({ $0.tracking.directGuidanceLandmark == landmark }) else { return nil }
             let directIDs = Set(directRows.map(\.id))
             let directPoints = Dictionary(uniqueKeysWithValues: workspace.points
                 .filter { directIDs.contains($0.observationID) }.map { ($0.observationID, $0.position.vector) })
@@ -542,6 +550,30 @@ enum ReachDataError: Error, LocalizedError {
     }
 }
 enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
+    // Temporary coordinates for the bilateral comparison. Every participating wrist
+    // sample (including the held start) needs its own contemporaneous correction.
+    private static func palmComparisonArm(_ original: ReachRawArm) -> ReachRawArm? {
+        guard let start = original.report?.movementStartLandmark else { return nil }
+        var startOffset = SIMD3<Float>.zero
+        if start == .wrist {
+            guard let correction = original.report?.startPalmCorrection, correction.isValid else { return nil }
+            startOffset = correction.offset.vector
+        }
+        var arm = original
+        for i in arm.observations.indices where arm.observations[i].isObservedPalmPoint {
+            let row = arm.observations[i]
+            guard let landmark = row.tracking.directGuidanceLandmark, let position = row.position,
+                  var context = row.boundaryContext else { return nil }
+            if landmark == .wrist {
+                guard let correction = row.palmCorrection, correction.isValid else { return nil }
+                arm.observations[i].position = Position3D(position.vector + correction.offset.vector)
+            }
+            context.startPosition = Position3D(context.startPosition.vector + startOffset)
+            arm.observations[i].boundaryContext = context
+        }
+        return arm
+    }
+
     static func build(_ raw: ReachRawRecord, parameters: ReachWorkspaceParameters = .init(), assumedParameters: AssumedReachParameters = .init()) throws -> ReachWorkspaceResult {
         try parameters.validate()
         try ReachMeasurementProtocol.validate(version: raw.schemaVersion, identifier: raw.measurementProtocol)
@@ -556,8 +588,7 @@ enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
             result.reachRange = result.derivedReachRange
             return result
         }
-        for hand in AffectedHand.allCases {
-            let arm = raw.arms.first { $0.hand == hand }
+        func buildArm(_ arm: ReachRawArm?, hand: AffectedHand) throws -> ReachWorkspaceArm {
             var workspace: ReachWorkspace?
             if let arm, let frame = raw.frame, raw.requiredHands.contains(hand) {
                 try frame.validate()
@@ -625,18 +656,41 @@ enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
                 }
                 return boundary
             }
-            result.arms.append(.init(hand:hand,workflowStatus:arm?.workflowStatus ?? "notStarted",completionReasons:arm?.report?.routes ?? [],workspace:workspace,assumedRegion:assumed,boundaryModel:boundary))
+            return .init(hand:hand,workflowStatus:arm?.workflowStatus ?? "notStarted",completionReasons:arm?.report?.routes ?? [],workspace:workspace,assumedRegion:assumed,boundaryModel:boundary)
         }
+        for hand in AffectedHand.allCases {
+            result.arms.append(try buildArm(raw.arms.first { $0.hand == hand }, hand: hand))
+        }
+        typealias ArmComparison = (reach: ReachSweepComparison.DirectionalReach, palmGeometry: ReachWorkspaceArm?)
+        func compare(_ arm: ReachRawArm, using landmark: ReachMeasurementLandmark) throws -> ArmComparison? {
+            if arm.usesOnly(landmark) {
+                let workspace = result.arm(arm.hand)?.workspace
+                return ReachSweepComparison.DirectionalReach(arm: arm, workspace: workspace, landmark: landmark).map { ($0, nil) }
+            }
+            guard landmark == .trackedPalmCenter, let normalized = palmComparisonArm(arm) else { return nil }
+            let geometry = try buildArm(normalized, hand: arm.hand)
+            return ReachSweepComparison.DirectionalReach(arm: normalized, workspace: geometry.workspace,
+                landmark: landmark, normalizedToPalm: true).map { ($0, geometry) }
+        }
+
         if raw.measurementProtocol == .bilateralContinuousV1, raw.workflowStatus == "completed",
            raw.requiredArmsCompleted, !raw.isSynthetic,
-           let left = raw.arms.first(where: { $0.hand == .left }),
-           let right = raw.arms.first(where: { $0.hand == .right }),
-           let landmark = left.report?.movementStartLandmark,
-           let leftReach = ReachSweepComparison.DirectionalReach(arm: left, workspace: result.arm(.left)?.workspace, landmark: landmark),
-           let rightReach = ReachSweepComparison.DirectionalReach(arm: right, workspace: result.arm(.right)?.workspace, landmark: landmark) {
-            result.sweepComparison = ReachSweepComparison(guideRevision: ReachContinuousSweep.calibrationRevision,
-                                                        left: leftReach, right: rightReach, landmark: landmark)
-            result.affectedSide = result.automaticAffectedHand.map(ReachAffectedSide.init)
+           let left = raw.arms.first(where: { $0.hand == .left }), let right = raw.arms.first(where: { $0.hand == .right }) {
+            let landmark: ReachMeasurementLandmark = left.usesOnly(.wrist) && right.usesOnly(.wrist) ? .wrist : .trackedPalmCenter
+            if let lhs = try compare(left, using: landmark), let rhs = try compare(right, using: landmark) {
+                result.sweepComparison = ReachSweepComparison(guideRevision: ReachContinuousSweep.calibrationRevision,
+                    left: lhs.reach, right: rhs.reach, landmark: landmark)
+                // Preserve the observed workspace and raw trail. Use the same palm coordinates
+                // for the directional tie-break and the boundary installed by the game.
+                for i in result.arms.indices {
+                    let comparison = result.arms[i].hand == .left ? lhs : rhs
+                    guard let palm = comparison.palmGeometry else { continue }
+                    result.arms[i].assumedRegion = palm.assumedRegion
+                    result.arms[i].boundaryModel = palm.boundaryModel
+                    result.arms[i].boundaryUsesPalmCorrections = true
+                }
+                result.affectedSide = result.automaticAffectedHand.map(ReachAffectedSide.init)
+            }
         }
         result.reachRange = result.derivedReachRange
         return result

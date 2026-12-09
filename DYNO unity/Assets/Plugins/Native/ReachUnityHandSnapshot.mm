@@ -36,6 +36,20 @@ struct ReachWristReference {
     }
 };
 
+// Use the default length only if two tracked segments of the middle finger
+// agree on its direction. A curled finger or a wrist alone supplies no axis.
+static bool defaultReachPalm(simd_float3 wrist, simd_float3 pip, simd_float3 dip,
+                             simd_float4x4 world, simd_float3 &estimate) {
+    const simd_float3 axis = pip - wrist, finger = dip - pip;
+    const float span = simd_length(axis), segment = simd_length(finger);
+    if (!(span >= 0.06f && span <= 0.22f && segment >= 0.01f && segment <= 0.06f)) return false;
+    const simd_float3 direction = axis / span;
+    if (!(simd_dot(direction, finger / segment) >= 0.94f)) return false;
+    constexpr float defaultPalmDistanceMeters = 0.04f;
+    estimate = simd_mul(world, simd_make_float4(wrist + defaultPalmDistanceMeters * direction, 1)).xyz;
+    return finiteReachPoint(estimate);
+}
+
 #if TARGET_OS_VISION
 #import <ARKit/ARKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -43,7 +57,7 @@ struct ReachWristReference {
 
 // Capture the original native anchor/skeleton/joint validity together. XR Hands Pose
 // includes estimated occluded joints on visionOS and cannot represent this contract.
-static void readReachHand(ar_hand_anchor_t anchor, int *flags, float *positions, int *knuckleCount, float *palm, double timestamp, double now, ReachWristReference *reference, int *fallbackValid) {
+static void readReachHand(ar_hand_anchor_t anchor, int *flags, float *positions, int *knuckleCount, float *palm, double timestamp, double now, ReachWristReference *reference, int *fallbackValid, bool allowDefault) {
     flags[0]=ar_trackable_anchor_is_tracked(anchor);
     if(!flags[0]) { if(reference) *reference = {}; return; }
     ar_hand_skeleton_t skeleton=ar_hand_anchor_get_hand_skeleton(anchor);
@@ -76,8 +90,18 @@ static void readReachHand(ar_hand_anchor_t anchor, int *flags, float *positions,
     bool fallback = reference && reference->update(timestamp, now, flags[2], localWrist,
                                                     optical ? &localPalm : nullptr, world, center);
     if (optical) center = simd_mul(world, simd_make_float4(localPalm, 1)).xyz;
-    if ((!optical && !fallback) || !finiteReachPoint(center)) return;
-    if (fallbackValid) *fallbackValid = fallback;
+    int referenceKind = fallback ? 1 : 0;
+    if (allowDefault && !optical && !fallback && flags[2] && now >= timestamp && now - timestamp < 0.15 &&
+        reference && timestamp == reference->lastSeen) {
+        auto pip = ar_hand_skeleton_get_joint_named(skeleton, ar_hand_skeleton_joint_name_middle_finger_intermediate_base);
+        auto dip = ar_hand_skeleton_get_joint_named(skeleton, ar_hand_skeleton_joint_name_middle_finger_intermediate_tip);
+        if (pip && dip && ar_skeleton_joint_is_tracked(pip) && ar_skeleton_joint_is_tracked(dip) &&
+            defaultReachPalm(localWrist, ar_skeleton_joint_get_anchor_from_joint_transform(pip).columns[3].xyz,
+                             ar_skeleton_joint_get_anchor_from_joint_transform(dip).columns[3].xyz, world, center))
+            referenceKind = 2;
+    }
+    if ((!optical && !referenceKind) || !finiteReachPoint(center)) return;
+    if (fallbackValid) *fallbackValid = referenceKind;
     for (int axis=0;axis<3;axis++) palm[axis]=center[axis];
 }
 
@@ -96,7 +120,7 @@ void RC_ReachResetWristReferences() {
     wristReferences[0] = {}; wristReferences[1] = {}; calibrationProvider = nullptr;
 }
 
-static int readReachPalms(void *pointer,int *flags,float *positions,double *sourceTimes,int *fallbackValid) {
+static int readReachPalms(void *pointer,int *flags,float *positions,double *sourceTimes,int *fallbackValid, bool allowDefault = false) {
     if(!flags||!positions||!sourceTimes) return 0;
     std::memset(flags,0,sizeof(int)*10); std::memset(positions,0,sizeof(float)*20);
     if (fallbackValid) {
@@ -114,9 +138,9 @@ static int readReachPalms(void *pointer,int *flags,float *positions,double *sour
     const double now=CACurrentMediaTime();
     sourceTimes[0]=ar_hand_anchor_get_timestamp(left); sourceTimes[1]=ar_hand_anchor_get_timestamp(right);
     readReachHand(left,flags,positions,flags+8,positions+14,sourceTimes[0],now,
-                  fallbackValid ? &wristReferences[0] : nullptr, fallbackValid);
+                  fallbackValid ? &wristReferences[0] : nullptr, fallbackValid, allowDefault);
     readReachHand(right,flags+4,positions+6,flags+9,positions+17,sourceTimes[1],now,
-                  fallbackValid ? &wristReferences[1] : nullptr, fallbackValid ? fallbackValid+1 : nullptr);
+                  fallbackValid ? &wristReferences[1] : nullptr, fallbackValid ? fallbackValid+1 : nullptr, allowDefault);
     for(int hand=0;hand<2;hand++) {
         const double age=now-sourceTimes[hand];
         positions[12+hand]=std::isfinite(age)&&age>=-0.01 ? (float)fmax(0,age) : 1000000;
@@ -131,5 +155,9 @@ int RC_ReachReadPalms(void *pointer,int *flags,float *positions,double *sourceTi
 extern "C" __attribute__((visibility("default")))
 int RC_ReachReadPalmsWithWristReference(void *pointer,int *flags,float *positions,double *sourceTimes,int *fallbackValid) {
     return readReachPalms(pointer,flags,positions,sourceTimes,fallbackValid);
+}
+extern "C" __attribute__((visibility("default")))
+int RC_ReachReadPalmsForComparison(void *pointer,int *flags,float *positions,double *sourceTimes,int *referenceKind) {
+    return readReachPalms(pointer,flags,positions,sourceTimes,referenceKind,true);
 }
 #endif

@@ -2,7 +2,7 @@
 import Foundation
 import simd
 @MainActor final class HandTrackingService {
-    struct PalmObservation { var palm: SIMD3<Float>; var time: Double }
+    struct PalmObservation { var palm: SIMD3<Float>; var time: Double; var correction: ReachPalmCorrection? = nil }
     var statusMessage = "test tracking status"
     var trackingState = HandTrackingState()
     var environmentSnapshot = EnvironmentSnapshot.demoClear

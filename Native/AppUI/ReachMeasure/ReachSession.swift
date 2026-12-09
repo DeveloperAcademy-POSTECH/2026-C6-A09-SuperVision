@@ -223,6 +223,7 @@ final class ReachSession {
     private var sampleStartForRoute = 0
     private var roundTripDetector = RoundTripDetector()
     private(set) var movementStartWorld: SIMD3<Float>?
+    private var startPalmCorrection: ReachPalmCorrection?
     private var movementStartLandmark: ReachMeasurementLandmark?
     var movementReturnRadius: Float { RC_ReachReturnRadius() }
     private var events: [SessionEvent] = []
@@ -278,7 +279,7 @@ final class ReachSession {
         rawObservations = []; frameID = nil; segmentID = 0; lastSourceTime = nil; lastGuidedPreparationTime = -.infinity
         sweepPreparationCueAcknowledged = false
         isAnnouncingSweepRetry = false; sweepStroke = .init(); lastSweepPathTime = nil
-        roundTripDetector = RoundTripDetector(); movementStartWorld = nil; movementStartLandmark = nil
+        roundTripDetector = RoundTripDetector(); movementStartWorld = nil; movementStartLandmark = nil; startPalmCorrection = nil
         automaticCompletionDiagnostic = nil; lastAutomaticDiagnosticLog = -Double.infinity
         showHandRecovery = false; missingDisplayTime = 0; recoveryDisplayTime = 0
         isDemo = demo
@@ -377,7 +378,7 @@ final class ReachSession {
                 environment.surfaces.append(DetectedSurface(kind: DynoLanguage.localized("책상·테이블"), worldFromSurface: table, width: 0.8, depth: 0.8))
             }
             if isDemo && ProcessInfo.processInfo.arguments.contains("--demo-no-surfaces") { environment.surfaces = [] }
-            tick(now: now, dt: dt, palm: palm, device: device, environment: environment)
+            tick(now: now, dt: dt, palm: palm, device: device, environment: environment, worldCorrection: isDemo ? nil : tracker.latest?.correction)
             do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
         }
     }
@@ -387,7 +388,7 @@ final class ReachSession {
         worldPosition(ReachContinuousSweep.position(progress: Double(progress), hand: hand))
     }
 
-    private func tick(now: Double, dt: Double, palm: SIMD3<Float>?, device: simd_float4x4?, environment: EnvironmentSnapshot? = nil, trackingState: HandTrackingState? = nil, sourceTime: Double? = nil) {
+    private func tick(now: Double, dt: Double, palm: SIMD3<Float>?, device: simd_float4x4?, environment: EnvironmentSnapshot? = nil, trackingState: HandTrackingState? = nil, sourceTime: Double? = nil, worldCorrection: ReachPalmCorrection? = nil) {
         let tickInterval = lastTickTime > 0 ? now-lastTickTime : nil
         lastTickTime = now
         observationRejection = nil
@@ -400,6 +401,11 @@ final class ReachSession {
             state.trackedKnuckleCount = palm == nil ? 0 : 3
         }
         let landmark = state.directGuidanceLandmark
+        let localCorrection = worldCorrection.flatMap { correction -> ReachPalmCorrection? in
+            guard landmark == .wrist, correction.isValid else { return nil }
+            let delta = correction.offset.vector
+            return ReachPalmCorrection(offset: Position3D([simd_dot(delta, right), delta.y, -simd_dot(delta, forward)]), source: correction.source)
+        }
         let supportedSource = landmark != nil
         currentTrackingState = state
         let preparationTime = sourceTime ?? tracker.latest?.time ?? now
@@ -439,7 +445,7 @@ final class ReachSession {
                     frameID:frameID,segmentID:observedSegment,position:finite,jointMethod:state.positionSource ?? "wrist-middleFingerKnuckle midpoint",tracking:state,trackingFlags:ReachTrackingFlag.flags(state),inclusion:include ? "observed":"excluded",reason:reason,boundaryContext:observedPhase == .measuring ? movementStartWorld.map { start in
                         ReachBoundaryContext(startPosition:Position3D(localPosition(start)),excursionConfirmed:roundTripDetector.hasExcursion,
                             returnObserved:shouldAdvance,returnRadius:evaluatedReturnRadius ?? movementReturnRadius)
-                    }:nil)
+                    }:nil, palmCorrection: include ? localCorrection : nil)
                 rawObservations.append(row)
                 if let point = sweepStroke.append(row) {
                     lastSweepPathTime = time
@@ -545,6 +551,7 @@ final class ReachSession {
                 return
             }
             if RC_ReachObserveHold(guidedFlow.pointer, preparationTime, palm.x, palm.y, palm.z) != 0 {
+                startPalmCorrection = localCorrection
                 fixMovementStart(palm, landmark: landmark)
             }
             return
@@ -819,6 +826,7 @@ final class ReachSession {
         value.baselineHeadWorld = Position3D(baselineHead)
         value.initialHandWorld = initialHandWorld.map(Position3D.init)
         value.movementStartLandmark = movementStartLandmark
+        value.startPalmCorrection = startPalmCorrection
         if includeEstimates {
             value.regionEstimates = ReachRegion.estimate(samples)
             value.spaceEnvelope = ReachEnvelope.estimate(samples)

@@ -1,7 +1,7 @@
 import Foundation
 import simd
 @MainActor final class HandTrackingService {
-    struct PalmObservation { var palm: SIMD3<Float>; var time: Double }
+    struct PalmObservation { var palm: SIMD3<Float>; var time: Double; var correction: ReachPalmCorrection? = nil }
     var statusMessage = "test tracking status"
     var trackingState = HandTrackingState()
     var environmentSnapshot = EnvironmentSnapshot.demoClear
@@ -54,10 +54,22 @@ final class DiskFault: @unchecked Sendable {
             return flow
         }
 
+        var replayWristHand: AffectedHand?
         func tick(_ session: ReachSession, _ palm: SIMD3<Float>?) {
             now += 1.0 / 30
-            session.tick(now: now, dt: 1.0 / 30, palm: palm, device: head, environment: .demoClear,
-                         trackingState: palm == nil ? HandTrackingState(handTracked: false) : tracking, sourceTime: now)
+            var state = palm == nil ? HandTrackingState(handTracked: false) : tracking
+            var point = palm
+            var correction: ReachPalmCorrection?
+            if let palm, session.hand == replayWristHand {
+                let offset = SIMD3<Float>(0, 0.04, 0)
+                state.positionSource = "wrist"
+                state.trackedKnuckleCount = 0
+                state.middleFingerKnuckleTracked = false
+                point = palm - offset
+                correction = ReachPalmCorrection(offset: Position3D(offset), source: .defaultLength)
+            }
+            session.tick(now: now, dt: 1.0 / 30, palm: point, device: head, environment: .demoClear,
+                         trackingState: state, sourceTime: now, worldCorrection: correction)
         }
 
         func ready(_ session: ReachSession) {
@@ -130,6 +142,24 @@ final class DiskFault: @unchecked Sendable {
         precondition(final.mode == .final && final.raw.requiredArmsCompleted)
         try export(final.raw, final.result!, "final")
         print("PASS two arm completions, checkpoint and final save, failed write retention, concurrent retry without rebuilding")
+
+        let replayStore = ReachWorkspaceStore(root: root.appendingPathComponent("mixed-landmarks"))
+        let replay = start(replayStore)
+        replayWristHand = .right
+        for _ in AffectedHand.allCases {
+            finishArm(replay.session)
+            _ = try await replay.completeArmOrSession().get()
+        }
+        replayWristHand = nil
+        let mixed = try await replayStore.loadSnapshot(folder(replay, replayStore))
+        let wristArm = mixed.raw.arms.first { $0.hand == .right }!
+        let samples = wristArm.observations.filter(\.isObservedPalmPoint)
+        precondition(wristArm.report?.movementStartLandmark == .wrist &&
+                     wristArm.report?.startPalmCorrection?.source == .defaultLength && !samples.isEmpty &&
+                     samples.allSatisfy { $0.jointMethod == "wrist" && $0.palmCorrection?.source == .defaultLength })
+        precondition(mixed.result?.sweepComparison?.landmark == .trackedPalmCenter &&
+                     mixed.result?.affectedSide == .left && mixed.result?.affectedSide == final.result?.affectedSide)
+        print("PASS live wrist start and sweep corrections survive a bilateral recording, final save and load")
 
         let pointer = try JSONDecoder().decode(ReachWorkspaceStore.Pointer.self,
                                                from: Data(contentsOf: attempt.appendingPathComponent("current.json")))

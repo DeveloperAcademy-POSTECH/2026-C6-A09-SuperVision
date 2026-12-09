@@ -95,6 +95,13 @@ public static class ReachUnityParityChecks
             rawFlags[2]=0;
             observed=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,new int[2],0});
             Require(!observed.wristValid && observed.knuckleValid && observed.trackedPalmCenter!=null,"One native knuckle provides a palm observation");
+            rawFlags[8]=0;
+            rawFlags[2]=1;
+            var defaultPalm=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,new[]{2,0},0});
+            var calibratedPalm=(ReachUnityPlatformBridge.Hand)native.Invoke(bridge,new object[]{rawFlags,rawPositions,sourceTimes,new[]{1,0},0});
+            Require(defaultPalm.defaultComparisonPalmValid && defaultPalm.defaultComparisonPalm!=null && !defaultPalm.wristReferencedPalmValid &&
+                defaultPalm.trackedPalmCenter==null && calibratedPalm.defaultComparisonPalm==null &&
+                calibratedPalm.wristReferencedPalmValid,"Comparison-only default and calibrated palm stay distinct");
             var point=new ReachUnityPlatformBridge.Point(new Vector3(.2f,1.1f,.4f));
             var progress=new ReachSpatialProgressState {visible=true,stream="parity",attempt="arm",sequence=1,generatedAt=ReachSpatialProgressInbox.Now,
                 instructionAnchor=point,anchor=point,right=new ReachUnityPlatformBridge.Point(Vector3.right),

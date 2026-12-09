@@ -236,6 +236,19 @@ enum ReachMeasurementLandmark: String, Codable {
     case trackedPalmCenter, wrist
 }
 
+// Recorded in measurement-local axes after conversion from the sensor's world axes.
+struct ReachPalmCorrection: Codable {
+    enum Source: String, Codable { case measured, defaultLength }
+    var offset: Position3D
+    var source: Source
+
+    var isValid: Bool {
+        let length = simd_length(offset.vector)
+        return (0.009...0.14).contains(length) &&
+            (source == .measured || abs(length - 0.04) < 0.001)
+    }
+}
+
 struct HandTrackingState: Codable, Equatable {
     var providerRunning: Bool? = nil
     var handTracked: Bool? = nil
@@ -375,6 +388,7 @@ struct ReachReport: Codable {
     var baselineHeadWorld: Position3D? = nil
     var initialHandWorld: Position3D? = nil
     var movementStartLandmark: ReachMeasurementLandmark? = nil
+    var startPalmCorrection: ReachPalmCorrection? = nil
     var trackingFrames: [TrackingFrame]? = nil
     var trackingGaps: [TrackingGap]? = nil
     var trackingQualityPolicy: String? = nil

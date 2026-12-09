@@ -196,6 +196,7 @@
                   },
                   "additionalProperties": false
                 },
+                "palmCorrection": { "$ref": "#/$defs/palmCorrection" },
                 "trackingFlags": {
                   "type": "array",
                   "items": {
@@ -326,6 +327,7 @@
                   "completed": {
                     "type": "boolean"
                   },
+                  "startPalmCorrection": { "$ref": "#/$defs/palmCorrection" },
                   "movementStartLandmark": { "enum": ["trackedPalmCenter", "wrist"] },
                   "samples": {
                     "type": "array",
@@ -395,6 +397,15 @@
   "$id": "urn:supervision:reach-raw:1",
   "title": "ReachRawRecord v1",
   "$defs": {
+    "palmCorrection": {
+      "type": "object",
+      "properties": {
+        "offset": { "$ref": "#/$defs/position" },
+        "source": { "enum": ["measured", "defaultLength"] }
+      },
+      "required": ["offset", "source"],
+      "additionalProperties": false
+    },
     "position": {
       "type": "object",
       "properties": {

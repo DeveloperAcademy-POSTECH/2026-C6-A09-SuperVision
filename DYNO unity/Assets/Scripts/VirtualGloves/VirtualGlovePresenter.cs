@@ -1,4 +1,5 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
+using SuperVision.Climbing;
 using UnityEngine;
 using UnityEngine.XR.Hands;
 using System.Collections.Generic;
@@ -41,7 +42,7 @@ namespace SuperVision.VirtualGloves
                 var obj = new GameObject(h == 0 ? "Left virtual glove" : "Right virtual glove");
                 obj.transform.SetParent(transform, false);
                 rigs[h] = obj.AddComponent<VirtualGloveRig>();
-                rigs[h].Initialize(h == 0 ? left : right, material, h == 0 ? new Color(.10f, .65f, .85f) : new Color(1f, .52f, .16f));
+                rigs[h].Initialize(h == 0 ? left : right, material, CourseHandColors.ForHand(h));
             }
             source = gameObject.AddComponent<GloveTrackingSource>(); source.Updated += OnTrackedPose;
             HideSceneHands();

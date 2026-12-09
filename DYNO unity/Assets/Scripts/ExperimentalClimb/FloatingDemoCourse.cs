@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || UNITY_VISIONOS
 using System.Collections.Generic;
+using SuperVision.Climbing;
 using UnityEngine;
 using SuperVision.ReachData;
 
@@ -164,8 +165,7 @@ namespace SuperVision.ExperimentalClimb
         public static int RequiredHand(int hold) => hold == 8 || hold == 10 ? 1 :
             hold == 9 ? 0 : hold >= 3 && hold <= 6 ? (hold - 3) % 2 : -1;
         public bool Purple(int hold) => MainCourse && challenge[hold];
-        public static Color HoldColor(int hand) => hand == 0 ? new Color(.10f,.65f,.85f) :
-            hand == 1 ? new Color(1f,.52f,.16f) : HoldBeige;
+        public static Color HoldColor(int hand) => hand is 0 or 1 ? CourseHandColors.ForHand(hand) : HoldBeige;
         public static readonly Color HoldLime = new Color32(184,255,0,255);
         public static readonly Color HoldBeige = new Color32(145,133,116,255);
         public int Seed => 871;

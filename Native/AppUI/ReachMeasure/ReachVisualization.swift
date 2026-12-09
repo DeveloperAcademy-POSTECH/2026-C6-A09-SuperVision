@@ -10,6 +10,7 @@ enum ReachNarrationClip: String, Encodable {
     case retry
     case returnToStart = "return-to-start"
     case completion
+    case gameEntry = "game-entry"
 }
 
 enum ReachGuidanceCopy {
@@ -141,6 +142,7 @@ struct ReachSpatialProgressSnapshot: Encodable {
     var up: ReachDisplayPoint
     var forward: ReachDisplayPoint
     var panelRevision: Int64 = 0
+    var hideInstructionPanel = false
     var motionProgress: Float = 0
     var handLabel = ""
     var narration: String = ""
@@ -225,7 +227,9 @@ extension ReachVisualizationState {
         }
         return .init(visible:visible,stream:spatialStream,sequence:sequence,generatedAt:generatedAt,attempt:s.presentationAttemptID ?? "pending",state:state,
             instruction:instruction,status:status,tracking:tracking,stage:0,bars:bars,completed:done,instructionAnchor:.init(s.worldPosition(spatialPlacement.instructionPosition)),anchor:.init(position),
-            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),motionProgress:Float(s.progressForSpatialBackdrop),
+            right:.init(s.right),up:.init([0,1,0]),forward:.init(s.forward),
+            hideInstructionPanel: s.hand == .right && (s.showsMovementCompletionCheck || completed),
+            motionProgress:Float(s.progressForSpatialBackdrop),
             handLabel:s.hand.title,narration:narration,narrationClip:narrationClip,
             remindsReturn:s.showsReturnReminder,feedbackID:s.feedbackID,feedbackKind:s.feedbackKind,continuousSweep:true)
     }

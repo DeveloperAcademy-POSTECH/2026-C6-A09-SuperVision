@@ -17,7 +17,14 @@ struct RehabSettingsBridgePOCView: View {
     @State private var measurementRoute = ReachMeasurementWindowRoute.shared
 
     var body: some View {
-        if measurementRoute.resumesMeasurement {
+        if let message = measurementRoute.gamePreparationMessage {
+            GamePreparationPanel(
+                message: message,
+                detail: DynoLanguage.localized("한 손을 시야 앞에 보여 주세요. 손바닥과 손가락 관절을 확인한 뒤 시작합니다.")
+            )
+            .glassBackgroundEffect()
+            .accessibilityIdentifier("reach.game-preparation")
+        } else if measurementRoute.resumesMeasurement {
             ReachUnityRootView(onReturnToTitle: { measurementRoute.resumesMeasurement = false })
         } else {
 #if DYNO_DEVELOPMENT_LAUNCHER

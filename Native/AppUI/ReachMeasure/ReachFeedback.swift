@@ -96,13 +96,29 @@ import AVFoundation
         isWindowCuePaused = false
     }
 
-    func resultPresented(attemptID: String) {
+    func resultPresented(attemptID: String, startsGame: Bool) {
         guard lastResult != attemptID else { return }
         lastResult = attemptID
-        guard !playWindowCue(.completion, id: attemptID) else { return }
-        let utterance = AVSpeechUtterance(string: ReachGuidanceCopy.completion)
+        let clip: ReachNarrationClip = startsGame ? .gameEntry : .completion
+        if playWindowCue(clip, id: attemptID) { return }
+        let message = startsGame ? DynoLanguage.localized("측정을 마쳤습니다. 잠시 후 클라이밍을 시작합니다.") : ReachGuidanceCopy.completion
+        let utterance = AVSpeechUtterance(string: message)
         utterance.voice = AVSpeechSynthesisVoice(language: DynoLanguage.isEnglish ? "en-US" : "ko-KR")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
         synthesizer.speak(utterance)
+    }
+
+    func isPlayingGameEntryCue(attemptID: String) -> Bool {
+        guard lastResult == attemptID else { return false }
+        if windowCue?.clip == .gameEntry, windowCue?.id == attemptID, let windowPlayer {
+            return windowPlayer.isPlaying || isWindowCuePaused
+        }
+        return synthesizer.isSpeaking
+    }
+
+    func stopResultCue() {
+        stopWindowCue(.completion)
+        stopWindowCue(.gameEntry)
+        synthesizer.stopSpeaking(at: .immediate)
     }
 }

@@ -7634,6 +7634,23 @@
         }
       }
     },
+    "측정을 마쳤습니다. 잠시 후 클라이밍을 시작합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "측정을 마쳤습니다. 잠시 후 클라이밍을 시작합니다."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurement complete. Climbing will start shortly."
+          }
+        }
+      }
+    },
     "측정을 시작할 수 없어요": {
       "extractionState": "manual",
       "localizations": {

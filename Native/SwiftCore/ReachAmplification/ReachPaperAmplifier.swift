@@ -14,14 +14,14 @@ import simd
 ///
 /// m: real hand displacement from the start position
 /// t: vector from the start position to the target
-/// G: extent gain, constant during a reach as in the paper (1.4; see `reachGain`).
+/// G: extent gain, constant during a reach as in the paper (paper 1.4, DYNO 1.3; see `reachGain`).
 ///    The paper raised the amplification gradually across trials, not within one; the game
 ///    does that by raising Gmax with play time (ReachAmplificationLink.gainRampSeconds).
 public enum ReachPaperAmplifier {
 
     /// Virtual hand position from the paper's equations (1)–(4).
     /// A gain of 1 or less returns `hand` unchanged (no accuracy blend either).
-    /// No overshoot limit: paper equations only.
+    /// No overshoot limit: paper equations only (`ReachBoundaryAmplifier` stops the glove at the target).
     public static func amplify(start: SIMD3<Float>, hand: SIMD3<Float>, target: SIMD3<Float>, gain: Float) -> SIMD3<Float> {
         guard gain > 1 else { return hand }
         let t = target - start

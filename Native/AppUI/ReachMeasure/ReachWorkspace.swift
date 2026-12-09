@@ -397,13 +397,33 @@ struct ReachSweepComparison: Codable {
         !guideRevision.isEmpty && left.isValid && right.isValid
     }
 
-    /// Provisional side based on fixed reach differences.
+    var canCompareForAmplification: Bool {
+        isValid && landmark != nil && guideRevision == ReachContinuousSweep.calibrationRevision
+    }
+
+    static let upwardsCutoffMeters: Float = 0.07
+    static let outwardsCutoffMeters: Float = 0.05
+    /// Differences smaller than this (m) are a tie, not a shorter arm. Float rounding alone moves a
+    /// difference by about 1e-7 m, so without it two equal arms were split by rounding noise (#280).
+    /// Unvalidated engineering value, far below any reach difference tracking can resolve.
+    static let tieMeters: Float = 0.001
+
+    /// Affected side chosen automatically from the two sweeps (#280).
+    /// 1. A clear deficit (upward ≥ 7 cm or outward ≥ 5 cm), with no clear deficit on the other
+    ///    arm, picks that shorter arm.
+    /// 2. Otherwise (smaller differences, or the two directions point at different arms) the arm
+    ///    with the smaller combined reach is picked. Each direction's difference is scaled by its
+    ///    cutoff, so 7 cm upward weighs as much as 5 cm outward. A combined difference worth less than
+    ///    `tieMeters` of outward reach is a tie and picks no arm (the boundary models decide then).
     var assumedAffectedHand: AffectedHand? {
-        guard isValid, landmark != nil, guideRevision == ReachContinuousSweep.calibrationRevision else { return nil }
-        let upwards = Self.shorterHand(left: left.upwardsMeters, right: right.upwardsMeters, minimumMeters: 0.07)
-        let outwards = Self.shorterHand(left: left.outwardsMeters, right: right.outwardsMeters, minimumMeters: 0.05)
-        if let upwards, let outwards, upwards != outwards { return nil }
-        return upwards ?? outwards
+        guard canCompareForAmplification else { return nil }
+        let upwards = Self.shorterHand(left: left.upwardsMeters, right: right.upwardsMeters, minimumMeters: Self.upwardsCutoffMeters)
+        let outwards = Self.shorterHand(left: left.outwardsMeters, right: right.outwardsMeters, minimumMeters: Self.outwardsCutoffMeters)
+        if upwards == nil || outwards == nil || upwards == outwards, let clear = upwards ?? outwards { return clear }
+        let leftDeficit = (Double(right.upwardsMeters) - Double(left.upwardsMeters)) / Double(Self.upwardsCutoffMeters) +
+            (Double(right.outwardsMeters) - Double(left.outwardsMeters)) / Double(Self.outwardsCutoffMeters)
+        guard abs(leftDeficit) * Double(Self.outwardsCutoffMeters) >= Double(Self.tieMeters) else { return nil }
+        return leftDeficit > 0 ? .left : .right
     }
 
     private static func shorterHand(left: Float, right: Float, minimumMeters: Float) -> AffectedHand? {
@@ -411,6 +431,36 @@ struct ReachSweepComparison: Codable {
         if left < right && right >= (left + minimumMeters).nextDown { return .left }
         if right < left && left >= (right + minimumMeters).nextDown { return .right }
         return nil
+    }
+
+    /// Break a tie between comparable sweeps using the smaller directional boundary.
+    /// Only directions observed on BOTH arms count, with the left arm mirrored across the body
+    /// midline, so a direction one arm never visited cannot decide. Needs as many shared directions
+    /// as a usable model needs observed ones; otherwise no arm. The same models always give the same
+    /// answer, and a mean difference under `tieMeters` per direction is a tie (no arm).
+    static func shorterBoundaryHand(left: ReachBoundaryModel, right: ReachBoundaryModel) -> AffectedHand? {
+        guard left.isUsable, right.isUsable, left.hand == "left", right.hand == "right", left.frameID == right.frameID,
+              left.parameters.binDegrees == right.parameters.binDegrees else { return nil }
+        let halfTurn = Int((180 / left.parameters.binDegrees).rounded())
+        func observed(_ model: ReachBoundaryModel, mirrored: Bool) -> [[Int]: Float] {
+            var radii: [[Int]: Float] = [:]
+            for bin in model.bins where bin.status == "observed" {
+                var azimuth = mirrored ? -bin.azimuthIndex : bin.azimuthIndex
+                if azimuth >= halfTurn { azimuth -= 2 * halfTurn }
+                radii[[azimuth, bin.elevationIndex]] = bin.radius
+            }
+            return radii
+        }
+        let leftRadii = observed(left, mirrored: true), rightRadii = observed(right, mirrored: false)
+        // Dictionary order changes with every app launch, and Float sums depend on their order, so
+        // the same record could pick left, right or no arm when the totals were equal (#280).
+        // Sum in a fixed (azimuth, elevation) order instead.
+        let shared = leftRadii.keys.filter { rightRadii[$0] != nil }.sorted { $0.lexicographicallyPrecedes($1) }
+        guard shared.count >= max(left.parameters.minimumObservedBins, right.parameters.minimumObservedBins) else { return nil }
+        let leftDeficit = shared.reduce(0.0) { $0 + Double(rightRadii[$1]!) - Double(leftRadii[$1]!) }
+        // A mean difference under `tieMeters` per shared direction is a tie: no arm.
+        guard abs(leftDeficit) / Double(shared.count) >= Double(ReachSweepComparison.tieMeters) else { return nil }
+        return leftDeficit > 0 ? .left : .right
     }
 }
 
@@ -453,6 +503,18 @@ struct ReachWorkspaceResult: Codable {
     var affectedArm: ReachWorkspaceArm? { affectedSide.flatMap { arm($0.hand) } }
     var gameArm: ReachWorkspaceArm? { gameSelection()?.arm }
 
+    /// Bilateral measurements choose the affected side automatically: the directional sweep
+    /// comparison first, then the boundary models only for a comparable tie (#280).
+    /// Completed, non-synthetic results with both arms completed only.
+    var automaticAffectedHand: AffectedHand? {
+        guard measurementProtocol == .bilateralContinuousV1, workflowStatus == "completed", !isSynthetic,
+              AffectedHand.allCases.allSatisfy({ arm($0)?.workflowStatus == "completed" }),
+              let comparison = sweepComparison, comparison.canCompareForAmplification else { return nil }
+        if let hand = comparison.assumedAffectedHand { return hand }
+        guard let left = arm(.left)?.boundaryModel, let right = arm(.right)?.boundaryModel else { return nil }
+        return ReachSweepComparison.shorterBoundaryHand(left: left, right: right)
+    }
+
     func gameSelection() -> (arm: ReachWorkspaceArm, amplification: ReachBoundaryModel?)? {
         guard measurementProtocol == .bilateralContinuousV1 else {
             return affectedArm.map { ($0, $0.boundaryModel) }
@@ -460,7 +522,7 @@ struct ReachWorkspaceResult: Codable {
         // Course placement and amplification are separate decisions. An
         // ambiguous comparison can still use a measured arm to place holds.
         if workflowStatus == "completed", !isSynthetic, let frame,
-           let hand = affectedSide?.hand, hand == sweepComparison?.assumedAffectedHand, let candidate = arm(hand),
+           let hand = affectedSide?.hand, hand == automaticAffectedHand, let candidate = arm(hand),
            candidate.workflowStatus == "completed", candidate.workspace?.frameID == frame.id,
            let boundary = candidate.boundaryModel, boundary.isUsable,
            boundary.hand == hand.rawValue, boundary.frameID == frame.id {
@@ -574,7 +636,7 @@ enum ReachWorkspaceBuilder { // 원본에서 결과를 만드는 부분
            let rightReach = ReachSweepComparison.DirectionalReach(arm: right, workspace: result.arm(.right)?.workspace, landmark: landmark) {
             result.sweepComparison = ReachSweepComparison(guideRevision: ReachContinuousSweep.calibrationRevision,
                                                         left: leftReach, right: rightReach, landmark: landmark)
-            result.affectedSide = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
+            result.affectedSide = result.automaticAffectedHand.map(ReachAffectedSide.init)
         }
         result.reachRange = result.derivedReachRange
         return result

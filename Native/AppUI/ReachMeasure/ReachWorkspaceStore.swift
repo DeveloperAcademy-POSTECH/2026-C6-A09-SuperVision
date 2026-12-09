@@ -409,7 +409,7 @@ actor ReachWorkspaceStore {
             // Early v4 snapshots saved a default left side. Read their comparison
             // after verifying the original bytes, without rewriting the snapshot.
             if raw.measurementProtocol == .bilateralContinuousV1 {
-                let side = result.sweepComparison?.assumedAffectedHand.map(ReachAffectedSide.init)
+                let side = result.automaticAffectedHand.map(ReachAffectedSide.init)
                 raw.affectedSide = side
                 result.affectedSide = side
             }

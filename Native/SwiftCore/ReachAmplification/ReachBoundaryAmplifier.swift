@@ -15,15 +15,19 @@ import simd
 ///    - Hold in an unknown direction: gain 1.
 ///    With no holds, the boundary crossing along the departure direction is the target.
 /// 3. Every frame the paper's equations (1)–(4) run per target with the current G,
-///    blended by intent weights (AmplificationDemo behavior).
+///    blended by intent weights (AmplificationDemo behavior). Only movement aimed at a target
+///    is amplified, and the glove never passes the target (`aimFullDegrees`, `overshootAllowance`).
 /// 4. Touch / grip / time-out ends the reach; the leftover offset fades as the hand moves.
+/// Tracking loss or a tracking jump drops the offset; no reach starts until the hand has been
+/// tracked again for `reacquireSettleTime`.
 ///
 /// All positions are in the measurement frame (see `ReachBoundaryModel`).
 public struct ReachBoundaryAmplifier: Sendable {
 
     public struct Configuration: Equatable, Sendable {
-        /// Paper's constant G during a reach (the paper used 1.4).
-        public var maxGain: Float = 1.4
+        /// Constant G during a reach. The paper used 1.4; DYNO uses 1.3 (#280, team decision,
+        /// not a validated clinical value).
+        public var maxGain: Float = 1.3
         /// G stays 1 until the hand has moved this fraction of R toward the target, then it is
         /// maxGain (0 = from the start point, as in the paper).
         public var onsetFraction: Float = 0
@@ -57,6 +61,25 @@ public struct ReachBoundaryAmplifier: Sendable {
         public var anchorHoldDistance: Float = 0.1
         /// No update for this long (s) = the hand was out of view.
         public var lossGap: Double = 0.2
+        /// The palm moving more than this (m) between two tracked updates is a tracking jump, not a
+        /// movement (13.5 m/s at 90 Hz). It is handled like a loss. Same value as the grips'
+        /// `maximumStep`, so a jump that drops a grip also drops the offset.
+        public var maximumStep: Float = 0.15
+        /// After the hand comes back into view, or after a jump, no reach starts for this long (s).
+        /// The start point keeps following the hand meanwhile. The first samples after the hand
+        /// re-enters the view are often off, and a reach starting from one ran the glove ahead (#280).
+        public var reacquireSettleTime: Double = 0.25
+        /// Only movement aimed at a target is amplified (#280). The angle between the hand's movement
+        /// since the start and the start→target direction decides: full amplification within
+        /// `aimFullDegrees`, none beyond `aimNoneDegrees`, smooth between. Before, any movement after
+        /// a departure was amplified, so stretching the arm into empty space showed the paretic glove
+        /// beyond the unaffected hand. Unvalidated engineering values.
+        public var aimFullDegrees: Float = 25
+        public var aimNoneDegrees: Float = 45
+        /// Along the reach the glove stops this far (m) past a hold's center (or past the boundary
+        /// target). Beyond it the glove comes back to the real hand instead of running on into empty
+        /// space, e.g. when the hand goes past a hold without grabbing it (#280).
+        public var overshootAllowance: Float = 0.02
         /// A reach without touch/grip ends after this time (s).
         public var missTimeout: Double = 5
         /// Intent weights (AmplificationDemo defaults).
@@ -95,6 +118,9 @@ public struct ReachBoundaryAmplifier: Sendable {
         public var maxGain: Float
         /// Index into `holds`, or nil for the boundary target.
         public var holdIndex: Int?
+        /// The glove goes no farther than this from the start along the start→target direction:
+        /// the hold's center (or the boundary target) plus `overshootAllowance`.
+        public var stopDistance: Float
         public var isAmplifiable: Bool { maxGain > 1 }
     }
 
@@ -130,6 +156,12 @@ public struct ReachBoundaryAmplifier: Sendable {
     private var heldOffset: SIMD3<Float>?
     private var lastOutput: Output?
     private var lastTrackedTime: Double?
+    /// Last tracked palm as given (unfiltered), for spotting tracking jumps.
+    private var lastRaw: SIMD3<Float>?
+    /// The hand was reported untracked since the last tracked update.
+    private var interrupted = false
+    /// No reach starts before this time (see `Configuration.reacquireSettleTime`).
+    private var settledAt: Double?
     private var lastSample: (position: SIMD3<Float>, time: Double)?
     private var stillSince: Double?
     /// Real (filtered) palm where the paretic hand last let go of a hold or rested at one
@@ -194,15 +226,19 @@ public struct ReachBoundaryAmplifier: Sendable {
     public private(set) var matchesCeilingHeight = false
 
     /// Unaffected palm height for a two-hand hold (nil = none) and whether the paretic glove is
-    /// lifted to it. Turning the lift off hands the offset to the usual fade, so the glove
-    /// returns to the real hand as it moves instead of dropping.
+    /// lifted to it. Turning the lift off, or removing the limit, hands the glove's current offset
+    /// to the usual fade, so the glove returns to the real hand as it moves instead of dropping
+    /// or jumping. Only changing the height goes through the rate limit as before.
     public mutating func setTwoHandHeight(_ height: Float?, matches: Bool) {
-        let lifted = virtualCeilingY != nil && matchesCeilingHeight
+        let limited = virtualCeilingY != nil
+        let lifted = limited && matchesCeilingHeight
         virtualCeilingY = height
         matchesCeilingHeight = height != nil && matches
-        guard lifted, !matchesCeilingHeight, heldOffset == nil, let last = lastOutput, simd_length(last.offset) > 1e-6 else { return }
+        // The glove shown last was shaped by the limit. While resting, a fade the limit was holding
+        // back would otherwise reappear in one frame once the limit is gone (#280).
+        guard limited, height == nil || (lifted && !matchesCeilingHeight), heldOffset == nil, let last = lastOutput else { return }
         if case .reaching = stage { return }
-        release = Release(offset: last.offset, remaining: simd_length(last.offset), lastReal: nil)
+        release = simd_length(last.offset) > 1e-6 ? Release(offset: last.offset, remaining: simd_length(last.offset), lastReal: nil) : nil
     }
 
     /// The virtual hand grabbed a hold. The reach ends and the current offset stays FIXED
@@ -232,6 +268,9 @@ public struct ReachBoundaryAmplifier: Sendable {
         heldOffset = nil
         lastOutput = nil
         lastTrackedTime = nil
+        lastRaw = nil
+        interrupted = false
+        settledAt = nil
         lastSample = nil
         stillSince = nil
         startAnchor = nil
@@ -249,7 +288,9 @@ public struct ReachBoundaryAmplifier: Sendable {
     }
 
     /// Hand not tracked at `time`. After `lossGap` the reach is over and the offset is dropped.
+    /// Either way no reach starts until the hand has been tracked again for `reacquireSettleTime`.
     public mutating func handNotTracked(time: Double) {
+        interrupted = true
         guard let last = lastTrackedTime, time - last > configuration.lossGap else { return }
         reset()
     }
@@ -259,8 +300,19 @@ public struct ReachBoundaryAmplifier: Sendable {
         guard raw.x.isFinite, raw.y.isFinite, raw.z.isFinite, time.isFinite else {
             return lastOutput ?? Output(realHand: raw, virtualHand: raw, gain: 1, phase: phase)
         }
-        if let last = lastTrackedTime, time - last > configuration.lossGap { reset() }
+        if let last = lastTrackedTime, time - last > configuration.lossGap {
+            reset()
+        } else if let previous = lastRaw, simd_distance(raw, previous) > configuration.maximumStep {
+            // Tracking jump: drop the offset like a loss instead of amplifying the jump (#280).
+            reset()
+        }
+        if lastTrackedTime == nil || interrupted {
+            // Just (re)acquired: let the tracking settle before a reach may start.
+            settledAt = time + configuration.reacquireSettleTime
+            interrupted = false
+        }
         lastTrackedTime = time
+        lastRaw = raw
         let real = filter.filter(raw, timestamp: time)
         if let held = heldOffset {
             // Holding: fixed offset, no departure detection, no limiter.
@@ -303,20 +355,22 @@ public struct ReachBoundaryAmplifier: Sendable {
             let tHat = toCenter / centerDistance
             let surface = hold.center - tHat * hold.radius
             let holdDistance = centerDistance - hold.radius
+            let stop = centerDistance + c.overshootAllowance
             guard let boundary = model.rayDistance(from: start, direction: tHat) else {
-                targets.append(.init(position: surface, reach: nil, confidence: 0, maxGain: 1, holdIndex: index))
+                targets.append(.init(position: surface, reach: nil, confidence: 0, maxGain: 1, holdIndex: index, stopDistance: stop))
                 continue
             }
             let margin = c.marginBase + c.marginExtra * (1 - boundary.confidence)
             let amplifiable = holdDistance >= boundary.distance - margin
             targets.append(.init(position: surface, reach: max(boundary.distance, c.minimumReach), confidence: boundary.confidence,
-                                 maxGain: amplifiable ? max(1, c.maxGain) : 1, holdIndex: index))
+                                 maxGain: amplifiable ? max(1, c.maxGain) : 1, holdIndex: index, stopDistance: stop))
         }
         if holds.isEmpty, c.useBoundaryTargetWithoutHolds, simd_length(direction) > 1e-6,
            let boundary = model.rayDistance(from: start, direction: direction) {
             let reach = max(boundary.distance, c.minimumReach)
             targets.append(.init(position: start + simd_normalize(direction) * reach, reach: reach,
-                                 confidence: boundary.confidence, maxGain: max(1, c.maxGain), holdIndex: nil))
+                                 confidence: boundary.confidence, maxGain: max(1, c.maxGain), holdIndex: nil,
+                                 stopDistance: reach + c.overshootAllowance))
         }
         return targets
     }
@@ -330,8 +384,9 @@ public struct ReachBoundaryAmplifier: Sendable {
             stage = .resting(real)
         case .resting(let start):
             if still >= configuration.restTime, isGloveNearHold(hand: real) { startAnchor = real }
-            // Not a place a reach starts from (e.g. the lap): keep following the real hand.
-            guard let start, mayStartReach(from: start) else { stage = .resting(real); return }
+            // Not a place a reach starts from (e.g. the lap), or tracking just came back: keep
+            // following the real hand.
+            guard let start, mayStartReach(from: start), time >= settledAt ?? -.infinity else { stage = .resting(real); return }
             let approach = approachDistance(from: start, to: real)
             if model != nil, approach > configuration.departureDistance {
                 let targets = targets(start: start, direction: real - start)
@@ -390,6 +445,8 @@ public struct ReachBoundaryAmplifier: Sendable {
     }
 
     /// Paper equations (1)–(4) per target with the reach's constant G, blended by intent weights.
+    /// Each target's part is scaled by how well the movement aims at it (`aim`), and the glove stops
+    /// at the target's `stopDistance` along the reach.
     private func amplified(reach: Reach, hand: SIMD3<Float>) -> (position: SIMD3<Float>, gain: Float) {
         guard !reach.targets.isEmpty else { return (hand, 1) }
         let c = configuration
@@ -397,21 +454,40 @@ public struct ReachBoundaryAmplifier: Sendable {
                                                         sharpness: c.intentSharpness, minimumMovement: c.intentMinimumMovement)
         var offset = SIMD3<Float>.zero
         var gain: Float = 0
+        let movement = hand - reach.start
         for (target, weight) in zip(reach.targets, weights) {
             var g: Float = 1
-            if target.isAmplifiable, let r = target.reach {
-                let t = target.position - reach.start
-                let length = simd_length(t)
-                let progress = length > 1e-3 ? simd_dot(hand - reach.start, t / length) : 0
-                g = ReachPaperAmplifier.reachGain(progress: progress, reach: r, maxGain: target.maxGain,
-                                                  onsetFraction: c.onsetFraction)
-                if weight > 0 {
-                    offset += weight * (ReachPaperAmplifier.amplify(start: reach.start, hand: hand, target: target.position, gain: g) - hand)
+            let t = target.position - reach.start
+            let length = simd_length(t)
+            if target.isAmplifiable, let r = target.reach, length > 1e-3 {
+                let tHat = t / length
+                let progress = simd_dot(movement, tHat)
+                let full = ReachPaperAmplifier.reachGain(progress: progress, reach: r, maxGain: target.maxGain,
+                                                         onsetFraction: c.onsetFraction)
+                let aim = aim(movement: movement, toward: tHat)
+                g = 1 + (full - 1) * aim
+                if weight > 0, aim > 0, full > 1 {
+                    var virtual = ReachPaperAmplifier.amplify(start: reach.start, hand: hand, target: target.position, gain: full)
+                    // Never past the target: beyond it the glove only goes as far as the real hand.
+                    let along = simd_dot(virtual - reach.start, tHat)
+                    let stop = max(target.stopDistance, progress)
+                    if along > stop { virtual -= (along - stop) * tHat }
+                    offset += weight * aim * (virtual - hand)
                 }
             }
             gain += weight * g
         }
         return (hand + offset, gain)
+    }
+
+    /// 1 when the movement since the start points at the target (within `aimFullDegrees`), 0 beyond
+    /// `aimNoneDegrees`, smooth between. A hand that has not moved counts as aimed: its offset is 0.
+    private func aim(movement: SIMD3<Float>, toward tHat: SIMD3<Float>) -> Float {
+        let distance = simd_length(movement)
+        let full = cos(configuration.aimFullDegrees * .pi / 180), none = cos(configuration.aimNoneDegrees * .pi / 180)
+        guard distance > 1e-4, full > none else { return 1 }
+        let x = simd_clamp((simd_dot(movement / distance, tHat) - none) / (full - none), 0, 1)
+        return x * x * (3 - 2 * x)
     }
 
     /// Seconds the hand has been still (0 while it moves).
